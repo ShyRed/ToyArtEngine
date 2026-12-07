@@ -1,17 +1,18 @@
 /**
  * `deno task probe:fps` (M03 contract §16.1, exit criterion 5): the Diorama reference Level at
  * 60 fps on `high` in desktop Chromium with a mid-range GPU. Not part of `ci`; run it on a desktop
- * with a discrete GPU and a display of at least 60 Hz, and record the printed JSON in
- * `docs/roadmap/m03-style-system.md` under "Performance record".
+ * with a discrete GPU and a display of at least 60 Hz, and record the printed JSON on the
+ * milestone page under "Performance record".
  *
  * 1. Build the sandbox with `VITE_TOYART_AUTOMATION=true` and serve it with `vite preview`
  *    (the `serve_and_test.ts` helpers; a plain `deno task build` has no `__toyart`).
  * 2. Launch Chromium on a real-GPU channel (`TOYART_E2E_CHANNEL`, default `chrome`; `msedge` works
  *    too), headed (real GPU, vsync), 1920 × 1080, device scale 1.
- * 3. Open `/?level=referenceDiorama&quality=high&renderer=webgpu&automation=1` (not paused: idle
- *    motion, cutout wobble and dust motes run).
+ * 3. Open `/?level=referenceDiorama&quality=high&renderer=webgpu&automation=1&profile=1` (not
+ *    paused: idle motion, cutout wobble and dust motes run).
  * 4. Fail unless `renderInfo().backend` is `webgpu` (the criterion is about the WebGPU path).
- * 5. Warm up 3 s, wait 10 s, read `__toyart.frameTimes()` (the last 600 Frame durations).
+ * 5. Warm up 3 s, measure 10 s, read `__toyart.frameTimes()` (the last 600 Frame durations) and
+ *    `__toyart.perf()`.
  * 6. Pass: mean fps ≥ 58 and p95 Frame time ≤ 18.5 ms. Print and write
  *    `apps/sandbox/perf/out/fps-<yyyy-mm-dd>.json` (git-ignored).
  *
@@ -20,10 +21,24 @@
  * `__toyart.generation.whenIdle()` before the warm-up and also records the generated instances;
  * `--case all` runs every case. Other cases write `fps-<case>-<yyyy-mm-dd>.json`.
  *
+ * Since M18 (contract §4.4, arguments in `probe_args.ts`):
+ *
+ * - `--url <game url>` probes a running Game (a Starter Template from `dotnet run`) instead of
+ *   the sandbox build (`fps-url-<date>.json`); any backend is accepted there.
+ * - `--mobile` emulates the phone (390 × 844, touch, device scale 3, 4× CPU throttle) at
+ *   `quality=low`; pass is mean ≥ 29 fps and p95 ≤ 36 ms (`*-mobile-<date>.json`).
+ * - `--bots <n>` (with `--url`) runs `deno task soak --url <origin> --bots <n>` alongside the
+ *   measurement and stops it afterwards.
+ * - `--seconds <n>` sets the measuring window (default 10).
+ * - Every record adds `simulationMs`, `renderCpuMs`, `gpuMs` (mean, p95) from `__toyart.perf()`,
+ *   draw calls, triangles, the dynamic resolution scale and the Quality level
+ *   (`probe_verdict.ts`); desktop runs also need the simulation and render CPU means within
+ *   `limits.frame.desktopHigh` of `tools/perf/budgets.json`.
+ *
  * @module
  */
 
-import { chromium } from "playwright";
+import { type Browser, chromium } from "playwright";
 import type {} from "@toyart/engine"; // the Window.__toyart declaration
 import {
   buildApps,
@@ -33,43 +48,85 @@ import {
   waitForServer,
 } from "../e2e/serve_and_test.ts";
 import { waitUntilReady } from "../e2e/hello_scenario.ts";
-import { FPS_CRITERION, type FpsRecord, frameStats, meetsCriterion } from "./frame_stats.ts";
-import { PROBE_CASES, type ProbeCase, selectProbeCases } from "./probe_cases.ts";
+import { perf, PHONE_CONTEXT, PHONE_CPU_THROTTLE, throttleCpu } from "../e2e/perf_page.ts";
+import { readBudgets } from "../../../tools/perf/budgets.ts";
+import { type FpsRecord, frameStats } from "./frame_stats.ts";
+import { caseQuery, parseProbeArgs, type ProbeArgs, probeUrl } from "./probe_args.ts";
+import { PROBE_CASES, type ProbeCase } from "./probe_cases.ts";
+import {
+  type DesktopCpuLimits,
+  perfColumns,
+  probeFailures,
+  type ProbePerfColumns,
+} from "./probe_verdict.ts";
+
+/** Warm-up before the measuring window, ms. */
+const WARM_UP_MS = 3_000;
+
+/** Time the Soak Bots get to join and spread out before the warm-up, ms. */
+const BOTS_SETTLE_MS = 10_000;
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Steps 2 to 5 against a served sandbox, for one probe case. */
-async function measure(
-  url: string,
-  probe: ProbeCase,
-): Promise<FpsRecord & { readonly generatedInstances?: number }> {
-  const browser = await chromium.launch({
+/** One probe target: a sandbox case or a Game URL. */
+interface ProbeTarget {
+  /** Output name (`reference-diorama`, `procgen-grass`, `url`). */
+  readonly name: string;
+  readonly pageUrl: string;
+  readonly waitForGeneration: boolean;
+  /** Fail unless the backend is WebGPU (the sandbox desktop criterion). */
+  readonly requireWebgpu: boolean;
+}
+
+/** What one probe run records. */
+type ProbeRecord = FpsRecord & ProbePerfColumns & {
+  readonly mobile: boolean;
+  readonly bots: number;
+  readonly seconds: number;
+  readonly generatedInstances?: number;
+};
+
+/** Launches Chromium headed on a real-GPU channel. */
+function launchProbeBrowser(): Promise<Browser> {
+  return chromium.launch({
     channel: Deno.env.get("TOYART_E2E_CHANNEL") ?? "chrome",
     headless: false,
     args: ["--enable-unsafe-webgpu"],
   });
+}
+
+/** Steps 2 to 5 for one target. */
+async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecord> {
+  const browser = await launchProbeBrowser();
   try {
-    const page = await browser.newPage({
-      viewport: { width: 1920, height: 1080 },
-      deviceScaleFactor: 1,
-    });
+    const context = await browser.newContext(
+      args.mobile
+        ? PHONE_CONTEXT
+        : { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 },
+    );
+    const page = await context.newPage();
+    if (args.mobile) await throttleCpu(page, context, PHONE_CPU_THROTTLE);
     const consoleErrors: string[] = [];
-    await page.goto(`${url}/?${probe.query}`);
+    await page.goto(target.pageUrl);
     await waitUntilReady(page, consoleErrors);
-    // deno-lint-ignore no-window
-    if (probe.waitForGeneration) await page.evaluate(() => window.__toyart!.generation.whenIdle());
+    if (target.waitForGeneration) {
+      // deno-lint-ignore no-window
+      await page.evaluate(() => window.__toyart!.generation.whenIdle());
+    }
     // deno-lint-ignore no-window
     const backend = await page.evaluate(() => window.__toyart!.renderInfo().backend);
-    if (backend !== "webgpu") {
+    if (target.requireWebgpu && backend !== "webgpu") {
       throw new Error(
         `renderInfo().backend is "${backend}": the criterion is about the WebGPU path ` +
           "(set TOYART_E2E_CHANNEL to a browser with WebGPU on this GPU)",
       );
     }
-    await delay(3_000);
-    await delay(10_000);
+    await perf(page); // enables profiling where `profile=1` did not
+    await delay(WARM_UP_MS);
+    await delay(args.seconds * 1000);
+    const snapshot = await perf(page);
     const result = await page.evaluate(async () => {
       // deno-lint-ignore no-window
       const t = window.__toyart!;
@@ -94,55 +151,124 @@ async function measure(
       browser: browser.version(),
       backend,
       ...frameStats(result.frameTimes),
-      drawCalls: result.drawCalls,
       programs: result.programs,
-      ...(probe.waitForGeneration ? { generatedInstances: result.generatedInstances } : {}),
+      ...perfColumns(snapshot),
+      drawCalls: result.drawCalls,
+      mobile: args.mobile,
+      bots: args.bots,
+      seconds: args.seconds,
+      ...(target.waitForGeneration ? { generatedInstances: result.generatedInstances } : {}),
     };
   } finally {
     await browser.close();
   }
 }
 
-async function main(): Promise<number> {
-  let probes: ProbeCase[];
+/** Starts `bots` Soak Bots against the Game at `url` for longer than the probe takes. */
+function startBots(url: string, bots: number, seconds: number): Deno.ChildProcess {
+  const minutes = Math.ceil((seconds + 120) / 60);
+  const origin = new URL(url).origin;
+  return new Deno.Command(Deno.execPath(), {
+    args: ["task", "soak", "--url", origin, "--bots", `${bots}`, "--minutes", `${minutes}`],
+    stdout: "inherit",
+    stderr: "inherit",
+  }).spawn();
+}
+
+/** Stops the Soak Bots and waits for the process. */
+async function stopBots(bots: Deno.ChildProcess): Promise<void> {
   try {
-    probes = selectProbeCases(Deno.args);
-  } catch (error) {
-    console.error(`probe:fps: ${error instanceof Error ? error.message : error}`);
-    return 1;
+    bots.kill("SIGTERM");
+  } catch {
+    // already exited
   }
+  await bots.status;
+}
+
+/** Prints and writes one record; returns whether it passed. */
+async function report(
+  target: ProbeTarget,
+  record: ProbeRecord,
+  limits: DesktopCpuLimits,
+): Promise<boolean> {
+  const failures = probeFailures(record, record.mobile, limits);
+  const json = JSON.stringify({ case: target.name, ...record, failures }, null, 2);
+  console.log(json);
+  const outDir = new URL("./out/", import.meta.url);
+  await Deno.mkdir(outDir, { recursive: true });
+  const date = new Date().toISOString().slice(0, 10);
+  const prefix = target.name === PROBE_CASES[0].name ? "fps" : `fps-${target.name}`;
+  const suffix = record.mobile ? "-mobile" : "";
+  await Deno.writeTextFile(new URL(`${prefix}${suffix}-${date}.json`, outDir), `${json}\n`);
+  const summary = `mean ${record.meanFps.toFixed(1)} fps, p95 ${record.p95Ms.toFixed(2)} ms`;
+  console.log(
+    failures.length === 0
+      ? `PASS ${target.name}: ${summary}`
+      : `FAIL ${target.name}: ${failures.join("; ")}`,
+  );
+  return failures.length === 0;
+}
+
+/** A sandbox case as a target on `origin`. */
+function caseTarget(origin: string, probe: ProbeCase, mobile: boolean): ProbeTarget {
+  return {
+    name: probe.name,
+    pageUrl: `${origin}/?${caseQuery(probe.query, mobile)}`,
+    waitForGeneration: probe.waitForGeneration,
+    requireWebgpu: !mobile,
+  };
+}
+
+/** Measures every target; returns the number that failed. */
+async function runTargets(targets: readonly ProbeTarget[], args: ProbeArgs): Promise<number> {
+  const limits = (await readBudgets()).limits.frame.desktopHigh;
+  let failed = 0;
+  for (const target of targets) {
+    if (!await report(target, await measure(target, args), limits)) failed++;
+  }
+  return failed;
+}
+
+/** `--url`: one target on a running Game, with Soak Bots when asked. */
+async function probeGame(url: string, args: ProbeArgs): Promise<number> {
+  const target: ProbeTarget = {
+    name: "url",
+    pageUrl: probeUrl(url, args.mobile),
+    waitForGeneration: false,
+    requireWebgpu: false,
+  };
+  const bots = args.bots > 0 ? startBots(url, args.bots, args.seconds) : undefined;
+  try {
+    if (bots !== undefined) await delay(BOTS_SETTLE_MS);
+    return (await runTargets([target], args)) === 0 ? 0 : 1;
+  } finally {
+    if (bots !== undefined) await stopBots(bots);
+  }
+}
+
+/** The sandbox cases against a fresh automation build. */
+async function probeSandbox(args: ProbeArgs): Promise<number> {
   const app = SERVED_APPS.find((served) => served.name === "sandbox")!;
   const buildCode = await buildApps("sandbox");
   if (buildCode !== 0) return buildCode;
   const server = startPreview(app);
   try {
     await waitForServer(app, server);
-    let failed = 0;
-    for (const probe of probes) {
-      const record = await measure(`http://localhost:${app.port}`, probe);
-      const pass = meetsCriterion(record);
-      const json = JSON.stringify({ case: probe.name, ...record }, null, 2);
-      console.log(json);
-      const outDir = new URL("./out/", import.meta.url);
-      await Deno.mkdir(outDir, { recursive: true });
-      const date = new Date().toISOString().slice(0, 10);
-      const prefix = probe === PROBE_CASES[0] ? "fps" : `fps-${probe.name}`;
-      await Deno.writeTextFile(new URL(`${prefix}-${date}.json`, outDir), `${json}\n`);
-      console.log(
-        pass
-          ? `PASS ${probe.name}: mean ${record.meanFps.toFixed(1)} fps, p95 ${
-            record.p95Ms.toFixed(2)
-          } ms`
-          : `FAIL ${probe.name}: need mean >= ${FPS_CRITERION.minMeanFps} fps and p95 <= ${FPS_CRITERION.maxP95Ms} ms`,
-      );
-      if (!pass) failed++;
-    }
-    return failed === 0 ? 0 : 1;
+    const origin = `http://localhost:${app.port}`;
+    const targets = args.cases.map((probe) => caseTarget(origin, probe, args.mobile));
+    return (await runTargets(targets, args)) === 0 ? 0 : 1;
+  } finally {
+    await stopServer(server);
+  }
+}
+
+async function main(): Promise<number> {
+  try {
+    const args = parseProbeArgs(Deno.args);
+    return args.url !== undefined ? await probeGame(args.url, args) : await probeSandbox(args);
   } catch (error) {
     console.error(`probe:fps: ${error instanceof Error ? error.message : error}`);
     return 1;
-  } finally {
-    await stopServer(server);
   }
 }
 

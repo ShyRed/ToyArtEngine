@@ -22,6 +22,7 @@ Vocabulary used everywhere: [CONTEXT.md](../CONTEXT.md). Conventions and command
 | [deploy/README.md](deploy/README.md)             | Deployment guides: the production checklist, a single binary with `systemd`, Docker, a LAN, Backups and restore, operations (admin API, metrics, Audit Log, Project Archives)                                                                                                                                   |
 | [upgrading/README.md](upgrading/README.md)       | Upgrading a Game to a new engine version: versioning policy, upgrade steps, one Upgrade Page per breaking Release                                                                                                                                                                                               |
 | [game-testing.md](game-testing.md)               | Guide to testing a Game: `createTestWorld` (input injection, Tick stepping, event capture), `RoomFixture` for Rule Handlers, the template tests                                                                                                                                                                 |
+| [performance.md](performance.md)                 | Performance budgets, reference hardware, profiling, `probe:fps`, benchmarks, the soak and the manual release checklist                                                                                                                                                                                          |
 
 ## Architecture
 

@@ -178,6 +178,18 @@
       "description": "PERF-05 benches (report only, not part of ci), engine packages and apps (--allow-read for the M04 fixture GLBs and documents)",
       "command": "deno bench --allow-read packages/ apps/"
     },
+    "bench:check": {
+      "description": "PERF-11, QA-08 (M18 §15.1): run every TS bench (packages/, apps/) with the calibration bench and, when dotnet is on the PATH, the server benches; fail (TAE9717) when a Calibrated Ratio is more than 10 % over its baseline in tools/perf/budgets.json and a rerun confirms it, or a server bench is over its absolute PERF-04 limit; benches without a baseline warn (TAE9719). --artifact <file> writes the ratios, --filter <substring> runs a subset",
+      "command": "deno run --allow-read --allow-write --allow-run tools/perf/bench_check.ts"
+    },
+    "bench:accept": {
+      "description": "PERF-11 (M18 §15.1): write the Calibrated Ratios of bench:check artifacts (the CI bench-results artifact; several: the median per id) into tools/perf/budgets.json as the benchmark baselines",
+      "command": "deno run --allow-read --allow-write tools/perf/bench_accept.ts"
+    },
+    "bench:server": {
+      "description": "PERF-04 (M18 §15.2): the server benchmarks (server/bench/ToyArtEngine.Server.Bench, Release, not part of ci:static); --json <file> writes their means",
+      "command": "dotnet run -c Release --project server/bench/ToyArtEngine.Server.Bench --"
+    },
     "lint": {
       "description": "Lint all TypeScript, every template client included (generated code excluded; toyart lint plugin)",
       "command": "deno lint packages/ apps/ protocol/ tools/ templates/*.ts templates/content/*/client/"
@@ -210,6 +222,14 @@
       "description": "Verify the plain production builds in apps/sandbox/dist and apps/demo/dist have no dev tools or automation and load Rapier lazily (run right after build)",
       "command": "deno run --allow-read=apps/sandbox/dist,apps/demo/dist apps/sandbox/check_production_bundle.ts"
     },
+    "perf:check": {
+      "description": "PERF-03, PERF-11 (M18 §15.3): gzip sizes of the eager, core and total bundle groups of apps/sandbox/dist and apps/demo/dist against the baselines in tools/perf/budgets.json; fails (TAE9718) more than 10 % over a baseline or with core over 1.5 MB; a missing baseline warns (TAE9719). Run right after a plain deno task build",
+      "command": "deno run --allow-read=apps,tools/perf tools/perf/perf_check.ts"
+    },
+    "perf:accept": {
+      "description": "PERF-11 (M18 §15.3): write the bundle groups of the current plain production build (deno task build) into tools/perf/budgets.json as the new baselines",
+      "command": "deno run --allow-read=apps,tools/perf --allow-write=tools/perf/budgets.json tools/perf/perf_check.ts --accept"
+    },
     "e2e": {
       "description": "Playwright e2e tests of the sandbox, the demo game and the DevHost (server.e2e.ts needs .NET; skipped unless TOYART_E2E=1)",
       "command": "deno run -A apps/sandbox/e2e/serve_and_test.ts"
@@ -223,12 +243,16 @@
       "command": "deno run --allow-read --allow-write tools/visual/accept_baselines.ts"
     },
     "probe:fps": {
-      "description": "Exit criterion 5: headed real-GPU Chromium fps probe on referenceDiorama at high (not part of ci)",
+      "description": "PERF-01 (M03 exit criterion 5, M18 §4.4): headed real-GPU Chromium fps probe, not part of ci: [--case <name>|all] (default referenceDiorama at high), [--url <game url>] (any running Game), [--mobile] (390 x 844, touch, 4x CPU throttle, low), [--bots <n>] (Soak Bots around the probed Player Character, needs --url), [--seconds 10]; prints fps with simulation, render CPU and GPU ms, draw calls, triangles, dynamic resolution and Quality",
       "command": "deno run -A apps/sandbox/perf/fps_probe.ts"
     },
     "probe:streaming": {
       "description": "M13 exit criterion 2: headed real-GPU flight at 50 m/s for 5 minutes through the sandbox Open World with the DevHost; exit 1 when activation.maxMs > 2 or generation.maxMs > 8 (not part of ci)",
       "command": "deno run -A apps/sandbox/perf/streaming_probe.ts"
+    },
+    "soak": {
+      "description": "QA-07, PERF-04 (M18 §16): headless Soak Bots (default 64) in one Open World Room with simulated latency, jitter and loss; checks server tick, downstream per client, memory growth, desync and disconnects (TAE9720; setup TAE9721): [--url <server>] [--bots 64] [--minutes 30] [--level <Level Asset ID>] [--latency 60] [--jitter 20] [--loss 1] [--browser none|desktop|mobile] [--seed 7] [--report <file.json>]",
+      "command": "deno run -A tools/soak/soak.ts"
     },
     "server:smoke": {
       "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers, a guest sign-in and a quick join of a Room over /ws; then /healthz over HTTPS (openssl PEM pair) and /api/admin/status with an Admin API Key on the admin port only",
@@ -247,7 +271,7 @@
       "command": "deno run -A tools/template/template_smoke.ts"
     },
     "e2e:install": {
-      "description": "Install the Playwright Chromium build matching the pinned playwright version",
+      "description": "Install the Playwright Chromium build matching the pinned playwright version (M18 cross-browser shards: the install-playwright action's browsers input installs firefox or webkit the same way)",
       "command": "deno run -A npm:playwright@1.63.0 install --with-deps chromium"
     },
     "ci": {
@@ -255,8 +279,8 @@
       "command": "deno task ci:static && deno task test && deno task e2e"
     },
     "ci:static": {
-      "description": "The TypeScript CI checks except the unit tests and e2e (the CI deno job; the unit-tests job runs deno task test): fmt, lint, type-check, allocation gates, codegen, changelog and asset checks, procgen previews, builds, bundle check",
-      "command": "deno task fmt:check && deno task lint && deno task check && deno task test:alloc && deno task codegen:check && deno task release:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle"
+      "description": "The TypeScript CI checks except the unit tests and e2e (the CI deno job; the unit-tests job runs deno task test): fmt, lint, type-check, allocation gates, codegen, changelog and asset checks, procgen previews, builds, bundle check, bundle budgets",
+      "command": "deno task fmt:check && deno task lint && deno task check && deno task test:alloc && deno task codegen:check && deno task release:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle && deno task perf:check"
     },
     "verify": {
       "description": "Full local verification: TS side (ci) plus C# format check, build and tests",

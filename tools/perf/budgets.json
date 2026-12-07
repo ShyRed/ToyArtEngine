@@ -2,7 +2,18 @@
   "type": "perfBudgets",
   "formatVersion": 1,
   "benchmarks": {},
-  "bundles": {},
+  "bundles": {
+    "demo": {
+      "core": 702206,
+      "eager": 395417,
+      "total": 2913716
+    },
+    "sandbox": {
+      "core": 736461,
+      "eager": 407523,
+      "total": 2947971
+    }
+  },
   "limits": {
     "frame": {
       "desktopHigh": {

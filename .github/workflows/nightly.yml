@@ -1,0 +1,115 @@
+# Nightly long runs (QA-07, PERF-02, PERF-04; M18 contract §16.4, ADR 0122). The one workflow whose
+# jobs may take longer than 10 minutes (M18 invariant I7): each sets `timeout-minutes: 45`.
+#   soak-30   - 64 Soak Bots for 30 minutes against the DevHost with a desktop browser session:
+#               server tick, downstream per client, server and browser memory, desync and
+#               connections (deno task soak, TAE9720)
+#   memory-30 - 15 Soak Bots for 30 minutes with a mobile-emulated browser session (390 x 844,
+#               touch, 4x CPU throttle, quality low): the JS heap within the phone budget and no
+#               growth (PERF-02)
+# Both upload their JSON reports. Runs from main at 03:00 UTC and on demand.
+
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  soak-30:
+    name: Soak (64 bots, 30 minutes, desktop browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # The browser session joins the Room through the sandbox page in headless Chromium.
+      - name: Install the Playwright Chromium build (and its system libraries)
+        uses: ./.github/actions/install-playwright
+
+      - name: deno task soak --bots 64 --minutes 30 --browser desktop
+        run: deno task soak --bots 64 --minutes 30 --browser desktop --report soak-30.json
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: soak-30-report
+          path: soak-30.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  memory-30:
+    name: Memory (15 bots, 30 minutes, mobile browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # The browser session joins the Room through the sandbox page in headless Chromium.
+      - name: Install the Playwright Chromium build (and its system libraries)
+        uses: ./.github/actions/install-playwright
+
+      - name: deno task soak --bots 15 --minutes 30 --browser mobile
+        run: deno task soak --bots 15 --minutes 30 --browser mobile --report memory-30.json
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: memory-30-report
+          path: memory-30.json
+          if-no-files-found: ignore
+          retention-days: 30

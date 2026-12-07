@@ -1,0 +1,42 @@
+/**
+ * `e2e_browser.ts` (M18 §17): `TOYART_E2E_BROWSER` picks chromium, firefox or webkit (chromium by
+ * default, anything else throws), the SwiftShader flags go to Chromium only, and
+ * `TOYART_E2E_FORCE_WEBGL2=1` rewrites the page query to `renderer=webgl2`.
+ *
+ * @module
+ */
+
+import { assertEquals, assertThrows } from "@std/assert";
+import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
+import {
+  e2eBrowserName,
+  forceWebgl2,
+  launchOptionsFor,
+  withRenderer,
+} from "./e2e_browser_options.ts";
+
+Deno.test("e2eBrowserName: chromium by default, the three Playwright browsers, nothing else", () => {
+  assertEquals(e2eBrowserName(undefined), "chromium");
+  assertEquals(e2eBrowserName(""), "chromium");
+  assertEquals(e2eBrowserName("firefox"), "firefox");
+  assertEquals(e2eBrowserName(" webkit "), "webkit");
+  assertThrows(() => e2eBrowserName("safari"), Error, "chromium, firefox, webkit");
+});
+
+Deno.test("launchOptionsFor: SwiftShader flags on Chromium only", () => {
+  assertEquals(launchOptionsFor("chromium", ["--x"]).args, [...SWIFTSHADER_FLAGS, "--x"]);
+  assertEquals(launchOptionsFor("firefox").args, []);
+  assertEquals(launchOptionsFor("webkit", ["--y"]).args, ["--y"]);
+});
+
+Deno.test("withRenderer forces webgl2 only when asked", () => {
+  assertEquals(forceWebgl2("1"), true);
+  assertEquals(forceWebgl2(undefined), false);
+  assertEquals(forceWebgl2("0"), false);
+  assertEquals(withRenderer("level=hello&automation=1", false), "level=hello&automation=1");
+  assertEquals(
+    withRenderer("level=hello&renderer=webgpu&automation=1", true),
+    "level=hello&renderer=webgl2&automation=1",
+  );
+  assertEquals(withRenderer("level=hello", true), "level=hello&renderer=webgl2");
+});

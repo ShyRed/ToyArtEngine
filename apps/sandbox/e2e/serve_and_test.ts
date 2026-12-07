@@ -185,6 +185,8 @@ export const SELF_SERVED_E2E: readonly string[] = [
   "editor_dev.e2e.ts",
   "editor_server.e2e.ts",
   "large_coords.e2e.ts",
+  // M18 §17: `deno task soak` starts the DevHost (which starts Vite) for the browser session.
+  "memory.e2e.ts",
   "rooms.e2e.ts",
   "server.e2e.ts",
   "streaming.e2e.ts",
