@@ -1141,6 +1141,17 @@ set and a String Table label:
 The default bindings keep `jump` ← `Touch.ButtonA`, `interact` ← `Touch.ButtonB`; the Gameplay
 Kit binds its attack-like Actions to `Touch.ButtonC` where it defines them.
 
+- Implementation note (templates): §12.1. The Gameplay Kit defines no attack-like Action (a stomp is
+  `jump`), so no engine default binds `Touch.ButtonC` and the default layouts hide button C until a
+  Game binds it. The Starter Templates bind their own Actions instead: the base template `throwToy`
+  ← `Touch.ButtonC` and `dropMarble` ← `Touch.ButtonD`; the Open World starter `toggleBuild` ←
+  `Touch.ButtonC`, `dash` (Build Mode removes) ← `Touch.ButtonD` and `menuRight` (next palette
+  entry) ← `Touch.ButtonE`, keeping the default keyboard and gamepad Bindings. Both pass
+  `input.touchLayouts` that extend `DEFAULT_TOUCH_LAYOUTS` with the extra buttons, and a
+  `game_input_test.ts` checks every Action they need has one button in every Perspective's layout.
+  Build Mode turns the piece with a pinch (`zoom` ← `Touch.Pinch`). The side-scroller and top-down
+  starters use only `jump` and `interact` (A and B).
+
 ### 12.2 Touch Layouts
 
 ```ts

@@ -2,8 +2,8 @@
 
 A game built with ToyArtEngine: a C# server and a Deno + Vite TypeScript client. The starter is a
 small top-down toy that collects marbles on a felt playroom floor, carries and throws toy boxes and
-dodges a toy car, with a HUD counter and a pause Screen. With the Game server the marbles go into
-a server-side inventory that is saved, like the Player's position and the dropped marbles, across
+dodges a toy car, with a HUD counter and a pause Screen. With the Game server the marbles go into a
+server-side inventory that is saved, like the Player's position and the dropped marbles, across
 server restarts.
 
 ## Before you start
@@ -22,15 +22,16 @@ deno task doctor
 dotnet run --project Server    # http://localhost:5000/healthz
 ```
 
-Open http://localhost:5000 (`cd client && deno task dev` does the same). The first build copies the engine into `client/.toyart/engine/` (Client
-Sync) and the server starts the Vite dev server in `client/` and proxies it: saving a file in
-`client/` or `client/content/` updates the running Game. `dotnet run` uses the Development profile
-(`Server/Properties/launchSettings.json`): a generated signing key and the Content Folder
-`client/content/` (`Server/appsettings.Development.json`).
+Open http://localhost:5000 (`cd client && deno task dev` does the same). The first build copies the
+engine into `client/.toyart/engine/` (Client Sync) and the server starts the Vite dev server in
+`client/` and proxies it: saving a file in `client/` or `client/content/` updates the running Game.
+`dotnet run` uses the Development profile (`Server/Properties/launchSettings.json`): a generated
+signing key and the Content Folder `client/content/` (`Server/appsettings.Development.json`).
 
 Controls: WASD / arrows / left stick move, E grabs the nearest toy box (E again puts it down), Q
 throws it, R drops a marble (with the server), Escape / Start pauses. F1 opens the in-game editor
-and F3 toggles the debug overlay in dev builds.
+and F3 toggles the debug overlay in dev builds. On a touch screen a stick moves, A jumps, B grabs, C
+throws and D drops a marble (`client/src/game_input.ts`).
 
 Without the server (no sign-in): `cd client && deno task dev:vite`, then http://localhost:5173.
 
@@ -48,8 +49,8 @@ the ToyArtEngine repository.
 
 Add your own editor panels, field editors, Gizmos and commands as Editor Extensions: list them in
 `client/toyart.project.ts` as `editor: { extensions: [() => import("./editor_ext.tsx")] }` and
-default-export `defineEditorExtension({ name, panels, commands, ... })` from `@toyart/editor` in that
-file. Extension code loads with the editor and never reaches the Game's bundle. Changes to your
+default-export `defineEditorExtension({ name, panels, commands, ... })` from `@toyart/editor` in
+that file. Extension code loads with the editor and never reaches the Game's bundle. Changes to your
 Plugins' Systems and Behaviors reload in place while the editor is open; your unsaved edits stay.
 
 The editor is not in a published build. To ship it to trusted Players, build with
@@ -66,10 +67,10 @@ connection rows (status, Join Code, round-trip time, bytes/s); F2 → Network si
 loss and switches to readable JSON messages. `#join=CODE` in the URL joins a given Room.
 
 Without the server (`deno task dev:vite`) the Game runs offline. Settings live in the Project
-Definition (`multiplayer: { mode, join, replicate, playerPrefab, ... }`; `mode: "off"` disables
-it), in `game.room` for code (`list`, `create`, `join`, `quickJoin`, `leave`), and on the server
-under `ToyArt:Realtime` (`Mode: "SinglePlayer"` for one-Player Rooms). The guide is
-`docs/multiplayer.md` in the ToyArtEngine repository.
+Definition (`multiplayer: { mode, join, replicate, playerPrefab, ... }`; `mode: "off"` disables it),
+in `game.room` for code (`list`, `create`, `join`, `quickJoin`, `leave`), and on the server under
+`ToyArt:Realtime` (`Mode: "SinglePlayer"` for one-Player Rooms). The guide is `docs/multiplayer.md`
+in the ToyArtEngine repository.
 
 In a Room the server places each Player at the Level's spawn point (or where they left off), and
 hands the toy boxes and the car to Players: the Player who grabs a box owns it until they put it
@@ -77,8 +78,8 @@ down or throw it, and one Player drives the car for everyone (the others see it 
 
 ## Game Actions and Rule Handlers
 
-Gameplay that must be fair (who gets a marble, what is in the world) is decided by the server.
-The Game protocol in `protocol/schema.ts` declares it once for both sides:
+Gameplay that must be fair (who gets a marble, what is in the world) is decided by the server. The
+Game protocol in `protocol/schema.ts` declares it once for both sides:
 
 - **Game Actions** a client calls and the server answers: `CollectMarble` and `DropMarble`, each
   with its coded errors (`TOY1001` not in reach, `TOY1002` already collected, `TOY1003` no marbles),
@@ -95,8 +96,8 @@ deno task codegen          # writes src/generated/game_protocol.g.ts, ../Server/
 deno task codegen:check    # fails when a generated file is out of date
 ```
 
-`protocol/protocol.lock.json` records what shipped: append fields and new tags (10000 and up),
-never change or reuse one, or raise `protocolVersion`. The client calls an action with
+`protocol/protocol.lock.json` records what shipped: append fields and new tags (10000 and up), never
+change or reuse one, or raise `protocolVersion`. The client calls an action with
 `game.actions.call(CollectMarble, { stableId })`; the server's **Rule Handlers** live in
 `Server/Rules/` (`CollectMarbleHandler.cs`, `DropMarbleHandler.cs`, `BumpHandler.cs`, the item
 catalog) and are registered in `Server/Rules/ToyGameRules.cs`. A handler runs on its Room's thread,
@@ -107,11 +108,11 @@ repository.
 
 ## Saves
 
-`ToyArt:Persistence:Scope` is `Level` (`Server/appsettings.json`): each Level is a Game World
-saved in the server's SQLite database. The server writes every 10 s and when it stops (Ctrl+C or
-SIGTERM, within 10 s): each Player's position and inventory, and the Game World's Edit Layer
-(the marbles collected and dropped). Joining the Level again after a restart continues where the
-Player left. `Scope: "None"` turns saving off.
+`ToyArt:Persistence:Scope` is `Level` (`Server/appsettings.json`): each Level is a Game World saved
+in the server's SQLite database. The server writes every 10 s and when it stops (Ctrl+C or SIGTERM,
+within 10 s): each Player's position and inventory, and the Game World's Edit Layer (the marbles
+collected and dropped). Joining the Level again after a restart continues where the Player left.
+`Scope: "None"` turns saving off.
 
 ## A generated Level
 
@@ -119,11 +120,11 @@ Player left. `Scope: "None"` turns saving off.
 Recipe `yard.dungeon` (`client/content/recipes/`) makes terrain, a small dungeon of rooms and
 corridors, and trees, rocks, chests and spawn points on the server (Critical Generators in C#);
 every client dresses them with a felt ground and a meadow. Open it with
-http://localhost:5000/?level=level.yard while `dotnet run --project Server` runs; without the
-server it has no ground (TAE9021). In the editor (F1) the Level settings' Generation section
-changes the seed and params live for everyone in the Room. Your own Critical Generators go in
-`Server/` (`AddCriticalGenerator<T>()`); the engine repository's `docs/critical-generators.md`
-explains the rules (integer math only, Golden Hashes).
+http://localhost:5000/?level=level.yard while `dotnet run --project Server` runs; without the server
+it has no ground (TAE9021). In the editor (F1) the Level settings' Generation section changes the
+seed and params live for everyone in the Room. Your own Critical Generators go in `Server/`
+(`AddCriticalGenerator<T>()`); the engine repository's `docs/critical-generators.md` explains the
+rules (integer math only, Golden Hashes).
 
 ## An Open World
 
@@ -134,17 +135,17 @@ the Chunks around its Player: colliders within one Chunk, full detail within thr
 terrain up to six. All Players share one Open World Room (up to 64). Open it with
 http://localhost:5000/?level=level.openworld while the server runs; `game.openWorld` reports Chunks
 and stats, `game.openWorld.editKitPiece` and `editTerrain` let Players build and sculpt (10 edits
-per second each, saved with the Game World), and the editor's Terrain brush (`T`) and World Map
-use the same actions. The engine repository's `docs/open-worlds.md` explains rings, bounds, the
-sea, permissions (`ToyArt:OpenWorld`) and Generator upgrades.
+per second each, saved with the Game World), and the editor's Terrain brush (`T`) and World Map use
+the same actions. The engine repository's `docs/open-worlds.md` explains rings, bounds, the sea,
+permissions (`ToyArt:OpenWorld`) and Generator upgrades.
 
 ## Sound
 
 The Game has audio by default; no code is needed to switch it on. Sound starts with the first click
 or key press (browsers allow nothing earlier). Play a sound from code with
 `game.audio.play("sfx.plink")` (one of the shipped SFX Presets), or from a System with
-`world.resource("audio").play("feel.jump", { entity })` to follow the Style Preset's Audio Feel.
-The `audioSource`, `ambienceZone`, `reverbZone` and `impactSound` Components add sound to a Level.
+`world.resource("audio").play("feel.jump", { entity })` to follow the Style Preset's Audio Feel. The
+`audioSource`, `ambienceZone`, `reverbZone` and `impactSound` Components add sound to a Level.
 
 Adaptive music needs no assets: `game.audio.music.playStyle()` generates a song of the Style
 Preset's Music Style, played by Toy Instruments, and `game.audio.music.intensity = 0.8` brings in
@@ -155,11 +156,11 @@ music, captions and the rest.
 ## Local co-op
 
 Two Players can share one screen: uncomment `localPlayers: { max: 2 }` in
-`client/toyart.project.ts`, and a face button on a second gamepad drops Player 2 in beside Player
-1, with one shared camera (add a `groupCamera` Component to the Level's camera) and a corner panel
-per Player. The pause Screen's Leave button lets Player 2 leave (it is disabled while one Player
-plays). The engine repository's `docs/local-coop.md` explains devices, joining, the Group Camera,
-spawns, HUD panels and recordings.
+`client/toyart.project.ts`, and a face button on a second gamepad drops Player 2 in beside Player 1,
+with one shared camera (add a `groupCamera` Component to the Level's camera) and a corner panel per
+Player. The pause Screen's Leave button lets Player 2 leave (it is disabled while one Player plays).
+The engine repository's `docs/local-coop.md` explains devices, joining, the Group Camera, spawns,
+HUD panels and recordings.
 
 ## Check and test
 
@@ -176,10 +177,10 @@ Player's slot (`axis`, `press`, `hold`), steps Ticks (`step`, `stepSeconds`), fi
 Stable ID (`entity("marble-1")`) and captures events (`events("triggerEntered")`).
 
 The server tests in `Server.Tests/` use `RoomFixture` from the `ToyArtEngine.Testing` package: a
-Room of the playroom Level runs in-process with the Game's own registrations
-(`AddToyGameRules()`), a manual clock and fake Players, so `MarbleRulesTests.cs` joins Players,
-moves them and calls `CollectMarble` and `DropMarble` as clients would, in milliseconds. The guide
-is `docs/game-testing.md` in the ToyArtEngine repository.
+Room of the playroom Level runs in-process with the Game's own registrations (`AddToyGameRules()`),
+a manual clock and fake Players, so `MarbleRulesTests.cs` joins Players, moves them and calls
+`CollectMarble` and `DropMarble` as clients would, in milliseconds. The guide is
+`docs/game-testing.md` in the ToyArtEngine repository.
 
 ## Publish
 
@@ -189,8 +190,8 @@ dotnet publish Server -c Release -r linux-x64    # or win-x64, osx-arm64, ...
 
 Publishing builds the client (`deno task build` in `client/`) and embeds `client/dist/` in one
 Native AOT binary that serves the Game. Outside Development the server needs
-`TOYART__AUTH__SIGNINGKEY` (a base64 key of at least 32 bytes) and stops at startup with
-**TAE8501** without one.
+`TOYART__AUTH__SIGNINGKEY` (a base64 key of at least 32 bytes) and stops at startup with **TAE8501**
+without one.
 
 ## Layout
 
