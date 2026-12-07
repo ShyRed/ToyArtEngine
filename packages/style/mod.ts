@@ -112,3 +112,34 @@ export { styleErrors } from "./src/style_errors.ts";
 export { styleInfo } from "./src/package_info.ts";
 export type { ColorVisionMode } from "./src/accessibility/color_vision_mode.ts";
 export { COLOR_VISION_MODES } from "./src/accessibility/color_vision_mode.ts";
+// M18 §13.2 (A11Y-02): Signal Slots, the Colour Vision Layers and their check (TAE4014).
+export type {
+  SignalPaletteSlot,
+  SignalPlayerColor,
+  SignalSlot,
+  SignalUiColor,
+} from "./src/accessibility/signal_slots.ts";
+export {
+  GROUND_SLOTS,
+  SIGNAL_PALETTE_SLOTS,
+  SIGNAL_PLAYER_COLORS,
+  SIGNAL_SLOTS,
+  SIGNAL_UI_COLORS,
+} from "./src/accessibility/signal_slots.ts";
+export type {
+  ActiveColorVisionMode,
+  ColorVisionLayerId,
+} from "./src/accessibility/color_vision_layers.ts";
+export {
+  COLOR_VISION_LAYER_PRIORITY,
+  COLOR_VISION_LAYERS,
+  colorVisionLayerId,
+  registerColorVisionLayers,
+} from "./src/accessibility/color_vision_layers.ts";
+export type { ColorVisionProblem } from "./src/checks/color_vision_check.ts";
+export {
+  assertColorVisionSafe,
+  colorVisionError,
+  colorVisionProblems,
+} from "./src/checks/color_vision_check.ts";
+export type { SimulatedColorVision } from "./src/checks/color_vision.ts";

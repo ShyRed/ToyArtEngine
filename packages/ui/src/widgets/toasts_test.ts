@@ -11,7 +11,7 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import type { FakeUiElement } from "../testing/fake_dom.ts";
 import { advanceFrames } from "../testing/ui_test_kit.ts";
 import { createScreenTestUi } from "../screens/screen_test_support.ts";
-import { MAX_VISIBLE_TOASTS, toastDuration } from "./toasts.ts";
+import { MAX_VISIBLE_TOASTS, TOAST_ICONS, toastDuration } from "./toasts.ts";
 
 const visibleTexts = (slot: FakeUiElement) => slot.children.map((child) => child.textContent);
 
@@ -150,8 +150,31 @@ Deno.test("DOM: a .toy-toast.toy-panel with the kind class, localized key text; 
       toast.querySelector("[data-toy-text]")!.getAttribute("data-toy-text"),
       "toast.saved",
     );
-    assertEquals(toast.textContent, "Saved");
+    assertEquals(toast.querySelector("[data-toy-text]")!.textContent, "Saved");
     assertEquals([slot.getAttribute("role"), slot.getAttribute("aria-live")], [null, null]);
+  } finally {
+    test.game.stop();
+  }
+});
+
+Deno.test("A11Y-02: success, warning and danger toasts show an icon (✓, !, ×); info shows none", () => {
+  const test = createScreenTestUi();
+  try {
+    const { game, ui } = test;
+    for (const kind of ["info", "success", "warning", "danger"] as const) {
+      ui.toasts.show({ text: kind, kind });
+    }
+    game.advance(0.01);
+    const slot = ui.slot("toast") as FakeUiElement;
+    const icons = slot.children.map((toast) => {
+      const icon = toast.querySelector(".toy-toast__icon");
+      if (icon !== null) assertEquals(icon.getAttribute("aria-hidden"), "true");
+      return icon?.textContent ?? null;
+    });
+    assertEquals(icons.slice(0, 3), [null, "✓", "!"]);
+    assertEquals(TOAST_ICONS, { success: "✓", warning: "!", danger: "×" });
+    advanceFrames(game, 40, 0.1);
+    assertEquals(slot.children[0]?.querySelector(".toy-toast__icon")?.textContent, "×");
   } finally {
     test.game.stop();
   }

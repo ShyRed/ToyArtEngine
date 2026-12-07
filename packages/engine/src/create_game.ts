@@ -245,6 +245,11 @@ function attachGameServices(
     style: world.resource("style"),
     renderer,
     qualityFromUrl,
+    // M18 §3: Game Speed, Jump Assist, and (once createGame linked the handle) aim assist, the
+    // frame rate cap and the Room status.
+    time: world.resource("time"),
+    physics: world.resource("physics"),
+    gameLink: world.resource("gameLink"),
     // M14 §15: Bus volumes and mono, subtitles and Sound Cue Indicators (when audio is available).
     ...wiring.audio.settingsTargets(world),
   });

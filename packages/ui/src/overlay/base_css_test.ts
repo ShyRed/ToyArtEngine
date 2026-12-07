@@ -98,10 +98,15 @@ Deno.test("safe areas, gutters and the HUD grid of §4.4", () => {
 
 Deno.test("touch targets, bold large button labels, the focus ring and wrapping text", () => {
   assert(BASE_CSS.includes("min-width: max(44px, var(--toy-touch-min))"));
-  assert(BASE_CSS.includes("min-height: max(44px, var(--toy-touch-min), 2.75rem)"));
+  assert(
+    BASE_CSS.includes(
+      "min-height: max(44px, var(--toy-touch-min), calc(2.75rem * var(--toy-text-scale)))",
+    ),
+  );
   assert(BASE_CSS.includes("--toy-touch-min: 48px;"));
   assert(
-    BASE_CSS.includes("font-weight: 700;") && BASE_CSS.includes("font-size: max(20px, 1.25rem);"),
+    BASE_CSS.includes("font-weight: 700;") &&
+      BASE_CSS.includes("font-size: calc(max(20px, 1.25rem) * var(--toy-text-scale));"),
   );
   assert(
     BASE_CSS.includes(
@@ -109,8 +114,16 @@ Deno.test("touch targets, bold large button labels, the focus ring and wrapping 
     ),
   );
   assert(BASE_CSS.includes("overflow-wrap: anywhere;") && BASE_CSS.includes("hyphens: auto;"));
-  assert(BASE_CSS.includes("--toy-text-min: calc(max(16px, 1rem) + var(--toy-text-boost));"));
-  assert(BASE_CSS.includes("--toy-text-min: calc(max(18px, 1.125rem) + var(--toy-text-boost));"));
+  assert(
+    BASE_CSS.includes(
+      "--toy-text-min: calc(max(16px, 1rem) * var(--toy-text-scale) + var(--toy-text-boost));",
+    ),
+  );
+  assert(
+    BASE_CSS.includes(
+      "--toy-text-min: calc(max(18px, 1.125rem) * var(--toy-text-scale) + var(--toy-text-boost));",
+    ),
+  );
   assertEquals(BASE_CSS.includes("innerHTML"), false);
 });
 

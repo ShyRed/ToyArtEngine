@@ -19,6 +19,7 @@ import {
   type TickTime,
   type Vec3,
 } from "@toyart/core";
+import { DEFAULT_PHYSICS_ASSISTS, type PhysicsAssists } from "../assists.ts";
 import type { CharacterJumped, CharacterLanded } from "../character_events.ts";
 import { CharacterController } from "../components/character_controller.ts";
 import { CharacterIntent } from "../components/character_intent.ts";
@@ -52,6 +53,8 @@ export interface PhysicsTestCharacterOptions {
   readonly sideScroller?: boolean;
   /** Height of the fake's ground plane. Default 0; -Infinity for none. */
   readonly groundY?: number;
+  /** Window scales (Jump Assist, M18 §13.6). Default: none. */
+  readonly assists?: Readonly<PhysicsAssists>;
 }
 
 /** A box spec for {@link PhysicsTestCharacter.addBox}. */
@@ -105,6 +108,7 @@ export class PhysicsTestCharacter {
       time: this.time as TickTime,
       dt: this.fixedDelta,
       sideScroller: options.sideScroller ?? false,
+      assists: options.assists ?? DEFAULT_PHYSICS_ASSISTS,
       events: {
         emit(name: "characterLanded" | "characterJumped", payload: unknown) {
           events.push({ name, payload } as PhysicsTestCharacterEvent);

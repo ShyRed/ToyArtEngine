@@ -88,6 +88,11 @@ export interface SettingsStoreInternal extends SettingsStore {
    */
   flushToStorage(): void;
   /**
+   * Resolves when the lazily applied parts of the last change are in place (M18: the Colour Vision
+   * Layer loads on first use). Tests and automation await it.
+   */
+  settled(): Promise<void>;
+  /**
    * Applies the Account's copy of the settings document (M06 §13.3): the same read pipeline as a
    * local load, then applied and marked for local write-back; true when adopted. Unusable text
    * changes nothing, logs TAE8004 and returns false.
@@ -276,6 +281,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       }
     },
     flushToStorage,
+    settled: () => applier?.settled() ?? Promise.resolve(),
     adopt(text) {
       const read = readAccountSettings(text, value);
       if ("reason" in read) {
