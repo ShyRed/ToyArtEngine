@@ -12,6 +12,8 @@ import type { Vec3 } from "@toyart/core";
 import type { HeadlessGame } from "../../../mod.ts";
 import { kitPlugins } from "../kit_plugin.ts";
 import { capture, goOnline, kitGame } from "../combat/kit_test_support.ts";
+import { PRUNE_EVERY_TICKS } from "../prune_despawned.ts";
+import { enemiesRuntimeOf } from "./enemies_state.ts";
 
 function enemiesGame(): HeadlessGame {
   return kitGame([kitPlugins.combat({ hitStopMs: 0 }), kitPlugins.enemies()]);
@@ -67,6 +69,21 @@ Deno.test("a patroller chases a Player Character in range on its lane only", () 
     hero.transform.position.z = 2; // another lane
     game.step(1);
     assertEquals(enemy.characterIntent.move.x, 0.5, "back to patrolling toward pointB");
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("patrol homes of despawned patrollers are pruned", () => {
+  const game = enemiesGame();
+  try {
+    const enemy = spawnPatroller(game);
+    game.step(1);
+    const homes = enemiesRuntimeOf(game.world).homes;
+    assert(homes.has(enemy.id));
+    game.world.despawn(enemy);
+    game.step(PRUNE_EVERY_TICKS + 1);
+    assertEquals(homes.has(enemy.id), false);
   } finally {
     game.stop();
   }

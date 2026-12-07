@@ -24,6 +24,7 @@ import { isOnline, kitSimulatesHere } from "../kit_simulates_here.ts";
 import { addToLocalTally, hideCollectible, showCollectible } from "./collectible_visibility.ts";
 import { type PickupsRuntime, pickupsRuntimeOf, recordOf } from "./pickups_state.ts";
 import { sendPickUp } from "./pickup_online.ts";
+import { pruneDespawnedEvery } from "../prune_despawned.ts";
 
 type Player = EntityWith<"playerInput" | "transform">;
 type Collectible = EntityWith<"collectible" | "transform">;
@@ -128,7 +129,10 @@ function collect(
     runtime.respawning.push(entity.id);
     return;
   }
-  runtime.records.delete(entity.id);
+  // The despawn is flushed at the end of the phase: until then the Entity is still in the query
+  // and in later trigger events, so its record stays (inactive) and a second collect returns.
+  record.inactive = true;
+  runtime.awaitingDespawn.push(entity.id);
   world.despawn(entity);
 }
 
@@ -147,6 +151,8 @@ function respawnDue(
     runtime.records.delete(confirmed[i]);
     confirmed.splice(i, 1);
   }
+  // Collectibles despawned by a Level load or Game code leave their records behind.
+  pruneDespawnedEvery(world, runtime.records, runtime, time.tick);
   const queue = runtime.respawning;
   for (let i = queue.length - 1; i >= 0; i--) {
     const id = queue[i];

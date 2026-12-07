@@ -12,6 +12,8 @@ import { GameActionError } from "@toyart/net";
 import { createItemsPlugin } from "../items/items_plugin.ts";
 import { kitPlugins } from "../kit_plugin.ts";
 import { capture, enterTrigger, goOnline, kitGame, settle } from "../combat/kit_test_support.ts";
+import { PRUNE_EVERY_TICKS } from "../prune_despawned.ts";
+import { pickupsRuntimeOf } from "./pickups_state.ts";
 
 Deno.test("offline, touching a collectible collects it: tally, event, burst, despawn", () => {
   const game = kitGame([kitPlugins.pickups(), createItemsPlugin()]);
@@ -39,6 +41,50 @@ Deno.test("offline, touching a collectible collects it: tally, event, burst, des
     game.step(1);
     assertEquals(world.get(far.id), undefined, "a sensor enter collects too");
     assertEquals(world.resource("kitItems").count("gem"), 1);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("a collectible is collected once in a Tick: trigger plus radius, two triggers", () => {
+  const game = kitGame([kitPlugins.pickups(), createItemsPlugin()]);
+  try {
+    const world = game.world;
+    const hero = world.spawn({ transform: {}, playerInput: { slot: 0 } });
+    const other = world.spawn({ transform: { position: { x: 30, y: 0, z: 0 } }, playerInput: {} });
+    const coin = world.spawn({
+      transform: { position: { x: 0.5, y: 0, z: 0 } },
+      collectible: { item: "coin", magnetRadiusM: 0 },
+    });
+    const gem = world.spawn({
+      transform: { position: { x: 15, y: 0, z: 0 } },
+      collectible: { item: "gem", magnetRadiusM: 0 },
+    });
+    const collected = capture(game, "itemCollected");
+    enterTrigger(game, coin.id, hero.id); // and the hero is within its collectRadiusM
+    enterTrigger(game, gem.id, hero.id);
+    enterTrigger(game, gem.id, other.id);
+    game.step(1);
+    assertEquals(collected.poll().map((event) => event.item).sort(), ["coin", "gem"]);
+    assertEquals(world.resource("kitItems").count("coin"), 1);
+    assertEquals(world.resource("kitItems").count("gem"), 1);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("records of collectibles despawned by Game code are pruned", () => {
+  const game = kitGame([kitPlugins.pickups()]);
+  try {
+    const world = game.world;
+    world.spawn({ transform: { position: { x: 50, y: 0, z: 0 } }, playerInput: {} });
+    const coin = world.spawn({ transform: {}, collectible: { item: "coin" } });
+    game.step(1);
+    const records = pickupsRuntimeOf(world).records;
+    assert(records.has(coin.id), "the magnet made a record");
+    world.despawn(coin);
+    game.step(PRUNE_EVERY_TICKS + 1);
+    assertEquals(records.has(coin.id), false);
   } finally {
     game.stop();
   }

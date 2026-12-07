@@ -17,6 +17,8 @@ export interface EnemiesRuntime {
   readonly stomps: EntityId[];
   /** The Tick `stomps` belongs to. */
   stompTick: number;
+  /** The Tick `homes` was last swept of despawned Entities. */
+  prunedTick: number;
 }
 
 const runtimes = new WeakMap<World, EnemiesRuntime>();
@@ -25,7 +27,7 @@ const runtimes = new WeakMap<World, EnemiesRuntime>();
 export function enemiesRuntimeOf(world: World): EnemiesRuntime {
   let runtime = runtimes.get(world);
   if (runtime === undefined) {
-    runtime = { homes: new Map(), stomps: [], stompTick: -1 };
+    runtime = { homes: new Map(), stomps: [], stompTick: -1, prunedTick: 0 };
     runtimes.set(world, runtime);
   }
   return runtime;

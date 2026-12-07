@@ -18,6 +18,7 @@ import type { CollisionLayer, PhysicsWorld } from "@toyart/physics";
 import { kitSimulatesHere } from "../kit_simulates_here.ts";
 import { enemiesRuntimeOf } from "./enemies_state.ts";
 import { isRemotePlayerCharacter } from "../player_characters.ts";
+import { pruneDespawnedEvery } from "../prune_despawned.ts";
 import { scratchVec3 } from "../combat/scratch_vec3.ts";
 
 /** Distance to a patrol point that counts as reached (m). */
@@ -63,9 +64,12 @@ export const patrolSystem = defineSystem({
   doc:
     "Walks patrol Entities between their two points, turning at points, ledges and walls, and chases a Player Character in range.",
   run(world, ctx) {
+    const runtime = enemiesRuntimeOf(world);
+    const homes = runtime.homes;
+    // Patrollers despawned by a Level load or Game code leave their homes behind.
+    pruneDespawnedEvery(world, homes, runtime, ctx.time.tick);
     const patrollers = ctx.queries.patrollers.entities;
     if (patrollers.length === 0) return;
-    const homes = enemiesRuntimeOf(world).homes;
     const physics = physicsOf(world);
     const players = ctx.queries.players.entities;
     for (let i = 0; i < patrollers.length; i++) {

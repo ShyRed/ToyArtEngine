@@ -52,6 +52,8 @@ export interface PickupsRuntime {
   readonly awaitingDespawn: EntityId[];
   /** The `ItemPickedUp` subscription of the linked Game. */
   readonly subscriptions: LinkedSubscriptions;
+  /** The Tick `records` was last swept of despawned Entities. */
+  prunedTick: number;
 }
 
 const runtimes = new WeakMap<World, PickupsRuntime>();
@@ -66,6 +68,7 @@ export function pickupsRuntimeOf(world: World): PickupsRuntime {
       respawning: [],
       awaitingDespawn: [],
       subscriptions: new LinkedSubscriptions(),
+      prunedTick: 0,
     };
     runtimes.set(world, runtime);
   }
