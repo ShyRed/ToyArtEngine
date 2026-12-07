@@ -23,6 +23,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/release.yml"
+      - ".github/actions/install-playwright/**"
       - "tools/release/**"
       - "tools/template/**"
       - "templates/ToyArtEngine.Templates.csproj"
@@ -146,8 +147,9 @@ jobs:
         with:
           global-json-file: global.json
 
+      # Chromium and its apt packages, cached (.github/actions/install-playwright).
       - name: Install the Playwright Chromium build (and its system libraries)
-        run: deno task e2e:install
+        uses: ./.github/actions/install-playwright
 
       - name: Download the packages
         uses: actions/download-artifact@v8
@@ -207,8 +209,9 @@ jobs:
         with:
           global-json-file: global.json
 
+      # Chromium and its apt packages, cached (.github/actions/install-playwright).
       - name: Install the Playwright Chromium build (and its system libraries)
-        run: deno task e2e:install
+        uses: ./.github/actions/install-playwright
 
       # No NuGet cache: template:smoke restores the Game into its own empty NUGET_PACKAGES, so
       # every package comes from the staging feed or nuget.org.
