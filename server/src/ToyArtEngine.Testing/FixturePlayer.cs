@@ -11,6 +11,9 @@ namespace ToyArtEngine.Testing;
 /// </summary>
 public sealed class FixturePlayer
 {
+    /// <summary>The most Ticks one <see cref="MoveTo"/> walks (about 3.6 km at 20 Hz and the default speed check).</summary>
+    private const int MaxMoveSteps = 1000;
+
     private readonly RoomFixture _fixture;
     private uint _clientSeq;
     private int _rttMs;
@@ -60,12 +63,32 @@ public sealed class FixturePlayer
     /// <summary>The fake connection.</summary>
     internal FixtureClient Client { get; }
 
-    /// <summary>Moves the Player Character to a World Position as an owned update the Room accepts, and ticks once.</summary>
+    /// <summary>
+    /// Walks the Player Character to a World Position with owned updates the Room accepts: a straight
+    /// line in steps the speed check allows, one Tick per step (one Tick for a short move or an
+    /// unplaced Character), so a long move lets Tick time pass.
+    /// </summary>
     /// <param name="position">The World Position in metres.</param>
+    /// <exception cref="InvalidOperationException">The Room corrected a step (for example a move beyond <c>Validation:MaxAltitude</c>); the Character stays where the Room put it.</exception>
     public void MoveTo(Vector3d position)
     {
-        PostMove(position);
-        _fixture.Tick();
+        var start = _fixture.NativeRoom.Entities.TryGetValue(CharacterNetId, out var character) ? _fixture.NativeRoom.PositionOf(character) : null;
+        var stepM = _fixture.MoveStepMeters;
+        var steps = start is { } from && stepM > 0 && double.IsFinite(stepM)
+            ? (int)Math.Clamp(Math.Ceiling(from.DistanceTo(position) / stepM), 1, MaxMoveSteps)
+            : 1;
+        var corrections = Corrections();
+        for (var step = 1; step <= steps; step++)
+        {
+            var target = start is { } origin && step < steps ? Lerp(origin, position, (double)step / steps) : position;
+            PostMove(target);
+            _fixture.Tick();
+            if (Corrections() > corrections)
+            {
+                var reason = Client.Messages.OfType<Correction>().Last(correction => correction.NetId == CharacterNetId).Reason;
+                throw new InvalidOperationException($"The Room corrected Player {PlayerId}'s move to ({target.X}, {target.Y}, {target.Z}) ({reason}); the Character did not reach ({position.X}, {position.Y}, {position.Z}).");
+            }
+        }
     }
 
     /// <summary>Every payload of <paramref name="gameEvent"/> this Player received so far, in order.</summary>
@@ -83,6 +106,12 @@ public sealed class FixturePlayer
     /// <returns>Whether the Room lists this Player as its Owner.</returns>
     public bool Owns(uint netId) =>
         _fixture.NativeRoom.Entities.TryGetValue(netId, out var entity) && entity.OwnerPlayerId == PlayerId;
+
+    private static Vector3d Lerp(Vector3d from, Vector3d to, double t) =>
+        new(from.X + ((to.X - from.X) * t), from.Y + ((to.Y - from.Y) * t), from.Z + ((to.Z - from.Z) * t));
+
+    /// <summary>The Corrections of the Player Character received so far.</summary>
+    private int Corrections() => Client.Messages.OfType<Correction>().Count(correction => correction.NetId == CharacterNetId);
 
     /// <summary>Posts an owned update of the Player Character at <paramref name="position"/> (no Tick).</summary>
     internal void PostMove(Vector3d position)

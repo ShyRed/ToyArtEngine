@@ -50,6 +50,22 @@ public sealed class RoomFixtureTests : IDisposable
     }
 
     [Fact]
+    public async Task MoveToWalksALongWayInStepsTheRoomAcceptsAndThrowsWhenCorrected()
+    {
+        await using var fixture = await Start();
+        var player = fixture.Join("Ada"); // At (5, 0, 7).
+        var tick = fixture.ServerTick;
+
+        player.MoveTo(new Vector3d(45, 0, 7)); // 40 m: far beyond one Tick's speed allowance.
+
+        Assert.Equal(45, player.Player.CharacterPosition!.Value.X, 2);
+        Assert.True(fixture.ServerTick - tick > 1, "a long move walks over several Ticks");
+        var error = Assert.Throws<InvalidOperationException>(() => player.MoveTo(new Vector3d(45, 1e7, 7)));
+        Assert.Contains("corrected", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, player.Player.CharacterPosition!.Value.Y, 2);
+    }
+
+    [Fact]
     public async Task AGameActionAnswersItsCallerAndItsEventReachesEveryMember()
     {
         await using var fixture = await Start(engine => engine
