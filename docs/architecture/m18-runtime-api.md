@@ -1585,6 +1585,23 @@ readonly flashStats: FlashStats;
 - `deno task bench:accept <artifact.json…>` writes the artifacts' ratios into `budgets.json`
   `benchmarks` (several artifacts: the median per id). Baselines come from the CI `bench` job's
   artifact (`bench-results`), never from a developer machine.
+- Implementation note (fix): §15.1. A bench that throws (`deno bench --json` exits 1 but still
+  prints the report, the bench without an `ok` result) fails `bench:check` with TAE9717, and so
+  does a baseline in `budgets.json` whose bench did not run (renamed, deleted or crashed); a stale
+  baseline is removed by accepting new baselines. Server baselines are not expected when the
+  server benches were skipped, nor baselines outside `--filter`.
+- Implementation note (fix): §15.1. `--filter <substring>` is a literal substring of the bench id
+  `<path>#<name>`, not a regular expression: bench files whose path contains it run whole, the
+  other bench files run only the benches whose name contains it (`deno bench --filter` matches
+  names only). A filter that matches no bench fails instead of passing with zero benches.
+- Implementation note (fix): §15.1, §15.3, §19. Open step before M18 is done: `budgets.json`
+  `benchmarks` is still empty, so until baselines are accepted every bench only warns (TAE9719)
+  and the "> 10 % benchmark regression fails CI" criterion is not enforced; only the absolute
+  server limits can fail the `bench` job. The baselines are accepted with `deno task bench:accept`
+  from the `bench-results` artifact of the first green CI runs of the integrated branch (never a
+  developer machine). The `bundles` baselines date from before integration and before the
+  realtime codec moved behind `import()`; they are re-accepted with `deno task perf:accept` on the
+  final integrated build, as §2.3 requires.
 
 ### 15.2 Server benchmarks
 
@@ -1694,6 +1711,11 @@ failures exit 2 with TAE9721.
 
 - Implementation note (s): §16.3. The warm-up excluded from the gates is min(60 s, half the run),
   so a one-minute smoke soak still has samples to judge.
+- Implementation note (fix): §16.3. The run's clock (`tools/soak/soak_clock.ts`) starts after the
+  bots joined and the browser session is up (joined and its first heap sample taken; that sample
+  is at 0 s), not before the browser starts. The warm-up, `--minutes`, the report's `durationS`
+  and the 25 % growth reference all count from there, so a slow browser join (a throttled phone)
+  neither uses up the warm-up nor moves the heap reference onto the join.
 - Implementation note (s): §16.3. A desync round compares A's latest Snapshot position of B with
   the positions B sent in the window [T − 3 s, T + 0.5 s] of estimated server time T. A pair in
   which A has not seen B yet (B outside A's interest) is recorded with a null distance and
@@ -1754,6 +1776,12 @@ New e2e shards in `ci.yml`: `firefox`, `webkit` (each installs its browser), `we
 `mobile`, `perf-e2e` (frame_budget, load_budget, device_loss, flash_limiter, accessibility) and
 `memory` (with .NET). `e2e_shards_test.ts` stays green. The `install-playwright` action gains a
 `browsers` input (default `chromium`).
+
+- Implementation note (fix): §17 `memory.e2e.ts`. The `memory` shard is two shards,
+  `memory-desktop` and `memory-mobile`, each running one browser session
+  (`TOYART_E2E_MEMORY_BROWSER=desktop|mobile`; unset runs both locally). Each session is a whole
+  `deno task soak` (DevHost start, Vite cold start, a browser join of up to 180 s, the 2-minute
+  run), so both in one job would risk the 10-minute `timeout-minutes`.
 
 - Implementation note (q): §17 `mobile.e2e.ts`. "A jumps" runs in `platformerCourse`, since
   `topdownYard` has jumping off; the layout customisation writes `input.touchLayout` through
