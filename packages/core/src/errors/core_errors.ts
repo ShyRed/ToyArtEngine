@@ -206,6 +206,16 @@ export const coreErrorTemplates = {
     why: () => "The time scale must be a number from 0 to 4 inclusive.",
     fix: () => "Clamp the scale to 0..4; use pause() to stop Ticks while Frames keep running.",
   }),
+  assistScaleOutOfRange: errorTemplate<{ scale: number }>()({
+    code: "TAE1116",
+    title: "Assist time scale out of range",
+    level: "error",
+    what: (p) => `time.assistScale = ${p.scale}.`,
+    why: () =>
+      "The Game Speed assist (A11Y-07) slows the Game to 50-100 %: assistScale must be a number from 0.5 to 1.",
+    fix: () =>
+      "Set a value in 0.5..1 (the settings applier uses accessibility.gameSpeed); use setScale() for other time scales.",
+  }),
   systemFailed: errorTemplate<{ system: string; phase: string; tick: number; cause: unknown }>()({
     code: "TAE1107",
     title: "System failed",

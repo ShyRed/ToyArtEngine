@@ -67,6 +67,8 @@ async function backendWithCamera(options: { shakeScale: number }) {
     nodeBuilds: 0,
     pipelinesCreated: 0,
     materials: 0,
+    gpuMs: null,
+    scale: 1,
     generated: {
       batches: 0,
       instances: 0,
@@ -153,7 +155,13 @@ Deno.test("render plugin: shakeScale is 0 with prefers-reduced-motion, 1 without
 Deno.test("render plugin: renderer.models reads the backend's model slot counts (zeros before start, M04 §12.7)", () => {
   const plugin = createRenderPlugin({ mode: "browser" });
   const renderer = plugin.renderer!;
-  assertEquals(renderer.models, { static: 0, skinned: 0, placeholders: 0, loading: 0 });
+  assertEquals(renderer.models, {
+    static: 0,
+    skinned: 0,
+    placeholders: 0,
+    loading: 0,
+    skinnedSampled: 0,
+  });
   const counts = { static: 1, skinned: 2, placeholders: 1, loading: 3 };
   (renderer as unknown as { backendInstance: unknown }).backendInstance = { models: () => counts };
   assertEquals(renderer.models, counts);

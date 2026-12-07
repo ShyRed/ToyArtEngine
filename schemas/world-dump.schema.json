@@ -655,6 +655,33 @@
               "steppedAtTick"
             ]
           },
+          "assistTarget": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "An Assist Target: sticky aim slows the look Axis near it and auto-face turns toward the nearest one (highest weight first).",
+            "properties": {
+              "weight": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Priority 0..10; the highest weight wins before distance.",
+                    "maximum": 10,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "weight"
+            ]
+          },
           "atSpawnPoint": {
             "type": "object",
             "additionalProperties": false,

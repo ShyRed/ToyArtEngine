@@ -120,7 +120,13 @@ export interface RenderBackend {
    */
   setResolutionScale?(scale: number): void;
   /** glTF model slot counts (a fresh object; `renderInfo().models`, M04 §12.7). */
-  models(): { static: number; skinned: number; placeholders: number; loading: number };
+  models(): {
+    static: number;
+    skinned: number;
+    placeholders: number;
+    loading: number;
+    skinnedSampled: number;
+  };
   /** The three module and renderer the Asset loaders use (M04 §12.2). */
   assetContext(): RenderAssetContext;
   /** Since M08: View Override, editor layer, hide and lock, selection outline (§6.3, §8.1, §15.3). */

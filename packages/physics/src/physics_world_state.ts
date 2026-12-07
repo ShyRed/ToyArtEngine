@@ -7,6 +7,7 @@
  * @module
  */
 
+import { DEFAULT_PHYSICS_ASSISTS, type PhysicsAssists } from "./assists.ts";
 import {
   coreErrors,
   getLogger,
@@ -74,6 +75,7 @@ export class PhysicsWorldState implements PhysicsWorld {
   readonly layerTable: LayerTable;
   readonly gravity: Vec3;
   debugView = false;
+  assists: PhysicsAssists = DEFAULT_PHYSICS_ASSISTS;
   readonly stats: MutableStats = {
     bodies: 0,
     awakeBodies: 0,

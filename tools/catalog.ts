@@ -34,6 +34,15 @@ import { kitErrorTemplates } from "../packages/engine/src/kit/kit_errors.ts";
 import { navErrorTemplates } from "../packages/world/src/nav/nav_errors.ts";
 import { decalErrorTemplates } from "../packages/render/src/decals/decal_errors.ts";
 import { controlErrorTemplates } from "../packages/ui/src/widgets/control_errors.ts";
+import { deviceLossErrorTemplates } from "../packages/render/src/backend/device_loss/device_loss_errors.ts";
+import { qualityStepErrorTemplates } from "../packages/render/src/backend/quality/quality_step_errors.ts";
+import { touchErrorTemplates } from "../packages/input/src/touch/touch_errors.ts";
+import { toggleActionsErrorTemplates } from "../packages/input/src/toggle_actions_errors.ts";
+import { colorVisionErrorTemplates } from "../packages/style/src/accessibility/color_vision_errors.ts";
+import { platformErrorTemplates } from "../packages/engine/src/platform/platform_errors.ts";
+import { frameRateErrorTemplates } from "../packages/engine/src/frame_rate/frame_rate_errors.ts";
+import { targetAssistErrorTemplates } from "../packages/engine/src/touch/target_assist_errors.ts";
+import { gameSpeedErrorTemplates } from "../packages/engine/src/settings/game_speed_errors.ts";
 import type { RecipeDocument } from "@toyart/procgen";
 import {
   installGenerators,
@@ -68,6 +77,16 @@ const CATALOG_OPTIONS: EngineCatalogOptions = {
     { pkg: "world", templates: navErrorTemplates },
     { pkg: "render", templates: decalErrorTemplates },
     { pkg: "ui", templates: controlErrorTemplates },
+    // M18 §2.3: catalogs next to the code that raises them (kept out of the eager catalogs).
+    { pkg: "render", templates: deviceLossErrorTemplates },
+    { pkg: "render", templates: qualityStepErrorTemplates },
+    { pkg: "input", templates: touchErrorTemplates },
+    { pkg: "input", templates: toggleActionsErrorTemplates },
+    { pkg: "style", templates: colorVisionErrorTemplates },
+    { pkg: "engine", templates: platformErrorTemplates },
+    { pkg: "engine", templates: frameRateErrorTemplates },
+    { pkg: "engine", templates: targetAssistErrorTemplates },
+    { pkg: "engine", templates: gameSpeedErrorTemplates },
   ],
 };
 

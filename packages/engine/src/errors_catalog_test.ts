@@ -37,6 +37,15 @@ import { kitErrorTemplates } from "./kit/kit_errors.ts";
 import { navErrorTemplates } from "../../world/src/nav/nav_errors.ts";
 import { decalErrorTemplates } from "../../render/src/decals/decal_errors.ts";
 import { controlErrorTemplates } from "../../ui/src/widgets/control_errors.ts";
+import { deviceLossErrorTemplates } from "../../render/src/backend/device_loss/device_loss_errors.ts";
+import { qualityStepErrorTemplates } from "../../render/src/backend/quality/quality_step_errors.ts";
+import { touchErrorTemplates } from "../../input/src/touch/touch_errors.ts";
+import { toggleActionsErrorTemplates } from "../../input/src/toggle_actions_errors.ts";
+import { colorVisionErrorTemplates } from "../../style/src/accessibility/color_vision_errors.ts";
+import { platformErrorTemplates } from "./platform/platform_errors.ts";
+import { frameRateErrorTemplates } from "./frame_rate/frame_rate_errors.ts";
+import { targetAssistErrorTemplates } from "./touch/target_assist_errors.ts";
+import { gameSpeedErrorTemplates } from "./settings/game_speed_errors.ts";
 
 /** Package -> its catalog and the code prefix its codes must start with. */
 const CATALOGS: readonly {
@@ -99,6 +108,17 @@ const TOOL_CATALOGS: readonly {
   { pkg: "world/nav", prefix: /^TAE76\d\d$/, templates: navErrorTemplates },
   { pkg: "render/decals", prefix: /^TAE2\d{3}$/, templates: decalErrorTemplates },
   { pkg: "ui/controls", prefix: /^TAE94\d\d$/, templates: controlErrorTemplates },
+  // M18 §2.3, §18: the M18 runtime codes live in catalogs next to the code that raises them, so
+  // the eager bundle carries only the text of codes that eager code raises.
+  { pkg: "render/deviceLoss", prefix: /^TAE20\d\d$/, templates: deviceLossErrorTemplates },
+  { pkg: "render/quality", prefix: /^TAE20\d\d$/, templates: qualityStepErrorTemplates },
+  { pkg: "input/touch", prefix: /^TAE30\d\d$/, templates: touchErrorTemplates },
+  { pkg: "input/toggleActions", prefix: /^TAE30\d\d$/, templates: toggleActionsErrorTemplates },
+  { pkg: "style/colorVision", prefix: /^TAE40\d\d$/, templates: colorVisionErrorTemplates },
+  { pkg: "engine/platform", prefix: /^TAE90[45]\d$/, templates: platformErrorTemplates },
+  { pkg: "engine/frameRate", prefix: /^TAE904\d$/, templates: frameRateErrorTemplates },
+  { pkg: "engine/targetAssist", prefix: /^TAE904\d$/, templates: targetAssistErrorTemplates },
+  { pkg: "engine/gameSpeed", prefix: /^TAE904\d$/, templates: gameSpeedErrorTemplates },
 ];
 
 const allTemplates = [...CATALOGS, ...TOOL_CATALOGS].flatMap(({ pkg, templates }) =>

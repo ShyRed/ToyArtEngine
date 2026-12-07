@@ -55,7 +55,21 @@ export interface QualitySettings {
   readonly decorDensity: number;
   /** Multiplies LAYER_CULL_DISTANCE.decor. */
   readonly drawDistanceScale: number;
+  /**
+   * Since M18 (AST-18, §11): top KTX2 mip levels the texture loader drops for textures of 512 px
+   * and more (read at load time).
+   */
+  readonly textureMipSkip: number;
+  /** Since M18 (AST-18, §11): mesh LOD levels added by `selectLodLevel` (coarser). */
+  readonly meshLodBias: number;
+  /** Since M18 (ANI-15, §10): multiplies the Animation LOD distances. */
+  readonly animationLodScale: number;
+  /** Since M18 (§11): the Streaming Rings an Open World client requests on this level. */
+  readonly openWorldRings: { readonly render: number; readonly lowDetail: number };
 }
+
+/** The M13 Streaming Rings (render 3, low detail 6) that `medium` and `high` keep. */
+const FULL_RINGS = Object.freeze({ render: 3, lowDetail: 6 });
 
 const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
   low: Object.freeze({
@@ -76,6 +90,10 @@ const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
     scatterDensity: 1 / 6,
     decorDensity: 0.25,
     drawDistanceScale: 0.6,
+    textureMipSkip: 1,
+    meshLodBias: 1,
+    animationLodScale: 0.5,
+    openWorldRings: Object.freeze({ render: 2, lowDetail: 4 }),
   }),
   medium: Object.freeze({
     pixelRatioCap: 1.5,
@@ -95,6 +113,10 @@ const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
     scatterDensity: 0.5,
     decorDensity: 0.6,
     drawDistanceScale: 0.8,
+    textureMipSkip: 0,
+    meshLodBias: 0,
+    animationLodScale: 0.75,
+    openWorldRings: FULL_RINGS,
   }),
   high: Object.freeze({
     pixelRatioCap: 2,
@@ -114,6 +136,10 @@ const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
     scatterDensity: 1,
     decorDensity: 1,
     drawDistanceScale: 1,
+    textureMipSkip: 0,
+    meshLodBias: 0,
+    animationLodScale: 1,
+    openWorldRings: FULL_RINGS,
   }),
 };
 

@@ -38,6 +38,7 @@ import {
 import { Decal } from "./decals/decal_component.ts";
 import { GroupFramingResource } from "./camera/group_framing_resource.ts";
 import { ParticleBurst } from "./particles/particle_burst.ts";
+import { RenderDeviceLost, RenderDeviceRestored } from "./device_events.ts";
 import type { QualityLevel } from "./quality.ts";
 import { renderErrors } from "./render_errors.ts";
 import type { Renderer, RendererPreference } from "./renderer.ts";
@@ -132,7 +133,7 @@ const RENDER_COMPONENTS = [
 ] as const;
 
 /** Every render event (registered in headless and browser Games alike). */
-const RENDER_EVENTS = [ParticleBurst] as const;
+const RENDER_EVENTS = [ParticleBurst, RenderDeviceLost, RenderDeviceRestored] as const;
 
 /** Plugin "render" for headless or browser Games. */
 export function createRenderPlugin(options: RenderPluginOptions): RenderPlugin {

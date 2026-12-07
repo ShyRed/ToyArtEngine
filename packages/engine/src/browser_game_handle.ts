@@ -40,6 +40,7 @@ import type { HotGlobals, ProjectHotReload } from "./hot/project_hot_reload.ts";
 import { type ConnectionScreens, installConnectionScreens } from "./net/connection_screens.ts";
 import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
+import { FrameRateController } from "./frame_rate/frame_rate_controller.ts";
 
 const engineLog = getLogger("engine");
 
@@ -56,6 +57,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   readonly renderer: Renderer;
   readonly debug: DebugHandle;
   readonly editor: EditorControl;
+  readonly frameRate: FrameRateController;
 
   readonly #options: BrowserGameOptions;
   readonly #resolved: ResolvedBrowser;
@@ -113,6 +115,9 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#overlayRef = overlayRef;
     this.#prewarm = prewarm;
     this.#hotScripts = hotScripts;
+    // M18 §6, §7: the options were checked by createGame (TAE9047).
+    this.platform.autoPause = options.platform?.autoPause ?? true;
+    this.frameRate = new FrameRateController(options.frameRateCap, () => this.platform.displayHz);
     this.debug = createDebugHandle(
       overlayRef,
       resolved.debug,

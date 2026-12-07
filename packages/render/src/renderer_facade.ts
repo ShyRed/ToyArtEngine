@@ -5,6 +5,10 @@
  * with TAE2002, and `setQuality` / `autoQuality` only record the configuration the backend starts
  * with.
  *
+ * The M18 members (dynamic resolution, device loss, Animation LOD, accessibility knobs, Screen
+ * Flashes) are inert here until their streams fill them: `dynamicResolution.scale` is the ceiling,
+ * no device is ever lost, and `flash()` counts the request and returns true without drawing.
+ *
  * @module
  */
 
@@ -12,6 +16,10 @@ import type { Entity, EntityId, Vec3 } from "@toyart/core";
 import type { MutableRenderStats, RenderBackend } from "./backend/render_backend.ts";
 import { clampResolutionScale } from "./backend/resolution_scale.ts";
 import { encodePng } from "./encode_png.ts";
+import { defaultRenderAccessibility, type RenderAccessibility } from "./accessibility.ts";
+import type { AnimationLodSettings } from "./animation_lod.ts";
+import type { DynamicResolution } from "./dynamic_resolution.ts";
+import type { FlashStats, ScreenFlashOptions } from "./flash.ts";
 import { type QualityLevel, qualitySettings } from "./quality.ts";
 import { renderErrors } from "./render_errors.ts";
 import type {
@@ -35,6 +43,7 @@ const NO_MODELS: NonNullable<Renderer["models"]> = {
   skinned: 0,
   placeholders: 0,
   loading: 0,
+  skinnedSampled: 0,
 };
 
 /** A new stats object with every counter at 0. */
@@ -49,6 +58,8 @@ function emptyStats(): MutableRenderStats {
     nodeBuilds: 0,
     pipelinesCreated: 0,
     materials: 0,
+    gpuMs: null,
+    scale: 1,
     generated: {
       batches: 0,
       instances: 0,
@@ -81,6 +92,18 @@ export class RendererFacade implements Renderer {
   } = { selection: [], view: null, hidden: [], locked: [] };
   readonly stats: MutableRenderStats = emptyStats();
   shakeScale: number;
+  readonly dynamicResolution: DynamicResolution;
+  readonly deviceLosses = 0;
+  readonly recovering = false;
+  readonly animationLod: AnimationLodSettings = { enabled: true, nearM: 20, midM: 50 };
+  readonly accessibility: RenderAccessibility = defaultRenderAccessibility();
+  readonly #flashStats = {
+    requested: 0,
+    suppressed: 0,
+    guardOnsets: 0,
+    guardDamped: 0,
+    outputOnsetsMaxPerSecond: 0,
+  };
 
   /**
    * The running backend, set by the Plugin's start() and cleared by stop(). A new backend receives
@@ -103,6 +126,7 @@ export class RendererFacade implements Renderer {
 
   set resolutionScale(value: number) {
     this.#resolutionScale = clampResolutionScale(value);
+    this.stats.scale = this.#resolutionScale;
     this.#backend?.setResolutionScale?.(this.#resolutionScale);
   }
 
@@ -110,6 +134,25 @@ export class RendererFacade implements Renderer {
     qualitySettings(level); // TAE2009 for an unknown level
     this.configuredLevel = level;
     this.shakeScale = shakeScale;
+    const scale = () => this.resolutionScale;
+    this.dynamicResolution = {
+      enabled: true,
+      get scale() {
+        return scale();
+      },
+      get ceiling() {
+        return scale();
+      },
+    };
+  }
+
+  get flashStats(): FlashStats {
+    return this.#flashStats;
+  }
+
+  flash(_options?: ScreenFlashOptions): boolean {
+    this.#flashStats.requested++;
+    return true;
   }
 
   get backend(): "webgpu" | "webgl2" | "none" {

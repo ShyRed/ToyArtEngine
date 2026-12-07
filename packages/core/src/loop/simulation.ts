@@ -35,6 +35,7 @@ import type { ComponentName } from "../../mod.ts";
 import { isPerspective, type Perspective, PERSPECTIVES } from "../perspective.ts";
 import { provideSimulationServices } from "./simulation_services.ts";
 import { type FrameTime, SimulationClock, type TickTime, type TimeControl } from "./time.ts";
+import { InertSimulationProfiler, type SimulationProfiler } from "../profiling/system_profiler.ts";
 
 /** What happens when a System throws (§3.8). */
 export type SystemErrorPolicy = "throw" | "pause" | "log";
@@ -64,6 +65,13 @@ export interface SimulationOptions {
   readonly debugDraw?: boolean;
   /** Start value of the `perspective` Resource. Default "full3d"; a value not in PERSPECTIVES is a TAE1112 problem. */
   readonly perspective?: Perspective;
+  /**
+   * Since M18 (DEV-10, §5.1): start with the profiler enabled; "marks" also writes User Timing
+   * marks. Default false. Another value is a TAE1112 problem.
+   */
+  readonly profile?: boolean | "marks";
+  /** Since M18 (§5.1): the clock profiling reads, ms. Default performance.now; tests inject a clock. */
+  readonly now?: () => number;
 }
 
 /** The DOM-free kernel: registry + World + scheduler + fixed-step loop. Headless and browser Games both use it. */
@@ -73,6 +81,8 @@ export interface Simulation {
   readonly time: TimeControl;
   /** new SeededRandom(deriveSeed(seed, "game")). */
   readonly random: SeededRandom;
+  /** Since M18 (DEV-10, §5.1): per-System timings, off by default (one branch per System when off). */
+  readonly profiler: SimulationProfiler;
   /**
    * Advance exactly `ticks` Ticks (default 1, any safe integer >= 0; TAE1104 otherwise), synchronously.
    * Runs the `input` phase once, then the Ticks, then the frame phases once with `alpha` 1; resets the
@@ -145,6 +155,7 @@ const DEFAULTS = {
   maxEventBacklog: 1024,
   debugDraw: false,
   perspective: "full3d",
+  profile: false,
 } as const;
 /** Largest accepted maxCatchUpTicks. */
 const MAX_CATCH_UP_TICKS_LIMIT = 60;
@@ -311,6 +322,8 @@ interface Settings {
   readonly maxEventBacklog: number;
   readonly debugDraw: boolean;
   readonly perspective: Perspective;
+  readonly profile: boolean | "marks";
+  readonly now: () => number;
 }
 
 /** Apply defaults; throw one TAE1112 listing every invalid option. */
@@ -325,6 +338,8 @@ function resolveOptions(options: SimulationOptions): Settings {
     maxEventBacklog: options.maxEventBacklog ?? DEFAULTS.maxEventBacklog,
     debugDraw: options.debugDraw ?? DEFAULTS.debugDraw,
     perspective: options.perspective ?? DEFAULTS.perspective,
+    profile: options.profile ?? DEFAULTS.profile,
+    now: options.now ?? (() => performance.now()),
   };
   const problems: ValidationProblem[] = [];
   const problem = (path: string, expected: string, value: unknown): void => {
@@ -363,6 +378,10 @@ function resolveOptions(options: SimulationOptions): Settings {
   if (!isPerspective(settings.perspective)) {
     problem("perspective", `one of ${PERSPECTIVES.join(", ")}`, settings.perspective);
   }
+  if (![true, false, "marks"].includes(settings.profile)) {
+    problem("profile", 'true, false or "marks"', settings.profile);
+  }
+  if (typeof settings.now !== "function") problem("now", "a function", settings.now);
   if (problems.length > 0) {
     throw coreErrors.invalidSimulationOptions({ site: "createSimulation()" }, problems);
   }
@@ -401,6 +420,7 @@ class Loop implements Simulation {
   readonly registry: RegistryView;
   readonly time: TimeControl;
   readonly random: SeededRandom;
+  readonly profiler: SimulationProfiler;
   readonly #parts: LoopParts;
   readonly #report = { ticksRun: 0, ticksDropped: 0 };
   #accumulator = 0;
@@ -428,6 +448,10 @@ class Loop implements Simulation {
     this.time = parts.clock;
     this.random = new SeededRandom(deriveSeed(parts.settings.seed, "game"));
     this.#loaded = parts.loaders.length === 0;
+    const profiler = new InertSimulationProfiler(parts.settings.now);
+    const profile = parts.settings.profile;
+    if (profile !== false) profiler.enable({ marks: profile === "marks" });
+    this.profiler = profiler;
   }
 
   get loaded(): boolean {
@@ -477,7 +501,8 @@ class Loop implements Simulation {
       ? realDeltaSeconds
       : 0;
     // The scale is read once per Frame, so setScale() inside this Frame applies to the next one.
-    const scale = clock.scale;
+    // The Game Speed assist multiplies it (M18 §13.6).
+    const scale = clock.scale * clock.assistScale;
     clock.beginAdvanceFrame(realDelta, scale);
     this.#runPhase("input");
     // Tick holds (M04 §4.6): a hold active when the Frame starts stops its accumulation. The last

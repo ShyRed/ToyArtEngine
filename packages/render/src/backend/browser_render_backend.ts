@@ -467,8 +467,14 @@ export class BrowserRenderBackend implements RenderBackend {
     this.#renderer.setPixelRatio(scaledPixelRatio(this.#shownPixelRatioCap, scale));
   }
 
-  models(): { static: number; skinned: number; placeholders: number; loading: number } {
-    return this.#parts.sync.modelCounts({ static: 0, skinned: 0, placeholders: 0, loading: 0 });
+  models(): ReturnType<RenderBackend["models"]> {
+    const counts = this.#parts.sync.modelCounts({
+      static: 0,
+      skinned: 0,
+      placeholders: 0,
+      loading: 0,
+    });
+    return { ...counts, skinnedSampled: 0 }; // M18 §10: Animation LOD fills skinnedSampled
   }
 
   assetContext(): RenderAssetContext {

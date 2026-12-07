@@ -66,6 +66,7 @@ import {
   createLocalPlayersAutomation,
   type LocalPlayersAutomationMember,
 } from "./local_coop/automation_local.ts";
+import { createPerfAutomation, type PerfAutomationMember } from "./automation_perf.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState } from "./game.ts";
@@ -88,6 +89,8 @@ export interface AutomationState {
   readonly editor: EditorAutomationState;
   /** The Game's Room and realtime connection (M09 §11.6): `__toyart.room.state()`. */
   readonly room: RoomAutomationState;
+  /** ms from navigation start to the first playable Frame (M18 §5.2); null until measured. */
+  readonly firstPlayableMs: number | null;
 }
 /** A capture as a data URL plus pixel statistics. */
 export interface CaptureResult {
@@ -118,7 +121,8 @@ export interface ToyArtAutomation
     CriticalAutomationMember,
     OpenWorldAutomationMember,
     AudioAutomationMember,
-    LocalPlayersAutomationMember {
+    LocalPlayersAutomationMember,
+    PerfAutomationMember {
   /** API version; bumps on breaking changes. */
   readonly version: 1;
   /** A JSON snapshot: ready, lifecycle state, paused, Tick, Frame, time scale, backend, Entity count, fps. */
@@ -277,6 +281,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
       fps: renderer?.stats.fps ?? 0,
       editor: editorAutomationState(host),
       room: roomAutomationState(host),
+      firstPlayableMs: null,
     };
   };
 
@@ -410,6 +415,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
     ...createOpenWorldAutomation(host, guard),
     ...createAudioAutomation(host, guard),
     ...createLocalPlayersAutomation(host, guard),
+    ...createPerfAutomation(host),
   };
   return automation;
 }

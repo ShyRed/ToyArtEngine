@@ -1,7 +1,8 @@
 /**
  * Error catalog of the tooling range TAE97xx (M07 §8): prerequisites, Client Sync, the Game
  * build, `deno task dev --clients` (TAE9708, M09 §12) and the release and Docker tools
- * (TAE9711-TAE9716, M17 §16). The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707
+ * (TAE9711-TAE9716, M17 §16), and the performance budget, benchmark and soak tools (TAE9717-TAE9722,
+ * M18 §18). The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707
  * themselves (with the same titles); the Deno tools raise the rest through the factories below.
  *
  * Shipped in the `ToyArtEngine.Client` package under `tools/` and copied into the template's
@@ -242,6 +243,72 @@ export const toolchainErrorTemplates = {
     why: () =>
       "The docker mode builds and runs the generated Game's image with a local Docker engine.",
     fix: () => "Install Docker (and start its engine), or run another mode such as --mode run.",
+  }),
+  /** `bench:check`: a benchmark over its baseline after the rerun, or over an absolute limit (M18 §15.1). */
+  benchmarkOverBudget: entry<{ problems: readonly string[] }>({
+    code: "TAE9717",
+    title: "Benchmark over budget",
+    level: "error",
+    what: (p) => `Benchmarks over budget:\n- ${p.problems.join("\n- ")}`,
+    why: () =>
+      "A calibrated ratio more than the regression tolerance (10 %) above its baseline, confirmed by a rerun, or a server bench over its absolute PERF-04 limit, is a performance regression (PERF-11, ADR 0117).",
+    fix: () =>
+      "Profile the named bench and fix the regression; if the slowdown is intended, accept new baselines from the CI bench artifact (deno task bench:accept).",
+  }),
+  /** `perf:check`: a bundle group over its baseline or the core budget (M18 §15.3). */
+  bundleOverBudget: entry<{ problems: readonly string[] }>({
+    code: "TAE9718",
+    title: "Bundle over budget",
+    level: "error",
+    what: (p) => `Bundles over budget:\n- ${p.problems.join("\n- ")}`,
+    why: () =>
+      "A bundle group (gzip) more than 10 % above its accepted baseline, or a core size above 1.5 MB (PERF-03), makes the Game slower to load (PERF-11, ADR 0117).",
+    fix: () =>
+      "Move the new code behind import() or drop the dependency; if the growth is intended, accept the new sizes (deno task perf:accept).",
+  }),
+  /** `bench:check` / `perf:check`: a measurement without a baseline; reported, passes (M18 §15). */
+  missingBaseline: entry<{ ids: readonly string[] }>({
+    code: "TAE9719",
+    title: "No baseline",
+    level: "error",
+    what: (p) => `No baseline in tools/perf/budgets.json for: ${p.ids.join(", ")}.`,
+    why: () =>
+      "Regressions are measured against accepted baselines; a new bench or app has none yet, so it is reported and passes (a warning, not a failure).",
+    fix: () =>
+      "Accept baselines once: deno task bench:accept <the CI bench-results artifact> or deno task perf:accept.",
+  }),
+  /** `soak`: a check of the soak report failed (M18 §16.3). */
+  soakCheckFailed: entry<{ checks: readonly string[] }>({
+    code: "TAE9720",
+    title: "Soak check failed",
+    level: "error",
+    what: (p) => `Soak checks failed:\n- ${p.checks.join("\n- ")}`,
+    why: () =>
+      "The soak run (QA-07) needs server ticks within 10 ms, at most 16 KB/s downstream per client, no memory growth, no desync and no unexpected disconnect (PERF-04).",
+    fix: () =>
+      "Open the soak report (--report) for the samples of the failed check, and profile the Room tick phases (GET /api/admin/rooms/{id} tickProfile).",
+  }),
+  /** `soak`: the run could not start (server, bots, Admin API Key) (M18 §16.3). */
+  soakSetupFailed: entry<{ step: string; cause: unknown }>({
+    code: "TAE9721",
+    title: "Soak setup failed",
+    level: "error",
+    what: (p) => `The soak setup failed at ${p.step}: ${describe(p.cause)}.`,
+    why: () =>
+      "A soak needs a running DevHost (started by the tool, or --url with TOYART_SOAK_ADMIN_KEY), the Open World Level and bots that can sign in and join.",
+    fix: () =>
+      "Check the .NET SDK (deno task doctor), the --url and TOYART_SOAK_ADMIN_KEY, and the --level Asset ID.",
+  }),
+  /** `tools/perf/budgets.ts`: the budget file is unreadable or invalid (M18 §4.1). */
+  invalidBudgetFile: entry<{ path: string; problems: readonly string[] }>({
+    code: "TAE9722",
+    title: "Invalid budget file",
+    level: "error",
+    what: (p) => `${p.path} is invalid:\n- ${p.problems.join("\n- ")}`,
+    why: () =>
+      "The budget file (type perfBudgets, formatVersion 1) holds the PERF limits and the accepted baselines every perf check reads (ADR 0117).",
+    fix: () =>
+      "Fix the listed fields by hand (limits only); bundles and benchmarks are written by perf:accept and bench:accept.",
   }),
 };
 

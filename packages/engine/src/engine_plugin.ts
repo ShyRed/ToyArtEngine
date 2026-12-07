@@ -25,6 +25,9 @@ import type { GameOptionsBase } from "./game_options.ts";
 import { cameraControlSystem } from "./glue/camera_control_system.ts";
 import { type CameraPhysicsSeam, createCameraPhysicsSeam } from "./glue/camera_physics_seam.ts";
 import { CameraZone, createCameraZonesSystem } from "./glue/camera_zones.ts";
+import { AssistTarget } from "./touch/assist_target_component.ts";
+import { TouchTapped } from "./touch/touch_tapped_event.ts";
+import { PageVisibilityChanged } from "./platform/page_visibility_event.ts";
 import { StreamedChunk } from "./open_world/streamed_chunk.ts";
 import { createOpenWorldSystems } from "./open_world/open_world_systems.ts";
 import {
@@ -196,8 +199,9 @@ export function createEnginePlugin(
   return definePlugin({
     name: "engine",
     doc: ENGINE_PLUGIN_DOC,
-    components: [PlayerInput, CameraZone, StreamedChunk],
-    events: [Recentered],
+    // M18 §6, §12.6: the Assist Target Component, touch taps and page visibility.
+    components: [PlayerInput, CameraZone, StreamedChunk, AssistTarget],
+    events: [Recentered, TouchTapped, PageVisibilityChanged],
     // M16 §2.2: the internal gameLink Resource (createGame fills it with the Game handle).
     resources: [SettingsResource, ConsoleCommandsResource, NetResource, GameLinkResource],
     systems: {

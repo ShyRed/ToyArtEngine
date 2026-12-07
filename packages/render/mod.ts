@@ -95,6 +95,15 @@ export { threeQuarterPose } from "./src/camera/three_quarter_pose.ts";
 export { keyLightDirection, selectNearestLights } from "./src/lighting/light_params.ts";
 export { isLayerVisible, LAYER_CULL_DISTANCE } from "./src/culling/layer_culling.ts";
 export type { QualityLevel, QualitySettings } from "./src/quality.ts";
+// M18 (§8–§10, §13): adaptive resolution, device loss events, Animation LOD, accessibility knobs
+// and Screen Flashes.
+export type { RenderAccessibility } from "./src/accessibility.ts";
+export type { AnimationLodSettings } from "./src/animation_lod.ts";
+export type { DynamicResolution } from "./src/dynamic_resolution.ts";
+export { DYNAMIC_RESOLUTION_MIN, DYNAMIC_RESOLUTION_STEP } from "./src/dynamic_resolution.ts";
+export type { FlashStats, ScreenFlashOptions } from "./src/flash.ts";
+export { FLASH_LIMIT_PER_SECOND } from "./src/flash.ts";
+export { RenderDeviceLost, RenderDeviceRestored } from "./src/device_events.ts";
 export { QUALITY_LEVELS, qualitySettings } from "./src/quality.ts";
 export type { MaterialKeyParts, RoleClass, ToyMaterialKind } from "./src/materials/material_key.ts";
 export { materialKey } from "./src/materials/material_key.ts";

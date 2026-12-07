@@ -326,6 +326,19 @@ defineSystem({
 - Fix: call `hotReplace` only from the dev-build path (the engine's `__toyartHot.projectChanged`,
   which `toyartVite()` wires up in dev); in a production build, reload the page to run new code.
 
+<a id="tae1116"></a>
+
+## TAE1116 Assist time scale out of range
+
+- Level: error (thrown)
+- Factory: `coreErrors.assistScaleOutOfRange` in `@toyart/core`
+- Raised by: setting `time.assistScale` (the Game Speed assist, A11Y-07, M18 §13.6) to a value that
+  is not a number in 0.5..1
+- What: the Game Speed assist multiplies the time scale (effective scale = `scale × assistScale`).
+- Why: Game Speed slows a Game to 50–100 %; other speeds belong to `time.setScale` (TAE1106).
+- Fix: set a value in 0.5..1 (the settings applier writes `accessibility.gameSpeed`), or use
+  `time.setScale()` for other time scales.
+
 <a id="tae1201"></a>
 
 ## TAE1201 Duplicate name
@@ -529,6 +542,43 @@ defineSystem({
 - Raised by: the lazy decal renderer when a decal's `texture` Asset fails to load; its decals are not drawn (M16 §16)
 - Fix: Check the Asset ID (a `texture.*` in the Asset Manifest) and that `deno task assets:import` ran.
 
+<a id="tae2018"></a>
+
+## TAE2018 Renderer recovery failed
+
+- Level: error (logged; the engine shows the error Screen with a Reload button)
+- Factory: `deviceLossErrors.recoveryFailed` in `@toyart/render` (lazy recovery chunk)
+- Raised by: Device Loss Recovery (REN-29, M18 §9.2) when creating the new renderer, its Quality
+  warm-up or the rebuild of the render state from Components throws after a GPU device loss
+- Why: without a working renderer nothing can be drawn; the World, the Room and the UI keep running
+  (ADR 0118).
+- Fix: reload the page; if it repeats, update the GPU driver or try `?renderer=webgl2`, and report
+  the cause in the log.
+
+<a id="tae2019"></a>
+
+## TAE2019 GPU device lost too often
+
+- Level: error (logged; drawing stays stopped and the error Screen shows a Reload button)
+- Factory: `deviceLossErrors.deviceLostTooOften` in `@toyart/render` (lazy recovery chunk)
+- Raised by: a fourth GPU device loss within 60 s (TUNED, M18 §9.2)
+- Why: a device that keeps failing would make recovery loop forever.
+- Fix: reload the page; lower the Quality Preset or try `?renderer=webgl2` when the GPU is
+  overloaded.
+
+<a id="tae2020"></a>
+
+## TAE2020 Quality stepped up
+
+- Level: info (logged with the code; the catalog entry has level warn)
+- Factory: `qualityStepErrors.qualityStepUp` in `@toyart/render` (lazy step-up probe)
+- Raised by: Adaptive Quality (PERF-08, M18 §8.3) stepping the Quality Preset up once per Game
+  after dynamic resolution sat at its ceiling for 10 s and GPU time (timestamp queries) and Frame
+  work stayed at or below 40 % of the frame budget
+- Fix: none needed; set `renderer.autoQuality = false` or a fixed `quality` to keep the preset.
+  (The contract's table named this code TAE2015, which M04 already gave "Several renderables";
+  see `docs/architecture/m18-notes/seed.md`.)
+
 <a id="tae3001"></a>
 
 ## TAE3001 Unknown input name
@@ -710,6 +760,29 @@ game.input.press("jump"); // After
 - Factory: `inputErrors.localPlayerJoinRefused` in `@toyart/input`
 - Raised by: `localPlayers.join` or `localPlayers.leave` when local co-op is off (`localPlayers.max` 1), every slot is taken, the slot is taken, the device is owned by another Player, slot 0 is asked to leave, or `touch` is asked for a slot other than 0; also a slot outside `1..max-1`, a slot reserved by a running replay, `leave` of a slot that has not joined, `{ kind: "any" }` for an extra slot, and a keyboard half next to the whole keyboard other than `keyboardRightHand` with `keyboardSplit`
 
+<a id="tae3021"></a>
+
+## TAE3021 Invalid Touch Layout
+
+- Level: error (thrown, every problem listed at once)
+- Factory: `touchErrors.invalidTouchLayout` in `@toyart/input`
+- Raised by: `validateTouchLayout` and a Project Definition's `input.touchLayouts` (INP-10,
+  M18 §12.2) with an unknown control kind, a duplicate or non-camelCase id, coordinates outside
+  0..1, a `sizeRem` outside 2..12, a button without a binding, two buttons with one binding, or
+  overlapping zones of the same kind
+- Fix: fix each listed problem, or omit the Perspective to use `DEFAULT_TOUCH_LAYOUTS`.
+
+<a id="tae3022"></a>
+
+## TAE3022 Toggle Action is not a button Action
+
+- Level: error (thrown)
+- Factory: `toggleActionsErrors.toggleActionNotButton` in `@toyart/input`
+- Raised by: `input.toggleActions` (hold-to-toggle, A11Y-07, M18 §13.6) naming an Axis or an
+  Action without Bindings
+- Why: hold-to-toggle flips the held state of a button Action; nothing else has one.
+- Fix: list only button Actions that have Bindings.
+
 <a id="tae4001"></a>
 
 ## TAE4001 Invalid Style Preset
@@ -825,6 +898,17 @@ mesh: {
 - Level: error (thrown)
 - Factory: `styleErrors.duplicateStyleRegistration` in `@toyart/style`
 - Raised by: `registerPreset`, `registerPalette`, `register` with a taken id and a different value, or any shipped id
+
+<a id="tae4014"></a>
+
+## TAE4014 Signal colours too close for a colour vision mode
+
+- Level: error (thrown, every problem listed at once)
+- Factory: `colorVisionErrors.signalColorsTooClose` in `@toyart/style`
+- Raised by: `checkStylePreset` (A11Y-02, M18 §13.2) when, simulated for protanopia, deuteranopia
+  or tritanopia, two Signal Slots differ by less than OKLab ΔE 0.10, or a Signal Slot differs by less
+  than 0.08 from a ground slot (`felt-grass`, `wood`, `sand-path`, `cream`, `soil`)
+- Fix: change the listed slots in the `colorVision.<mode>` Style Layer or the preset's palette.
 
 <a id="tae5001"></a>
 
@@ -3761,6 +3845,71 @@ and text.
 - Raised by: `installDefaultScreens({ replace })` with an entry whose Screen name differs from its key (M16 §17.1)
 - Fix: Define the replacement with the key as its name, for example `defineScreen({ name: "engine.menu.pause", ... })`.
 
+<a id="tae9045"></a>
+
+## TAE9045 Fullscreen not available
+
+- Level: warn (logged; the call resolves false)
+- Factory: `platformErrors.fullscreenUnavailable` in `@toyart/engine`
+- Raised by: `game.platform.fullscreen.request()` (CORE-17, M18 §6) when the browser has no
+  fullscreen support or refused the request (outside a user gesture)
+- Fix: call it from a click or key handler, and hide the option when
+  `game.platform.capabilities.fullscreen` is false.
+
+<a id="tae9046"></a>
+
+## TAE9046 Orientation lock refused
+
+- Level: info (logged with the code; the catalog entry has level warn; the call resolves false)
+- Factory: `platformErrors.orientationLockRefused` in `@toyart/engine`
+- Raised by: `game.platform.orientation.lock()` (M18 §6) when the browser refuses the lock (most
+  mobile browsers lock only in fullscreen, desktop browsers usually not at all)
+- Fix: none needed; the Game keeps the current orientation.
+
+<a id="tae9047"></a>
+
+## TAE9047 Invalid frame rate cap
+
+- Level: error (thrown)
+- Factory: `frameRateErrors.invalidFrameRateCap` in `@toyart/engine`
+- Raised by: `createGame({ frameRateCap })` or `game.frameRate.cap = value` (REN-31, M18 §7) with a
+  value other than `"auto"`, `"display"`, `"60"` or `"30"`
+- Fix: pass one of the four strings, or omit the option for `"auto"`.
+
+<a id="tae9048"></a>
+
+## TAE9048 Invalid target assist options
+
+- Level: error (thrown, every problem listed at once)
+- Factory: `targetAssistErrors.invalidTargetAssistOptions` in `@toyart/engine`
+- Raised by: `createGame({ targetAssist })` or `game.targetAssist.configure()` (INP-16, M18 §12.6)
+  with `stickyAim.radiusPx` not > 0, `stickyAim.slowdown` outside 0..1, `autoFace.rangeM` not > 0 or
+  `autoFace.actions` not a list of Action names
+- Fix: fix the listed option, or omit it for its default.
+
+<a id="tae9049"></a>
+
+## TAE9049 Game speed is offline only
+
+- Level: info (logged with the code; the catalog entry has level warn)
+- Factory: `gameSpeedErrors.gameSpeedOfflineOnly` in `@toyart/engine`
+- Raised by: the settings applier when `accessibility.gameSpeed` changes while the Game is in a
+  Room (A11Y-07, M18 §13.6, I3); the value is stored and applies when the Game is offline again
+- Fix: none needed.
+
+<a id="tae9050"></a>
+
+## TAE9050 Memory budget exceeded
+
+- Level: warn (logged once per kind)
+- Factory: `platformErrors.memoryBudgetExceeded` in `@toyart/engine`
+- Raised by: the memory budget check (PERF-02, M18 §4.1) when `performance.memory.usedJSHeapSize`
+  (where the browser has it) exceeds the heap budget of the device class (512 MB desktop, 256 MB
+  mobile) or the Asset registry's texture bytes exceed the texture budget (1024 MB / 256 MB); the
+  class is `mobile` when `platform.capabilities.coarsePointer` is true
+- Fix: unload Assets you no longer need, prefer KTX2 and smaller textures, stream fewer Chunks, and
+  look for growing collections (`__toyart.perf()` reports `heapMb` and `textureMb`).
+
 <a id="tae9401"></a>
 
 ## TAE9401 UI selector failed
@@ -4242,6 +4391,68 @@ and text.
 - Level: error (`deno task template:smoke --mode docker` exits 1)
 - Raised by: the docker mode without a `docker` command or a running Docker engine (M17 §14.3)
 - Fix: install Docker and start its engine, or run another mode such as `--mode run`.
+
+<a id="tae9717"></a>
+
+## TAE9717 Benchmark over budget
+
+- Level: error (`deno task bench:check` exits 1)
+- Raised by: a benchmark whose calibrated ratio exceeds its baseline by more than the regression
+  tolerance (10 %) in the run and in the confirmation rerun, or a server bench over its absolute
+  PERF-04 limit (`server/room.openWorld.tick64` ≤ 10 ms, `server/critical.chunk` ≤ 20 ms) (M18 §15.1,
+  ADR 0117)
+- Fix: profile and fix the regression; when the change is intended, accept the CI `bench-results`
+  artifact with `deno task bench:accept`.
+
+<a id="tae9718"></a>
+
+## TAE9718 Bundle over budget
+
+- Level: error (`deno task perf:check` exits 1)
+- Raised by: an app's `eager`, `core` or `total` gzip size more than 10 % above its accepted
+  baseline, or a `core` size above `limits.load.coreGzipBytes` (1.5 MB, PERF-03) (M18 §15.3)
+- Fix: move the new code behind `import()` or drop the dependency; when the growth is intended,
+  accept the sizes with `deno task perf:accept`.
+
+<a id="tae9719"></a>
+
+## TAE9719 No baseline
+
+- Level: warn (reported; the check passes)
+- Raised by: `bench:check` or `perf:check` for a bench or app that has no entry in
+  `tools/perf/budgets.json` yet (M18 §15)
+- Fix: accept baselines once (`deno task bench:accept <artifact>` or `deno task perf:accept`).
+
+<a id="tae9720"></a>
+
+## TAE9720 Soak check failed
+
+- Level: error (`deno task soak` exits 1)
+- Raised by: a failed check of the soak report (QA-07, M18 §16.3): server tick p95 over 10 ms,
+  downstream over 16 KB/s per client, server or browser memory growth, desync between bots, an
+  unexpected disconnect or a refused join
+- Fix: read the samples of the failed check in the report (`--report`) and profile the Room tick
+  phases (`GET /api/admin/rooms/{id}`, `tickProfile`).
+
+<a id="tae9721"></a>
+
+## TAE9721 Soak setup failed
+
+- Level: error (`deno task soak` exits 2)
+- Raised by: a soak that cannot start: the DevHost does not start or answer, `--url` without
+  `TOYART_SOAK_ADMIN_KEY`, an unknown `--level`, or bots that cannot sign in and join (M18 §16.1)
+- Fix: check the .NET SDK (`deno task doctor`), the URL, the Admin API Key and the Level Asset ID.
+
+<a id="tae9722"></a>
+
+## TAE9722 Invalid budget file
+
+- Level: error (thrown by `readBudgets`)
+- Raised by: `tools/perf/budgets.ts` when `tools/perf/budgets.json` is unreadable, not JSON, has
+  another `type` or `formatVersion`, or a field of `limits`, `bundles` or `benchmarks` is missing
+  or not a non-negative number (M18 §4.1, ADR 0117)
+- Fix: fix the listed fields; only `limits` are edited by hand, `bundles` and `benchmarks` are
+  written by `perf:accept` and `bench:accept`.
 
 <a id="tae9801"></a>
 

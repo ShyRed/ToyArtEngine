@@ -66,6 +66,13 @@ import type { GameOpenWorldFacade } from "./open_world/open_world_types.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
 import { type LocalCoopGlue, localCoopGlueOf } from "./local_coop/local_coop_glue.ts";
 import { type LocalPlayersApi, LocalPlayersFacade } from "./local_coop/local_players_api.ts";
+import {
+  createPlatformService,
+  type PlatformEnvironment,
+  type PlatformService,
+} from "./platform/platform_service.ts";
+import { createGameProfiler, type GameProfiler } from "./profiling/game_profiler.ts";
+import { TargetAssistState } from "./touch/target_assist.ts";
 
 /** What both kinds of Game share: lifecycle, stepping, Levels and automation. */
 export abstract class GameHandle implements GameBase {
@@ -94,6 +101,9 @@ export abstract class GameHandle implements GameBase {
   readonly room: GameRoom;
   readonly actions: GameActions;
   readonly tables: GameTables;
+  readonly platform: PlatformService;
+  readonly profiler: GameProfiler;
+  readonly targetAssist: TargetAssistState;
 
   protected readonly simulation: Simulation;
   protected readonly logBook: LogBook;
@@ -147,6 +157,12 @@ export abstract class GameHandle implements GameBase {
     this.actions = realtimeGlueOf(this.world)?.actions ??
       offlineGameActions(() => this.ui.localization);
     this.tables = createGameTables(this.assets);
+    // M18 §6: browser Games read the page's capabilities; headless Games have none.
+    this.platform = createPlatformService(
+      renderer === undefined ? null : globalThis as unknown as PlatformEnvironment,
+    );
+    this.profiler = createGameProfiler(simulation.profiler);
+    this.targetAssist = new TargetAssistState(() => this.input.device === "touch");
     (this.commands as ConsoleCommandsInternal).attachGame(this);
     const host: AutomationHost = {
       game: this,
