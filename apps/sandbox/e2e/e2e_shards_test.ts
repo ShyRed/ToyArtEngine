@@ -77,6 +77,9 @@ const VISUAL_FILE = "apps/sandbox/e2e/visual.e2e.ts";
 /** M18 §17: the cross-browser file runs once per browser shard. */
 const CROSSBROWSER_FILE = "apps/sandbox/e2e/crossbrowser.e2e.ts";
 const CROSSBROWSER_SHARDS = ["firefox", "webkit", "webgl2"];
+/** M18 §17: the memory file runs once per browser session (TOYART_E2E_MEMORY_BROWSER). */
+const MEMORY_FILE = "apps/sandbox/e2e/memory.e2e.ts";
+const MEMORY_SHARDS = ["memory-desktop", "memory-mobile"];
 
 Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser once per their shards)", async () => {
   const shards = await ciShards();
@@ -95,6 +98,8 @@ Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser 
       assertEquals(shardNames, visualShardNames, `${file} runs exactly in the visual shards`);
     } else if (file === CROSSBROWSER_FILE) {
       assertEquals(shardNames, CROSSBROWSER_SHARDS, `${file} runs once per browser shard`);
+    } else if (file === MEMORY_FILE) {
+      assertEquals(shardNames, MEMORY_SHARDS, `${file} runs once per browser session shard`);
     } else {
       assertEquals(shardNames.length, 1, `${file} runs in shards ${JSON.stringify(shardNames)}`);
     }
@@ -439,7 +444,9 @@ Deno.test("M18 §17: mobile, perf-e2e and memory shards; memory serves itself an
     "apps/sandbox/e2e/frame_budget.e2e.ts",
     "apps/sandbox/e2e/load_budget.e2e.ts",
   ]);
-  assertEquals(await filesOf("memory"), ["apps/sandbox/e2e/memory.e2e.ts"]);
+  for (const name of MEMORY_SHARDS) {
+    assertEquals(await filesOf(name), ["apps/sandbox/e2e/memory.e2e.ts"]);
+  }
   assert(isSelfServed("memory.e2e.ts"), "deno task soak starts the DevHost");
   const rest = shards.find((shard) => shard.name === "rest")!;
   for (const prefix of ["crossbrowser", "mobile", "frame_budget", "memory", "accessibility"]) {
@@ -447,9 +454,16 @@ Deno.test("M18 §17: mobile, perf-e2e and memory shards; memory serves itself an
   }
   const workflow = await readWorkflow("ci.yml");
   assert(
-    /- uses: actions\/setup-dotnet@v\d+\s+if: [^\n]*matrix\.shard\.name == 'memory'/.test(workflow),
-    "the e2e job sets up .NET for the memory shard",
+    /- uses: actions\/setup-dotnet@v\d+\s+if: [^\n]*startsWith\(matrix\.shard\.name, 'memory-'\)/
+      .test(workflow),
+    "the e2e job sets up .NET for the memory shards",
   );
+  for (const [shard, browser] of [["memory-desktop", "desktop"], ["memory-mobile", "mobile"]]) {
+    assert(
+      new RegExp(`TOYART_E2E_MEMORY_BROWSER: [^\\n]*'${shard}' && '${browser}'`).test(workflow),
+      `${shard} runs only the ${browser} session`,
+    );
+  }
 });
 
 Deno.test("M18 §19.3: the bench job uploads bench-results; soak-smoke runs 64 bots for 2 minutes", async () => {

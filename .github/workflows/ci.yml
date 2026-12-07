@@ -18,8 +18,8 @@
 #             M18 §17: the `firefox` and `webkit` shards run crossbrowser.e2e.ts in that browser
 #             (TOYART_E2E_BROWSER, the action's `browsers` input), `webgl2` runs it in Chromium with
 #             TOYART_E2E_FORCE_WEBGL2=1, `mobile` runs mobile.e2e.ts, `perf-e2e` the frame, load,
-#             device loss, flash and accessibility e2e, and `memory` memory.e2e.ts (soak bots and
-#             the DevHost, so it sets up .NET)
+#             device loss, flash and accessibility e2e, and `memory-desktop` / `memory-mobile` one
+#             session of memory.e2e.ts each (soak bots and the DevHost, so they set up .NET)
 #   bench   - QA-08, PERF-11 (M18 §15.1): deno task bench:check --artifact (TS benches with the
 #             calibration bench, the server benches through .NET); uploads bench-results, the
 #             artifact `deno task bench:accept` takes baselines from
@@ -164,8 +164,10 @@ jobs:
               skip: "",
               visual: "",
             }
-          # memory.e2e.ts runs deno task soak (the DevHost and 8 bots) with a browser session.
-          - { name: memory, only: memory, skip: "", visual: "" }
+          # memory.e2e.ts runs deno task soak (the DevHost and 8 bots) with a browser session; one
+          # shard per session (TOYART_E2E_MEMORY_BROWSER below) keeps each job under 10 min.
+          - { name: memory-desktop, only: memory, skip: "", visual: "" }
+          - { name: memory-mobile, only: memory, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
@@ -183,6 +185,8 @@ jobs:
       # M18 §17 (apps/sandbox/e2e/e2e_browser.ts): only crossbrowser.e2e.ts reads these two.
       TOYART_E2E_BROWSER: ${{ (matrix.shard.name == 'firefox' || matrix.shard.name == 'webkit') && matrix.shard.name || 'chromium' }}
       TOYART_E2E_FORCE_WEBGL2: ${{ matrix.shard.name == 'webgl2' && '1' || '' }}
+      # M18 §17: memory.e2e.ts runs only this browser session (memory-desktop / memory-mobile).
+      TOYART_E2E_MEMORY_BROWSER: ${{ matrix.shard.name == 'memory-mobile' && 'mobile' || (matrix.shard.name == 'memory-desktop' && 'desktop' || '') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -198,12 +202,12 @@ jobs:
       # Only the server, editor-server, rooms, authority, critical, large-coords, streaming,
       # world-edits and memory shards run .NET (their e2e files run the DevHost).
       - uses: actions/setup-dotnet@v6
-        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms' || matrix.shard.name == 'authority' || matrix.shard.name == 'critical' || matrix.shard.name == 'large-coords' || matrix.shard.name == 'streaming' || matrix.shard.name == 'world-edits' || matrix.shard.name == 'memory'
+        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms' || matrix.shard.name == 'authority' || matrix.shard.name == 'critical' || matrix.shard.name == 'large-coords' || matrix.shard.name == 'streaming' || matrix.shard.name == 'world-edits' || startsWith(matrix.shard.name, 'memory-')
         with:
           global-json-file: global.json
 
       - name: Cache NuGet packages
-        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms' || matrix.shard.name == 'authority' || matrix.shard.name == 'critical' || matrix.shard.name == 'large-coords' || matrix.shard.name == 'streaming' || matrix.shard.name == 'world-edits' || matrix.shard.name == 'memory'
+        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms' || matrix.shard.name == 'authority' || matrix.shard.name == 'critical' || matrix.shard.name == 'large-coords' || matrix.shard.name == 'streaming' || matrix.shard.name == 'world-edits' || startsWith(matrix.shard.name, 'memory-')
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
