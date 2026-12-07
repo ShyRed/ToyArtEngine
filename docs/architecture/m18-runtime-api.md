@@ -1,39 +1,40 @@
 # M18 runtime API contract
 
-- Status: accepted for implementation; **binding for M18** (milestone [M18 Performance, Mobile and Accessibility](../roadmap/m18-performance-mobile-accessibility.md)). Where it disagrees with the M01–M17 and M20 contracts, this document wins.
+- Status: accepted for implementation; **binding for M18** (milestone
+  [M18 Performance, Mobile and Accessibility](../roadmap/m18-performance-mobile-accessibility.md)).
+  Where it disagrees with the M01–M17 and M20 contracts, this document wins.
 - Date: 2026-12-07
-- Toolchain: Deno 2.9.5, .NET SDK 11.0.100, Playwright 1.63.0 (now with Firefox and WebKit
-  besides Chromium). No new npm or NuGet package.
+- Toolchain: Deno 2.9.5, .NET SDK 11.0.100, Playwright 1.63.0 (now with Firefox and WebKit besides
+  Chromium). No new npm or NuGet package.
 
 Several engineers implement M18 against this document **in parallel**. It fixes every new option,
 setting, TS export, Component, binding name, CSS variable, task, budget file, workflow, error code
 and test location of M18. The earlier contracts stay binding for everything this document does not
 change. Terms follow [CONTEXT.md](../../CONTEXT.md) exactly; the terms M18 adds are listed in §20.3.
 
-Approach in one paragraph: **budgets become numbers that a tool checks, and the engine adapts to
-the device it runs on.** One budget file (`tools/perf/budgets.json`) holds the PERF numbers, the
-bundle baselines and the benchmark baselines; CI fails on a regression of more than 10 % (ADR
-0117). Profiling (per-System timings, GPU timestamps, User Timing marks, Room tick phases) makes
-the frame and tick budgets measurable. The renderer holds its frame budget first by dynamic
-resolution and only then by a Quality step, picks a start level from a capability report, caps
-the frame rate for heat and battery, and recovers from a lost GPU device without a reload (ADRs
-0118, 0119). Touch controls become data: one Touch Layout per Perspective, customised per Player
-in Local Settings and loaded lazily (ADR 0120). Accessibility settings (text scale, colour vision,
-high contrast, reduced motion, reduced flashing, assists) drive ui, render, input and physics knobs
-directly; colour vision uses Style Layers because it changes palette colours (ADR 0121); every
-full-screen flash is limited to three per second (ADR 0123). Headless bots soak a 64-Player Open
-World; the 30-minute soak runs nightly (ADR 0122). E2E runs on Chromium, Firefox, WebKit, forced
-WebGL2 and mobile emulation.
+Approach in one paragraph: **budgets become numbers that a tool checks, and the engine adapts to the
+device it runs on.** One budget file (`tools/perf/budgets.json`) holds the PERF numbers, the bundle
+baselines and the benchmark baselines; CI fails on a regression of more than 10 % (ADR 0117).
+Profiling (per-System timings, GPU timestamps, User Timing marks, Room tick phases) makes the frame
+and tick budgets measurable. The renderer holds its frame budget first by dynamic resolution and
+only then by a Quality step, picks a start level from a capability report, caps the frame rate for
+heat and battery, and recovers from a lost GPU device without a reload (ADRs 0118, 0119). Touch
+controls become data: one Touch Layout per Perspective, customised per Player in Local Settings and
+loaded lazily (ADR 0120). Accessibility settings (text scale, colour vision, high contrast, reduced
+motion, reduced flashing, assists) drive ui, render, input and physics knobs directly; colour vision
+uses Style Layers because it changes palette colours (ADR 0121); every full-screen flash is limited
+to three per second (ADR 0123). Headless bots soak a 64-Player Open World; the 30-minute soak runs
+nightly (ADR 0122). E2E runs on Chromium, Firefox, WebKit, forced WebGL2 and mobile emulation.
 
 How to read the signatures (same rules as M06–M17):
 
-- Code blocks are the **public contract**. Implementations may add private helpers but must not
-  add, rename or change public members, options, settings, tasks or workflow inputs without
-  updating this document.
+- Code blocks are the **public contract**. Implementations may add private helpers but must not add,
+  rename or change public members, options, settings, tasks or workflow inputs without updating this
+  document.
 - MUST, MUST NOT and "fails with TAEnnnn" are binding, and each one has a test (§19).
 - Numbers marked **TUNED** are chosen here and live in one named constant or option default;
-  **VERIFIED** numbers were measured (CI or the reference machine) and are recorded on the
-  milestone page.
+  **VERIFIED** numbers were measured (CI or the reference machine) and are recorded on the milestone
+  page.
 
 ## Contents
 
@@ -91,9 +92,9 @@ How to read the signatures (same rules as M06–M17):
 
 ### 0.1 Checks the design rests on
 
-- three's `WebGPURenderer` accepts `trackTimestamp: true` and offers `resolveTimestampsAsync`
-  when the device has `timestamp-query`. Stream R confirms the call names on the pinned three
-  version and records an Implementation note if they differ.
+- three's `WebGPURenderer` accepts `trackTimestamp: true` and offers `resolveTimestampsAsync` when
+  the device has `timestamp-query`. Stream R confirms the call names on the pinned three version and
+  records an Implementation note if they differ.
 - A three `Texture`, `CompressedTexture` and `BufferGeometry` keep their CPU data after the first
   upload unless something disposes or closes it, so a new renderer can upload them again. Stream R
   confirms per loader (KTX2, ImageDecoder images, generated meshes) and reloads through the Asset
@@ -102,33 +103,32 @@ How to read the signatures (same rules as M06–M17):
   makes `device.lost` resolve with reason `"destroyed"` (so a simulated loss must be marked as
   such). Stream R confirms both.
 - Playwright 1.63.0's Firefox and WebKit builds run WebGL2 headless on `ubuntu-latest`. Stream Q
-  confirms it in the new shards; if one cannot create a WebGL2 context, the shard records it on
-  the milestone page as an open issue and the test asserts the engine's TAE2001 screen instead
-  (the exit criterion then stays open, not silently passed).
+  confirms it in the new shards; if one cannot create a WebGL2 context, the shard records it on the
+  milestone page as an open issue and the test asserts the engine's TAE2001 screen instead (the exit
+  criterion then stays open, not silently passed).
 - CDP `Emulation.setCPUThrottlingRate` and `Network.emulateNetworkConditions` work in headless
   Chromium through `page.context().newCDPSession(page)`. Stream Q confirms.
 
-- Implementation note (q): §0.1. Firefox, WebKit, forced WebGL2 and the CDP throttling could not
-  be run on the development machine; the CI shards confirm them. When Firefox or WebKit cannot
-  create a WebGL2 context on the runner, `crossbrowser.e2e.ts` asserts TAE2001 and logs an open
-  issue instead of failing.
+- Implementation note (q): §0.1. Firefox, WebKit, forced WebGL2 and the CDP throttling could not be
+  run on the development machine; the CI shards confirm them. When Firefox or WebKit cannot create a
+  WebGL2 context on the runner, `crossbrowser.e2e.ts` asserts TAE2001 and logs an open issue instead
+  of failing.
 - Implementation note (r): §0.1. The three.js call names were confirmed against 0.187:
   `new WebGPURenderer({ trackTimestamp: true })`, `renderer.resolveTimestampsAsync("render")`
   (resolves to the last Frame's GPU ms) and `renderer.backend.trackTimestamp` to switch the queries
-  off while nobody reads them; WebGL2 without `EXT_disjoint_timer_query_webgl2` leaves `gpuMs`
-  NaN.
+  off while nobody reads them; WebGL2 without `EXT_disjoint_timer_query_webgl2` leaves `gpuMs` NaN.
 
 ### 0.2 Considered and not adopted
 
 - **Wall-clock benchmark thresholds without calibration.** Shared runners vary by more than 10 %
   between runs; a calibration ratio plus a confirmation rerun keeps the rule usable (ADR 0117).
-- **Instanced skinned characters.** Far characters get animation LOD, mesh LOD and no outline;
-  GPU skinning instancing is a renderer rewrite for one budget line (deferred, §21).
+- **Instanced skinned characters.** Far characters get animation LOD, mesh LOD and no outline; GPU
+  skinning instancing is a renderer rewrite for one budget line (deferred, §21).
 - **Touch controls drawn in the canvas.** UI is HTML in Overlay Slots (AGENTS.md).
-- **Colour-vision filters over the whole frame (daltonization).** They shift every colour and
-  fight the art style; only the signal colours change (ADR 0121).
-- **A 30-minute soak in pull-request CI.** It cannot fit the 10-minute job rule; PRs run 2
-  minutes, the nightly workflow runs 30 (ADR 0122).
+- **Colour-vision filters over the whole frame (daltonization).** They shift every colour and fight
+  the art style; only the signal colours change (ADR 0121).
+- **A 30-minute soak in pull-request CI.** It cannot fit the 10-minute job rule; PRs run 2 minutes,
+  the nightly workflow runs 30 (ADR 0122).
 - **Reloading the page after a device loss.** Loses unsaved state and the Room seat (ADR 0118).
 
 ---
@@ -140,23 +140,23 @@ How to read the signatures (same rules as M06–M17):
 - **I2 Zero cost when off.** Profiling, User Timing marks and the flash guard's statistics read
   allocate nothing per Frame; profiling off costs one branch per System. Every new per-Frame or
   per-Tick System passes the PERF-05 allocation gates (`deno task test:alloc`).
-- **I3 Accessibility settings never change gameplay state online.** Game speed applies offline
-  only; jump assist and aim assist change the local Player's own simulation and intents, which the
-  server validates like any input.
+- **I3 Accessibility settings never change gameplay state online.** Game speed applies offline only;
+  jump assist and aim assist change the local Player's own simulation and intents, which the server
+  validates like any input.
 - **I4 Settings are additive.** Settings v4 only adds fields; every v3 document migrates with
-  defaults that keep its behaviour, except the two new defaults that are the point of M18
-  (dynamic resolution on, frame cap `auto`).
-- **I5 Gameplay never relies on colour alone.** Every colour-coded gameplay signal the engine
-  ships has a second cue (shape, icon, pattern or text); `docs/accessibility.md` lists them and a
-  test keeps the list in sync with the signal slots.
-- **I6 Budgets are checked, not hoped for.** Every PERF number in `docs/features.md` has a check:
-  CI (bundles, benchmarks, draw calls, triangles, load, short soak, short memory session), the
-  nightly workflow (30-minute soak and memory session) or the reference-machine probe whose
-  result is recorded on the milestone page.
+  defaults that keep its behaviour, except the two new defaults that are the point of M18 (dynamic
+  resolution on, frame cap `auto`).
+- **I5 Gameplay never relies on colour alone.** Every colour-coded gameplay signal the engine ships
+  has a second cue (shape, icon, pattern or text); `docs/accessibility.md` lists them and a test
+  keeps the list in sync with the signal slots.
+- **I6 Budgets are checked, not hoped for.** Every PERF number in `docs/features.md` has a check: CI
+  (bundles, benchmarks, draw calls, triangles, load, short soak, short memory session), the nightly
+  workflow (30-minute soak and memory session) or the reference-machine probe whose result is
+  recorded on the milestone page.
 - **I7 Every job in `ci.yml` stays at 10 minutes or less.** The nightly workflow is the one
   exception (ADR 0122): its jobs set `timeout-minutes: 45`.
-- **I8 No reload for recoverable faults.** A device loss and a Quality switch keep the World,
-  the Room connection and the UI.
+- **I8 No reload for recoverable faults.** A device loss and a Quality switch keep the World, the
+  Room connection and the UI.
 
 ---
 
@@ -236,77 +236,75 @@ docs/performance.md, docs/mobile.md, docs/accessibility.md   NEW guides
 ### 2.2 Exports
 
 `@toyart/engine` re-exports the new public types and values: `PlatformCapabilities`,
-`PlatformService`, `FrameRateCap`, `FrameRateState`, `ProfileReport`, `ProfileStat`,
-`SystemTiming`, `GameProfiler`, `RenderAccessibility`, `ScreenFlashOptions`,
-`FLASH_LIMIT_PER_SECOND`, `DynamicResolution`, `TouchLayoutDefinition`,
-`TouchControlDefinition`, `TouchLayoutSettings`, `TouchControlOverride`,
-`DEFAULT_TOUCH_LAYOUTS`, `TargetAssist`, `TargetAssistOptions`, `assistTarget` (Component),
-`touchTapped` (event), `ColorVisionMode`, `COLOR_VISION_MODES`. `@toyart/input/touch` is
-internal to the engine (Games never import it).
+`PlatformService`, `FrameRateCap`, `FrameRateState`, `ProfileReport`, `ProfileStat`, `SystemTiming`,
+`GameProfiler`, `RenderAccessibility`, `ScreenFlashOptions`, `FLASH_LIMIT_PER_SECOND`,
+`DynamicResolution`, `TouchLayoutDefinition`, `TouchControlDefinition`, `TouchLayoutSettings`,
+`TouchControlOverride`, `DEFAULT_TOUCH_LAYOUTS`, `TargetAssist`, `TargetAssistOptions`,
+`assistTarget` (Component), `touchTapped` (event), `ColorVisionMode`, `COLOR_VISION_MODES`.
+`@toyart/input/touch` is internal to the engine (Games never import it).
 
 - Implementation note (seed): §2.2, §9.1, §12.6. Like every earlier Component and event, the
   exported constants are PascalCase over a camelCase registered name: `AssistTarget`
   (`"assistTarget"`), `TouchTapped` (`"touchTapped"`), `PageVisibilityChanged`
-  (`"pageVisibilityChanged"`), `RenderDeviceLost` (`"renderDeviceLost"`) and
-  `RenderDeviceRestored` (`"renderDeviceRestored"`).
+  (`"pageVisibilityChanged"`), `RenderDeviceLost` (`"renderDeviceLost"`) and `RenderDeviceRestored`
+  (`"renderDeviceRestored"`).
 
 ### 2.3 Bundle
 
-The eager growth is at 78.7 kB of the 80 kB cap (M16). M18 MUST keep these behind `import()`:
-the touch runtime (`@toyart/input/touch`, loaded only when touch controls are visible), the
-touch layout Screen, the profiler report and `__toyart.perf` (loaded on `game.profiler.enable()`
-or `?profile`), device loss recovery (loaded on the first loss), the dynamic resolution and
-adaptive quality controllers' rarely used parts (start pick is eager, the step-up probe lazy),
-the colour vision layer data (loaded when the setting is not `off`), the high contrast token set
-(loaded when on). Moving the existing eager touch controls behind the lazy entry is expected to
-pay for most of the rest. If the cap must still rise, it rises to at most 84 kB with the measured
-growth per app and the reason written into the doc comment of `ENTRY_GROWTH_CAP_BYTES`, as
-earlier milestones did. The bundle baselines of §15.3 are re-accepted once at the end of M18.
+The eager growth is at 78.7 kB of the 80 kB cap (M16). M18 MUST keep these behind `import()`: the
+touch runtime (`@toyart/input/touch`, loaded only when touch controls are visible), the touch layout
+Screen, the profiler report and `__toyart.perf` (loaded on `game.profiler.enable()` or `?profile`),
+device loss recovery (loaded on the first loss), the dynamic resolution and adaptive quality
+controllers' rarely used parts (start pick is eager, the step-up probe lazy), the colour vision
+layer data (loaded when the setting is not `off`), the high contrast token set (loaded when on).
+Moving the existing eager touch controls behind the lazy entry is expected to pay for most of the
+rest. If the cap must still rise, it rises to at most 84 kB with the measured growth per app and the
+reason written into the doc comment of `ENTRY_GROWTH_CAP_BYTES`, as earlier milestones did. The
+bundle baselines of §15.3 are re-accepted once at the end of M18.
 
-- Implementation note (c): §2.3, §5.2. `game.profiler.enable()` resolves at once: the report code
-  is core's synchronous `simulation.profiler.report()` (the contract's `SimulationProfiler.report()`
+- Implementation note (c): §2.3, §5.2. `game.profiler.enable()` resolves at once: the report code is
+  core's synchronous `simulation.profiler.report()` (the contract's `SimulationProfiler.report()`
   must work in core alone), so there is no report chunk to load; `__toyart.perf()` is synchronous
   and stays in the eager automation object. Measured eager growth of stream C on the sandbox
-  production build: core about +1.0 kB gzip (rings, phase sums, report), engine about +1.9 kB
-  (Frame Rate Cap, display rate estimate, platform facade, `?profile`, F3 line, automation
-  members); the sandbox is at +86.8 kB since M05 (Seed: +83.5 kB), the demo at +84.5 kB (Seed:
-  +81.3 kB). The page side of platform services (GPU probe, Capability Report completion, start
-  Quality correction, fullscreen, orientation lock, auto-pause, idle activity listeners, memory
-  warnings and the `platformErrors` text) is behind one `import()` (`platform/browser_platform.ts`).
+  production build: core about +1.0 kB gzip (rings, phase sums, report), engine about +1.9 kB (Frame
+  Rate Cap, display rate estimate, platform facade, `?profile`, F3 line, automation members); the
+  sandbox is at +86.8 kB since M05 (Seed: +83.5 kB), the demo at +84.5 kB (Seed: +81.3 kB). The page
+  side of platform services (GPU probe, Capability Report completion, start Quality correction,
+  fullscreen, orientation lock, auto-pause, idle activity listeners, memory warnings and the
+  `platformErrors` text) is behind one `import()` (`platform/browser_platform.ts`).
 - Implementation note (r): §2.3. The step-up probe is not a separate lazy chunk: it is a few
   comparisons in `adaptive_quality.ts` inside the backend chunk, which is lazy already; GPU
   timestamps are only resolved while it can still step up.
 - Implementation note (integration): §2.3, §15.3. Measured after merging every stream
-  (`deno task build`, then `deno task check:bundle`): the eager chunks grew +93.2 kB gzip since
-  M05 for the sandbox and +90.8 kB for the demo (Seed: +83.5 kB and +81.3 kB; +94.0 kB and
-  +91.7 kB before `validateTouchLayout` moved to the lazy entry, §12.2). The M18 code that
-  must run before the first Frame (settings v4 appliers, the `game.platform`, `game.frameRate`,
-  `game.profiler` and `game.targetAssist` facades with their Systems, the touch glue and Touch
-  Layout settings validation, the theme's Text Scale, High Contrast and Colour Vision knobs, the
-  Simulation profiler rings, the device loss coordinator and the flash limiter) adds about 27.6 kB
-  minified (about 10.5 kB gzip); moving the M01 touch controls behind `@toyart/input/touch` paid
-  back 4.1 kB minified. 84 kB is out of reach without moving code that predates M18 (the net
-  client, replication and the protocol codecs, which only a Room join needs, are about 240 kB
-  minified of the eager chunks), so the cap stays at 80 kB and `check:bundle` fails until that
-  refactor lands.
-- Implementation note (bundle): §2.3, §15.3. That refactor landed for its largest part, the
-  message codec, and `check:bundle` passes at the 80 kB cap: the eager chunks grew +77.9 kB gzip
-  since M05 for the sandbox and +75.5 kB for the demo (from +93.2 kB and +90.8 kB). The protocol
-  codegen writes the engine protocol as two modules: `protocol.g.ts` keeps the types, enums,
+  (`deno task build`, then `deno task check:bundle`): the eager chunks grew +93.2 kB gzip since M05
+  for the sandbox and +90.8 kB for the demo (Seed: +83.5 kB and +81.3 kB; +94.0 kB and +91.7 kB
+  before `validateTouchLayout` moved to the lazy entry, §12.2). The M18 code that must run before
+  the first Frame (settings v4 appliers, the `game.platform`, `game.frameRate`, `game.profiler` and
+  `game.targetAssist` facades with their Systems, the touch glue and Touch Layout settings
+  validation, the theme's Text Scale, High Contrast and Colour Vision knobs, the Simulation profiler
+  rings, the device loss coordinator and the flash limiter) adds about 27.6 kB minified (about 10.5
+  kB gzip); moving the M01 touch controls behind `@toyart/input/touch` paid back 4.1 kB minified. 84
+  kB is out of reach without moving code that predates M18 (the net client, replication and the
+  protocol codecs, which only a Room join needs, are about 240 kB minified of the eager chunks), so
+  the cap stays at 80 kB and `check:bundle` fails until that refactor lands.
+- Implementation note (bundle): §2.3, §15.3. That refactor landed for its largest part, the message
+  codec, and `check:bundle` passes at the 80 kB cap: the eager chunks grew +77.9 kB gzip since M05
+  for the sandbox and +75.5 kB for the demo (from +93.2 kB and +90.8 kB). The protocol codegen
+  writes the engine protocol as two modules: `protocol.g.ts` keeps the types, enums,
   `PROTOCOL_VERSION`, `PROTOCOL_SCHEMA_HASH`, `MessageId`, `messageDirection` and the built-in
   descriptors with the payload codecs they need (Games use these before any Room);
   `protocol_codec.g.ts` holds `encodeMessage`, `decodeMessage`, the JSON debug codec and the
   validators of every struct and message (about 126 kB minified that were eager). The realtime
-  transport loads it with `import()` (`realtime/protocol_codec_loader.ts`) when the first socket
-  is created: it holds back `onOpen`, so `Hello` waits for the codec, and decodes frames that
-  arrived before it afterwards; a failed load closes the attempt like a failed socket (TAE8101,
-  code 1006) and the reconnect path loads again. `@toyart/net` still exports the four codec
-  functions; `toyartVite()` gains the build-only plugin `toyart-lazy-codec`, which marks the
-  codec module free of side effects, because Rolldown otherwise places a module that an eager
-  module re-exports in the eager chunks even when no eager code uses it. Offline Games never
-  load the codec. The rest of the net client and replication stay eager: `createGame` builds the
-  replication Plugin before the Simulation exists, and moving it is no longer needed for the cap.
-  The M18 code that runs before the first Frame stays as measured above.
+  transport loads it with `import()` (`realtime/protocol_codec_loader.ts`) when the first socket is
+  created: it holds back `onOpen`, so `Hello` waits for the codec, and decodes frames that arrived
+  before it afterwards; a failed load closes the attempt like a failed socket (TAE8101, code 1006)
+  and the reconnect path loads again. `@toyart/net` still exports the four codec functions;
+  `toyartVite()` gains the build-only plugin `toyart-lazy-codec`, which marks the codec module free
+  of side effects, because Rolldown otherwise places a module that an eager module re-exports in the
+  eager chunks even when no eager code uses it. Offline Games never load the codec. The rest of the
+  net client and replication stay eager: `createGame` builds the replication Plugin before the
+  Simulation exists, and moving it is no longer needed for the cap. The M18 code that runs before
+  the first Frame stays as measured above.
 
 ---
 
@@ -383,21 +381,22 @@ export const SETTINGS_GAME_SPEED_MIN = 0.5, SETTINGS_GAME_SPEED_STEP = 0.1;
 
 - Implementation note (a): §3, §12. The touch runtime is lazy (stream I) and not a member the
   settings store can reach at attach. `SettingsTarget` gains an optional
-  `touch: { setOverrides(settings: TouchLayoutSettings) }`; the `input.touchLayout` applier calls
-  it on attach and on every change. The engine passes no `touch` target (see the integration note below).
-- Implementation note (a): §3. `aimAssist` (`game.targetAssist`), `frameRateCap`
-  (`game.frameRate`) and the Room status for `gameSpeed` live on the Game handle, which exists
-  only after the settings store attached. They go through a `gameLink` Resource that `createGame`
-  fills after building the handle (one edit in `create_game.ts`); a field applied before the link
-  waits and is applied by the per-Frame `sync()` of the store on the first Frame after it. Once
-  linked, the Game Speed applier re-applies on every Room status change (1 in a Room).
-- Implementation note (integration): §3. The settings store merges `input.touchLayout` field
-  by field like `audio.volumes`, so `update({ input: { touchLayout: { mirrored: true } } })` keeps
-  the other fields (`controls` is a record and replaces).
-- Implementation note (integration): §3, §12.4. The engine passes no `SettingsTarget.touch`:
-  the touch glue reads `game.settings.value.input.touchLayout` when the runtime loads and follows
-  `settings.onChange`, so the `input.touchLayout` applier only validates the field (TAE9020 and
-  the default on failure).
+  `touch: { setOverrides(settings: TouchLayoutSettings) }`; the `input.touchLayout` applier calls it
+  on attach and on every change. The engine passes no `touch` target (see the integration note
+  below).
+- Implementation note (a): §3. `aimAssist` (`game.targetAssist`), `frameRateCap` (`game.frameRate`)
+  and the Room status for `gameSpeed` live on the Game handle, which exists only after the settings
+  store attached. They go through a `gameLink` Resource that `createGame` fills after building the
+  handle (one edit in `create_game.ts`); a field applied before the link waits and is applied by the
+  per-Frame `sync()` of the store on the first Frame after it. Once linked, the Game Speed applier
+  re-applies on every Room status change (1 in a Room).
+- Implementation note (integration): §3. The settings store merges `input.touchLayout` field by
+  field like `audio.volumes`, so `update({ input: { touchLayout: { mirrored: true } } })` keeps the
+  other fields (`controls` is a record and replaces).
+- Implementation note (integration): §3, §12.4. The engine passes no `SettingsTarget.touch`: the
+  touch glue reads `game.settings.value.input.touchLayout` when the runtime loads and follows
+  `settings.onChange`, so the `input.touchLayout` applier only validates the field (TAE9020 and the
+  default on failure).
 
 ---
 
@@ -406,8 +405,8 @@ export const SETTINGS_GAME_SPEED_MIN = 0.5, SETTINGS_GAME_SPEED_STEP = 0.1;
 ### 4.1 `tools/perf/budgets.json`
 
 Canonical JSON (`formatDocument`), `type: "perfBudgets"`, `formatVersion: 1`, read only through
-`tools/perf/budgets.ts`. Hand-edited fields are the `limits`; `bundles` and `benchmarks` are
-written by `perf:accept` / `bench:accept` only.
+`tools/perf/budgets.ts`. Hand-edited fields are the `limits`; `bundles` and `benchmarks` are written
+by `perf:accept` / `bench:accept` only.
 
 ```ts
 export interface PerfBudgets {
@@ -459,14 +458,13 @@ export interface PerfBudgets {
 export function readBudgets(path?: string): Promise<PerfBudgets>;
 ```
 
-- `core` (PERF-03) is the sum of gzip sizes of every JS chunk of the app's production build
-  except chunks whose modules all come from `three`, `@dimforge/rapier3d-compat` or the editor;
-  `total` is every JS chunk. Over `limits.load.coreGzipBytes` fails with TAE9718 regardless of
-  the baseline.
+- `core` (PERF-03) is the sum of gzip sizes of every JS chunk of the app's production build except
+  chunks whose modules all come from `three`, `@dimforge/rapier3d-compat` or the editor; `total` is
+  every JS chunk. Over `limits.load.coreGzipBytes` fails with TAE9718 regardless of the baseline.
 - Memory warnings (PERF-02) at run time: the engine logs TAE9050 (warn, once per kind) when
-  `performance.memory.usedJSHeapSize` (where present) exceeds the heap budget of the device class
-  or `renderer` texture bytes (the Asset registry's `gpuBytes` sum) exceed the texture budget.
-  Device class: `mobile` when `platform.capabilities.coarsePointer` is true, else `desktop`.
+  `performance.memory.usedJSHeapSize` (where present) exceeds the heap budget of the device class or
+  `renderer` texture bytes (the Asset registry's `gpuBytes` sum) exceed the texture budget. Device
+  class: `mobile` when `platform.capabilities.coarsePointer` is true, else `desktop`.
 
 - Implementation note (c): §4.1. The memory warnings check every 5 s (not per Frame); the budgets
   are the `limits.memory` numbers of `tools/perf/budgets.json` repeated as `MEMORY_BUDGETS_MB` (the
@@ -475,9 +473,9 @@ export function readBudgets(path?: string): Promise<PerfBudgets>;
   `three`, Rapier or the editor". A Vite build has no module list per chunk without a manifest
   plugin, so `tools/perf/bundle_budget.ts` decides from the chunk itself: three.js chunks by file
   name (`three.*`, the PascalCase addon chunks such as `GLTFLoader-*`, `draco_*`,
-  `meshopt_decoder.module-*`), Rapier by the markers `isRapierChunk` of
-  `check_production_bundle.ts` already uses, and the editor by its marker or module names. A new
-  vendor chunk with another name counts towards `core` until the pattern learns it.
+  `meshopt_decoder.module-*`), Rapier by the markers `isRapierChunk` of `check_production_bundle.ts`
+  already uses, and the editor by its marker or module names. A new vendor chunk with another name
+  counts towards `core` until the pattern learns it.
 
 ### 4.2 How each budget is checked
 
@@ -496,13 +494,13 @@ export function readBudgets(path?: string): Promise<PerfBudgets>;
 ### 4.3 Reference hardware (`docs/performance.md`)
 
 - **Desktop reference:** a mid-range discrete GPU of about 8 FP32 TFLOPS with 8 GB memory (or an
-  integrated GPU of equal benchmark score), a 6-core CPU of 2020 or later, 16 GB RAM, 1920 × 1080,
-  a current Chromium-based browser with WebGPU.
-- **Low-end phone class:** Android, 4 GB RAM, an 8-core ARM CPU of 2019 class, a GPU of that
-  class with **WebGL2 only** (no WebGPU), 720 × 1600, current Chromium; and iOS Safari on a phone
-  from 2019 or later.
-- The development machine's actual hardware is recorded once on the milestone page with the
-  probe numbers (adapter description from `renderer` adapter info, CPU threads, memory).
+  integrated GPU of equal benchmark score), a 6-core CPU of 2020 or later, 16 GB RAM, 1920 × 1080, a
+  current Chromium-based browser with WebGPU.
+- **Low-end phone class:** Android, 4 GB RAM, an 8-core ARM CPU of 2019 class, a GPU of that class
+  with **WebGL2 only** (no WebGPU), 720 × 1600, current Chromium; and iOS Safari on a phone from
+  2019 or later.
+- The development machine's actual hardware is recorded once on the milestone page with the probe
+  numbers (adapter description from `renderer` adapter info, CPU threads, memory).
 
 ### 4.4 `probe:fps` additions
 
@@ -517,14 +515,16 @@ deno task probe:fps [--case <name>|all] [--url <game url>] [--mobile] [--bots <n
 - `--bots <n>`: starts `n` soak bots (§16) in the Game's Open World around the probed Player
   Character (spawn within 20 m) before measuring; requires `--url` of a Game with an Open World
   start Level.
-- Output adds `simulationMs`, `renderCpuMs`, `gpuMs` (mean, p95) from `__toyart.perf()`, draw
-  calls, triangles, the final dynamic resolution scale and Quality level; pass also requires
-  simulation and render CPU means within `limits.frame.desktopHigh` on desktop runs.
+- Output adds `simulationMs`, `renderCpuMs`, `gpuMs` (mean, p95) from `__toyart.perf()`, draw calls,
+  triangles, the final dynamic resolution scale and Quality level; pass also requires simulation and
+  render CPU means within `limits.frame.desktopHigh` on desktop runs.
 
-- Implementation note (q): §4.4 `--bots`. The probe starts `deno task soak --url <origin> --bots
-  n` as a child process and stops it after the measurement; that needs the Game's Admin API Key
-  in `TOYART_SOAK_ADMIN_KEY` as the soak CLI does. The bots spawn at the Level spawn, which is
-  where the probed Player Character starts, rather than through a separate "within 20 m" option.
+- Implementation note (q): §4.4 `--bots`. The probe starts
+  `deno task soak --url <origin> --bots
+  n` as a child process and stops it after the measurement;
+  that needs the Game's Admin API Key in `TOYART_SOAK_ADMIN_KEY` as the soak CLI does. The bots
+  spawn at the Level spawn, which is where the probed Player Character starts, rather than through a
+  separate "within 20 m" option.
 
 ---
 
@@ -575,22 +575,22 @@ readonly now?: () => number;          // default performance.now; tests inject a
 ```
 
 - Each System gets a preallocated `Float64Array(PROFILE_WINDOW_FRAMES)` ring; the scheduler adds
-  `now() − start` to the current Frame's slot when enabled. Disabled: one boolean branch per
-  System call, nothing else. `report()` computes stats into new objects (the only allocation).
+  `now() − start` to the current Frame's slot when enabled. Disabled: one boolean branch per System
+  call, nothing else. `report()` computes stats into new objects (the only allocation).
 - `marks`: `performance.mark("toyart:frame")` per Frame and `performance.measure` per phase
-  (`toyart:tick`, `toyart:preRender`, …) and for `render.draw`; never per System (too many
-  entries). Marks are cleared every 600 Frames.
+  (`toyart:tick`, `toyart:preRender`, …) and for `render.draw`; never per System (too many entries).
+  Marks are cleared every 600 Frames.
 - `__toyart.systems()` keeps its shape and adds `meanMs` per System while profiling.
 
-- Implementation note (c): §5.1. The Simulation loop records into the profiler's typed
-  accumulators (`systemMs`, `systemRuns`, `phaseMs`) instead of calling a method with the elapsed
-  ms, so no fractional number crosses a call boundary (PERF-05: V8's mid tier boxes them). The
-  profiler reads `enabled` once per Frame (`beginFrame`); enabling or disabling inside a Frame takes
-  effect at the next one. `enable()` after `disable()` starts a fresh window. `recordGpuMs` lands in
-  the slot of the Frame being recorded when render calls it (a GPU time resolved a Frame late is
-  attributed to the next Frame). Marks are written with `performance.measure(name, { start, end })`
-  on the profiler's clock, so `profile: "marks"` allocates User Timing entries (only `profile: true`
-  is allocation-free; `system_profiler_alloc_test.ts` checks both on and off).
+- Implementation note (c): §5.1. The Simulation loop records into the profiler's typed accumulators
+  (`systemMs`, `systemRuns`, `phaseMs`) instead of calling a method with the elapsed ms, so no
+  fractional number crosses a call boundary (PERF-05: V8's mid tier boxes them). The profiler reads
+  `enabled` once per Frame (`beginFrame`); enabling or disabling inside a Frame takes effect at the
+  next one. `enable()` after `disable()` starts a fresh window. `recordGpuMs` lands in the slot of
+  the Frame being recorded when render calls it (a GPU time resolved a Frame late is attributed to
+  the next Frame). Marks are written with `performance.measure(name, { start, end })` on the
+  profiler's clock, so `profile: "marks"` allocates User Timing entries (only `profile: true` is
+  allocation-free; `system_profiler_alloc_test.ts` checks both on and off).
 - Implementation note (c): §5.1. `__toyart.systems()` keeps its text table and, while profiling,
   appends a `meanMs` header cell and each System's mean ms per Frame (3 decimals) to its row; rows
   of Systems without a timing stay unchanged.
@@ -609,45 +609,46 @@ readonly profiler: GameProfiler;
 ```
 
 - `?profile=1` enables, `?profile=marks` enables with marks (URL options, M03 §12 rules).
-- F3 debug overlay adds one line `sim 1.2 · render 3.4 · gpu 5.6 ms · res 0.8 · low` while
-  profiling (else `profile off`).
+- F3 debug overlay adds one line `sim 1.2 · render 3.4 · gpu 5.6 ms · res 0.8 · low` while profiling
+  (else `profile off`).
 - `__toyart.perf(): PerfSnapshot` (automation, lazy):
   `{ report: ProfileReport, stats: RenderStats, quality, autoQuality, dynamicScale,
   frameRate: FrameRateState, heapMb: number | null, textureMb: number, deviceLosses: number,
-  flash: FlashStats }`. It enables profiling on first call.
+  flash: FlashStats }`.
+  It enables profiling on first call.
 
 - Implementation note (c): §5.2. `firstPlayableMs` is `performance.now()` (ms since navigation
   start) at the end of the first worked Frame after `start()` resolved.
 
 ### 5.3 Render
 
-- GPU time: when the device has `timestamp-query`, the renderer is created with timestamp
-  tracking and resolves render timestamps once per Frame while profiling **or** while the
-  adaptive controller's step-up probe runs (§8.3), feeding `profiler.recordGpuMs`. WebGL2 and
-  devices without the feature report `gpuMs: null`.
+- GPU time: when the device has `timestamp-query`, the renderer is created with timestamp tracking
+  and resolves render timestamps once per Frame while profiling **or** while the adaptive
+  controller's step-up probe runs (§8.3), feeding `profiler.recordGpuMs`. WebGL2 and devices without
+  the feature report `gpuMs: null`.
 - `RenderStats` gains `gpuMs: number | null` (0.5 s mean) and `scale: number` (current effective
   resolution scale).
 
 - Implementation note (r): §5.3, §7, §8.2, §9.4. The engine's internal seams are one optional
   member, `renderer.engineSeams` (`RendererEngineSeams`, exported from `@toyart/render` for the
   engine package only): `setTargetFps(fps)` (the frame budget of dynamic resolution and Adaptive
-  Quality, default 60), `setProfiler(profiler | null)` (where GPU time goes; resolving timestamps
-  is on while a profiler is set or Adaptive Quality may still step up),
-  `simulateDeviceLoss()` (the render half of `__toyart.loseDevice()`) and
-  `onRecoveryFailed(listener)` (TAE2018/TAE2019 for the engine's error Screen, stream C).
-- Implementation note (integration): §5.3, §7, §9.4. One seam name: `renderer.engineSeams`
-  (stream R). Stream C's `RendererFacade.setTargetFps` and second `targetFps` field were dropped;
-  the Frame loop calls `engineSeams.setTargetFps` when the target changes, `__toyart.loseDevice()`
-  calls `engineSeams.simulateDeviceLoss()`, and `glue/render_engine_seams.ts` hands the
-  Simulation profiler (`simulation.profiler`, which already has `enabled` and `recordGpuMs`) to
+  Quality, default 60), `setProfiler(profiler | null)` (where GPU time goes; resolving timestamps is
+  on while a profiler is set or Adaptive Quality may still step up), `simulateDeviceLoss()` (the
+  render half of `__toyart.loseDevice()`) and `onRecoveryFailed(listener)` (TAE2018/TAE2019 for the
+  engine's error Screen, stream C).
+- Implementation note (integration): §5.3, §7, §9.4. One seam name: `renderer.engineSeams` (stream
+  R). Stream C's `RendererFacade.setTargetFps` and second `targetFps` field were dropped; the Frame
+  loop calls `engineSeams.setTargetFps` when the target changes, `__toyart.loseDevice()` calls
+  `engineSeams.simulateDeviceLoss()`, and `glue/render_engine_seams.ts` hands the Simulation
+  profiler (`simulation.profiler`, which already has `enabled` and `recordGpuMs`) to
   `engineSeams.setProfiler` at start and `null` at stop.
 
 ### 5.4 Server
 
-- `RoomTickProfiler` measures the Room tick's phases with `Stopwatch.GetTimestamp` into fixed
-  rings of 600 Ticks: `messages`, `actions`, `simulation` (delegation, flags, transformations,
-  spawners), `interest`, `snapshots`, `persistence`, `other`. Stream S maps the existing tick code
-  onto these names and records the mapping in an Implementation note.
+- `RoomTickProfiler` measures the Room tick's phases with `Stopwatch.GetTimestamp` into fixed rings
+  of 600 Ticks: `messages`, `actions`, `simulation` (delegation, flags, transformations, spawners),
+  `interest`, `snapshots`, `persistence`, `other`. Stream S maps the existing tick code onto these
+  names and records the mapping in an Implementation note.
 - Metric `toyart.room.tick.phase.duration` (histogram, ms, tag `phase`), next to M09's
   `toyart.room.tick.duration`.
 - `GET /api/admin/rooms/{id}` gains `tickProfile: { [phase]: { meanMs, p95Ms, maxMs } }` and
@@ -655,20 +656,20 @@ readonly profiler: GameProfiler;
   `process: { workingSetBytes, gcHeapBytes, gcCollections }` (`GC.GetGCMemoryInfo`,
   `Environment.WorkingSet`). Appended JSON fields only; the admin DTOs' source-generated JSON
   context includes them (AOT).
-- Per-client downstream is measured by the bots (§16), not by a metric tagged per Player (that
-  would be a high-cardinality metric).
+- Per-client downstream is measured by the bots (§16), not by a metric tagged per Player (that would
+  be a high-cardinality metric).
 
 - Implementation note (s): §5.4. The Tick phases map onto the existing Room tick code like this:
-  `messages` is the inbox drain and the grace-window expiry; `simulation` is the delegated
-  authority step and the Gameplay Kit step; `actions` is the Game Action and Rule Handler step;
-  `persistence` is the Game World flush and the Edit Layer step; `interest` is the Chunk index sync
-  plus each member's interest set (hoisted out of the per-member Snapshot build); `snapshots` is
-  the rest of the Snapshot send; `other` is the Critical Data step, the Open World step, the
-  server-tick counter and closing an empty Room. Time is charged to the phase that was entered
-  last, so the phases add up to the whole Tick.
-- Implementation note (s): §5.4. `tickProfile` and `tick` in the admin Room detail are null when
-  the Room does not answer within the snapshot timeout (the same case as `responding: false`).
-  In `process`, `gcHeapBytes` is the managed heap size after the last collection
+  `messages` is the inbox drain and the grace-window expiry; `simulation` is the delegated authority
+  step and the Gameplay Kit step; `actions` is the Game Action and Rule Handler step; `persistence`
+  is the Game World flush and the Edit Layer step; `interest` is the Chunk index sync plus each
+  member's interest set (hoisted out of the per-member Snapshot build); `snapshots` is the rest of
+  the Snapshot send; `other` is the Critical Data step, the Open World step, the server-tick counter
+  and closing an empty Room. Time is charged to the phase that was entered last, so the phases add
+  up to the whole Tick.
+- Implementation note (s): §5.4. `tickProfile` and `tick` in the admin Room detail are null when the
+  Room does not answer within the snapshot timeout (the same case as `responding: false`). In
+  `process`, `gcHeapBytes` is the managed heap size after the last collection
   (`GC.GetGCMemoryInfo().HeapSizeBytes`) and `gcCollections` counts generation-0 collections
   (`GC.CollectionCount(0)`), which include every higher-generation collection.
 
@@ -727,8 +728,9 @@ readonly platform?: {
   reuses render's adapter when render requested one). It is logged at `debug` and returned by
   `__toyart.platform()`.
 - Auto-pause: on `visibilitychange` to hidden, while `game.room.status === "offline"`, the engine
-  takes Tick hold `"platform.hidden"` and releases it on visible; online it holds nothing (the
-  Room keeps the authority; audio already suspends, M14). Event `pageVisibilityChanged
+  takes Tick hold `"platform.hidden"` and releases it on visible; online it holds nothing (the Room
+  keeps the authority; audio already suspends, M14). Event
+  `pageVisibilityChanged
   { visible: boolean }` fires either way.
 - Orientation: with `orientation` set, `fullscreen.request()` also tries `lock` after entering
   fullscreen. The settings Screen's Graphics tab gets a Fullscreen toggle (§14) when
@@ -743,8 +745,8 @@ readonly platform?: {
 - Implementation note (c): §6. Before start() attached the page (and in headless Games)
   `fullscreen.request()` resolves false and logs TAE9045 ("the Game has not started"),
   `orientation.lock()` resolves false and logs TAE9046 at info level, `orientation.current` is
-  `"landscape"`. Fullscreen applies to the Game's container (canvas and Overlay). TAE9046 is
-  logged at info with `{ code }` as data (the logger's `info` takes a string).
+  `"landscape"`. Fullscreen applies to the Game's container (canvas and Overlay). TAE9046 is logged
+  at info with `{ code }` as data (the logger's `info` takes a string).
 - Implementation note (c): §6. The display rate is the median of the last 60 animation-frame
   intervals, rounded to whole Hz, recomputed every 60 callbacks; intervals over 250 ms are ignored
   and the estimate restarts its interval after the page becomes visible again.
@@ -775,29 +777,30 @@ readonly frameRate: FrameRateControl;
 readonly frameRateCap?: FrameRateCap; // default "auto"; the setting wins once the Player chose
 ```
 
-- `auto` resolves to 30 when the current Quality is `low` **and** `capabilities.coarsePointer`,
-  else to the display rate.
-- The rAF loop runs every display Frame but does Frame work only when `now − lastWork ≥
-  1000 / targetFps − FRAME_CAP_TOLERANCE_MS` (2 ms, TUNED); skipped callbacks do nothing else.
-  The simulation's real delta is the time since the last worked Frame.
+- `auto` resolves to 30 when the current Quality is `low` **and** `capabilities.coarsePointer`, else
+  to the display rate.
+- The rAF loop runs every display Frame but does Frame work only when
+  `now − lastWork ≥
+  1000 / targetFps − FRAME_CAP_TOLERANCE_MS` (2 ms, TUNED); skipped callbacks do
+  nothing else. The simulation's real delta is the time since the last worked Frame.
 - `paused` (a Tick hold or `time.paused`): at most 30 fps. `unfocused` (visible but
   `document.hasFocus()` false): at most 30 fps. `idle`: Edit Mode with no input event, camera
-  movement, edit or `requestFrame()` for 1 s renders only on those events plus once per second.
-  The lowest applicable rate wins.
+  movement, edit or `requestFrame()` for 1 s renders only on those events plus once per second. The
+  lowest applicable rate wins.
 - Hidden pages: the browser stops rAF; nothing extra.
 - Dynamic resolution and auto quality judge frame times against `1000 / targetFps` (§8).
 
 - Implementation note (c): §7. Uncapped (the target equals the display rate, reason `display`),
-  every animation frame does Frame work; the `now − lastWork ≥ 1000 / targetFps − 2 ms` rule
-  applies only below the display rate. Otherwise rAF jitter around the estimated display rate would
-  drop Frames of an uncapped Game.
-- Implementation note (c): §7. Idle activity: `pointerdown`, `pointermove`, `wheel`, `keydown`
-  and `touchstart` on the window (capture, passive), `game.frameRate.requestFrame()`, and every
-  guarded `__toyart` call (automation edits and camera moves) leave idle. Camera moves and edits
-  made by the editor UI arrive through those input events. In idle Edit Mode the target is 1 fps
+  every animation frame does Frame work; the `now − lastWork ≥ 1000 / targetFps − 2 ms` rule applies
+  only below the display rate. Otherwise rAF jitter around the estimated display rate would drop
+  Frames of an uncapped Game.
+- Implementation note (c): §7. Idle activity: `pointerdown`, `pointermove`, `wheel`, `keydown` and
+  `touchstart` on the window (capture, passive), `game.frameRate.requestFrame()`, and every guarded
+  `__toyart` call (automation edits and camera moves) leave idle. Camera moves and edits made by the
+  editor UI arrive through those input events. In idle Edit Mode the target is 1 fps
   (`state.targetFps` 1, reason `idle`).
-- Implementation note (seed): §7. `game.frameRate` exists on browser Games only (headless Games
-  have no Frame loop to cap); `__toyart.perf().frameRate` of a headless Game reports
+- Implementation note (seed): §7. `game.frameRate` exists on browser Games only (headless Games have
+  no Frame loop to cap); `__toyart.perf().frameRate` of a headless Game reports
   `{ cap: "auto", targetFps: 60, reason: "display" }`.
 
 ---
@@ -821,8 +824,8 @@ export const DYNAMIC_RESOLUTION_STEP = 0.1;
 readonly dynamicResolution: DynamicResolution;
 ```
 
-The effective pixel ratio is `cappedPixelRatio(quality) × min(resolutionScale, dynamic scale)`;
-it changes through `setPixelRatio` only (no rebuild; ADR 0035's resize exemption covers the size
+The effective pixel ratio is `cappedPixelRatio(quality) × min(resolutionScale, dynamic scale)`; it
+changes through `setPixelRatio` only (no rebuild; ADR 0035's resize exemption covers the size
 variants, and the 0.1 grid bounds them to six).
 
 ### 8.2 Dynamic resolution controller (`dynamic_resolution.ts`, pure)
@@ -831,16 +834,16 @@ Fed once per worked Frame with the frame interval (ms) and, when known, GPU ms. 
 target `T = 1000 / targetFps`.
 
 - Down: two consecutive windows with mean interval > 1.15 T → scale − 0.1 (floor 0.5).
-- Up: eight consecutive windows (4 s) with mean interval ≤ 1.05 T and (GPU ms known ⇒ GPU mean
-  ≤ 0.7 T) → scale + 0.1 (ceiling).
-- At most one change per 2 s (TUNED: `DYNAMIC_RESOLUTION_COOLDOWN_MS`); after a Quality switch,
-  a resize or a device restore it resets to the ceiling and waits 120 Frames.
+- Up: eight consecutive windows (4 s) with mean interval ≤ 1.05 T and (GPU ms known ⇒ GPU mean ≤ 0.7
+  T) → scale + 0.1 (ceiling).
+- At most one change per 2 s (TUNED: `DYNAMIC_RESOLUTION_COOLDOWN_MS`); after a Quality switch, a
+  resize or a device restore it resets to the ceiling and waits 120 Frames.
 - Disabled: scale = ceiling. Hidden pages feed nothing.
 
 - Implementation note (r): §8.2. The PERF-05 gates for the controllers warm up for 20,000 Frames:
-  the mid compiler tier boxes some of their doubles and only the optimizing tier is
-  allocation-free (a running Game reaches it within seconds). A fractional uniform value is boxed
-  while a flash fades or the Luminance Guard ramps; at rest nothing allocates.
+  the mid compiler tier boxes some of their doubles and only the optimizing tier is allocation-free
+  (a running Game reaches it within seconds). A fractional uniform value is boxed while a flash
+  fades or the Luminance Guard ramps; at rest nothing allocates.
 
 ### 8.3 Adaptive Quality (`adaptive_quality.ts`, pure; replaces M03 §8.7's monitor)
 
@@ -848,12 +851,12 @@ target `T = 1000 / targetFps`.
   `deviceMemoryGb ≤ 4`; `medium` when the backend is `webgl2` on a fine pointer; else `high`.
   `?quality=` and a stored setting win as before.
 - Step down one level (TAE2014 warn, as in M03) when, after the 120-Frame warm-up, dynamic
-  resolution is at its floor (or disabled) **and** the mean interval over 3 s exceeds 1.25 T.
-  At most once per level per Game.
-- Step up one level, **once per Game**, when the level is below `high`, dynamic resolution has
-  sat at its ceiling for 10 s, and GPU ms (timestamp queries) stays ≤ 0.4 T and Frame work
-  (profiler `frameMs`) ≤ 0.4 T over that time. Without GPU timing it never steps up. Logs TAE2015
-  (info, new: "Quality stepped up").
+  resolution is at its floor (or disabled) **and** the mean interval over 3 s exceeds 1.25 T. At
+  most once per level per Game.
+- Step up one level, **once per Game**, when the level is below `high`, dynamic resolution has sat
+  at its ceiling for 10 s, and GPU ms (timestamp queries) stays ≤ 0.4 T and Frame work (profiler
+  `frameMs`) ≤ 0.4 T over that time. Without GPU timing it never steps up. Logs TAE2015 (info, new:
+  "Quality stepped up").
 - Both only while `renderer.autoQuality` is true and the page is visible. A switch uses the M03
   warm-up path (no half-compiled Frame).
 
@@ -862,9 +865,9 @@ target `T = 1000 / targetFps`.
   started, `start()` picks again with the actual backend and lowers the level (for example `high` →
   `medium` after a fallback to WebGL2) only while `renderer.autoQuality` is still on and the level
   is still the one createGame picked, so `?quality=`, a stored setting and a Game's fixed level win.
-- Implementation note (r): §8.3. "Frame work" is render's own CPU time of the Frame: from the
-  render `quality` System to the end of `draw`. Ticks and other frame Systems are outside it, so
-  the step-up check is "GPU and render CPU at most 0.4 T".
+- Implementation note (r): §8.3. "Frame work" is render's own CPU time of the Frame: from the render
+  `quality` System to the end of `draw`. Ticks and other frame Systems are outside it, so the
+  step-up check is "GPU and render CPU at most 0.4 T".
 - Implementation note (r): §8.3. The once-per-Game memory of Adaptive Quality (levels stepped down
   from, the single step up) lives on the Renderer, not the backend, so a device loss recovery does
   not grant a second step.
@@ -896,23 +899,25 @@ __toyart.loseDevice(): Promise<{ restored: boolean; ms: number }>;
 
 ### 9.2 Behaviour
 
-1. `device.lost` with a reason other than `"destroyed"`, a simulated loss, or
-   `webglcontextlost` (`preventDefault`) → TAE2006 warn (existing), `recovering = true`, event
-   `renderDeviceLost`, the render Systems skip drawing; Ticks, input, UI and audio continue.
+1. `device.lost` with a reason other than `"destroyed"`, a simulated loss, or `webglcontextlost`
+   (`preventDefault`) → TAE2006 warn (existing), `recovering = true`, event `renderDeviceLost`, the
+   render Systems skip drawing; Ticks, input, UI and audio continue.
 2. The recovery chunk (lazy) disposes what it can of the old backend, creates a new renderer with
    the same backend preference on the same canvas (WebGL2: after `webglcontextrestored`, or a
-   replacement canvas when the context is not restored within 2 s), re-runs the Quality warm-up
-   for the current level, and rebuilds the render state from Components: every Entity's object
-   is re-created by the normal sync path, loaded Assets keep their CPU data and upload again;
-   Assets whose CPU data is gone are reloaded through the Asset registry (§9.3).
-3. When the first Frame of the new backend is drawn: `recovering = false`, `renderDeviceRestored
-   { ms }`, info log. Exit criterion: no reload, same Entities visible, same camera.
-4. More than 3 losses within 60 s (TUNED) → TAE2019 error, drawing stays stopped, the engine
-   shows the M05 error Screen with a Reload button.
+   replacement canvas when the context is not restored within 2 s), re-runs the Quality warm-up for
+   the current level, and rebuilds the render state from Components: every Entity's object is
+   re-created by the normal sync path, loaded Assets keep their CPU data and upload again; Assets
+   whose CPU data is gone are reloaded through the Asset registry (§9.3).
+3. When the first Frame of the new backend is drawn: `recovering = false`,
+   `renderDeviceRestored
+   { ms }`, info log. Exit criterion: no reload, same Entities visible,
+   same camera.
+4. More than 3 losses within 60 s (TUNED) → TAE2019 error, drawing stays stopped, the engine shows
+   the M05 error Screen with a Reload button.
 5. A failure while recovering → TAE2018 (error) and the same Screen.
 
-- Implementation note (r): §9.2. The new backend uses the backend kind that was running (`webgpu`
-  or `webgl2`), not the Game's `auto` preference, so a recovery never switches backends.
+- Implementation note (r): §9.2. The new backend uses the backend kind that was running (`webgpu` or
+  `webgl2`), not the Game's `auto` preference, so a recovery never switches backends.
 - Implementation note (r): §9.2. A WebGL2 context that is not restored within 2 s gets an
   attribute-equal replacement canvas in the same place. Input devices bound to the old canvas
   (pointer, touch) do not move by themselves; the engine re-reads `renderer.canvas`.
@@ -920,8 +925,8 @@ __toyart.loseDevice(): Promise<{ restored: boolean; ms: number }>;
   `ui.dialog` (M05 had no error Screen): `glue/render_engine_seams.ts` listens to
   `engineSeams.onRecoveryFailed` and shows the eager ui strings
   `engine.errors.renderRecoveryFailed.title`, `engine.errors.renderRecoveryFailed` and the one
-  action `engine.errors.renderRecoveryFailed.reload`, which reloads the page. Input devices are
-  not re-attached when a WebGL2 recovery swaps in a replacement canvas (open).
+  action `engine.errors.renderRecoveryFailed.reload`, which reloads the page. Input devices are not
+  re-attached when a WebGL2 recovery swaps in a replacement canvas (open).
 
 ### 9.3 What survives
 
@@ -937,8 +942,8 @@ Stream R records in an Implementation note any kind that needs a reload and why.
 
 - Implementation note (r): §9.3. Every Asset kind render uploads keeps its CPU data (geometry
   arrays, decoded images, KTX2 containers) after the upload, so the rebuild re-uploads from memory
-  and the registry is not reloaded. An Asset load that finishes while no backend runs is applied
-  by the normal sync path once the new backend is installed.
+  and the registry is not reloaded. An Asset load that finishes while no backend runs is applied by
+  the normal sync path once the new backend is installed.
 
 ### 9.4 Simulation
 
@@ -947,8 +952,8 @@ Stream R records in an Implementation note any kind that needs a reload and why.
 `restoreContext()` 100 ms later. It resolves when the restore finished or failed (timeout 10 s).
 
 - Implementation note (c): §9.4. `__toyart.loseDevice()` calls the renderer's
-  `engineSeams.simulateDeviceLoss()` when the renderer has the seams and resolves `{ restored: false, ms: 0 }`
-  otherwise (headless, or before R lands).
+  `engineSeams.simulateDeviceLoss()` when the renderer has the seams and resolves
+  `{ restored: false, ms: 0 }` otherwise (headless, or before R lands).
 
 ---
 
@@ -976,30 +981,30 @@ readonly skinnedSampled: number;       // skinned Entities sampled in the last F
 - Distance from the active camera; off-screen = the model's bounding sphere (× 1.1) outside the
   frustum → not sampled; when it re-enters it is sampled that Frame. The stride phase is
   `entity id mod stride`, so the load spreads across Frames. Interpolation by Frame alpha is kept.
-- Always every Frame: Entities with `playerInput` (own Player Characters, all Local Players),
-  Group Camera targets, and Entities whose `readability.role` is `"player"`.
+- Always every Frame: Entities with `playerInput` (own Player Characters, all Local Players), Group
+  Camera targets, and Entities whose `readability.role` is `"player"`.
 - Far outlines (PERF-12): the hull outline of a skinned Entity that is not always-every-Frame is
-  hidden beyond `FAR_OUTLINE_DISTANCE_M` (40, TUNED, × `drawDistanceScale`) and shown again
-  within 36 m (hysteresis). Only hulls that were drawn once may be hidden (no first-visible
-  rebuild, ADR 0035).
+  hidden beyond `FAR_OUTLINE_DISTANCE_M` (40, TUNED, × `drawDistanceScale`) and shown again within
+  36 m (hysteresis). Only hulls that were drawn once may be hidden (no first-visible rebuild, ADR
+  0035).
 - Remote Player Characters use the M13 mesh LOD (REN-19) and blob shadow instancing as before.
 
 - Implementation note (v): §10. The backend reads `renderer.animationLod` and
-  `renderer.accessibility` through two new optional `RenderBackendOptions` fields,
-  `animationLod` and `accessibility`; the render Plugin passes the facade's objects (the same way
-  `shake` passes the Renderer for `shakeScale`). Stream R may wire its own §13.1 knobs through
-  the same `accessibility` option.
-- Implementation note (v): §10. `render.skinning` runs before `render.camera`, so Animation LOD
-  uses the camera and frustum of the last drawn Frame (`ProjectionSnapshot`, one Frame old). The
-  distance is from the rig's pre-shake position, or the editor's View Override position while one
-  is set. The frustum test uses the four side planes and the far plane only (the near plane
-  differs between WebGPU and WebGL2 depth ranges; the side planes already reject what is behind
-  the camera). Until a Frame was drawn every slot counts as on screen.
+  `renderer.accessibility` through two new optional `RenderBackendOptions` fields, `animationLod`
+  and `accessibility`; the render Plugin passes the facade's objects (the same way `shake` passes
+  the Renderer for `shakeScale`). Stream R may wire its own §13.1 knobs through the same
+  `accessibility` option.
+- Implementation note (v): §10. `render.skinning` runs before `render.camera`, so Animation LOD uses
+  the camera and frustum of the last drawn Frame (`ProjectionSnapshot`, one Frame old). The distance
+  is from the rig's pre-shake position, or the editor's View Override position while one is set. The
+  frustum test uses the four side planes and the far plane only (the near plane differs between
+  WebGPU and WebGL2 depth ranges; the side planes already reject what is behind the camera). Until a
+  Frame was drawn every slot counts as on screen.
 - Implementation note (v): §10. The off-screen bounding sphere is centred on the interpolated
-  transform position with the radius of the bounds' farthest corner from the model root × the
-  root's largest scale × 1.1, so it contains the model under any rotation and `model.offset`.
-- Implementation note (v): §10. Deterministic captures (`capture({ deterministic })`, the
-  thumbnail renderer) sample every bound slot and leave far outlines as they are.
+  transform position with the radius of the bounds' farthest corner from the model root × the root's
+  largest scale × 1.1, so it contains the model under any rotation and `model.offset`.
+- Implementation note (v): §10. Deterministic captures (`capture({ deterministic })`, the thumbnail
+  renderer) sample every bound slot and leave far outlines as they are.
 - Implementation note (v): §10. `renderer.models.skinnedSampled` counts the bound skinned slots
   (those with an animator and a compiled graph) sampled in the last Frame, including always-full
   ones.
@@ -1007,8 +1012,8 @@ readonly skinnedSampled: number;       // skinned Entities sampled in the last F
   animator. "Drawn once" means the hull was left visible in a Frame while its model was visible
   after the previous cull; three's own frustum culling is not observed, so a hull that was never
   inside the view can count as drawn (its program then compiles at a later first draw, as before
-  M18). A hull whose material changed while hidden is shown again until it was drawn with the
-  new material.
+  M18). A hull whose material changed while hidden is shown again until it was drawn with the new
+  material.
 
 ---
 
@@ -1023,10 +1028,10 @@ readonly openWorldRings: { readonly render: number; readonly lowDetail: number }
 
 - **Textures:** the `texture` loader drops the top `textureMipSkip` levels of a KTX2 texture whose
   base level is ≥ 512 px and that has at least `skip + 2` levels, before the first upload;
-  `gpuBytes` reports the kept bytes. Non-KTX2 textures are unchanged. The skip is read at load
-  time: a Quality switch affects textures loaded afterwards (documented).
-- **Meshes:** `selectLodLevel` adds `meshLodBias` and clamps to the levels the model has;
-  generated meshes' `context.lod` likewise.
+  `gpuBytes` reports the kept bytes. Non-KTX2 textures are unchanged. The skip is read at load time:
+  a Quality switch affects textures loaded afterwards (documented).
+- **Meshes:** `selectLodLevel` adds `meshLodBias` and clamps to the levels the model has; generated
+  meshes' `context.lod` likewise.
 - **Audio:** Asset Manifest **formatVersion 5** adds `bitrateKbps: number` to `AudioMeta` and to
   each `AudioAlternate` (importer: `round(size × 8 / durationS / 1000)`). Migration
   `assetManifestV4ToV5` is pass-through (absent bitrate = unknown) with a fixture;
@@ -1034,36 +1039,35 @@ readonly openWorldRings: { readonly render: number; readonly lowDetail: number }
   playable files (`canPlayType` as before), the one with the lowest known `bitrateKbps`; other
   levels keep the preference order.
 - **Open World rings:** the client requests Streaming Rings from `openWorldRings` of the current
-  Quality (the server's ring check accepts smaller rings, M13); a Quality switch takes effect at
-  the next ring update.
+  Quality (the server's ring check accepts smaller rings, M13); a Quality switch takes effect at the
+  next ring update.
 
 - Implementation note (c): §11. A Quality switch re-clamps the rings at the next streaming step and
   hands them to the new `ChunkStreamer.setRings(rings, out)` (in `@toyart/world`), which writes the
   transitions around the unchanged ring centre (upgrades, then downgrades, each by distance), so
-  Chunks between the old and the new radii unload or load without a teleport; the move of that
-  Frame waits for the next one. Streamer test doubles without `setRings` keep their rings.
+  Chunks between the old and the new radii unload or load without a teleport; the move of that Frame
+  waits for the next one. Streamer test doubles without `setRings` keep their rings.
 - Implementation note (v): §11. "Base level ≥ 512 px" is read as the larger side of the KTX2 base
   level. The skip replaces `mipmaps` with the kept levels and sets the texture's image size to the
   new top level; the loader reads `textureMipSkip` from a new optional
   `RenderAssetContext.textureMipSkip` that the backend fills with the Quality in use.
 - Implementation note (v): §11. `selectLodLevel(current, fraction, bias = 0)` and
-  `updateModelLods(slots, camera, drawDistanceScale, meshLodBias = 0)` take the bias as an
-  optional last parameter; the hysteresis works on the unbiased level, and a model without the
-  biased level draws its next finer one. Generated meshes get `biasedMeshLod(lod, bias)` when a
-  Recipe job is submitted (`RecipeContentContext.meshLodBias`); Chunk LOD's half decor still
-  follows the Chunk's own lod only, and a Quality switch affects jobs submitted afterwards (no
-  regeneration).
+  `updateModelLods(slots, camera, drawDistanceScale, meshLodBias = 0)` take the bias as an optional
+  last parameter; the hysteresis works on the unbiased level, and a model without the biased level
+  draws its next finer one. Generated meshes get `biasedMeshLod(lod, bias)` when a Recipe job is
+  submitted (`RecipeContentContext.meshLodBias`); Chunk LOD's half decor still follows the Chunk's
+  own lod only, and a Quality switch affects jobs submitted afterwards (no regeneration).
 - Implementation note (v): §11. The importer writes `bitrateKbps` for the entry's `file` and for
   each alternate from that file's own size and header duration (a WAV's header bytes count), and
   leaves it out when the duration is not positive. `IMPORTER_VERSION` is 4, so
   `deno task assets:import` re-imported every manifest.
-- Implementation note (v): §11. "Engine tells audio the current Quality": the `audio` Asset
-  loader gains `setQuality(level)` (and the option `quality`, default `"high"`). The engine's
-  existing audio `QualityGlue` forwards each renderer Quality change to it as well as to the
-  `audio` Resource; `registerAudioLoaders` now returns the engine's audio loader (null when a
-  Game registered its own). On `low` a playable file with a known bitrate beats one with an
-  unknown bitrate; with no known bitrate the preference order stays. `load` reports the MIME type
-  of the file `selectFile` chose for the entry, even across a Quality switch.
+- Implementation note (v): §11. "Engine tells audio the current Quality": the `audio` Asset loader
+  gains `setQuality(level)` (and the option `quality`, default `"high"`). The engine's existing
+  audio `QualityGlue` forwards each renderer Quality change to it as well as to the `audio`
+  Resource; `registerAudioLoaders` now returns the engine's audio loader (null when a Game
+  registered its own). On `low` a playable file with a known bitrate beats one with an unknown
+  bitrate; with no known bitrate the preference order stays. `load` reports the MIME type of the
+  file `selectFile` chose for the entry, even across a Quality switch.
 
 ---
 
@@ -1071,8 +1075,8 @@ readonly openWorldRings: { readonly render: number; readonly lowDetail: number }
 
 ### 12.1 Bindings
 
-New `TouchBinding` names (button kind unless noted), each with a Glyph in the `Touch.*` Glyph
-set and a String Table label:
+New `TouchBinding` names (button kind unless noted), each with a Glyph in the `Touch.*` Glyph set
+and a String Table label:
 
 | Binding                                                                        | Source                                                                      |
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
@@ -1083,8 +1087,19 @@ set and a String Table label:
 | `Touch.SwipeUp`, `Touch.SwipeDown`, `Touch.SwipeLeft`, `Touch.SwipeRight`      | a `swipeZone`: pressed for one Frame after a swipe ≥ 48 px within 0.3 s     |
 | `Touch.Tap`                                                                    | a `lookZone` tap (≤ `tapSeconds`, ≤ 12 px travel); also emits `touchTapped` |
 
-The default bindings keep `jump` ← `Touch.ButtonA`, `interact` ← `Touch.ButtonB`; the Gameplay
-Kit binds its attack-like Actions to `Touch.ButtonC` where it defines them.
+The default bindings keep `jump` ← `Touch.ButtonA`, `interact` ← `Touch.ButtonB`; the Gameplay Kit
+binds its attack-like Actions to `Touch.ButtonC` where it defines them.
+
+- Implementation note (templates): §12.1. The Gameplay Kit defines no attack-like Action (a stomp is
+  `jump`), so no engine default binds `Touch.ButtonC` and the default layouts hide button C until a
+  Game binds it. The Starter Templates bind their own Actions instead: the base template `throwToy`
+  ← `Touch.ButtonC` and `dropMarble` ← `Touch.ButtonD`; the Open World starter `toggleBuild` ←
+  `Touch.ButtonC`, `dash` (Build Mode removes) ← `Touch.ButtonD` and `menuRight` (next palette
+  entry) ← `Touch.ButtonE`, keeping the default keyboard and gamepad Bindings. Both pass
+  `input.touchLayouts` that extend `DEFAULT_TOUCH_LAYOUTS` with the extra buttons, and a
+  `game_input_test.ts` checks every Action they need has one button in every Perspective's layout.
+  Build Mode turns the piece with a pinch (`zoom` ← `Touch.Pinch`). The side-scroller and top-down
+  starters use only `jump` and `interact` (A and B).
 
 ### 12.2 Touch Layouts
 
@@ -1137,9 +1152,9 @@ Default layouts (TUNED, in `default_touch_layouts.ts`):
 - A button whose binding no Action of the active Binding Contexts uses is hidden
   (`data-toy-unbound`), re-evaluated when contexts change; zones always work.
 - The layout follows the `perspective` Resource; a change re-lays the controls.
-- Validation (TAE3021, every problem at once): unknown kind, duplicate id, coordinates outside
-  0..1, `sizeRem` outside 2..12, a button without binding, two buttons with one binding,
-  overlapping zones of the same kind.
+- Validation (TAE3021, every problem at once): unknown kind, duplicate id, coordinates outside 0..1,
+  `sizeRem` outside 2..12, a button without binding, two buttons with one binding, overlapping zones
+  of the same kind.
 
 - Implementation note (i): §12.2. `Touch.Menu` is a default Binding of `pause`, so the menu button
   of every default layout does something without Game setup. `Touch.Tap` and `Touch.Swipe*` are
@@ -1172,26 +1187,26 @@ export function attachTouchRuntime(input: InputRuntime, overlayLayer: HTMLElemen
 }): TouchRuntime;
 ```
 
-- The engine imports it once (`engine/src/touch/touch_lazy.ts`) when touch controls become
-  visible (`touchControls` `on`, or `auto` with a coarse pointer or the first touch event).
+- The engine imports it once (`engine/src/touch/touch_lazy.ts`) when touch controls become visible
+  (`touchControls` `on`, or `auto` with a coarse pointer or the first touch event).
   `input.touchControls` keeps its M05 meaning.
 - Pointer events, `touch-action: none` on controls only; zones cover the canvas area under the
   Overlay and pass through to it otherwise. Multi-touch: one pointer per control; a finger that
   starts on a button never feeds the stick.
 - Buttons are real `<button>`s with `aria-label` (Action label) and the Glyph or label text.
-- Haptics: a button press calls the existing haptics `tap` on devices with `navigator.vibrate`
-  when `input.hapticsIntensity > 0`.
+- Haptics: a button press calls the existing haptics `tap` on devices with `navigator.vibrate` when
+  `input.hapticsIntensity > 0`.
 
 - Implementation note (i): §12.3. `attachTouchRuntime(input, overlayLayer, options)` takes more
   options than the contract lists: `pointer` (the canvas, where the Look and Swipe Zones and the
-  floating sticks listen), `follow` (the `perspective` Resource state, so the runtime re-lays
-  itself on a Perspective change without engine polling), `onButtonPress` (the engine plays the
-  haptics `tick` preset), `actionLabel` (accessible names of buttons from the Action's String Table
-  key), and `onSelect` / `onEdit(controlId, x, y)` for editing mode. `TouchRuntime` exposes the
-  resolved `layout`, `setPerspective`, `setOverrides`, `setEditing` and `detach`.
-- Implementation note (i): §12.3. `touchControls: "off"` now means no touch input at all: the
-  M01 canvas gestures (drag-to-look, pinch) moved into the runtime's Look Zone, which only exists
-  while the runtime is loaded. With "auto" on a fine pointer the runtime loads on the first touch
+  floating sticks listen), `follow` (the `perspective` Resource state, so the runtime re-lays itself
+  on a Perspective change without engine polling), `onButtonPress` (the engine plays the haptics
+  `tick` preset), `actionLabel` (accessible names of buttons from the Action's String Table key),
+  and `onSelect` / `onEdit(controlId, x, y)` for editing mode. `TouchRuntime` exposes the resolved
+  `layout`, `setPerspective`, `setOverrides`, `setEditing` and `detach`.
+- Implementation note (i): §12.3. `touchControls: "off"` now means no touch input at all: the M01
+  canvas gestures (drag-to-look, pinch) moved into the runtime's Look Zone, which only exists while
+  the runtime is loaded. With "auto" on a fine pointer the runtime loads on the first touch
   `pointerdown` on the canvas; that first touch is not replayed as a gesture.
 - Implementation note (i): §12.3, §12.5. Hit-testing of zones and floating sticks uses fractions of
   the canvas rectangle, not the safe-area box the controls are laid out in; editing drags use
@@ -1222,15 +1237,14 @@ export interface TouchLayoutSettings {
 }
 ```
 
-- Order: Perspective default (or the Project's layout) → per-control override → mirroring →
-  overall scale and opacity (multiplied with per-control values, clamped to 0.75..1.5 and
-  0.2..1).
-- The **touch layout Screen** (`engine.menu.touchLayout`, `@toyart/engine/screens`, lazy) shows
-  the current Perspective's layout in editing mode: drag to move, a scale slider and an opacity
-  slider for the selected control, Mirror, Reset (clears `controls` for this Perspective and
-  resets mirror/scale/opacity), Done. Every change writes `game.settings.update` (one write per
-  gesture end). Reachable from the Controls tab (§14). Keyboard and gamepad can operate it
-  (arrow keys move the selected control by 0.01).
+- Order: Perspective default (or the Project's layout) → per-control override → mirroring → overall
+  scale and opacity (multiplied with per-control values, clamped to 0.75..1.5 and 0.2..1).
+- The **touch layout Screen** (`engine.menu.touchLayout`, `@toyart/engine/screens`, lazy) shows the
+  current Perspective's layout in editing mode: drag to move, a scale slider and an opacity slider
+  for the selected control, Mirror, Reset (clears `controls` for this Perspective and resets
+  mirror/scale/opacity), Done. Every change writes `game.settings.update` (one write per gesture
+  end). Reachable from the Controls tab (§14). Keyboard and gamepad can operate it (arrow keys move
+  the selected control by 0.01).
 
 - Implementation note (i): §12.4. Keyboard and gamepad move the selected control with X and Y
   sliders (0.01 per step) in the Screen's panel rather than with arrow keys on the control itself;
@@ -1242,25 +1256,25 @@ export interface TouchLayoutSettings {
 
 ### 12.5 Style
 
-Classes `.toy-touch`, `.toy-touch-stick`, `.toy-touch-knob`, `.toy-touch-button`,
-`.toy-touch-zone` (`--toy-touch-size`, `--toy-touch-opacity` per control); colours from the UI
-Theme (`--toy-color-panel`, `--toy-color-primary`, `--toy-color-on-primary`, `--toy-border-width`),
-positions inside `--toy-safe-*`. The CSS is `ui`'s `touch_css.ts`, appended to the Overlay root
-when the touch runtime mounts the `touch` layer. Reduced motion removes the press scale.
+Classes `.toy-touch`, `.toy-touch-stick`, `.toy-touch-knob`, `.toy-touch-button`, `.toy-touch-zone`
+(`--toy-touch-size`, `--toy-touch-opacity` per control); colours from the UI Theme
+(`--toy-color-panel`, `--toy-color-primary`, `--toy-color-on-primary`, `--toy-border-width`),
+positions inside `--toy-safe-*`. The CSS is `ui`'s `touch_css.ts`, appended to the Overlay root when
+the touch runtime mounts the `touch` layer. Reduced motion removes the press scale.
 
-- Implementation note (integration): §12.5. The touch runtime writes each control's geometry
-  inline (position inside `--toy-safe-*`, size, knob offset, opacity, `display`), so `TOUCH_CSS`
-  only gives the look (no position, size or translate rules, which would add to the inline
-  transform). The press state is `data-toy-active="true"` on sticks and buttons; editing is the
-  presence of `data-toy-editing` on `.toy-touch`. The touch glue mounts the sheet with
-  `mountTouchCss` when the runtime loads and removes it on dispose.
+- Implementation note (integration): §12.5. The touch runtime writes each control's geometry inline
+  (position inside `--toy-safe-*`, size, knob offset, opacity, `display`), so `TOUCH_CSS` only gives
+  the look (no position, size or translate rules, which would add to the inline transform). The
+  press state is `data-toy-active="true"` on sticks and buttons; editing is the presence of
+  `data-toy-editing` on `.toy-touch`. The touch glue mounts the sheet with `mountTouchCss` when the
+  runtime loads and removes it on dispose.
 - Implementation note (integration): §12.2, §12.5, M05 exit 6. A stick's or button's centre is
-  clamped to half its size inside the safe edges (CSS `clamp()`), so the default `menu` at
-  (0.95, 0.06) stays inside the insets of a 360 × 640 phone. While a bound `menu` button shows,
-  `TOUCH_CSS` hides the M05 `.toy-pause-button` (both open pause, in the same corner); a `menu` in
-  the top half carries `data-toy-corner="top-left|top-right"`, the runtime writes its measured
-  bottom edge (`ResizeObserver`) as `--toy-touch-menu-bottom` on the Overlay root, and that
-  corner's slot starts 8 px below it, as it did below the pause button.
+  clamped to half its size inside the safe edges (CSS `clamp()`), so the default `menu` at (0.95,
+  0.06) stays inside the insets of a 360 × 640 phone. While a bound `menu` button shows, `TOUCH_CSS`
+  hides the M05 `.toy-pause-button` (both open pause, in the same corner); a `menu` in the top half
+  carries `data-toy-corner="top-left|top-right"`, the runtime writes its measured bottom edge
+  (`ResizeObserver`) as `--toy-touch-menu-bottom` on the Overlay root, and that corner's slot starts
+  8 px below it, as it did below the pause button.
 
 ### 12.6 Touch camera and targeting (INP-16)
 
@@ -1277,9 +1291,9 @@ when the touch runtime mounts the `touch` layer. Reduced motion removes the pres
   }>;
   ```
 
-  The Gameplay Kit's Interactables System treats a `touchTapped` on an Interactable Entity
-  within its `range` of the local Player Character as `interact` on that Entity (ignoring focus);
-  otherwise it does nothing. Games may read the event too.
+  The Gameplay Kit's Interactables System treats a `touchTapped` on an Interactable Entity within
+  its `range` of the local Player Character as `interact` on that Entity (ignoring focus); otherwise
+  it does nothing. Games may read the event too.
 - **Target assist:**
 
   ```ts
@@ -1305,17 +1319,17 @@ when the touch runtime mounts the `touch` layer. Reduced motion removes the pres
   readonly targetAssist?: TargetAssistOptions; // default: stickyAim on, autoFace with no actions
   ```
 
-  Auto-face writes the Player Character's Character Intent facing for that Tick only (the
-  controller turns it as for move input). Sticky aim scales the `look` Axis value before camera
-  rigs read it. Kit platformer enemies and NPCs marked hostile get `assistTarget` by default.
+  Auto-face writes the Player Character's Character Intent facing for that Tick only (the controller
+  turns it as for move input). Sticky aim scales the `look` Axis value before camera rigs read it.
+  Kit platformer enemies and NPCs marked hostile get `assistTarget` by default.
 
 - Implementation note (i): §12.6. Character Intent has no facing field, so auto-face writes a move
   of length `AUTO_FACE_MOVE` (0.001) toward the target in the intent's camera-relative move frame
   for the one Tick the Action is pressed without move input; the Character Controller turns toward
   it without visibly moving. Only slot 0's Player Character auto-faces.
-- Implementation note (i): §12.6. Sticky aim multiplies the `look` Axis by `1 - slowdown` through
-  a per-Axis scale cell of the input runtime (`axisScaleCell`), set in `postTick` and applied from
-  the next latch on; slot 0 only, and only in a browser Game (it needs the renderer's projection;
+- Implementation note (i): §12.6. Sticky aim multiplies the `look` Axis by `1 - slowdown` through a
+  per-Axis scale cell of the input runtime (`axisScaleCell`), set in `postTick` and applied from the
+  next latch on; slot 0 only, and only in a browser Game (it needs the renderer's projection;
   headless Games never slow look).
 - Implementation note (i): §12.6, §15. The Gameplay Kit's platformer enemies and hostile NPCs
   (`patrol`, `stompable` or `contactDamage`) count as Assist Targets of weight 1 through cached
@@ -1324,8 +1338,8 @@ when the touch runtime mounts the `touch` layer. Reduced motion removes the pres
 - Implementation note (i): §12.6. `touchTapped.point` is optional (Seed note); `entity` is the
   picked Entity itself. The Gameplay Kit walks up to eight `parent` links to find the Interactable,
   so a tap on a child mesh interacts with its Interactable.
-- Implementation note (seed): §12.6. Event fields cannot be `Vec3 | null`; `touchTapped.point` is
-  an optional `Vec3` (absent when the tap hit nothing) instead of `null`.
+- Implementation note (seed): §12.6. Event fields cannot be `Vec3 | null`; `touchTapped.point` is an
+  optional `Vec3` (absent when the tap hit nothing) instead of `null`.
 - Implementation note (integration): §12.6, §3. The `accessibility.aimAssist` setting owns
   `game.targetAssist.alwaysOn`: the applier writes it on the first Frame after the Game link and on
   every change, so a Game that sets `alwaysOn` itself should write the setting instead.
@@ -1356,8 +1370,8 @@ readonly accessibility: RenderAccessibility; // values clamped where read; unifo
 ```
 
 - `cameraLagScale` s scales a follow spring's response time: stiffness ÷ s², damping ÷ s (same
-  damping ratio, less lag). Applies to every camera rig with a follow spring and the Group
-  Camera's catch-up time.
+  damping ratio, less lag). Applies to every camera rig with a follow spring and the Group Camera's
+  catch-up time.
 - All six are uniform or CPU-side values: no rebuild (I1, ADR 0035).
 
 - Implementation note (r): §13.1. The Group Camera's catch-up is render's `GroupFollow` smoothing:
@@ -1367,48 +1381,47 @@ readonly accessibility: RenderAccessibility; // values clamped where read; unifo
 ### 13.2 Colour vision (A11Y-02)
 
 - `signal_slots.ts` names the **signal slots**: palette slots `hero-primary`, `hero-accent`,
-  `collectible`, `hazard`, `hazard-stripe` and UI colours `success`, `warning`, `danger`,
-  `primary`, `secondary`, plus the four Player Colours.
-- For each mode, `color_vision_layers.ts` defines Style Layer `colorVision.<mode>` (registered
-  in every Style registry, accessibility band, priority 1000) that overrides those slots with a
-  fixed colour-vision-safe set (TUNED hexes, one set per mode, shared by both presets), and
+  `collectible`, `hazard`, `hazard-stripe` and UI colours `success`, `warning`, `danger`, `primary`,
+  `secondary`, plus the four Player Colours.
+- For each mode, `color_vision_layers.ts` defines Style Layer `colorVision.<mode>` (registered in
+  every Style registry, accessibility band, priority 1000) that overrides those slots with a fixed
+  colour-vision-safe set (TUNED hexes, one set per mode, shared by both presets), and
   `LOCAL_PLAYER_COLORS_BY_VISION[mode]` for the Player Colours.
-- `checkStylePreset` (and a test over both presets × three modes) simulates each mode (Machado
-  2009 matrices; tritanopia added) and requires OKLab ΔE ≥ 0.10 between every pair of signal
-  slots and ≥ 0.08 between each signal slot and the preset's ground slots (`felt-grass`, `wood`,
-  `sand-path`, `cream`, `soil`). A failure is TAE4014.
-- Non-colour cues (I5): hazards carry the `hazard-stripe` pattern; collectibles keep their
-  shapes; Player badges show the slot number; toasts with `success`/`warning`/`danger` tone show
-  an icon (✓, !, ×) besides the colour; Local Player off-screen arrows show the number.
-  `docs/accessibility.md` lists each signal and its cue; `signal_cues_test.ts` fails when a
-  signal slot has no listed cue.
+- `checkStylePreset` (and a test over both presets × three modes) simulates each mode (Machado 2009
+  matrices; tritanopia added) and requires OKLab ΔE ≥ 0.10 between every pair of signal slots and ≥
+  0.08 between each signal slot and the preset's ground slots (`felt-grass`, `wood`, `sand-path`,
+  `cream`, `soil`). A failure is TAE4014.
+- Non-colour cues (I5): hazards carry the `hazard-stripe` pattern; collectibles keep their shapes;
+  Player badges show the slot number; toasts with `success`/`warning`/`danger` tone show an icon (✓,
+  !, ×) besides the colour; Local Player off-screen arrows show the number. `docs/accessibility.md`
+  lists each signal and its cue; `signal_cues_test.ts` fails when a signal slot has no listed cue.
 
 - Implementation note (a): §13.2, §2.3. The `colorVision.<mode>` Style Layers are not registered
   eagerly in every Style registry: their hexes would sit in the eager bundle. The
   `accessibility.colorVision` applier loads `color_vision_layer_push.ts` with `import()` the first
   time a Player picks a mode other than "off" and registers the three layers then
-  (`registerColorVisionLayers`, idempotent). A Game can register them itself with the same call;
-  the layer ids are in `ACCESSIBILITY_LAYERS` either way. `game.settings.settled()` (internal)
-  resolves when the lazy layer is in place.
-- Implementation note (a): §13.2. The ΔE rule is applied in groups, not across all fourteen
-  Signal Slots: palette signal slots pairwise and against the ground slots, UI colours pairwise
-  only (they never sit on the ground), Player Colours pairwise per mode. A UI colour pair such as
-  `primary` and the `hero-primary` palette slot never meet on screen and are not compared. The
-  check runs over the preset's own palette (and, for a mode, the mode's layer applied over it).
-  Issues carry the item kind `"colorVision"` and messages `TAE4014 (<mode>): …`.
-- Implementation note (a): §13.2, §13.3, §13.5. New public exports the contract did not list:
-  from `@toyart/style` `SIGNAL_PALETTE_SLOTS`, `SIGNAL_UI_COLORS`, `SIGNAL_PLAYER_COLORS`,
+  (`registerColorVisionLayers`, idempotent). A Game can register them itself with the same call; the
+  layer ids are in `ACCESSIBILITY_LAYERS` either way. `game.settings.settled()` (internal) resolves
+  when the lazy layer is in place.
+- Implementation note (a): §13.2. The ΔE rule is applied in groups, not across all fourteen Signal
+  Slots: palette signal slots pairwise and against the ground slots, UI colours pairwise only (they
+  never sit on the ground), Player Colours pairwise per mode. A UI colour pair such as `primary` and
+  the `hero-primary` palette slot never meet on screen and are not compared. The check runs over the
+  preset's own palette (and, for a mode, the mode's layer applied over it). Issues carry the item
+  kind `"colorVision"` and messages `TAE4014 (<mode>): …`.
+- Implementation note (a): §13.2, §13.3, §13.5. New public exports the contract did not list: from
+  `@toyart/style` `SIGNAL_PALETTE_SLOTS`, `SIGNAL_UI_COLORS`, `SIGNAL_PLAYER_COLORS`,
   `SIGNAL_SLOTS`, `GROUND_SLOTS`, `COLOR_VISION_LAYERS`, `COLOR_VISION_LAYER_PRIORITY`,
-  `colorVisionLayerId`, `registerColorVisionLayers`, `colorVisionProblems`,
-  `assertColorVisionSafe`, `colorVisionError`, `SimulatedColorVision`; from `@toyart/ui`
-  `UI_TEXT_SCALE_MIN/MAX`, `mountTouchCss` and `TOAST_ICONS`; `UiTheme` gains `textScale`,
-  `highContrast` and `colorVision` (the Player Colour set). The High Contrast variant
-  (`high_contrast.ts`), the per-mode Player Colours (`LOCAL_PLAYER_COLORS_BY_VISION`) and the
-  touch rules (`TOUCH_CSS`) are deliberately not exported from `mod.ts`: a static re-export put
-  them into a shared chunk the eager bundle preloads. The theme and `mountTouchCss` load them with
-  `import()`; `mountTouchCss` adds the `<style>` at once and fills it when the rules arrive.
-- Implementation note (a): §13.2, §13.5. A UI Theme pinned to a source other than "style" keeps
-  its own colours; Colour Vision changes the Style's UI colours (through the layer) and the Player
+  `colorVisionLayerId`, `registerColorVisionLayers`, `colorVisionProblems`, `assertColorVisionSafe`,
+  `colorVisionError`, `SimulatedColorVision`; from `@toyart/ui` `UI_TEXT_SCALE_MIN/MAX`,
+  `mountTouchCss` and `TOAST_ICONS`; `UiTheme` gains `textScale`, `highContrast` and `colorVision`
+  (the Player Colour set). The High Contrast variant (`high_contrast.ts`), the per-mode Player
+  Colours (`LOCAL_PLAYER_COLORS_BY_VISION`) and the touch rules (`TOUCH_CSS`) are deliberately not
+  exported from `mod.ts`: a static re-export put them into a shared chunk the eager bundle preloads.
+  The theme and `mountTouchCss` load them with `import()`; `mountTouchCss` adds the `<style>` at
+  once and fills it when the rules arrive.
+- Implementation note (a): §13.2, §13.5. A UI Theme pinned to a source other than "style" keeps its
+  own colours; Colour Vision changes the Style's UI colours (through the layer) and the Player
   Colours (through `ui.theme.colorVision`), and High Contrast applies over any source.
 
 ### 13.3 Text scale (A11Y-03)
@@ -1416,54 +1429,55 @@ readonly accessibility: RenderAccessibility; // values clamped where read; unifo
 - `ui.theme.textScale` (1..2) writes `--toy-text-scale` on every Overlay root. Every text size in
   `BASE_CSS`, the control CSS, the touch CSS, the engine Screens and the editor-free engine HUD is
   `calc(<size> * var(--toy-text-scale))`; `--toy-text-min` becomes
-  `calc(max(16px, 1rem) * var(--toy-text-scale) + var(--toy-text-boost))`. Button and row heights
-  in rem scale with it.
+  `calc(max(16px, 1rem) * var(--toy-text-scale) + var(--toy-text-boost))`. Button and row heights in
+  rem scale with it.
 - Reflow: Screens use flex-wrap and `max-width: min(100%, 40rem)` panels that scroll vertically
-  (`overflow-y: auto`), never `text-overflow: ellipsis` or fixed heights on text containers.
-  Exit test (§19): at 200 % on 1280 × 720 and 390 × 844, no text element of an open default
-  Screen, toast or HUD widget has `scrollWidth > clientWidth + 1` and none extends outside its
-  Screen panel or the viewport.
+  (`overflow-y: auto`), never `text-overflow: ellipsis` or fixed heights on text containers. Exit
+  test (§19): at 200 % on 1280 × 720 and 390 × 844, no text element of an open default Screen, toast
+  or HUD widget has `scrollWidth > clientWidth + 1` and none extends outside its Screen panel or the
+  viewport.
 
-- Implementation note (a): §13.3. Panels are `max-width: min(calc(32rem * var(--toy-text-scale)),
-  40rem, 100%)` instead of `min(100%, 40rem)`: at Text Scale 1 the default Screens keep their M16
-  width (no visual baseline moves), and they widen up to 40 rem as the text grows.
+- Implementation note (a): §13.3. Panels are
+  `max-width: min(calc(32rem * var(--toy-text-scale)),
+  40rem, 100%)` instead of
+  `min(100%, 40rem)`: at Text Scale 1 the default Screens keep their M16 width (no visual baseline
+  moves), and they widen up to 40 rem as the text grows.
 
 ### 13.4 Reduced motion (A11Y-04)
 
 The existing `reduceMotion` layer (motion × 0.5, shake 0, roll 0) stays; while it is active the
-settings applier also sets `renderer.accessibility.tiltShiftScale = 0.5` and
-`cameraLagScale = 0.5`, and the UI keeps its M05 fades. Test: with reduce motion on, trauma
-produces zero shake offset, the feel squash amplitude is half, the DoF blur uniform is half, and
-the follow spring's lag (time to 90 % of a step) is half.
+settings applier also sets `renderer.accessibility.tiltShiftScale = 0.5` and `cameraLagScale = 0.5`,
+and the UI keeps its M05 fades. Test: with reduce motion on, trauma produces zero shake offset, the
+feel squash amplitude is half, the DoF blur uniform is half, and the follow spring's lag (time to 90
+% of a step) is half.
 
 ### 13.5 High contrast (A11Y-08)
 
-- `ui.theme.highContrast` swaps the eleven colour variables for a high-contrast set derived from
-  the current panel lightness: `panel` opaque near-white (L ≥ 0.97) or near-black (L ≤ 0.12),
-  `text` the opposite extreme, `border` = `text`, `--toy-border-width` ≥ 3 px, focus ring 4 px,
+- `ui.theme.highContrast` swaps the eleven colour variables for a high-contrast set derived from the
+  current panel lightness: `panel` opaque near-white (L ≥ 0.97) or near-black (L ≤ 0.12), `text` the
+  opposite extreme, `border` = `text`, `--toy-border-width` ≥ 3 px, focus ring 4 px,
   `--toy-shadow-soft: none`, status colours adjusted until each label on its fill is ≥ 7:1.
-  `data-toy-high-contrast="true"` on the Overlay root. Test: text on panel ≥ 7:1, every button
-  label ≥ 7:1, borders ≥ 4.5:1 on both presets.
+  `data-toy-high-contrast="true"` on the Overlay root. Test: text on panel ≥ 7:1, every button label
+  ≥ 7:1, borders ≥ 4.5:1 on both presets.
 - Gameplay outlines: `outlineScale` 2 and `outlineOpacityFloor` 1 for roles `characters`,
   `interactive`, `collectibles`, `hazards` (the M03 `colorAssist` row of style-system.md, now a
   setting).
 
 - Implementation note (v): §13.5. Every hull material gets a `widthScale` uniform (1 by default)
   that multiplies the shared `outline.widthPx`; gameplay roles (every role but `environment`,
-  `player` included as a `characters` target) get `outlineScale` (clamped 1..3) and an opacity of
-  at least `outlineOpacityFloor` (clamped 0..1). A change of either knob rewrites the hull
-  uniforms without a style change. Paper Cutout hulls (`backend/cutouts/cutout_hulls.ts`) are not
-  covered.
+  `player` included as a `characters` target) get `outlineScale` (clamped 1..3) and an opacity of at
+  least `outlineOpacityFloor` (clamped 0..1). A change of either knob rewrites the hull uniforms
+  without a style change. Paper Cutout hulls (`backend/cutouts/cutout_hulls.ts`) are not covered.
 
 ### 13.6 Assists (A11Y-07)
 
 - **Hold-to-toggle:** `input.toggleActions` names button Actions; with `input.toggleMode` true
   (settings `holdToToggle`), a press of such an Action flips its held state (pressed edge on the
-  first press, released edge on the second); other readers see an ordinary held Action. TAE3023
-  for a name that is not a button Action.
-- **Game speed:** `TimeControl.assistScale` (0.5..1, TAE1116 outside) multiplies the existing
-  scale (effective scale = `scale × assistScale`); set only while the Room is offline, reset to 1
-  on join (I3). The Accessibility tab shows the row disabled with a hint while online.
+  first press, released edge on the second); other readers see an ordinary held Action. TAE3023 for
+  a name that is not a button Action.
+- **Game speed:** `TimeControl.assistScale` (0.5..1, TAE1116 outside) multiplies the existing scale
+  (effective scale = `scale × assistScale`); set only while the Room is offline, reset to 1 on join
+  (I3). The Accessibility tab shows the row disabled with a hint while online.
 - **Jump assist:** `physics.assists = { coyoteTimeScale: 2, jumpBufferScale: 1.5 }` (defaults 1);
   the jump step multiplies each Character Controller's `coyoteTime` and `bufferTime` by them for
   Player-input controllers only.
@@ -1503,36 +1517,35 @@ flash(options?: ScreenFlashOptions): boolean;
 readonly flashStats: FlashStats;
 ```
 
-- **Limiter:** onsets are counted in a sliding 1 s window of real time; a `flash` that would be
-  the 4th onset is refused (returns false, `suppressed++`); a flash while another is still
-  visible extends it without a new onset.
-- **Luminance guard:** every post graph (all Quality Presets) ends with a guard stage that
-  measures the mean output luminance (a reduction to a tiny target read back asynchronously,
-  latency ≤ 3 Frames) and counts onsets (mean OKLab L rising ≥ 0.15 within 0.25 s). When an onset
-  would be the 4th within 1 s, a guard weight ramps up that compresses the frame's luminance
-  toward the previous mean until the window clears. It is always on, uniform-driven (no
-  rebuild), costs ≤ 0.3 ms GPU on `low` (TUNED budget, checked by the probe), and measures the
-  guarded output for `outputOnsetsMaxPerSecond`.
+- **Limiter:** onsets are counted in a sliding 1 s window of real time; a `flash` that would be the
+  4th onset is refused (returns false, `suppressed++`); a flash while another is still visible
+  extends it without a new onset.
+- **Luminance guard:** every post graph (all Quality Presets) ends with a guard stage that measures
+  the mean output luminance (a reduction to a tiny target read back asynchronously, latency ≤ 3
+  Frames) and counts onsets (mean OKLab L rising ≥ 0.15 within 0.25 s). When an onset would be the
+  4th within 1 s, a guard weight ramps up that compresses the frame's luminance toward the previous
+  mean until the window clears. It is always on, uniform-driven (no rebuild), costs ≤ 0.3 ms GPU on
+  `low` (TUNED budget, checked by the probe), and measures the guarded output for
+  `outputOnsetsMaxPerSecond`.
 - Engine sources: every full-screen flash the engine or Gameplay Kit produces goes through
   `renderer.flash` (`flash_sources_test.ts` greps render, engine and kit for full-screen overlay
   writes outside `flash.ts`).
 - Fixture: the sandbox code Level `flashTest` (automation builds) bursts a full-screen white
-  particle emitter and calls `renderer.flash` 10 times per second; `flash_limiter.e2e.ts`
-  asserts `outputOnsetsMaxPerSecond ≤ 3` and that pixel captures over 2 s show at most 3 onsets
-  per second.
+  particle emitter and calls `renderer.flash` 10 times per second; `flash_limiter.e2e.ts` asserts
+  `outputOnsetsMaxPerSecond ≤ 3` and that pixel captures over 2 s show at most 3 onsets per second.
 
 - Implementation note (q): §13.7, §17. The `flashTest` code Level has no renderer handle (Level
   setup gets the World), so the 10 Hz `renderer.flash` requests come from `flash_limiter.e2e.ts`
-  through `globalThis.game.renderer.flash`. The Level supplies the full-screen white board and
-  dark cover tween at 10 Hz and the two sparkle emitters. The Level is only in builds where
+  through `globalThis.game.renderer.flash`. The Level supplies the full-screen white board and dark
+  cover tween at 10 Hz and the two sparkle emitters. The Level is only in builds where
   `import.meta.env.DEV` is true or `VITE_TOYART_AUTOMATION=true`; the gate is the module constant
   `FLASH_TEST_IN_BUILD` because Vite folds a constant but keeps a function call, which left the
   Level in the plain production bundle.
 - Implementation note (r): §13.7. The luminance probe measures the tone-mapped scene with the flash
   overlay mixed in (a 64×4 reduction, read back asynchronously, one read in flight), not the graded
-  output: the guard's ceiling acts before the grade's toe, and the probe would otherwise measure
-  its own effect. The guard engages at once (weight 1) when three output onsets fall within 1 s,
-  because the next onset may arrive within the probe's latency; it ramps down over 250 ms.
+  output: the guard's ceiling acts before the grade's toe, and the probe would otherwise measure its
+  own effect. The guard engages at once (weight 1) when three output onsets fall within 1 s, because
+  the next onset may arrive within the probe's latency; it ramps down over 250 ms.
 - Implementation note (seed): §13.7. `ScreenFlashOptions.color` is a `ColorRef` (Palette slot or
   hex), the type every other render colour option uses.
 
@@ -1541,25 +1554,25 @@ readonly flashStats: FlashStats;
 ## 14. Settings Screen additions
 
 - **Graphics:** Fullscreen (toggle, only with `capabilities.fullscreen`), Dynamic resolution
-  (toggle), Frame rate cap (`auto` / `display` / 60 / 30 stepper), existing Quality and
-  resolution scale.
-- **Controls:** Touch controls `auto`/`on`/`off` is not a setting (Game option); when touch
-  controls are visible: "Customise touch controls" (opens §12.4's Screen), Mirror (toggle),
-  Size (75–150 %), Opacity (20–100 %).
-- **Accessibility:** Text size (100–200 %, step 25), Colour vision (stepper of the four modes),
-  High contrast, Reduce flashing, Hold to toggle (only when the Game names `toggleActions`), Game
-  speed (50–100 %, step 10; disabled online), Jump assist, Aim assist; existing rows unchanged.
+  (toggle), Frame rate cap (`auto` / `display` / 60 / 30 stepper), existing Quality and resolution
+  scale.
+- **Controls:** Touch controls `auto`/`on`/`off` is not a setting (Game option); when touch controls
+  are visible: "Customise touch controls" (opens §12.4's Screen), Mirror (toggle), Size (75–150 %),
+  Opacity (20–100 %).
+- **Accessibility:** Text size (100–200 %, step 25), Colour vision (stepper of the four modes), High
+  contrast, Reduce flashing, Hold to toggle (only when the Game names `toggleActions`), Game speed
+  (50–100 %, step 10; disabled online), Jump assist, Aim assist; existing rows unchanged.
 - Every row writes `game.settings.update` and takes effect at once; new engine String Table keys
   `engine.settings.*` in `en` and `de`.
 
-- Implementation note (a): §14. Game Speed online is shown disabled (`aria-disabled`, input
-  ignored) with the hint `engine.settings.gameSpeed.onlineHint` underneath: `sliderControl` gains
-  the options `disabled` and `disabledHintKey`. The Fullscreen row writes no setting: it calls
+- Implementation note (a): §14. Game Speed online is shown disabled (`aria-disabled`, input ignored)
+  with the hint `engine.settings.gameSpeed.onlineHint` underneath: `sliderControl` gains the options
+  `disabled` and `disabledHintKey`. The Fullscreen row writes no setting: it calls
   `platform.fullscreen.request()` / `exit()` (the press is the user gesture) and shows
   `fullscreen.active`; `DefaultScreensHost` gains an optional `platform`.
 - Implementation note (a): §14, §12.4. "Customise touch controls" opens the Screen registered as
-  `engine.menu.touchLayout` in the default Screens' table (stream I adds it); without one the row
-  is left out. The touch rows show while the Overlay's `touch` layer has children.
+  `engine.menu.touchLayout` in the default Screens' table (stream I adds it); without one the row is
+  left out. The touch rows show while the Overlay's `touch` layer has children.
 
 ---
 
@@ -1576,8 +1589,8 @@ readonly flashStats: FlashStats;
      `dotnet` is on the PATH, `deno task bench:server` (§15.2);
   2. computes each bench's **calibrated ratio** = its mean ÷ the calibration mean of the same run
      (server benches: ÷ the server calibration);
-  3. a bench whose ratio exceeds `baseline × (1 + regression)` is rerun alone (`--filter`) with
-     its calibration; it fails (TAE9717) only if the rerun's ratio also exceeds the limit;
+  3. a bench whose ratio exceeds `baseline × (1 + regression)` is rerun alone (`--filter`) with its
+     calibration; it fails (TAE9717) only if the rerun's ratio also exceeds the limit;
   4. absolute limits: `server/room.openWorld.tick64` mean ≤ `limits.server.tickMs`,
      `server/critical.chunk` mean ≤ `limits.server.criticalChunkMs` (TAE9717 too);
   5. writes every ratio to `--artifact` (JSON `{ benchmarks: { id: ratio }, raw: … }`);
@@ -1598,29 +1611,30 @@ readonly flashStats: FlashStats;
 | `server/room.snapshot.encode64` | Snapshot encoding for one member with 63 relevant Player Characters, mean µs                                                             |
 | `server/critical.chunk`         | `terrain@1` + `layout@1` + `placements@1` + `walkable@1` for one Chunk, mean ms                                                          |
 
-It uses `ToyArtEngine.Testing`'s `RoomFixture` where it fits; stream S records in an
-Implementation note what it needed beyond it.
+It uses `ToyArtEngine.Testing`'s `RoomFixture` where it fits; stream S records in an Implementation
+note what it needed beyond it.
 
-- Implementation note (q): §15.2. The server bench JSON shape belongs to stream S; `bench_results.ts`
-  reads it tolerantly (`{benches: [{id|name, meanMs|meanUs|meanNs|mean + unit}]}`, or a record of
-  means at the top level or under `benchmarks`/`results`) and prefixes every id with `server/`.
-  The integrator checks it against the bench project's real output. `bench:check` skips the
-  server benches with a warning when `server/bench/ToyArtEngine.Server.Bench` is missing or
-  `dotnet` is not installed (the plain TypeScript CI jobs), and a server confirmation rerun runs
-  all of `bench:server` again (it has no filter flag in the contract).
-- Implementation note (q): §15.2. An absolute server limit (`tick64` ≤ `tickMs`,
-  `critical.chunk` ≤ `criticalChunkMs`) is also confirmed by the rerun before it fails, like a
-  regression, so one noisy sample on a shared runner does not fail the job.
+- Implementation note (q): §15.2. The server bench JSON shape belongs to stream S;
+  `bench_results.ts` reads it tolerantly
+  (`{benches: [{id|name, meanMs|meanUs|meanNs|mean + unit}]}`, or a record of means at the top level
+  or under `benchmarks`/`results`) and prefixes every id with `server/`. The integrator checks it
+  against the bench project's real output. `bench:check` skips the server benches with a warning
+  when `server/bench/ToyArtEngine.Server.Bench` is missing or `dotnet` is not installed (the plain
+  TypeScript CI jobs), and a server confirmation rerun runs all of `bench:server` again (it has no
+  filter flag in the contract).
+- Implementation note (q): §15.2. An absolute server limit (`tick64` ≤ `tickMs`, `critical.chunk` ≤
+  `criticalChunkMs`) is also confirmed by the rerun before it fails, like a regression, so one noisy
+  sample on a shared runner does not fail the job.
 - Implementation note (s): §15.2. The benchmarks use `RoomFixture` for host composition only. The
-  Server grants `InternalsVisibleTo` to `ToyArtEngine.Server.Bench`; the Room bench joins 64
-  members through the Room manager with its own `IRoomClient` that keeps only `RoomJoined`
-  (the fixture client keeps every message, which grows without bound over 800 Ticks) and feeds
-  owned updates directly.
-- Implementation note (s): §15.2. `server/room.snapshot.encode64` reports `meanMs` like every
-  other case; it encodes one full Snapshot with 63 spawns built without the downstream budget, so
-  the number does not depend on what the budget let through in the previous Tick.
-- Implementation note (s): §15.2. `server/critical.chunk` turns the Critical Data cache off and
-  goes through the generation service, one distinct Chunk per run (4 warm-up, 30 measured).
+  Server grants `InternalsVisibleTo` to `ToyArtEngine.Server.Bench`; the Room bench joins 64 members
+  through the Room manager with its own `IRoomClient` that keeps only `RoomJoined` (the fixture
+  client keeps every message, which grows without bound over 800 Ticks) and feeds owned updates
+  directly.
+- Implementation note (s): §15.2. `server/room.snapshot.encode64` reports `meanMs` like every other
+  case; it encodes one full Snapshot with 63 spawns built without the downstream budget, so the
+  number does not depend on what the budget let through in the previous Tick.
+- Implementation note (s): §15.2. `server/critical.chunk` turns the Critical Data cache off and goes
+  through the generation service, one distinct Chunk per run (4 warm-up, 30 measured).
 
 ### 15.3 Bundle budgets
 
@@ -1628,8 +1642,8 @@ Implementation note what it needed beyond it.
   (the existing eager entry group), `core` (§4.1) and `total` for `apps/sandbox/dist` and
   `apps/demo/dist`; fails (TAE9718) on > 10 % over the baseline or `core` over 1.5 MB; missing
   baselines warn (TAE9719).
-- `deno task perf:accept` writes the current build's numbers into `budgets.json` `bundles`
-  (gzip of deterministic build output, so a local build is fine).
+- `deno task perf:accept` writes the current build's numbers into `budgets.json` `bundles` (gzip of
+  deterministic build output, so a local build is fine).
 - `check:bundle`'s 80 kB eager growth cap stays (§2.3); the two checks answer different questions
   (absolute growth since M05 vs. regression since the last accepted build).
 
@@ -1653,29 +1667,29 @@ deno task soak [--url <server>] [--bots 64] [--minutes 30] [--level <Level Asset
 - Network simulation: each bot applies the NET-20 `NetworkSimulation` (`latencyMs`, `jitterMs`,
   `lossPercent`) to its own sends and receives.
 
-- Implementation note (s): §16.1. The soak DevHost is configured through environment variables
-  only: a fresh database under a temp folder, a random Admin API Key, raised auth rate limits,
+- Implementation note (s): §16.1. The soak DevHost is configured through environment variables only:
+  a fresh database under a temp folder, a random Admin API Key, raised auth rate limits,
   `Logging:LogLevel:Default=Warning`, and `MaxPlayersPerWorld` raised when bots plus the browser
   exceed 64.
 
 ### 16.2 Bots (`tools/soak/bot.ts`)
 
-A bot is a protocol-level client: guest sign-in through `@toyart/net`, `createRealtimeClient`
-with Deno's `WebSocket`, quick join into the Open World Room, then like a real client it places
-its Player Character (the Level's player Prefab), requests Chunks for the `low` Streaming Rings
-and discards their content after decoding, and sends owned updates at the client send rate along
-a seeded walk (`bot_paths.ts`: 3 m/s, turning every 2–6 s, within 64 m of its spawn, the spawn's
-height). It records bytes received, its sent positions by server Tick, disconnects and resumes.
-Bots share one Deno process; each runs on its own timer, never in one loop that blocks another.
+A bot is a protocol-level client: guest sign-in through `@toyart/net`, `createRealtimeClient` with
+Deno's `WebSocket`, quick join into the Open World Room, then like a real client it places its
+Player Character (the Level's player Prefab), requests Chunks for the `low` Streaming Rings and
+discards their content after decoding, and sends owned updates at the client send rate along a
+seeded walk (`bot_paths.ts`: 3 m/s, turning every 2–6 s, within 64 m of its spawn, the spawn's
+height). It records bytes received, its sent positions by server Tick, disconnects and resumes. Bots
+share one Deno process; each runs on its own timer, never in one loop that blocks another.
 
 - Implementation note (s): §16.2. Bots send no Components; the first owned update carries the
-  `prefab` only. A bot's downstream bytes come from the realtime client's statistics, counted
-  before the network simulator.
+  `prefab` only. A bot's downstream bytes come from the realtime client's statistics, counted before
+  the network simulator.
 
 ### 16.3 Sampling and checks (`soak_sampler.ts`, `soak_report.ts`)
 
-Every 10 s: `GET /api/admin/rooms/{id}` (tick and tick profile), `GET /api/admin/status`
-(process memory), each bot's received bytes. After a 60 s warm-up:
+Every 10 s: `GET /api/admin/rooms/{id}` (tick and tick profile), `GET /api/admin/status` (process
+memory), each bot's received bytes. After a 60 s warm-up:
 
 | Check                   | Pass                                                                                                                             |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -1686,21 +1700,21 @@ Every 10 s: `GET /api/admin/rooms/{id}` (tick and tick profile), `GET /api/admin
 | Connections             | no unexpected disconnect and no refused join                                                                                     |
 | Browser (when not none) | heap max ≤ the device class budget; heap at the end ≤ value at 25 % × 1.10 + 16 MB; no console error                             |
 
-`--browser desktop|mobile`: one headless Chromium page (`--enable-precise-memory-info`; mobile:
-390 × 844, touch, 4× CPU throttle, `quality=low`) joins the same Room through the sandbox page
-and walks its Player Character in a loop; it samples `performance.memory.usedJSHeapSize`.
-The report is JSON plus a summary table; any failed check exits 1 with TAE9720 naming it; setup
-failures exit 2 with TAE9721.
+`--browser desktop|mobile`: one headless Chromium page (`--enable-precise-memory-info`; mobile: 390
+× 844, touch, 4× CPU throttle, `quality=low`) joins the same Room through the sandbox page and walks
+its Player Character in a loop; it samples `performance.memory.usedJSHeapSize`. The report is JSON
+plus a summary table; any failed check exits 1 with TAE9720 naming it; setup failures exit 2 with
+TAE9721.
 
-- Implementation note (s): §16.3. The warm-up excluded from the gates is min(60 s, half the run),
-  so a one-minute smoke soak still has samples to judge.
-- Implementation note (s): §16.3. A desync round compares A's latest Snapshot position of B with
-  the positions B sent in the window [T − 3 s, T + 0.5 s] of estimated server time T. A pair in
-  which A has not seen B yet (B outside A's interest) is recorded with a null distance and
-  skipped; the gate fails when a run makes no comparison at all.
-- Implementation note (s): §16.3, §16.1. The desktop browser session uses quality `medium` (SwiftShader
-  has no GPU); the mobile session uses low quality, 390×844 with touch at scale 3 and a 4× CPU
-  throttle. Without `--url`, the soak DevHost serves the sandbox through its Vite command
+- Implementation note (s): §16.3. The warm-up excluded from the gates is min(60 s, half the run), so
+  a one-minute smoke soak still has samples to judge.
+- Implementation note (s): §16.3. A desync round compares A's latest Snapshot position of B with the
+  positions B sent in the window [T − 3 s, T + 0.5 s] of estimated server time T. A pair in which A
+  has not seen B yet (B outside A's interest) is recorded with a null distance and skipped; the gate
+  fails when a run makes no comparison at all.
+- Implementation note (s): §16.3, §16.1. The desktop browser session uses quality `medium`
+  (SwiftShader has no GPU); the mobile session uses low quality, 390×844 with touch at scale 3 and a
+  4× CPU throttle. Without `--url`, the soak DevHost serves the sandbox through its Vite command
   (`deno task dev:vite`, port 5173).
 
 ### 16.4 Where it runs
@@ -1709,8 +1723,8 @@ failures exit 2 with TAE9721.
 - `.github/workflows/nightly.yml` (`schedule: cron "0 3 * * *"` and `workflow_dispatch`; jobs
   `timeout-minutes: 45`): `soak-30` (`--bots 64 --minutes 30 --browser desktop`) and `memory-30`
   (`--bots 15 --minutes 30 --browser mobile`); both upload their reports.
-- The first full 30-minute run is done on the reference machine before the PR and recorded on
-  the milestone page (the nightly workflow runs from `main` only after the merge).
+- The first full 30-minute run is done on the reference machine before the PR and recorded on the
+  milestone page (the nightly workflow runs from `main` only after the merge).
 
 - Implementation note (q): §16.4, install action. `nightly.yml` runs `soak-30` and `memory-30` as
   two jobs. The `install-playwright` action's cache key includes its new `browsers` input, so the
@@ -1721,50 +1735,49 @@ failures exit 2 with TAE9721.
 ## 17. Cross-browser, mobile, load and memory e2e (QA-12, QA-17, PERF-02, PERF-03)
 
 - `apps/sandbox/e2e/e2e_browser.ts`: `launchE2eBrowser(options?: { args?: readonly string[] })`
-  launches `TOYART_E2E_BROWSER` (`chromium` default, `firefox`, `webkit`) with the SwiftShader
-  flags on Chromium only. Existing specs keep Chromium; only `crossbrowser.e2e.ts` honours the
-  variable.
+  launches `TOYART_E2E_BROWSER` (`chromium` default, `firefox`, `webkit`) with the SwiftShader flags
+  on Chromium only. Existing specs keep Chromium; only `crossbrowser.e2e.ts` honours the variable.
 - `crossbrowser.e2e.ts`: sandbox `hello` renders ≥ 60 Frames without console errors and reports a
   backend; the platformer course moves and jumps the character by keyboard; the pause Screen and
-  Settings open, text size 200 % applies; `assetsDemo` loads its KTX2 textures and the skinned
-  toy; the demo draws its first Frame. With `TOYART_E2E_FORCE_WEBGL2=1` every page gets
+  Settings open, text size 200 % applies; `assetsDemo` loads its KTX2 textures and the skinned toy;
+  the demo draws its first Frame. With `TOYART_E2E_FORCE_WEBGL2=1` every page gets
   `?renderer=webgl2` and the test asserts `backend === "webgl2"`.
 - `mobile.e2e.ts` (Chromium, 390 × 844, `isMobile`, `hasTouch`, scale 3, CPU throttle 4×):
-  `quality=auto` resolves to `low`, frame cap target 30; the `topDown` Touch Layout shows (stick,
-  A, B; C hidden while unbound); touch pointer drags on the stick move the character; A jumps;
-  a tap on a known Entity emits `touchTapped` with it; the customisation Screen moves A, the
-  position persists across a reload; mirroring flips the stick to the right; at 200 % text no
-  Screen text clips. Frame rate is logged, not asserted.
-- `load_budget.e2e.ts`: the demo's production build, cache disabled, CDP throttle 20 Mbit/s down,
-  5 Mbit/s up, 40 ms latency; `firstPlayableMs` (new `__toyart.state().firstPlayableMs`: time
-  from navigation start to the first Frame after the start Level is ready and input is attached)
-  ≤ 5000.
-- `memory.e2e.ts`: the soak's browser session for 2 minutes (desktop, then mobile) against a
-  DevHost with 8 bots; heap within budget and no growth beyond §16.3.
+  `quality=auto` resolves to `low`, frame cap target 30; the `topDown` Touch Layout shows (stick, A,
+  B; C hidden while unbound); touch pointer drags on the stick move the character; A jumps; a tap on
+  a known Entity emits `touchTapped` with it; the customisation Screen moves A, the position
+  persists across a reload; mirroring flips the stick to the right; at 200 % text no Screen text
+  clips. Frame rate is logged, not asserted.
+- `load_budget.e2e.ts`: the demo's production build, cache disabled, CDP throttle 20 Mbit/s down, 5
+  Mbit/s up, 40 ms latency; `firstPlayableMs` (new `__toyart.state().firstPlayableMs`: time from
+  navigation start to the first Frame after the start Level is ready and input is attached) ≤ 5000.
+- `memory.e2e.ts`: the soak's browser session for 2 minutes (desktop, then mobile) against a DevHost
+  with 8 bots; heap within budget and no growth beyond §16.3.
 - `frame_budget.e2e.ts`: §4.2 draw-call and triangle limits; a `low` case with 15 Remote Copies
   (spawned through automation from the windup toy Prefab).
-- `device_loss.e2e.ts`: `__toyart.loseDevice()` → restored, same Entity count, a capture close
-  to the one before (mean OKLab ΔE ≤ 0.02), the page marker set before the loss still present (no
+- `device_loss.e2e.ts`: `__toyart.loseDevice()` → restored, same Entity count, a capture close to
+  the one before (mean OKLab ΔE ≤ 0.02), the page marker set before the loss still present (no
   reload), Ticks advanced during recovery. WebGL2 in CI; the WebGPU variant runs with
   `TOYART_E2E_WEBGPU=1` (as `hello.webgpu`) and is recorded on the milestone page.
-- `flash_limiter.e2e.ts` (§13.7) and `accessibility.e2e.ts` (§13.3 reflow at two viewports,
-  §13.5 contrast from computed styles, colour vision layer active, reduced motion zero shake).
+- `flash_limiter.e2e.ts` (§13.7) and `accessibility.e2e.ts` (§13.3 reflow at two viewports, §13.5
+  contrast from computed styles, colour vision layer active, reduced motion zero shake).
 
-New e2e shards in `ci.yml`: `firefox`, `webkit` (each installs its browser), `webgl2`,
-`mobile`, `perf-e2e` (frame_budget, load_budget, device_loss, flash_limiter, accessibility) and
-`memory` (with .NET). `e2e_shards_test.ts` stays green. The `install-playwright` action gains a
-`browsers` input (default `chromium`).
+New e2e shards in `ci.yml`: `firefox`, `webkit` (each installs its browser), `webgl2`, `mobile`,
+`perf-e2e` (frame_budget, load_budget, device_loss, flash_limiter, accessibility) and `memory` (with
+.NET). `e2e_shards_test.ts` stays green. The `install-playwright` action gains a `browsers` input
+(default `chromium`).
 
 - Implementation note (q): §17 `mobile.e2e.ts`. "A jumps" runs in `platformerCourse`, since
   `topdownYard` has jumping off; the layout customisation writes `input.touchLayout` through
   `__toyart.updateSettings` (what the touch layout Screen writes) instead of driving the Screen;
   touch controls are found by their layout position, not by an id attribute.
-- Implementation note (q): §17 `frame_budget.e2e.ts`. The 15 Remote Copies of the `low` case are
-  15 local `prefab.windup-toy` spawns through the `spawn` console command (the sandbox build has no
+- Implementation note (q): §17 `frame_budget.e2e.ts`. The 15 Remote Copies of the `low` case are 15
+  local `prefab.windup-toy` spawns through the `spawn` console command (the sandbox build has no
   Room); the "starter-like" Levels are `platformerCourse`, `topdownYard` and `thirdpersonPark`.
-- Implementation note (q): §17 `memory.e2e.ts`. The memory session is `deno task soak --browser
-  desktop|mobile --minutes 2` run as a child process, so the spec is self-served (in
-  `SELF_SERVED_E2E`) and needs the .NET SDK like the other server shards.
+- Implementation note (q): §17 `memory.e2e.ts`. The memory session is
+  `deno task soak --browser
+  desktop|mobile --minutes 2` run as a child process, so the spec is
+  self-served (in `SELF_SERVED_E2E`) and needs the .NET SDK like the other server shards.
 - Implementation note (q): §17 `crossbrowser.e2e.ts`. "Settings" is the sandbox Controls Screen
   opened from pause; text size 200 % is checked through the Overlay's `--toy-text-scale`.
 
@@ -1794,24 +1807,24 @@ New e2e shards in `ci.yml`: `firefox`, `webkit` (each installs its browser), `we
 | TAE9721 | Soak setup failed                                 | `soak`                                    |
 | TAE9722 | Invalid budget file                               | `tools/perf/budgets.ts`                   |
 
-Every code gets its `## <code> <title>` entry in `docs/errors.md` (Seed writes them from this
-table and the sections it names) and its catalog entry (`coreErrors`, `renderErrors`,
-`inputErrors`, `styleErrors`, `engineErrors`, `toolchain_errors.ts`).
+Every code gets its `## <code> <title>` entry in `docs/errors.md` (Seed writes them from this table
+and the sections it names) and its catalog entry (`coreErrors`, `renderErrors`, `inputErrors`,
+`styleErrors`, `engineErrors`, `toolchain_errors.ts`).
 
 - Implementation note (a): §18. TAE9049 (Game Speed ignored in a Room) is logged at `info` by the
   applier, once per change of the setting while online, as the seed note on info-level codes says.
 - Implementation note (seed): §18, §2.3. The new codes do not go into the eager catalogs
-  `renderErrors`, `inputErrors`, `styleErrors` and `engineErrors`: the eager bundle had about
-  0.5 kB headroom. Each lives in a small tree-shakeable catalog next to its raiser, listed in the
-  catalog-docs sync test (`errors_catalog_test.ts`) and in `tools/catalog.ts`:
-  `deviceLossErrors` (TAE2018, TAE2019), `qualityStepErrors` (TAE2020), `touchErrors` (TAE3021),
-  `toggleActionsErrors` (TAE3022), `colorVisionErrors` (TAE4014), `platformErrors` (TAE9045,
-  TAE9046, TAE9050), `frameRateErrors` (TAE9047), `targetAssistErrors` (TAE9048) and
-  `gameSpeedErrors` (TAE9049). TAE1116 is in `coreErrors` (its raiser, `time.assistScale`, is
-  eager anyway); TAE9717–TAE9722 are in `toolchain_errors.ts`.
+  `renderErrors`, `inputErrors`, `styleErrors` and `engineErrors`: the eager bundle had about 0.5 kB
+  headroom. Each lives in a small tree-shakeable catalog next to its raiser, listed in the
+  catalog-docs sync test (`errors_catalog_test.ts`) and in `tools/catalog.ts`: `deviceLossErrors`
+  (TAE2018, TAE2019), `qualityStepErrors` (TAE2020), `touchErrors` (TAE3021), `toggleActionsErrors`
+  (TAE3022), `colorVisionErrors` (TAE4014), `platformErrors` (TAE9045, TAE9046, TAE9050),
+  `frameRateErrors` (TAE9047), `targetAssistErrors` (TAE9048) and `gameSpeedErrors` (TAE9049).
+  TAE1116 is in `coreErrors` (its raiser, `time.assistScale`, is eager anyway); TAE9717–TAE9722 are
+  in `toolchain_errors.ts`.
 - Implementation note (seed): §18. Error catalogs know only the levels `error` and `warn`; the
-  info-level codes (TAE2020, TAE9046, TAE9049) have catalog level `warn` and are logged at `info`
-  by their raisers. `docs/errors.md` says so in each entry.
+  info-level codes (TAE2020, TAE9046, TAE9049) have catalog level `warn` and are logged at `info` by
+  their raisers. `docs/errors.md` says so in each entry.
 
 ---
 
@@ -1833,27 +1846,27 @@ table and the sections it names) and its catalog entry (`coreErrors`, `renderErr
 
 ### 19.2 Further tests
 
-- Core: `system_profiler_test.ts` (stats, rings, disabled costs nothing), `system_profiler_alloc_test.ts`
-  (enabled: zero bytes per Frame), `time_assist_scale_test.ts`.
+- Core: `system_profiler_test.ts` (stats, rings, disabled costs nothing),
+  `system_profiler_alloc_test.ts` (enabled: zero bytes per Frame), `time_assist_scale_test.ts`.
 - Render: `dynamic_resolution_test.ts`, `adaptive_quality_test.ts` (start pick, down only at the
   floor, single step up with GPU headroom, never without GPU timing), `animation_lod_test.ts`
   (strides, off-screen, always-full roles), `far_outlines_test.ts`, `mip_skip_test.ts`,
-  `lod_bias_test.ts`, `flash_limiter_test.ts`, `render_accessibility_test.ts`, alloc gates for
-  the controller, animation LOD and flash guard Systems.
+  `lod_bias_test.ts`, `flash_limiter_test.ts`, `render_accessibility_test.ts`, alloc gates for the
+  controller, animation LOD and flash guard Systems.
 - Input: `touch_layout_test.ts` (validation, every TAE3021 rule), `resolve_touch_layout_test.ts`
   (Project override, Player overrides, mirroring, scale/opacity clamps), `touch_runtime_test.ts`
   (fake DOM: stick, buttons, zones, swipe, tap, unbound buttons hidden, editing mode),
   `toggle_actions_test.ts`.
-- UI: `text_scale_test.ts`, `high_contrast_test.ts` (contrast ratios on both presets),
-  toast icon test.
+- UI: `text_scale_test.ts`, `high_contrast_test.ts` (contrast ratios on both presets), toast icon
+  test.
 - Style: `color_vision_layers_test.ts` (ΔE rules for 2 presets × 3 modes; tritanopia matrix),
   `signal_cues_test.ts`.
 - Engine: `settings_v4_migration_test.ts` + fixture, appliers per field, `platform_service_test.ts`
   (fake navigator/document), `auto_pause_test.ts` (offline holds, online not),
-  `frame_rate_controller_test.ts` (cap, paused, unfocused, idle, tolerance), `start_quality_test.ts`,
-  `target_assist_test.ts`, `tap_to_interact_test.ts` (kit Interactable in range / out of range),
-  default Screen tests for the new rows and the touch layout Screen (headless UI fake),
-  `memory_budget_warning_test.ts`.
+  `frame_rate_controller_test.ts` (cap, paused, unfocused, idle, tolerance),
+  `start_quality_test.ts`, `target_assist_test.ts`, `tap_to_interact_test.ts` (kit Interactable in
+  range / out of range), default Screen tests for the new rows and the touch layout Screen (headless
+  UI fake), `memory_budget_warning_test.ts`.
 - Assets/audio: `manifest_v5_test.ts` + fixture, importer bitrate test, low-bitrate pick test.
 - Physics: `jump_assist_test.ts` (coyote and buffer windows scaled for Player controllers only).
 - Server: `RoomTickProfilerTests.cs` (phases, rings, metric), admin status/Room detail DTO tests,
@@ -1863,9 +1876,9 @@ table and the sections it names) and its catalog entry (`coreErrors`, `renderErr
 
 ### 19.3 CI changes
 
-- `ci.yml`: e2e shards of §17; job `bench` (`bench:check --artifact`, uploads `bench-results`);
-  job `soak-smoke`; `perf:check` inside `ci:static`. Every job keeps `timeout-minutes: 10`; a
-  new shard that runs over 8 minutes on its first CI run is split.
+- `ci.yml`: e2e shards of §17; job `bench` (`bench:check --artifact`, uploads `bench-results`); job
+  `soak-smoke`; `perf:check` inside `ci:static`. Every job keeps `timeout-minutes: 10`; a new shard
+  that runs over 8 minutes on its first CI run is split.
 - New `nightly.yml` (§16.4).
 
 ---
@@ -1886,12 +1899,11 @@ table and the sections it names) and its catalog entry (`coreErrors`, `renderErr
 | Q      | `tools/perf/` (all but the Seed skeleton), `deno.json` tasks of M18 (`bench:check`, `bench:accept`, `bench:server`, `perf:check`, `perf:accept`, `soak`), `apps/sandbox/e2e/` new specs + `e2e_browser.ts`, the `flashTest` Level, `apps/sandbox/perf/`, `.github/` (ci.yml, nightly.yml, install-playwright), `docs/performance.md`                                                                                                                                                                                                                                                                                                                            |
 | E      | After integration: `docs/mobile.md`, package READMEs, `docs/architecture/overview.md`, `CONTEXT.md` (§20.3), `docs/features.md` notes, `docs/art-style/style-system.md` (quality, accessibility layers), `docs/local-coop.md` colour vision note, `templates/README.md` if templates change                                                                                                                                                                                                                                                                                                                                                                     |
 
-Order: Seed; then R ∥ V ∥ C ∥ I ∥ A ∥ S ∥ Q in worktrees on the disjoint folders above (the
-engine's `game.ts`, `create_game.ts`, `game_options.ts`, `mod.ts` and `apps/sandbox/main.ts` are
-Seed's; later streams change them only through the seams Seed created, and the integrator
-resolves any remaining overlap); then integration; then review, verification and fixes; E in
-parallel with review. Each deviation is recorded as an "Implementation note" in the section it
-changes.
+Order: Seed; then R ∥ V ∥ C ∥ I ∥ A ∥ S ∥ Q in worktrees on the disjoint folders above (the engine's
+`game.ts`, `create_game.ts`, `game_options.ts`, `mod.ts` and `apps/sandbox/main.ts` are Seed's;
+later streams change them only through the seams Seed created, and the integrator resolves any
+remaining overlap); then integration; then review, verification and fixes; E in parallel with
+review. Each deviation is recorded as an "Implementation note" in the section it changes.
 
 - Implementation note (v): files outside the stream's folders that changed for the seams above:
   `backend/render_sync.ts`, `backend/frame_work.ts` (a `full` flag on `skinning()`),
@@ -1915,12 +1927,12 @@ changes.
 
 ### 20.3 Terms (`CONTEXT.md`)
 
-**Budget File**, **Calibrated Ratio**, **Reference Hardware**, **Capability Report**, **Frame
-Rate Cap**, **Dynamic Resolution**, **Adaptive Quality**, **Device Loss Recovery**, **Animation
-LOD**, **Touch Layout**, **Touch Control**, **Look Zone**, **Target Assist** (Assist Target),
-**Signal Slot**, **Colour Vision Mode**, **Text Scale**, **High Contrast**, **Assists**
-(Hold-to-Toggle, Game Speed, Jump Assist, Aim Assist), **Screen Flash**, **Flash Limiter**,
-**Luminance Guard**, **Soak**, **Soak Bot**.
+**Budget File**, **Calibrated Ratio**, **Reference Hardware**, **Capability Report**, **Frame Rate
+Cap**, **Dynamic Resolution**, **Adaptive Quality**, **Device Loss Recovery**, **Animation LOD**,
+**Touch Layout**, **Touch Control**, **Look Zone**, **Target Assist** (Assist Target), **Signal
+Slot**, **Colour Vision Mode**, **Text Scale**, **High Contrast**, **Assists** (Hold-to-Toggle, Game
+Speed, Jump Assist, Aim Assist), **Screen Flash**, **Flash Limiter**, **Luminance Guard**, **Soak**,
+**Soak Bot**.
 
 ### 20.4 Doc updates
 
@@ -1931,12 +1943,12 @@ Listed per stream above. The milestone page, `AGENTS.md`, the root `README.md` S
 
 ## 21. Deferred
 
-- Instanced GPU skinning for crowds of far characters (PERF-12 is met by animation LOD, mesh LOD
-  and far outlines).
+- Instanced GPU skinning for crowds of far characters (PERF-12 is met by animation LOD, mesh LOD and
+  far outlines).
 - A startup GPU micro-benchmark before the first Frame (the capability pick plus the adaptive
   controller replace it).
-- Touch rebinding of individual Actions to other Touch Controls in the settings Screen (the
-  Touch Layout chooses bindings; Games set them).
+- Touch rebinding of individual Actions to other Touch Controls in the settings Screen (the Touch
+  Layout chooses bindings; Games set them).
 - Per-Local-Player accessibility settings (M20 §16 stands: one device, one settings document).
 - Running the full e2e suite on Firefox and WebKit (the cross-browser suite covers the engine's
   browser surface; Chromium runs everything).

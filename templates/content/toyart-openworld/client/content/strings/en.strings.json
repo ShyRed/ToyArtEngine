@@ -5,6 +5,7 @@
   "doc": "English texts of the Game. Add a <locale>.strings.json next to it for another language.",
   "locale": "en",
   "strings": {
+    "action.toggleBuild": "Build",
     "build.barrel": "Barrel (3 wood)",
     "build.crate": "Crate (2 wood)",
     "build.fence": "Fence",
@@ -15,6 +16,7 @@
     "items.wood": "Wood",
     "menu.paused": "Paused",
     "menu.resume": "Resume",
-    "prompt.ring": "Ring"
+    "prompt.ring": "Ring",
+    "touch.nextPiece": "Next piece"
   }
 }

@@ -1,9 +1,9 @@
 # ToyGame
 
 A game built with ToyArtEngine from the **Open World starter**: a C# server and a Deno + Vite
-TypeScript client. Players share one endless meadow, generated Chunk by Chunk on the Game server.
-At the camp they gather logs of wood, build fences, walls, paths, crates and barrels in Build Mode,
-and ring a bell whose first ring brings spring to everyone at once: the colours turn storybook, the
+TypeScript client. Players share one endless meadow, generated Chunk by Chunk on the Game server. At
+the camp they gather logs of wood, build fences, walls, paths, crates and barrels in Build Mode, and
+ring a bell whose first ring brings spring to everyone at once: the colours turn storybook, the
 music gains a sparkle layer and confetti flies. Most of it is the engine's Gameplay Kit
 (`@toyart/engine/kit`); the Game's own code is a few small files.
 
@@ -28,9 +28,11 @@ engine into `client/.toyart/engine/` (Client Sync) and the server starts the Vit
 `client/` and proxies it: saving a file in `client/` or `client/content/` updates the running Game.
 
 Controls: WASD / arrows / left stick move, the mouse or right stick looks around, Space jumps, E
-rings the bell, B enters and leaves Build Mode, Escape / Start pauses. In Build Mode E places,
-Shift removes, the arrow keys pick a palette entry and the mouse wheel turns the piece. F1 opens the
-in-game editor and F3 the debug overlay in dev builds.
+rings the bell, B enters and leaves Build Mode, Escape / Start pauses. In Build Mode E places, Shift
+removes, the arrow keys pick a palette entry and the mouse wheel turns the piece. F1 opens the
+in-game editor and F3 the debug overlay in dev builds. On a touch screen the left half is a stick,
+the right half looks around, A jumps, B rings and places, C enters and leaves Build Mode, D removes
+(dash), E picks the next palette entry and a pinch turns the piece (`client/src/game_input.ts`).
 
 The meadow needs the Game server: without it (`deno task dev:vite`) only the camp exists, floating
 in the sky, and the generated land around it is missing (TAE9025).
@@ -53,21 +55,20 @@ build, the inventory and the `springArrived` Flag in its SQLite database across 
 ## Where to start changing
 
 - **Build something else:** add a Prefab to `client/content/prefabs/`, an entry to `BUILD_PALETTE`
-  in `client/src/building.ts` and a label to `client/content/strings/en.strings.json`, then price
-  it with `AddBuildable` in `Server/Rules/ToyGameRules.cs` (unregistered Prefabs are refused,
-  TAE8972). For prices that depend on more than the Prefab, write an `IBuildRules` and register it
-  with `AddBuildRules<TRules>()`.
+  in `client/src/building.ts` and a label to `client/content/strings/en.strings.json`, then price it
+  with `AddBuildable` in `Server/Rules/ToyGameRules.cs` (unregistered Prefabs are refused, TAE8972).
+  For prices that depend on more than the Prefab, write an `IBuildRules` and register it with
+  `AddBuildRules<TRules>()`.
 - **Change spring:** edit the stages of `spring.transformation.json` (style, music, sound,
   particles, Signals, Component patches). To ring it in again on your machine, delete the server's
   database (`Server/toygame.db`) or use a new `flag`.
 - **Make the camp yours:** press F1, move the deck, the bell and the logs, and save with Ctrl+S.
-  Everything in the Level document lives in the home Chunk; the generated land comes from the
-  Recipe (`openworld.meadow`: seed, hills, trees, rocks).
-- **Who may build:** `ToyArt:OpenWorld:EditPermission` is `Players` (everyone), `Editors` or
-  `None`.
-- **Add a rule of your own:** declare a Game Action in `protocol/schema.ts`, run
-  `deno task codegen` in `client/`, call it with `game.actions.call(...)` and answer it with a
-  Rule Handler in `Server/Rules/`, as `RingBell` does.
+  Everything in the Level document lives in the home Chunk; the generated land comes from the Recipe
+  (`openworld.meadow`: seed, hills, trees, rocks).
+- **Who may build:** `ToyArt:OpenWorld:EditPermission` is `Players` (everyone), `Editors` or `None`.
+- **Add a rule of your own:** declare a Game Action in `protocol/schema.ts`, run `deno task codegen`
+  in `client/`, call it with `game.actions.call(...)` and answer it with a Rule Handler in
+  `Server/Rules/`, as `RingBell` does.
 
 The engine repository's guides go further: `docs/gameplay-kit.md` (every kit feature),
 `docs/open-worlds.md` (rings, bounds, edits, permissions), `docs/game-protocol.md`,
@@ -106,8 +107,8 @@ dotnet publish Server -c Release -r linux-x64    # or win-x64, osx-arm64, ...
 
 Publishing builds the client (`deno task build` in `client/`) and embeds `client/dist/` in one
 Native AOT binary that serves the Game. Outside Development the server needs
-`TOYART__AUTH__SIGNINGKEY` (a base64 key of at least 32 bytes) and stops at startup with
-**TAE8501** without one.
+`TOYART__AUTH__SIGNINGKEY` (a base64 key of at least 32 bytes) and stops at startup with **TAE8501**
+without one.
 
 ## Layout
 
