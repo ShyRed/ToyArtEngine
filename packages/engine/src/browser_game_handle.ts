@@ -39,6 +39,7 @@ import type { HotLevelScripts } from "./hot/hot_level_scripts.ts";
 import type { HotGlobals, ProjectHotReload } from "./hot/project_hot_reload.ts";
 import { type ConnectionScreens, installConnectionScreens } from "./net/connection_screens.ts";
 import { realtimeGlueOf } from "./net/realtime_glue.ts";
+import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
 
 const engineLog = getLogger("engine");
 
@@ -82,6 +83,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   readonly #hotScripts: HotLevelScripts;
   /** The connection Screens (M09 §11.4), while the Game has realtime and they are not off. */
   #connectionScreens: ConnectionScreens | null = null;
+  /** Stops showing Server Notices as toasts (M17 §5.3). */
+  #stopNoticeToasts: (() => void) | null = null;
 
   constructor(
     simulation: Simulation,
@@ -234,6 +237,13 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         realtime.options.screens,
       );
     }
+    if (realtime !== undefined) {
+      this.#stopNoticeToasts = installServerNoticeToasts(
+        realtime.room,
+        this.ui.toasts,
+        realtime.options.serverNotices,
+      );
+    }
     if (this.#resolved.debug) {
       // Backquote and F2; the panels load on the first press (gated inside, §15.2).
       this.#devKeys = installDevKeys(this.world, {
@@ -318,6 +328,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#fade = null;
     this.#connectionScreens?.dispose();
     this.#connectionScreens = null;
+    this.#stopNoticeToasts?.();
+    this.#stopNoticeToasts = null;
     if (this.#view !== null) removeToyartGlobals(this.#view, this.automation);
     void this.debug.overlay; // remember an F3 toggle before the overlay goes away
     this.#overlayRef.current?.dispose();

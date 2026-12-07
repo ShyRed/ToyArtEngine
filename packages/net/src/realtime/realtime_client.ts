@@ -79,6 +79,9 @@ import {
 import { REALTIME_SUBPROTOCOLS, resolveRealtimeUrl } from "./realtime_url.ts";
 import { RealtimeTransport } from "./transport.ts";
 
+/** `Refused.code` of a Hello whose engine version differs from the server's (M17 §4.3). */
+const ENGINE_VERSION_REFUSAL_CODE = "TAE8978";
+
 /** Creates a realtime client. Throws TAE8006 for an invalid `serverUrl`. Nothing opens before `connect()`. */
 export function createRealtimeClient(options: RealtimeClientOptions): RealtimeClient {
   return new RealtimeClientImpl(options);
@@ -710,6 +713,14 @@ class RealtimeClientImpl implements RealtimeClient {
     transport.close(CLIENT_CLOSE_CODES.normal, "refused");
     switch (refused.reason) {
       case "versionMismatch":
+        // M17 §4.4: the same protocol but another engine release (TAE8978 on the server).
+        if (refused.code === ENGINE_VERSION_REFUSAL_CODE) {
+          this.#fail(realtimeErrors.engineVersionMismatch({
+            clientEngineVersion: this.#options.engineVersion ?? "",
+            serverEngineVersion: refused.serverEngineVersion ?? "",
+          }));
+          return;
+        }
         this.#fail(realtimeErrors.versionMismatch({
           clientProtocolVersion: PROTOCOL_VERSION,
           serverProtocolVersion: refused.serverProtocolVersion,

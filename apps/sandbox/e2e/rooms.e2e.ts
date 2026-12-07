@@ -17,7 +17,8 @@
  *    connection (`rooms_network_panel.ts`).
  * 5. Version mismatch: `routeWebSocket("**\/ws")` answers the Hello with an encoded
  *    `Refused{ versionMismatch }`; `[data-toy-screen="engine.net.versionMismatch"]` shows a Reload
- *    button.
+ *    button. M17 §4.4: a `Refused{ versionMismatch, "TAE8978", serverEngineVersion }` (another
+ *    engine release) shows the same Screen with both engine versions.
  * 6. Two headless `createRealtimeClient`s (Deno's `WebSocket`) sign in as guests over HTTP, quick
  *    join one Room and receive Snapshots.
  *
@@ -30,6 +31,7 @@ import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { Buffer } from "node:buffer";
 import type { Browser } from "playwright";
 import { createRealtimeClient, encodeMessage, PROTOCOL_VERSION } from "@toyart/net";
+import { ENGINE_VERSION } from "../../../packages/engine/src/engine_version.g.ts";
 import { findFreePort } from "../../../tools/server/smoke_checks.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
 import {
@@ -189,18 +191,15 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
   }
 }
 
-/** Step 5: a server speaking another protocol version shows the reload Screen. */
-async function versionMismatch(browser: Browser, host: DevHost): Promise<void> {
-  const refused = encodeMessage({
-    type: "Refused",
-    data: {
-      reason: "versionMismatch",
-      code: "TAE8902",
-      serverProtocolVersion: PROTOCOL_VERSION + 1,
-      message: "the e2e server speaks another version",
-      serverEngineVersion: null,
-    },
-  }).slice();
+/**
+ * Opens a rooms page whose `/ws` answers every Hello with `refused`; resolves with the text of the
+ * `versionMismatch` Screen once it shows a Reload button and the Room is closed.
+ */
+async function refusedVersionScreen(
+  browser: Browser,
+  host: DevHost,
+  refused: Uint8Array,
+): Promise<string> {
   const tab = await openRoomsPage(browser, `${host.origin}/?${ROOMS_QUERY}#tab-guest`, {
     ready: false,
     setup: (context) =>
@@ -214,9 +213,49 @@ async function versionMismatch(browser: Browser, host: DevHost): Promise<void> {
     assert(await screen.locator('[data-toy-action="reload"]').isVisible(), "a Reload button");
     const state = await roomState(tab.page);
     assertEquals(state.status, "closed");
+    return await screen.innerText();
   } finally {
     await tab.context.close();
   }
+}
+
+/** Step 5: a server speaking another protocol version shows the reload Screen. */
+async function versionMismatch(browser: Browser, host: DevHost): Promise<void> {
+  const refused = encodeMessage({
+    type: "Refused",
+    data: {
+      reason: "versionMismatch",
+      code: "TAE8902",
+      serverProtocolVersion: PROTOCOL_VERSION + 1,
+      message: "the e2e server speaks another version",
+      serverEngineVersion: null,
+    },
+  }).slice();
+  const text = await refusedVersionScreen(browser, host, refused);
+  assert(!text.includes("Your version"), `a protocol mismatch shows no versions: ${text}`);
+}
+
+/**
+ * Step 5b (M17 §4.4): a server of another engine release (Refused TAE8978) shows the reload Screen
+ * with both engine versions.
+ */
+async function engineVersionMismatch(browser: Browser, host: DevHost): Promise<void> {
+  const serverEngineVersion = "9.9.9-e2e";
+  const refused = encodeMessage({
+    type: "Refused",
+    data: {
+      reason: "versionMismatch",
+      code: "TAE8978",
+      serverProtocolVersion: PROTOCOL_VERSION,
+      message: "the e2e server runs another engine release",
+      serverEngineVersion,
+    },
+  }).slice();
+  const text = await refusedVersionScreen(browser, host, refused);
+  assert(
+    text.includes(`Your version: ${ENGINE_VERSION} · Server: ${serverEngineVersion}`),
+    `both engine versions on the Screen: ${text}`,
+  );
 }
 
 /** Step 6: two headless clients over Deno's WebSocket join one Room and receive Snapshots. */
@@ -259,6 +298,7 @@ Deno.test({
       browser = await launchSwiftShader();
       await twoTabs(browser, host);
       await versionMismatch(browser, host);
+      await engineVersionMismatch(browser, host);
       await headlessClients(host);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
