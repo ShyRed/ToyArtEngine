@@ -209,6 +209,22 @@ Deno.test("Controls: preset, rebind (capture, cancel, conflict), reset, Glyphs a
   });
 });
 
+Deno.test("Controls: a mouse button binds by a click on the row's keyboard-and-mouse cell", async () => {
+  using test = createSettingsScreenTest();
+  test.openTab("controls");
+  const bindings = test.game.input.bindings;
+  const row = test.root().querySelector('.toy-rebind[data-toy-target="jump"]')!;
+  const cell = row.querySelector('[data-toy-device="keyboardMouse"]')!;
+  row.querySelector("button")!.click();
+  assert(cell.hasAttribute("data-toy-capturing"), "the cell to click is marked");
+  const event = cell.dispatch("pointerdown", { pointerType: "mouse", button: 2, pointerId: 1 });
+  assert(event.defaultPrevented);
+  await settle();
+  test.frame();
+  assertEquals(bindings.glyphControl("jump", "keyboardMouse"), "Mouse.Right");
+  assertEquals(cell.hasAttribute("data-toy-capturing"), false);
+});
+
 Deno.test("Accessibility: every control applies, persists and uploads", () => {
   using test = createSettingsScreenTest();
   test.openTab("accessibility");
