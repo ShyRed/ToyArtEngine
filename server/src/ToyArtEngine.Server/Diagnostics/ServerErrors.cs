@@ -8,7 +8,8 @@ namespace ToyArtEngine.Server.Diagnostics;
 /// This file: hosting (85xx) and storage (87xx); auth in <c>ServerErrors.Auth.cs</c>, Projects and
 /// Assets in <c>ServerErrors.Content.cs</c>, realtime and Rooms in <c>ServerErrors.Realtime.cs</c>,
 /// Game Actions, ownership, Level flow and inventories in <c>ServerErrors.Gameplay.cs</c>, persistence
-/// and shutdown in <c>ServerErrors.Persistence.cs</c>.
+/// and shutdown in <c>ServerErrors.Persistence.cs</c>, admin, backups and Project Archives in
+/// <c>ServerErrors.Operations.cs</c>.
 /// </summary>
 internal static partial class ServerErrors
 {
@@ -21,6 +22,17 @@ internal static partial class ServerErrors
         [ToyArtErrorCodes.UnknownApiRoute] = 404,
         [ToyArtErrorCodes.NoClientFiles] = 404,
         [ToyArtErrorCodes.ViteUnreachable] = 502,
+        [ToyArtErrorCodes.AdminPortNotBound] = 500,
+        [ToyArtErrorCodes.AdminApiKeyRejected] = 401,
+        [ToyArtErrorCodes.InvalidAdminRequest] = 422,
+        [ToyArtErrorCodes.RoomOrPlayerNotFound] = 404,
+        [ToyArtErrorCodes.KickedByAdmin] = 403,
+        [ToyArtErrorCodes.BackupFailed] = 500,
+        [ToyArtErrorCodes.BackupAlreadyRunning] = 409,
+        [ToyArtErrorCodes.RestoreFailed] = 500,
+        [ToyArtErrorCodes.RestoreSkipped] = 500,
+        [ToyArtErrorCodes.InvalidProjectArchive] = 422,
+        [ToyArtErrorCodes.ProjectArchiveTooLarge] = 413,
         [ToyArtErrorCodes.InvalidCredentials] = 401,
         [ToyArtErrorCodes.AccountLocked] = 429,
         [ToyArtErrorCodes.WeakPassword] = 422,
@@ -128,6 +140,7 @@ internal static partial class ServerErrors
         [ToyArtErrorCodes.InvalidFlag] = 422,
         [ToyArtErrorCodes.UnknownWorldTransformation] = 404,
         [ToyArtErrorCodes.InvalidSpawner] = 422,
+        [ToyArtErrorCodes.EngineVersionMismatch] = 400,
     };
 
     /// <summary>The HTTP status a code answers (§15); 500 for codes without one (startup-only codes).</summary>

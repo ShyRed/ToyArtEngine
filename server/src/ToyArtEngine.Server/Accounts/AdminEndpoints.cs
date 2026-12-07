@@ -12,19 +12,19 @@ namespace ToyArtEngine.Server.Accounts;
 
 /// <summary>
 /// <c>/api/admin/*</c> (§9.7, policy <see cref="ToyArtPolicies.Admin"/>): global roles and Project
-/// membership. Role changes reach the Account's access token at its next refresh (at most 15 min).
+/// membership, mapped on the admin route group (M17 §7.1). Role changes reach the Account's access token
+/// at its next refresh (at most 15 min).
 /// </summary>
 internal static class AdminEndpoints
 {
     /// <summary>The member roles of <c>project_members</c>.</summary>
     private static readonly HashSet<string> MemberRoles = new(StringComparer.Ordinal) { "editor", "viewer" };
 
-    /// <summary>Maps the admin routes.</summary>
-    /// <param name="endpoints">The application's endpoint route builder.</param>
-    public static void Map(IEndpointRouteBuilder endpoints)
+    /// <summary>Maps the M06 admin routes on the admin route group (M17 §7.1, unchanged routes).</summary>
+    /// <param name="admin">The <c>/api/admin</c> group from <see cref="ToyArtEngine.Server.Admin.AdminRouteGroup.Create"/>.</param>
+    public static void Map(IEndpointRouteBuilder admin)
     {
-        ArgumentNullException.ThrowIfNull(endpoints);
-        var admin = endpoints.MapGroup("/api/admin").RequireAuthorization(ToyArtPolicies.Admin);
+        ArgumentNullException.ThrowIfNull(admin);
         admin.MapPut("/accounts/{accountId}/roles", SetRolesAsync);
         admin.MapPut("/projects/{projectId}/members/{accountId}", SetMemberAsync);
         admin.MapDelete("/projects/{projectId}/members/{accountId}", RemoveMemberAsync);

@@ -1,7 +1,8 @@
 /**
  * Error catalog of the tooling range TAE97xx (M07 §8): prerequisites, Client Sync, the Game
- * build and `deno task dev --clients` (TAE9708, M09 §12). The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707 themselves (with the
- * same titles); the Deno tools raise the rest through the factories below.
+ * build, `deno task dev --clients` (TAE9708, M09 §12) and the release and Docker tools
+ * (TAE9711-TAE9716, M17 §16). The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707
+ * themselves (with the same titles); the Deno tools raise the rest through the factories below.
  *
  * Shipped in the `ToyArtEngine.Client` package under `tools/` and copied into the template's
  * `client/tools/`, so it imports nothing: `defineErrors` here mirrors `@toyart/core`'s
@@ -174,6 +175,73 @@ export const toolchainErrorTemplates = {
       "Template smoke generates a Game with `dotnet new <shortName>` from the packed templates: the base template and the three starters.",
     fix: () =>
       "Pass one of toyart-game, toyart-sidescroller, toyart-topdown or toyart-openworld (default toyart-game).",
+  }),
+  /** `tools/release/release_version.ts`: the tag's X.Y.Z is not `<VersionPrefix>` (M17 §12.2). */
+  releaseTagMismatch: entry<{ tag: string; versionPrefix: string }>({
+    code: "TAE9711",
+    title: "Release tag does not match VersionPrefix",
+    level: "error",
+    what: (p) =>
+      `The tag "${p.tag}" does not name version ${p.versionPrefix} (Directory.Build.props VersionPrefix).`,
+    why: () =>
+      "Every package of a release carries VersionPrefix plus the tag's pre-release suffix, so the tag and the source must agree (DIST-07).",
+    fix: (p) =>
+      `Tag v${p.versionPrefix} (optionally with a pre-release suffix such as -preview.1), or bump VersionPrefix first and tag that commit.`,
+  }),
+  /** `tools/release/changelog.ts --notes <v>`: CHANGELOG.md has no section for the version (M17 §12.2). */
+  changelogSectionMissing: entry<{ version: string }>({
+    code: "TAE9712",
+    title: "No changelog section for the version",
+    level: "error",
+    what: (p) => `CHANGELOG.md has no "## [${p.version}] - YYYY-MM-DD" section.`,
+    why: () => "The release notes of a version are its CHANGELOG.md section (DIST-11).",
+    fix: (p) =>
+      `Move the entries under [Unreleased] into a "## [${p.version}] - <date>" section before tagging.`,
+  }),
+  /** `tools/release/changelog.ts`: a `### Breaking` section without its upgrade page (M17 §12.2). */
+  upgradePageMissing: entry<{ version: string; page: string }>({
+    code: "TAE9713",
+    title: "Breaking changes without an upgrade page",
+    level: "error",
+    what: (p) =>
+      `The CHANGELOG.md section ${p.version} lists breaking changes but does not link an existing ${p.page}.`,
+    why: () =>
+      "Every breaking change ships with an upgrade page that tells Game Developers what to change (DIST-11).",
+    fix: (p) =>
+      `Write ${p.page} (template in docs/upgrading/README.md) and link it from the section's ### Breaking list.`,
+  }),
+  /** `tools/release/check_packages.ts`: the packed set is not the five lockstep packages (M17 §12.1). */
+  packagesNotLockstep: entry<{ dir: string; problems: readonly string[] }>({
+    code: "TAE9714",
+    title: "Package set is not lockstep",
+    level: "error",
+    what: (p) =>
+      `The packages in ${p.dir} are not one lockstep release:\n- ${p.problems.join("\n- ")}`,
+    why: () =>
+      "A Game references ToyArtEngine.Server, .Protocol, .Client, .Templates and .Testing at one version; a missing, extra or mismatched package breaks it (DIST-04, DIST-07).",
+    fix: () =>
+      "Pack every project from one commit with one version (dotnet pack -c Release -o artifacts/packages) and give each package a README and the MIT license expression.",
+  }),
+  /** `template:smoke --mode docker`: the built image is larger than the limit (M17 §14.3). */
+  dockerImageTooLarge: entry<{ image: string; bytes: number; limitBytes: number }>({
+    code: "TAE9715",
+    title: "Docker image over the size limit",
+    level: "error",
+    what: (p) => `The image ${p.image} is ${p.bytes} bytes; the limit is ${p.limitBytes} bytes.`,
+    why: () =>
+      "The template's Dockerfile ships only the Native AOT server on a chiseled base image; a bigger image means something extra was copied in (SRV-23).",
+    fix: () =>
+      "Check the Dockerfile's runtime stage and .dockerignore: copy only the published server (no *.dbg, *.pdb, SDK or client sources).",
+  }),
+  /** `template:smoke --mode docker`: no Docker engine to run (M17 §14.3). */
+  dockerNotFound: entry<{ command: string }>({
+    code: "TAE9716",
+    title: "Docker not found",
+    level: "error",
+    what: (p) => `"${p.command}" was not found on PATH or its engine did not answer.`,
+    why: () =>
+      "The docker mode builds and runs the generated Game's image with a local Docker engine.",
+    fix: () => "Install Docker (and start its engine), or run another mode such as --mode run.",
   }),
 };
 

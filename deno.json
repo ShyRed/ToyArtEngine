@@ -200,11 +200,11 @@
     },
     "codegen": {
       "description": "Generate protocol code from protocol/schema.ts (TS + C#), the JSON Schemas under schemas/ and every Project's content/schemas/, the engine catalog, and the Client package import map with templates/check.deno.json, and the toy-synth AudioWorklet bundle",
-      "command": "deno run --allow-read --allow-write --allow-run protocol/codegen.ts && deno run --allow-read --allow-write tools/schemas.ts && deno run --allow-read --allow-write tools/catalog.ts && deno run --allow-read --allow-write tools/toolchain/client_import_map.ts && deno run --allow-read --allow-write --allow-run --allow-env tools/audio/bundle_worklet.ts"
+      "command": "deno run --allow-read --allow-write --allow-run protocol/codegen.ts && deno run --allow-read --allow-write tools/schemas.ts && deno run --allow-read --allow-write tools/catalog.ts && deno run --allow-read --allow-write tools/toolchain/client_import_map.ts && deno run --allow-read --allow-write tools/toolchain/engine_version.ts && deno run --allow-read --allow-write --allow-run --allow-env tools/audio/bundle_worklet.ts"
     },
     "codegen:check": {
       "description": "Fail if generated protocol files, JSON Schemas, the engine catalog, the Client package import maps or the toy-synth worklet bundle are out of date",
-      "command": "deno run --allow-read --allow-run protocol/codegen.ts --check && deno run --allow-read tools/schemas.ts --check && deno run --allow-read tools/catalog.ts --check && deno run --allow-read tools/toolchain/client_import_map.ts --check && deno run --allow-read --allow-run --allow-env tools/audio/bundle_worklet.ts --check"
+      "command": "deno run --allow-read --allow-run protocol/codegen.ts --check && deno run --allow-read tools/schemas.ts --check && deno run --allow-read tools/catalog.ts --check && deno run --allow-read tools/toolchain/client_import_map.ts --check && deno run --allow-read tools/toolchain/engine_version.ts --check && deno run --allow-read --allow-run --allow-env tools/audio/bundle_worklet.ts --check"
     },
     "check:bundle": {
       "description": "Verify the plain production builds in apps/sandbox/dist and apps/demo/dist have no dev tools or automation and load Rapier lazily (run right after build)",

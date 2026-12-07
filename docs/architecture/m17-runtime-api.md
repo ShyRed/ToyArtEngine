@@ -161,6 +161,20 @@ and `ProjectArchiveEndpoints.Map(admin)` on the admin route group, and in `AddTo
 calls `services.AddToyArtAdmin()`, `services.AddToyArtAudit()` and `services.AddToyArtBackups()`
 (each an `internal static` method in its stream's folder, created empty by Seed).
 
+Implementation note (Seed): `AdminEndpoints` already exists in `Accounts/` (the M06 routes), so
+the operations routes live in `Admin/AdminOperationEndpoints.cs` as
+`AdminOperationEndpoints.MapOperations(admin)`. The group itself is created by
+`Admin/AdminRouteGroup.cs` (`AdminRouteGroup.Create(app)`, which returns null when no admin route
+should be mapped), so S1 implements `Admin:Enabled` and the `Admin:Port` filter in its own folder
+without editing `MapToyArtEngine`. `MapToyArtEngine` maps, on that group,
+`AdminEndpoints.Map(admin)` (the M06 routes, unchanged paths; `AccountEndpoints.Map` no longer
+calls it), `AdminOperationEndpoints.MapOperations`, `BackupEndpoints.Map` and
+`ProjectArchiveEndpoints.Map`. The services are extension methods `AddToyArtAdmin`,
+`AddToyArtAudit` and `AddToyArtBackups` on `IServiceCollection` in `Admin/AdminServices.cs`,
+`Audit/AuditServices.cs` and `Backups/BackupServices.cs`, called at the end of `AddToyArtEngine`.
+The §3 rules are in `Configuration/OperationsOptionsValidation.cs`. Migration 0007 ships the QA-09
+database fixture `Fixtures/Database/after-0007.sql`.
+
 ---
 
 ## 3. Configuration

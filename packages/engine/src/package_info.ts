@@ -17,11 +17,12 @@ import { procgenInfo } from "@toyart/procgen";
 import { worldInfo } from "@toyart/world";
 import { netInfo } from "@toyart/net";
 import { uiInfo } from "@toyart/ui";
+import { ENGINE_VERSION } from "./engine_version.g.ts";
 
-/** Describes `@toyart/engine`. */
+/** Describes `@toyart/engine`; `version` is the engine version ({@link ENGINE_VERSION}). */
 export const engineInfo: PackageInfo = {
   name: "@toyart/engine",
-  version: "0.0.0",
+  version: ENGINE_VERSION,
   dependsOn: [
     coreInfo.name,
     renderInfo.name,

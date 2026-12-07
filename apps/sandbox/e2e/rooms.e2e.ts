@@ -198,6 +198,7 @@ async function versionMismatch(browser: Browser, host: DevHost): Promise<void> {
       code: "TAE8902",
       serverProtocolVersion: PROTOCOL_VERSION + 1,
       message: "the e2e server speaks another version",
+      serverEngineVersion: null,
     },
   }).slice();
   const tab = await openRoomsPage(browser, `${host.origin}/?${ROOMS_QUERY}#tab-guest`, {

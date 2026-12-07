@@ -319,6 +319,7 @@ export function createFakeRealtimeServer(
         code,
         serverProtocolVersion: options.protocolVersion ?? PROTOCOL_VERSION,
         message: "",
+        serverEngineVersion: null,
       },
     });
     closeConnection(connection, 1008);

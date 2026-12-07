@@ -1,6 +1,6 @@
 {
   "protocolVersion": 6,
-  "schemaHash": "d95819f65626b859",
+  "schemaHash": "22433f8c830e9351",
   "messages": [
     {
       "id": 1,
@@ -65,7 +65,8 @@
         { "name": "reason", "type": "enum:RefusalReason" },
         { "name": "code", "type": "string" },
         { "name": "serverProtocolVersion", "type": "int32" },
-        { "name": "message", "type": "string" }
+        { "name": "message", "type": "string" },
+        { "name": "serverEngineVersion", "type": "optional<string>" }
       ]
     },
     {
@@ -474,6 +475,12 @@
       "name": "RemoveLocalPlayer",
       "direction": "toServer",
       "fields": [{ "name": "slot", "type": "int32" }]
+    },
+    {
+      "id": 44,
+      "name": "ServerNotice",
+      "direction": "toClient",
+      "fields": [{ "name": "text", "type": "string" }]
     }
   ],
   "structs": [

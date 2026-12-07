@@ -45,6 +45,7 @@ export type { BrowserGame, Game, GameState, HeadlessGame } from "./src/game.ts";
 export type { BrowserGameOptions, HeadlessGameOptions } from "./src/game_options.ts";
 export type { AutomationState, CaptureResult, ToyArtAutomation } from "./src/automation.ts";
 export { engineInfo } from "./src/package_info.ts";
+export { ENGINE_VERSION } from "./src/engine_version.g.ts";
 export { PlayerInput } from "./src/player_input.ts";
 export { CameraZone } from "./src/glue/camera_zones.ts";
 // local co-op (M20 §9, §12)

@@ -6,8 +6,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ToyArtEngine.Server;
 using ToyArtEngine.Server.Accounts;
+using ToyArtEngine.Server.Admin;
 using ToyArtEngine.Server.Assets;
+using ToyArtEngine.Server.Audit;
 using ToyArtEngine.Server.Auth;
+using ToyArtEngine.Server.Backups;
 using ToyArtEngine.Server.Client;
 using ToyArtEngine.Server.Configuration;
 using ToyArtEngine.Server.Dev;
@@ -18,6 +21,7 @@ using ToyArtEngine.Server.Health;
 using ToyArtEngine.Server.Hosting;
 using ToyArtEngine.Server.Persistence;
 using ToyArtEngine.Server.Projects;
+using ToyArtEngine.Server.Projects.Archive;
 using ToyArtEngine.Server.Realtime;
 using ToyArtEngine.Server.Security;
 using ToyArtEngine.Server.Storage;
@@ -101,6 +105,9 @@ public static partial class ToyArtEngineHostingExtensions
         PersistenceServices.Add(engine);
         CriticalGenerationServices.Add(engine);
         ToyArtEngine.Server.OpenWorld.Internal.OpenWorldServices.Add(services);
+        services.AddToyArtAdmin();
+        services.AddToyArtAudit();
+        services.AddToyArtBackups();
         return engine;
     }
 
@@ -180,6 +187,14 @@ public static partial class ToyArtEngineHostingExtensions
         CriticalCatalogEndpoint.Map(app);
         ToyArtEngine.Server.OpenWorld.Internal.OpenWorldEndpoints.Map(app);
         ToyArtEngine.Server.OpenWorld.Internal.OpenWorldUpgradeEndpoint.Map(app);
+        if (AdminRouteGroup.Create(app) is { } admin)
+        {
+            AdminEndpoints.Map(admin);
+            AdminOperationEndpoints.MapOperations(admin);
+            BackupEndpoints.Map(admin);
+            ProjectArchiveEndpoints.Map(admin);
+        }
+
         return app;
     }
 

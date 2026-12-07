@@ -256,6 +256,19 @@ export const realtimeErrorTemplates = {
     fix: () =>
       "None needed: the client resyncs from its last applied seq. Frequent gaps point to a lost connection or a server bug.",
   }),
+  engineVersionMismatch: errorTemplate<
+    { clientEngineVersion: string; serverEngineVersion: string }
+  >()({
+    code: "TAE8123",
+    title: "Engine version mismatch",
+    level: "error",
+    what: (p) =>
+      `This client is engine version ${p.clientEngineVersion}; the server runs ${p.serverEngineVersion}.`,
+    why: () =>
+      "Client and server of a Game must come from the same engine release (ADR 0111); the server refused the Hello (TAE8978).",
+    fix: () =>
+      "Reload the page to get the matching client; when it persists, deploy client and server from one build.",
+  }),
 } as const;
 
 /** Typed factories for every realtime error. */

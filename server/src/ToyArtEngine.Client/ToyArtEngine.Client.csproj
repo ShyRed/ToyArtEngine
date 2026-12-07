@@ -11,6 +11,7 @@
   -->
 
   <PropertyGroup>
+    <PackageId>ToyArtEngine.Client</PackageId>
     <IsPackable>true</IsPackable>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>

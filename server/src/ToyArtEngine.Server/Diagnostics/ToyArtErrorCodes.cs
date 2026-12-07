@@ -41,6 +41,39 @@ public static class ToyArtErrorCodes
     /// <summary>The Development proxy cannot reach Vite (502 and a warning).</summary>
     public const string ViteUnreachable = "TAE8507";
 
+    /// <summary><c>ToyArt:Admin:Port</c> is in no bound address (error log after start, M17 §7.1).</summary>
+    public const string AdminPortNotBound = "TAE8510";
+
+    /// <summary>An <c>X-ToyArt-Admin-Key</c> header that matches no Admin API Key (401, M17 §7.1).</summary>
+    public const string AdminApiKeyRejected = "TAE8511";
+
+    /// <summary>An admin request body or query that fails validation (422 with <c>path</c>, M17 §7.2).</summary>
+    public const string InvalidAdminRequest = "TAE8512";
+
+    /// <summary>An admin Room route naming a Room or Player that does not exist (404, M17 §7.2).</summary>
+    public const string RoomOrPlayerNotFound = "TAE8513";
+
+    /// <summary>The <c>Disconnect.code</c> of a Player an admin kicked (M17 §7.2).</summary>
+    public const string KickedByAdmin = "TAE8514";
+
+    /// <summary>A backup could not be written (500 and an error log, M17 §10.2).</summary>
+    public const string BackupFailed = "TAE8515";
+
+    /// <summary>A backup was requested while one runs (409, M17 §10.2).</summary>
+    public const string BackupAlreadyRunning = "TAE8516";
+
+    /// <summary><c>Backups:RestoreFrom</c> could not be restored (startup, M17 §10.3).</summary>
+    public const string RestoreFailed = "TAE8517";
+
+    /// <summary><c>Backups:RestoreFrom</c> is set but the database file exists (warning log, M17 §10.3).</summary>
+    public const string RestoreSkipped = "TAE8518";
+
+    /// <summary>A Project Archive that fails validation; nothing is imported (422 with <c>path</c>, M17 §11.3).</summary>
+    public const string InvalidProjectArchive = "TAE8519";
+
+    /// <summary>A Project Archive larger than <c>Admin:MaxImportBytes</c> (413, M17 §11.3).</summary>
+    public const string ProjectArchiveTooLarge = "TAE8520";
+
     /// <summary>Username or password is wrong (401).</summary>
     public const string InvalidCredentials = "TAE8601";
 
@@ -361,4 +394,7 @@ public static class ToyArtErrorCodes
 
     /// <summary>A Level <c>spawner</c> entry the server cannot read (logged, the Spawner is skipped) (M16 §18.3).</summary>
     public const string InvalidSpawner = "TAE8977";
+
+    /// <summary>The client's engine version differs from the server's (<c>Refused.code</c>, M17 §4.3).</summary>
+    public const string EngineVersionMismatch = "TAE8978";
 }

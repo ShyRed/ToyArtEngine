@@ -11,8 +11,9 @@ using ToyArtEngine.Server.Storage;
 namespace ToyArtEngine.Server.Accounts;
 
 /// <summary>
-/// Maps <c>/api/account</c> and <c>/api/account/settings</c> (§9.7, policy <see cref="ToyArtPolicies.Player"/>)
-/// and, through <see cref="AdminEndpoints"/>, <c>/api/admin/*</c>. Called by MapToyArtEngine.
+/// Maps <c>/api/account</c> and <c>/api/account/settings</c> (§9.7, policy <see cref="ToyArtPolicies.Player"/>).
+/// Called by MapToyArtEngine; the <c>/api/admin/*</c> routes of <see cref="AdminEndpoints"/> are mapped
+/// on the admin route group (M17 §7.1).
 /// </summary>
 internal static class AccountEndpoints
 {
@@ -26,7 +27,6 @@ internal static class AccountEndpoints
         account.MapPatch("", UpdateAccountAsync);
         account.MapGet("/settings", GetSettingsAsync);
         account.MapPut("/settings", PutSettingsAsync);
-        AdminEndpoints.Map(endpoints);
     }
 
     /// <summary>Writes an Account as <see cref="AccountDto"/> with status 200.</summary>
