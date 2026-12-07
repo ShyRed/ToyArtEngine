@@ -16,7 +16,20 @@ internal sealed partial class Room
     /// <summary>The Stable ID prefix of a transient Entity spawned without one.</summary>
     public const string DefaultTransientPrefix = "t";
 
+    /// <summary>
+    /// The longest <c>-&lt;n&gt;</c> a transient Stable ID can end with: the counter is a uint shared by
+    /// every spawn of the Room and never reset, so a prefix must leave room for its widest value.
+    /// </summary>
+    internal static readonly string LongestTransientSuffix = "-" + uint.MaxValue.ToString(CultureInfo.InvariantCulture);
+
     private uint _nextTransientId = 1;
+
+    /// <summary>The number the next transient Stable ID gets (tests move it to check wide numbers).</summary>
+    internal uint NextTransientId
+    {
+        get => _nextTransientId;
+        set => _nextTransientId = value;
+    }
 
     /// <summary>Spawns a transient networked Entity; returns its Net Id.</summary>
     /// <param name="prefab">The Prefab's Asset ID.</param>
