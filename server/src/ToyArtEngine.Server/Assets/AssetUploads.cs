@@ -1,6 +1,8 @@
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using ToyArtEngine.Server.Audit;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Hosting;
 using ToyArtEngine.Server.Projects;
@@ -36,6 +38,9 @@ internal static class AssetUploads
             metrics.RecordUploadBytes(stored.Size);
             var accountId = ProjectRequests.AccountId(context);
             ContentLog.UploadStored(logger, stored.AssetId, stored.Size, accountId);
+            var details = new JsonObject { ["projectId"] = project.ProjectId, ["sha256"] = stored.Sha256, ["size"] = stored.Size };
+            await services.GetRequiredService<AuditLog>().RecordAsync(context, AuditActions.ProjectAssetUpload, stored.AssetId, details, CancellationToken.None)
+                .ConfigureAwait(false);
             context.Response.StatusCode = StatusCodes.Status201Created;
             context.Response.Headers.Location = context.Request.Path.Value + "/" + stored.AssetId;
             await context.Response.WriteAsJsonAsync(AssetEndpoints.ToDto(stored), ToyArtJsonContext.Default.AssetDto, cancellationToken: context.RequestAborted)

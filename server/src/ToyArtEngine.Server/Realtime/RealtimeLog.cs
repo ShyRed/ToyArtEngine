@@ -56,4 +56,12 @@ internal static partial class RealtimeLog
     /// <summary>The server built a message its own codec refused (a server bug); the message is not sent.</summary>
     [LoggerMessage(Level = LogLevel.Error, Message = "Realtime connection {ConnectionId}: the server built an invalid {Type} message")]
     public static partial void EncodeFailed(ILogger logger, Exception exception, string connectionId, string type);
+
+    /// <summary>TAE8978: a client of another engine version (information: old tabs are normal, M17 §4.3).</summary>
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Code} realtime connection {ConnectionId} runs engine version {ClientVersion}, the server {ServerVersion}")]
+    public static partial void EngineVersionMismatch(ILogger logger, string code, string connectionId, string clientVersion, string serverVersion);
+
+    /// <summary>A Hello without an engine version: the engine check is skipped (M17 §4.3).</summary>
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Realtime connection {ConnectionId}: engine version not sent")]
+    public static partial void EngineVersionNotSent(ILogger logger, string connectionId);
 }

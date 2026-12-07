@@ -1,8 +1,10 @@
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using ToyArtEngine.Server.Audit;
 using ToyArtEngine.Server.Auth;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Hosting;
@@ -92,6 +94,9 @@ internal static class AssetEndpoints
             }
 
             context.RequestServices.GetRequiredService<ContentUploadWriter>().Delete(asset.FileName);
+            await context.RequestServices.GetRequiredService<AuditLog>().RecordAsync(
+                context, AuditActions.ProjectAssetDelete, asset.AssetId, new JsonObject { ["projectId"] = project.ProjectId }, CancellationToken.None)
+                .ConfigureAwait(false);
         }
 
         context.Response.StatusCode = StatusCodes.Status204NoContent;

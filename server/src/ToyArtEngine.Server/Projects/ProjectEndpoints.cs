@@ -1,7 +1,9 @@
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using ToyArtEngine.Server.Audit;
 using ToyArtEngine.Server.Auth;
 using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Documents;
@@ -77,7 +79,10 @@ internal static class ProjectEndpoints
         }
 
         context.RequestServices.GetRequiredService<ToyArtMetrics>().RecordDocumentSaved(store.Mode);
-        context.Response.StatusCode = result.Status == SaveStatus.Created ? StatusCodes.Status201Created : StatusCodes.Status200OK;
+        var created = result.Status == SaveStatus.Created;
+        var details = new JsonObject { ["projectId"] = project.ProjectId, ["revision"] = result.Revision, ["created"] = created };
+        await AuditOf(context).RecordAsync(context, AuditActions.ProjectDocumentSave, assetId, details, CancellationToken.None).ConfigureAwait(false);
+        context.Response.StatusCode = created ? StatusCodes.Status201Created : StatusCodes.Status200OK;
         context.Response.Headers.ETag = ProjectRequests.Quote(result.Revision!);
         if (result.Status == SaveStatus.Created)
         {
@@ -101,8 +106,12 @@ internal static class ProjectEndpoints
         }
 
         context.RequestServices.GetRequiredService<ToyArtMetrics>().RecordDocumentSaved(store.Mode);
+        var details = new JsonObject { ["projectId"] = project.ProjectId, ["revision"] = result.Revision };
+        await AuditOf(context).RecordAsync(context, AuditActions.ProjectDocumentDelete, assetId, details, CancellationToken.None).ConfigureAwait(false);
         context.Response.StatusCode = StatusCodes.Status204NoContent;
     }
+
+    private static AuditLog AuditOf(HttpContext context) => context.RequestServices.GetRequiredService<AuditLog>();
 
     private static async Task HistoryAsync(HttpContext context, ProjectContent project)
     {
