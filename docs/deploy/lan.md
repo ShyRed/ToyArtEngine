@@ -84,4 +84,8 @@ and a Reload button. Reloading fixes it; nothing has to be installed on the othe
 
 ## Tested
 
-Not yet followed on a clean machine; recorded here when done.
+2026-12-07, Windows 11, Development, the engine DevHost started with
+`--urls http://0.0.0.0:5091`: the log listed one `LAN URL` line with the computer's Wi-Fi
+address, and `/healthz` and `/readyz` answered on that address. The request came from the same
+computer through its LAN address; a second device and the firewall prompt were not tried, and the
+published binary in Production was not run on a LAN.
