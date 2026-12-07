@@ -408,6 +408,25 @@ Headless Games never toast. `offlineGameRoom().onNotice` returns a no-op unsubsc
 - Refresh cookies keep `Secure = IsHttps || !Development` (M06); behind a proxy, forwarded
   `X-Forwarded-Proto` makes `IsHttps` true.
 
+Implementation note (S2): the §0.1 check holds on .NET 11. Without `UseKestrelHttpsConfiguration`
+a slim builder with a `Kestrel:Endpoints:*:Certificate` fails to start with
+`InvalidOperationException` ("Call UseKestrelHttpsConfiguration() ..."), and with the call it serves
+a PEM pair (`Hosting/HttpsEndpointTests.cs`, real Kestrel on loopback port 0). A local publish without
+Native AOT passed the new HTTPS run of `server:smoke`. The Native AOT confirmation is the CI `aot` job,
+because this Windows machine has no C++ toolchain for `PublishAot`.
+
+Implementation note (S2): forwarded headers follow one rule, whichever switch turns them on. When
+the `ASPNETCORE_FORWARDEDHEADERS_ENABLED` rule turns them on, the trusted proxies are also loopback
+plus `KnownProxies`/`KnownNetworks`. The lists are rebuilt from scratch (`ForwardedHeaderSetup.Apply`),
+so ASP.NET's host default for that variable, which clears both lists and trusts every proxy, no
+longer applies. This changes the M06 behaviour behind a proxy that does not connect over loopback: such
+a host now sets `KnownNetworks`, as `docs/deploy/docker.md` does for a compose network. The
+loopback-only warning is logged when either switch turns forwarded headers on and both lists are empty.
+The HTTPS redirect is a `UseWhen` branch (every path except the probes) directly after the
+forwarded headers. `LanUrlLogger` also skips link-local IPv4 addresses (169.254.0.0/16), because other
+devices cannot reach them. Its interface list is `LanUrls.FromThisMachine`, which tests replace with
+a fake.
+
 ---
 
 ## 7. The admin API and its protection (SRV-18, SEC-14)
@@ -991,6 +1010,17 @@ text from this table and the sections it names) and its catalog entry (`ToyArtEr
 - AOT: `tools/server/aot_smoke.ts` additionally starts the published binary with an HTTPS
   endpoint (generated PEM pair) and an admin port, and checks `/healthz` over HTTPS and
   `/api/admin/status` with an Admin API Key on the admin port only.
+
+Implementation note (S2): the third run lives in `tools/server/https_admin_smoke.ts`, and the
+process helpers it shares with `aot_smoke.ts` live in `server_process.ts`. The PEM pair comes from
+`openssl req -x509`, which is on the PATH of the GitHub-hosted Ubuntu and Windows runners and in Git
+Bash. The subject comes from a written config file, so no `-subj` argument goes through MSYS path
+conversion. The certificate is a non-CA end-entity certificate for `127.0.0.1`, which Deno's `fetch`
+trusts through `Deno.createHttpClient({ caCerts })`. All three listeners are Kestrel endpoints
+(`Kestrel__Endpoints__{Http,Https,Admin}__Url`), because Kestrel endpoints replace `Urls` and
+`--urls`. The run checks 200 `AdminStatusDto` with the key on the admin port, 401 without the key,
+and 404 with the key on the HTTP port. `template_smoke.ts` still calls only the negative and
+positive runs; adding `runHttpsAdminSmoke` there is stream D's choice.
 
 ### 17.3 CI changes
 

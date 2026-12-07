@@ -231,7 +231,7 @@
       "command": "deno run -A apps/sandbox/perf/streaming_probe.ts"
     },
     "server:smoke": {
-      "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers, a guest sign-in and a quick join of a Room over /ws",
+      "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers, a guest sign-in and a quick join of a Room over /ws; then /healthz over HTTPS (openssl PEM pair) and /api/admin/status with an Admin API Key on the admin port only",
       "command": "deno run --allow-run --allow-net --allow-read --allow-env --allow-write tools/server/aot_smoke.ts"
     },
     "doctor": {
