@@ -709,6 +709,8 @@ pathFollower: {
   `RegisterCriticalData`). The output validator checks `cells.length = width · depth`.
   `OpenWorldCriticalWorld.TryGetWalkable` reads the walkable output as generated, so terrain
   edits do not change it.
+- Implementation note (review): ADR 0109 amends ADR 0105 with the lookup by Critical Data type of
+  the first C2 note above; ADR 0105's "found by generator name" no longer applies.
 
 ### 10.2 Nav in `@toyart/world` (`packages/world/src/nav/`, pure, three-free)
 
@@ -1820,6 +1822,17 @@ Each starter's tests (its own, run by template smoke):
   `SmokeGame` for the base and `SmokeSidescroller`, `SmokeTopdown` and `SmokeOpenworld` for the
   starters; the boot check (ready, Room join within 10 s, F1 round trip, no console errors) runs
   for every template, the yard and Open World checks for the base only.
+- Implementation note (review): `check:templates` also type-checks the base `client/main.ts` once
+  per starter, in the starter's program, through a temp copy whose `./` imports point at the
+  starter (`sharedMainShim` in `tools/template/template_clients.ts`). `templates/overlay_test.ts`
+  checks that the shared base files (AGENTS.md, CLAUDE.md, `client/main.ts`) name only files and
+  Level or Prefab Asset IDs every generated Game has, that each starter exports what `main.ts`
+  imports and has `AddToyGameRules` in `ToyGame.Server.Rules`, and that each starter's
+  `Server.Tests/ToyGame.Server.Tests.csproj` and `GameContent.cs` equal the base's.
+  `tools/template/template_lists_test.ts` keeps `TEMPLATE_SHORT_NAMES`, the CI `template` matrix
+  and the root `deno.json` template client entries equal to the template folders. The CI job that
+  sets `TOYART_SKIP_TEMPLATE_CLIENT_TESTS` is `unit-tests` (the F1a wording "the `deno` job"
+  predates the integration split).
 
 ---
 
@@ -1928,6 +1941,12 @@ Engine keys and English/German text: `engine.kit.*` (errors, prompts), `engine.m
 | Top-down: NPC path over Critical walkable data; dialogue choice changes a server Flag; validated pickup | `server/tests/.../Generation/Critical/WalkableGeneratorTests.cs` + Golden; `packages/world/src/nav/find_path_test.ts`; starter TS + C# tests; `KitActionTests.cs` |
 | Open World: building with Kit Pieces under SEC-18; a transformation reaches all clients in one Tick     | `server/tests/.../Gameplay/BuildActionTests.cs`, `TransformationTests.cs`; starter tests; `packages/engine/src/kit/transformations/transformation_player_test.ts` |
 | Every default setting applies immediately and persists per device and Account                           | `packages/engine/src/screens/settings/settings_screen_test.ts` (every control → store value → applied target → device storage → Account upload, with fakes)       |
+
+- Implementation note (review): no class `DelegatedEnemiesTests` exists. The side-scroller's
+  delegated enemies are tested in `templates/content/toyart-sidescroller/Server.Tests/LadybugTests.cs`
+  (`ALadybugGetsADelegatedOwnerAndIsHandedOverOnDisconnect`, `OnlyTheOwnerMayDefeatALadybug`,
+  `TheNestOnMeadow2SendsTwoDelegatedLadybugs`); read the table's "starter C#
+  `DelegatedEnemiesTests`" as that file.
 
 ### 23.2 Streams
 

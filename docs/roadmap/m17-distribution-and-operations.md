@@ -4,7 +4,7 @@
 
 ## Goal
 
-Ship the engine and run Games in production: all four NuGet packages released in lockstep from a tagged
+Ship the engine and run Games in production: all five NuGet packages (`ToyArtEngine.Server`, `.Protocol`, `.Client`, `.Templates` and `.Testing`, ADR 0107) released in lockstep from a tagged
 CI pipeline, a version check at handshake, Docker images, HTTPS, backups, admin tooling and guides for
 deploying and upgrading.
 
