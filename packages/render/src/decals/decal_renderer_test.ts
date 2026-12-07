@@ -23,11 +23,13 @@ import { DecalRenderer, type DecalToyMaterials } from "./decal_renderer.ts";
 
 const three = (await import("three/webgpu")) as unknown as ThreeModule;
 
-/** A registry stand-in: `texture.ok` is ready, anything else failed. */
-function fakeAssets(): Pick<AssetRegistry, "acquire"> & { released: number } {
+/** A registry stand-in: `texture.ok` is ready, anything else failed; it records every ID acquired. */
+function fakeAssets(): Pick<AssetRegistry, "acquire"> & { released: number; acquired: string[] } {
   const assets = {
     released: 0,
+    acquired: [] as string[],
     acquire(id: string): AssetHandle<unknown> {
+      assets.acquired.push(id);
       const ok = id === "texture.ok";
       return {
         id,
@@ -41,7 +43,10 @@ function fakeAssets(): Pick<AssetRegistry, "acquire"> & { released: number } {
       } as AssetHandle<unknown>;
     },
   };
-  return assets as unknown as Pick<AssetRegistry, "acquire"> & { released: number };
+  return assets as unknown as Pick<AssetRegistry, "acquire"> & {
+    released: number;
+    acquired: string[];
+  };
 }
 
 /** Toy material stand-ins (acquired and released counts). */
@@ -179,6 +184,35 @@ Deno.test("DecalRenderer: a failed texture logs TAE2017 once per Asset and draws
     const warnings = logs.records.filter((record) => record.code === "TAE2017");
     assertEquals(warnings.length, 1);
     assertEquals(warnings[0].level, "warn");
+  } finally {
+    logs.dispose();
+  }
+});
+
+Deno.test("DecalRenderer: an empty texture acquires nothing, logs nothing and draws nothing until set", () => {
+  // The editor's Add Component creates a decal with the default texture "": acquiring it logged
+  // TAE7001 (Unknown Asset ID) through the registry.
+  const logs = captureLogs();
+  try {
+    const { sim, renderer, assets } = setup();
+    const decal = sim.world.spawn({ transform: {}, decal: {} });
+    assertEquals(decal.decal!.texture, "");
+    renderer.update({ x: 0, y: 0, z: 0 }, "high", 0);
+    decal.decal!.size.x = 2;
+    renderer.update({ x: 0, y: 0, z: 0 }, "high", 0);
+    assertEquals(assets.acquired, []);
+    assertEquals(renderer.meshOf(decal.id), null);
+    assertEquals(renderer.count, 1, "still tracked: it ages and fades like any decal");
+    decal.decal!.texture = "texture.ok";
+    renderer.update({ x: 0, y: 0, z: 0 }, "high", 0);
+    assertEquals(assets.acquired, ["texture.ok"]);
+    assert(renderer.meshOf(decal.id) !== null, "drawn once a texture is set");
+    decal.decal!.texture = "";
+    renderer.update({ x: 0, y: 0, z: 0 }, "high", 0);
+    assertEquals(renderer.meshOf(decal.id), null, "clearing the texture removes the mesh");
+    assertEquals([assets.acquired, assets.released], [["texture.ok"], 1]);
+    assertEquals(logs.records.filter((record) => record.level !== "debug"), []);
+    renderer.dispose();
   } finally {
     logs.dispose();
   }
