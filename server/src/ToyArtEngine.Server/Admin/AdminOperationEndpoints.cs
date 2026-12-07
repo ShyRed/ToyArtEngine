@@ -62,7 +62,8 @@ internal static class AdminOperationEndpoints
             hub.Rooms.Rooms.Count,
             hub.CountPlayersOnline(),
             DatabaseBytes(services.GetRequiredService<SqliteDatabase>().DatabasePath),
-            lastBackup);
+            lastBackup,
+            AdminProcessDto.Current());
         await context.Response.WriteAsJsonAsync(status, AdminJsonContext.Default.AdminStatusDto, cancellationToken: context.RequestAborted).ConfigureAwait(false);
     }
 
@@ -125,9 +126,30 @@ internal static class AdminOperationEndpoints
             players,
             snapshot.MaxPlayers,
             snapshot.CreatedAt,
-            snapshot.Responding);
+            snapshot.Responding,
+            TickProfileOf(snapshot.TickProfile),
+            snapshot.TickProfile is { } profile ? StatsOf(profile.Tick) : null);
         await context.Response.WriteAsJsonAsync(detail, AdminJsonContext.Default.AdminRoomDetailDto, cancellationToken: context.RequestAborted).ConfigureAwait(false);
     }
+
+    /// <summary>The Tick phases by name, in phase order; null when the Room did not answer.</summary>
+    internal static Dictionary<string, AdminTickStatsDto>? TickProfileOf(RoomTickProfile? profile)
+    {
+        if (profile is null)
+        {
+            return null;
+        }
+
+        var phases = new Dictionary<string, AdminTickStatsDto>(RoomTickProfiler.PhaseCount, StringComparer.Ordinal);
+        for (var phase = 0; phase < RoomTickProfiler.PhaseCount; phase++)
+        {
+            phases[RoomTickProfiler.PhaseNames[phase]] = StatsOf(profile.Phases[phase]);
+        }
+
+        return phases;
+    }
+
+    private static AdminTickStatsDto StatsOf(RoomTickStats stats) => new(stats.MeanMs, stats.P95Ms, stats.MaxMs);
 
     private static async Task KickAsync(HttpContext context)
     {

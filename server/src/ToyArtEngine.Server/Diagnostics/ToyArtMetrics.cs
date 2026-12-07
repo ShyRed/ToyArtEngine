@@ -58,6 +58,9 @@ public sealed partial class ToyArtMetrics
     /// <summary><c>toyart.room.tick.late</c>: tick schedules reset because a Room fell more than 5 periods behind.</summary>
     internal const string RoomTickLate = "toyart.room.tick.late";
 
+    /// <summary><c>toyart.room.tick.phase.duration</c>: duration of one phase of one Room Tick, in ms (tag <c>phase</c>, M18 §5.4).</summary>
+    internal const string RoomTickPhaseDuration = "toyart.room.tick.phase.duration";
+
     private readonly Counter<long> _accountsCreated;
     private readonly Counter<long> _signIns;
     private readonly Counter<long> _refreshes;
@@ -73,6 +76,7 @@ public sealed partial class ToyArtMetrics
     private readonly UpDownCounter<long> _roomsOpen;
     private readonly Histogram<double> _roomTickDuration;
     private readonly Counter<long> _roomTickLate;
+    private readonly Histogram<double> _roomTickPhaseDuration;
 
     /// <summary>Creates the meter and its instruments.</summary>
     /// <param name="meterFactory">The host's meter factory.</param>
@@ -95,6 +99,7 @@ public sealed partial class ToyArtMetrics
         _roomsOpen = meter.CreateUpDownCounter<long>(RoomsOpen, "{room}", "Open Rooms.");
         _roomTickDuration = meter.CreateHistogram<double>(RoomTickDuration, "ms", "Duration of one Room Tick.");
         _roomTickLate = meter.CreateCounter<long>(RoomTickLate, "{reset}", "Room tick schedules reset after falling behind.");
+        _roomTickPhaseDuration = meter.CreateHistogram<double>(RoomTickPhaseDuration, "ms", "Duration of one phase of one Room Tick.");
         _gameplay = new GameplayInstruments(meter);
         _generation = new GenerationInstruments(meter, CurrentCriticalQueueLength);
         _operations = new OperationsInstruments(meter, this);
@@ -170,4 +175,10 @@ public sealed partial class ToyArtMetrics
 
     /// <summary>Records <c>toyart.room.tick.late</c>.</summary>
     internal void RecordRoomTickLate() => _roomTickLate.Add(1);
+
+    /// <summary>Records <c>toyart.room.tick.phase.duration</c>.</summary>
+    /// <param name="phase">The phase tag: one of <see cref="RoomTickProfiler.PhaseNames"/>.</param>
+    /// <param name="milliseconds">How long the phase took in this Tick.</param>
+    internal void RecordRoomTickPhaseDuration(string phase, double milliseconds) =>
+        _roomTickPhaseDuration.Record(milliseconds, new KeyValuePair<string, object?>("phase", phase));
 }

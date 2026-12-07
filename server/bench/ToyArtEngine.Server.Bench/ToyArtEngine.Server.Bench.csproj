@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The server benchmarks (M18 contract §15.2): a console app run by `deno task bench:server`
+    (dotnet run, Release, with the json option).
+    In the solution so `dotnet build` keeps it compiling; never packed, never published with AOT.
+  -->
+  <PropertyGroup>
+    <RootNamespace>ToyArtEngine.Server.Bench</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- RoomFixture composes the engine; the benches drive the Room seams it keeps internal (InternalsVisibleTo). -->
+    <ProjectReference Include="../../src/ToyArtEngine.Server/ToyArtEngine.Server.csproj" />
+    <ProjectReference Include="../../src/ToyArtEngine.Protocol/ToyArtEngine.Protocol.csproj" />
+    <ProjectReference Include="../../src/ToyArtEngine.Testing/ToyArtEngine.Testing.csproj" />
+  </ItemGroup>
+
+</Project>

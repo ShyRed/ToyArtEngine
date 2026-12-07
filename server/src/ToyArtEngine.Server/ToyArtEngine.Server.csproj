@@ -27,6 +27,8 @@
     <InternalsVisibleTo Include="ToyArtEngine.Server.Tests" />
     <!-- The Game test kit (M16 §19.2) drives Rooms through the same internal seams as the engine's tests. -->
     <InternalsVisibleTo Include="ToyArtEngine.Testing" />
+    <!-- The server benchmarks (M18 §15.2, never packed) tick Rooms with their own in-process clients. -->
+    <InternalsVisibleTo Include="ToyArtEngine.Server.Bench" />
   </ItemGroup>
 
   <ItemGroup>
