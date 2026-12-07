@@ -27,7 +27,7 @@ function setup(options = {}, isTouchDevice = false) {
   return { ...t, keyboard, pointer, overlay, pads, detach };
 }
 
-Deno.test("attachDevices: keyboard, mouse, touch and gamepads all feed the input Resource", () => {
+Deno.test("attachDevices: keyboard, mouse and gamepads all feed the input Resource", () => {
   const t = setup({ actions: { interact: ["Mouse.Left"] } });
   t.keyboard.dispatch("keydown", { code: "Space" });
   t.pointer.dispatch("pointerdown", { pointerType: "mouse", pointerId: 1, buttons: 1 });
@@ -35,19 +35,6 @@ Deno.test("attachDevices: keyboard, mouse, touch and gamepads all feed the input
     assert(t.input.pressed("jump"));
     assert(t.input.pressed("interact"));
   });
-  t.pointer.dispatch("pointerdown", {
-    pointerType: "touch",
-    pointerId: 2,
-    clientX: 200,
-    clientY: 400,
-  });
-  t.pointer.dispatch("pointermove", {
-    pointerType: "touch",
-    pointerId: 2,
-    clientX: 260,
-    clientY: 400,
-  });
-  t.frame(1, () => assertEquals(t.input.axis("move"), { x: 1, y: 0 }));
   const pad = new FakeGamepad();
   pad.axes = [0, 0, 1, 0];
   t.pads.push(pad);
@@ -55,18 +42,7 @@ Deno.test("attachDevices: keyboard, mouse, touch and gamepads all feed the input
   assertEquals(t.input.device, "gamepad");
 });
 
-Deno.test("attachDevices: options reach the adapters (pointerLock, touchControls)", () => {
-  const t = setup({ pointerLock: "onClick", touchControls: "on" });
-  t.pointer.dispatch("pointerdown", { pointerType: "mouse", pointerId: 1, buttons: 1 });
-  assertEquals(t.pointer.pointerLockRequests, 1);
-  assertEquals(t.overlay.children.length, 1);
-  const auto = setup({}, false);
-  assertEquals(auto.overlay.children.length, 0, "auto hides the controls on non-touch devices");
-  const touchDevice = setup({}, true);
-  assertEquals(touchDevice.overlay.children.length, 1);
-});
-
-Deno.test("attachDevices: the touch stick moves the on-screen knob", () => {
+Deno.test("attachDevices: touch is left to the lazy touch runtime (M18 §12.3)", () => {
   const t = setup({ touchControls: "on" });
   t.pointer.dispatch("pointerdown", {
     pointerType: "touch",
@@ -80,10 +56,21 @@ Deno.test("attachDevices: the touch stick moves the on-screen knob", () => {
     clientX: 260,
     clientY: 400,
   });
-  assertEquals(t.overlay.find("data-toyart-touch-knob")!.style.transform, "translate(36px, 0px)");
+  t.frame(1, () => assertEquals(t.input.axis("move"), { x: 0, y: 0 }));
+  assertEquals(t.overlay.children.length, 0, "no controls are mounted eagerly");
 });
 
-Deno.test("attachDevices: detach removes every listener and DOM node and releases everything", () => {
+Deno.test("attachDevices: options reach the adapters (pointerLock, touchControls default device)", () => {
+  const t = setup({ pointerLock: "onClick", touchControls: "on" });
+  t.pointer.dispatch("pointerdown", { pointerType: "mouse", pointerId: 1, buttons: 1 });
+  assertEquals(t.pointer.pointerLockRequests, 1);
+  assertEquals(t.input.defaultDevice, "touch");
+  assertEquals(setup({}, false).input.defaultDevice, "keyboardMouse", "auto: not a touch device");
+  assertEquals(setup({}, true).input.defaultDevice, "touch");
+  assertEquals(setup({ touchControls: "off" }, true).input.defaultDevice, "keyboardMouse");
+});
+
+Deno.test("attachDevices: detach removes every listener and releases everything", () => {
   const t = setup({ touchControls: "on" });
   t.keyboard.dispatch("keydown", { code: "Space" });
   const pad = new FakeGamepad();

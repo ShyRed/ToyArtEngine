@@ -7,7 +7,8 @@ Deno.test("glyphControl (INP-08): the first Binding of the device kind, or null"
   assertEquals(bindings.glyphControl("jump", "keyboardMouse"), "Space");
   assertEquals(bindings.glyphControl("jump", "gamepad"), "Gamepad.South");
   assertEquals(bindings.glyphControl("jump", "touch"), "Touch.ButtonA");
-  assertEquals(bindings.glyphControl("pause", "touch"), null);
+  assertEquals(bindings.glyphControl("pause", "touch"), "Touch.Menu");
+  assertEquals(bindings.glyphControl("dash", "touch"), null);
   assertEquals(bindings.glyphControl("move", "keyboardMouse"), "WASD");
   assertEquals(bindings.glyphControl("menuUp", "gamepad"), "Gamepad.DPadUp");
   assertEquals(bindings.glyphControl("unknown" as never, "gamepad"), null);

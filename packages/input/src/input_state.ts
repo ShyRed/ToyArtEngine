@@ -118,6 +118,12 @@ export interface GameInput extends Input {
   readonly replaying: boolean;
   /** End a replay early. */
   stopReplay(): void;
+  /**
+   * Since M18 (§13.6): hold-to-toggle for the Game's `input.toggleActions`. While true a press of
+   * such an Action flips its held state (pressed edge on the first press, released edge on the
+   * second). Default false; the `holdToToggle` setting writes it.
+   */
+  toggleMode: boolean;
 }
 
 /**

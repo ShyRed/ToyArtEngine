@@ -148,7 +148,7 @@ export const defaultInputOptions: {
     jump: ["Space", "Gamepad.South", "Touch.ButtonA"];
     interact: ["KeyE", "Gamepad.West", "Touch.ButtonB"];
     dash: ["ShiftLeft", "ShiftRight", "Gamepad.R1"];
-    pause: ["Escape", "Gamepad.Start"];
+    pause: ["Escape", "Gamepad.Start", "Touch.Menu"];
     menuUp: ["ArrowUp", "KeyW", "Gamepad.DPadUp", "Gamepad.LeftStickUp"];
     menuDown: ["ArrowDown", "KeyS", "Gamepad.DPadDown", "Gamepad.LeftStickDown"];
     menuLeft: ["ArrowLeft", "KeyA", "Gamepad.DPadLeft", "Gamepad.LeftStickLeft"];
@@ -178,7 +178,7 @@ export const defaultInputOptions: {
     jump: ["Space", "Gamepad.South", "Touch.ButtonA"],
     interact: ["KeyE", "Gamepad.West", "Touch.ButtonB"],
     dash: ["ShiftLeft", "ShiftRight", "Gamepad.R1"],
-    pause: ["Escape", "Gamepad.Start"],
+    pause: ["Escape", "Gamepad.Start", "Touch.Menu"],
     menuUp: ["ArrowUp", "KeyW", "Gamepad.DPadUp", "Gamepad.LeftStickUp"],
     menuDown: ["ArrowDown", "KeyS", "Gamepad.DPadDown", "Gamepad.LeftStickDown"],
     menuLeft: ["ArrowLeft", "KeyA", "Gamepad.DPadLeft", "Gamepad.LeftStickLeft"],

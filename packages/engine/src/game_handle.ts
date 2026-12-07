@@ -162,7 +162,7 @@ export abstract class GameHandle implements GameBase {
       renderer === undefined ? null : globalThis as unknown as PlatformEnvironment,
     );
     this.profiler = createGameProfiler(simulation.profiler);
-    this.targetAssist = new TargetAssistState(() => this.input.device === "touch");
+    this.targetAssist = new TargetAssistState(() => this.input.device === "touch", this.world);
     (this.commands as ConsoleCommandsInternal).attachGame(this);
     const host: AutomationHost = {
       game: this,

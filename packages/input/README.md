@@ -6,14 +6,21 @@ INP-11..13, A11Y-01). The binding API contracts are
 for the M02 additions
 [docs/architecture/m02-runtime-api.md §9](../../docs/architecture/m02-runtime-api.md), and for the
 M05 additions [docs/architecture/m05-runtime-api.md §8](../../docs/architecture/m05-runtime-api.md), and
-for the M20 Local Players [docs/architecture/m20-runtime-api.md §3–§7](../../docs/architecture/m20-runtime-api.md).
+for the M20 Local Players [docs/architecture/m20-runtime-api.md §3–§7](../../docs/architecture/m20-runtime-api.md),
+and for the M18 Touch Layouts and hold-to-toggle
+[docs/architecture/m18-runtime-api.md §12, §13.6](../../docs/architecture/m18-runtime-api.md).
 
 Status: M20. Actions, Axes, default Bindings (including `dash`, `pause` and the six menu Actions),
 Tick latching, injection, keyboard/mouse/gamepad/touch adapters, on-screen touch controls inside
 the safe areas, interaction modifiers, the Tick-latched device, haptics, Input Recording with
 replay, Binding Contexts, runtime rebinding with conflicts as data, Binding Presets, control
 capture, the Active Device and focus capture; M20 adds Local Players (per-slot Inputs, join,
-leave, device loss), haptics per Player and Input Recordings v2.
+leave, device loss), haptics per Player and Input Recordings v2. M18 moves touch input into the
+lazy entry `@toyart/input/touch` (`attachTouchRuntime`): Touch Layouts per Perspective with
+floating or fixed sticks, Look and Swipe Zones, taps, buttons `Touch.ButtonA`–`F` and `Touch.Menu`
+(hidden while unbound), Player overrides, mirroring and an editing mode; the eager package keeps
+only the option types and `touchControlsVisible`. Hold-to-toggle (`toggleActions`,
+`input.toggleMode`, TAE3022) and per-Axis scale cells (`axisScaleCell`, used by Target Assist).
 
 ## Responsibilities
 
@@ -158,8 +165,9 @@ have length <= 1; injected values are used as given.
 
 - Done in M05: stacked Binding Contexts and runtime rebinding; the Active Device for device-aware
   Glyphs (rendered by `@toyart/ui`); persisted Bindings and haptics intensity (engine settings).
-- Done in M08: modifier prefixes and the `editor` context's Actions. Touch rebinding and touch layout customization
-  (INP-15, M18); Account persistence of Bindings (M06).
+- Done in M08: modifier prefixes and the `editor` context's Actions.
+- Done in M06: Account persistence of Bindings.
+- Done in M18: touch layout customization (INP-15); Touch Bindings stay fixed per layout control.
 
 ## Dependencies
 

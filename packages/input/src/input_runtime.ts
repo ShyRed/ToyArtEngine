@@ -66,6 +66,7 @@ import {
 import type { BindingDeviceKind } from "./bindings.ts";
 import { InputRouting, isTickPhase } from "./contexts/input_routing.ts";
 import { UNCOMPILED } from "./contexts/control_routing.ts";
+import { releaseToggled, setToggleSlots } from "./toggle_actions.ts";
 
 export { isTickPhase } from "./contexts/input_routing.ts";
 
@@ -101,6 +102,9 @@ export class InputRuntime implements GameInput {
   #defaultDevice: BindingDeviceKind = "keyboardMouse";
   /** Binding Contexts, Bindings, routing, suppression and capture (M05 §8.3–§8.7). */
   readonly #routing: InputRouting;
+  /** The slots of `options.toggleActions` and whether hold-to-toggle is on (M18 §13.6). */
+  readonly #toggleSlots: readonly ActionSlot[];
+  #toggleMode = false;
 
   constructor(world: PhaseSource, options: ResolvedInputOptions, clock: InputClock) {
     this.#world = world;
@@ -108,6 +112,7 @@ export class InputRuntime implements GameInput {
     this.options = options;
     for (const action of options.actions) this.#addAction(action.name);
     for (const axis of options.axes) this.#addAxis(axis.name, axis.dimension);
+    this.#toggleSlots = options.toggleActions.map((name) => this.#actionsByName.get(name)!);
     this.#timing = new ActionTiming(this.#actions.length);
     // Compiles every slot from the Bindings and the initial stack ["gameplay"].
     this.#routing = new InputRouting(world, options, this.#actions, this.#axes, this.#devices);
@@ -173,6 +178,7 @@ export class InputRuntime implements GameInput {
   /** Release every Action and suppress every held control (INP-13, M05 §8.3). TAE3017 inside Ticks. */
   releaseAll(): void {
     this.#routing.releaseAll();
+    releaseToggled(this.#toggleSlots);
   }
 
   /** The next control the Player presses (M05 §8.6); null when cancelled. */
@@ -316,6 +322,26 @@ export class InputRuntime implements GameInput {
   clear(): void {
     for (const action of this.#actions) action.injection.active = false;
     for (const axis of this.#axes) axis.injection.active = false;
+  }
+
+  /** Hold-to-toggle for `options.toggleActions` (M18 §13.6; the `holdToToggle` setting). */
+  get toggleMode(): boolean {
+    return this.#toggleMode;
+  }
+
+  set toggleMode(on: boolean) {
+    this.#toggleMode = on === true;
+    setToggleSlots(this.#toggleSlots, this.#toggleMode);
+  }
+
+  /**
+   * The scale cell of an Axis (M18 §12.6): `[0]` multiplies its device value in both views from the
+   * next poll or latch (injections are not scaled). Target Assist writes it every Tick; numbers
+   * pass through the array so no fractional call argument is boxed (PERF-05). TAE3001 for an
+   * unknown name.
+   */
+  axisScale(axis: AxisName): Float64Array {
+    return this.#axis(axis).scale;
   }
 
   // ---------------------------------------------------------------- GameInput (recording, replay)
@@ -533,6 +559,7 @@ export class InputRuntime implements GameInput {
   resetDevices(): void {
     for (const slot of this.#devices.buttonList) this.setButton(slot.id, false);
     devices.zeroVectors(this.#devices);
+    releaseToggled(this.#toggleSlots);
   }
 
   /** Run `poll` at the start of every `input.poll` (gamepads). Returns the remover. */
@@ -604,6 +631,8 @@ export class InputRuntime implements GameInput {
       buttons: [],
       live: false,
       deviceHeld: false,
+      toggle: false,
+      rawHeld: false,
       downs: 0,
       ups: 0,
       frame: newActionView(),
@@ -625,6 +654,7 @@ export class InputRuntime implements GameInput {
       tick: { x: 0, y: 0 },
       injection: { active: false, ticksLeft: 0 },
       injected: new Float64Array(2),
+      scale: new Float64Array([1]),
     };
     this.#axes.push(axis);
     this.#axesByName.set(name, axis);

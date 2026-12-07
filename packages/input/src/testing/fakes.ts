@@ -137,7 +137,11 @@ export class FakeElement extends FakeEventTarget {
   readonly ownerDocument: FakeDocument;
   readonly children: FakeElement[] = [];
   readonly attributes = new Map<string, string>();
-  readonly style: Record<string, string> = {};
+  /** Inline styles; `setProperty` stores CSS variables under their name ("--toy-touch-size"). */
+  readonly style: Record<string, string> & { setProperty(name: string, value: string): void } =
+    fakeStyle();
+  /** The box getBoundingClientRect reports (default 800x600 at (100, 50), like FakeCanvas). */
+  rect = { left: 100, top: 50, width: 800, height: 600 };
   parent: FakeElement | null = null;
   textContent = "";
   type = "";
@@ -154,6 +158,29 @@ export class FakeElement extends FakeEventTarget {
 
   getAttribute(name: string): string | null {
     return this.attributes.get(name) ?? null;
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
+  }
+
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    return { ...this.rect };
+  }
+
+  /** Every descendant with this attribute (and value, if given), depth-first. */
+  findAll(attribute: string, value?: string): FakeElement[] {
+    const found: FakeElement[] = [];
+    for (const child of this.children) {
+      const own = child.getAttribute(attribute);
+      if (own !== null && (value === undefined || own === value)) found.push(child);
+      found.push(...child.findAll(attribute, value));
+    }
+    return found;
   }
 
   appendChild(child: FakeElement): FakeElement {
@@ -179,6 +206,20 @@ export class FakeElement extends FakeEventTarget {
     }
     return undefined;
   }
+}
+
+/** A style object whose `setProperty` writes the property like a plain assignment. */
+function fakeStyle(): Record<string, string> & { setProperty(name: string, value: string): void } {
+  const style = {} as Record<string, string> & {
+    setProperty(name: string, value: string): void;
+  };
+  Object.defineProperty(style, "setProperty", {
+    enumerable: false,
+    value: (name: string, value: string) => {
+      style[name] = value;
+    },
+  });
+  return style;
 }
 
 /** The document a {@link FakeElement} belongs to. */

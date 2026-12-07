@@ -94,6 +94,8 @@ export type {
 export { isTextEntryTarget } from "./src/devices/device_targets.ts";
 export { isEditableTarget } from "./src/devices/keyboard.ts";
 export { attachDevices, attachSlot0Gamepads } from "./src/devices/attach_devices.ts";
+export { touchControlsVisible } from "./src/devices/touch_visibility.ts";
+export { axisScaleCell } from "./src/axis_scale.ts";
 export type { HapticPattern, HapticPreset, Haptics } from "./src/haptics.ts";
 export { HAPTIC_PRESETS } from "./src/haptics.ts";
 export type { InputRecording } from "./src/recording/input_recording.ts";

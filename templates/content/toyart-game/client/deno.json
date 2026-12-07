@@ -22,6 +22,7 @@
     "@toyart/engine/vite": "./.toyart/engine/engine/vite.ts",
     "@toyart/input": "./.toyart/engine/input/mod.ts",
     "@toyart/input/local": "./.toyart/engine/input/local.ts",
+    "@toyart/input/touch": "./.toyart/engine/input/touch.ts",
     "@toyart/net": "./.toyart/engine/net/mod.ts",
     "@toyart/physics": "./.toyart/engine/physics/mod.ts",
     "@toyart/procgen": "./.toyart/engine/procgen/mod.ts",

@@ -4,15 +4,17 @@
  * when a listed Action is pressed without move input. Active on touch input or when `alwaysOn`
  * (the Aim Assist setting).
  *
- * This module validates the options (TAE9048) and holds the switch; the sticky aim and auto-face
- * Systems and `nearestTarget` (null until then) come with the touch stream.
+ * This module validates the options (TAE9048), holds the switch and finds targets
+ * (`nearestTarget`); the sticky aim and auto-face Systems are in `target_assist_systems.ts`.
+ * Candidates come from `assist_target_sources.ts` (`assistTarget`, plus the Gameplay Kit's enemies).
  *
  * @module
  */
 
-import type { ValidationProblem } from "@toyart/core";
+import type { Entity, ValidationProblem, Vec3, World } from "@toyart/core";
 import type { ActionName } from "@toyart/input";
-import type { Entity } from "@toyart/core";
+import type { OverlayPoint } from "@toyart/ui";
+import { assistTargetSources, weightOf } from "./assist_target_sources.ts";
 import { targetAssistErrors } from "./target_assist_errors.ts";
 
 /** Options of `game.targetAssist.configure` and `createGame({ targetAssist })`. */
@@ -66,15 +68,37 @@ export function resolveTargetAssistOptions(
   return { stickyAim: { radiusPx, slowdown }, autoFace: { rangeM, actions: [...actions] } };
 }
 
+/**
+ * What sticky aim projects through (browser Games; headless Games have none, so sticky aim is
+ * off there): the renderer's allocation-free projection and the canvas size in CSS px.
+ */
+export interface TargetAssistView {
+  projectEntity(entity: Entity, offset: Readonly<Vec3>, out: OverlayPoint): boolean;
+  viewportWidth(): number;
+  viewportHeight(): number;
+}
+
+const states = new WeakMap<World, TargetAssistState>();
+
+/** The Target Assist of `world`'s Game, or undefined (a World without a Game handle). */
+export function targetAssistOf(world: World): TargetAssistState | undefined {
+  return states.get(world);
+}
+
 /** Internal: `game.targetAssist` of one Game (see the module doc). */
 export class TargetAssistState implements TargetAssist {
   alwaysOn = false;
   options: ResolvedTargetAssistOptions;
+  /** Sticky aim's projection (set by the browser Game handle), or null. */
+  view: TargetAssistView | null = null;
   readonly #isTouch: () => boolean;
+  readonly #world: World | null;
 
-  constructor(isTouch: () => boolean) {
+  constructor(isTouch: () => boolean, world: World | null = null) {
     this.options = resolveTargetAssistOptions({}, "createGame({ targetAssist })");
     this.#isTouch = isTouch;
+    this.#world = world;
+    if (world !== null) states.set(world, this);
   }
 
   get active(): boolean {
@@ -86,7 +110,34 @@ export class TargetAssistState implements TargetAssist {
     this.options = resolveTargetAssistOptions(options, site);
   }
 
-  nearestTarget(_from: Entity, _rangeM: number): Entity | null {
-    return null;
+  nearestTarget(from: Entity, rangeM: number): Entity | null {
+    const world = this.#world;
+    const origin = from.transform?.position;
+    if (world === null || origin === undefined) return null;
+    let best: Entity | null = null;
+    let bestWeight = 0;
+    let bestDistanceSq = Infinity;
+    const rangeSq = rangeM * rangeM;
+    for (const source of assistTargetSources(world)) {
+      for (const candidate of source.query.entities) {
+        if (candidate.id === from.id) continue;
+        const weight = weightOf(source, candidate);
+        if (!(weight > 0)) continue;
+        const at = candidate.transform.position;
+        const dx = at.x - origin.x;
+        const dy = at.y - origin.y;
+        const dz = at.z - origin.z;
+        const distanceSq = dx * dx + dy * dy + dz * dz;
+        if (distanceSq > rangeSq) continue;
+        const better = weight > bestWeight ||
+          (weight === bestWeight && (distanceSq < bestDistanceSq ||
+            (distanceSq === bestDistanceSq && best !== null && candidate.id < best.id)));
+        if (!better) continue;
+        best = candidate;
+        bestWeight = weight;
+        bestDistanceSq = distanceSq;
+      }
+    }
+    return best;
   }
 }
