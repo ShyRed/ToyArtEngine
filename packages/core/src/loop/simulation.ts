@@ -35,7 +35,12 @@ import type { ComponentName } from "../../mod.ts";
 import { isPerspective, type Perspective, PERSPECTIVES } from "../perspective.ts";
 import { provideSimulationServices } from "./simulation_services.ts";
 import { type FrameTime, SimulationClock, type TickTime, type TimeControl } from "./time.ts";
-import { InertSimulationProfiler, type SimulationProfiler } from "../profiling/system_profiler.ts";
+import {
+  PHASE_INDEX,
+  RingSimulationProfiler,
+  type SimulationProfiler,
+} from "../profiling/system_profiler.ts";
+import { DRAW_MEASURE, measure } from "../profiling/user_timing.ts";
 
 /** What happens when a System throws (§3.8). */
 export type SystemErrorPolicy = "throw" | "pause" | "log";
@@ -179,6 +184,8 @@ interface SystemRuntime {
   readonly context: SystemContext;
   /** performance.now() of the latest "log"-policy record (rate limit). */
   lastLoggedAt: number;
+  /** This System's slot in the profiler's accumulators (M18 §5.1). */
+  readonly profileIndex: number;
 }
 
 /**
@@ -249,11 +256,13 @@ export function createSimulation(options: SimulationOptions = {}): Simulation {
 
   // 4. One runtime per System, in resolved order: declared queries and event cursors exist now.
   const runtimesByPhase = {} as Record<Phase, SystemRuntime[]>;
+  const profiled: { name: string; phase: Phase }[] = [];
   for (const phase of PHASES) {
     const isTickPhase = (TICK_PHASES as readonly Phase[]).includes(phase);
     runtimesByPhase[phase] = schedule.byPhase[phase].map((record): SystemRuntime => ({
       record,
       lastLoggedAt: Number.NEGATIVE_INFINITY,
+      profileIndex: profiled.push({ name: record.name, phase }) - 1,
       context: new Context({
         name: record.name,
         phase,
@@ -299,6 +308,7 @@ export function createSimulation(options: SimulationOptions = {}): Simulation {
     clock,
     debugDraw,
     runtimesByPhase,
+    profiler: new RingSimulationProfiler(profiled, settings.now),
     describe: () => formatSchedule(schedule.rows) + unreadEventsNote(events),
     runDisposers,
     loaders,
@@ -409,6 +419,8 @@ interface LoopParts {
   readonly clock: SimulationClock;
   readonly debugDraw: DebugDrawInternal;
   readonly runtimesByPhase: Readonly<Record<Phase, readonly SystemRuntime[]>>;
+  /** Per-System timings (M18 §5.1), created disabled. */
+  readonly profiler: RingSimulationProfiler;
   readonly describe: () => string;
   readonly runDisposers: () => void;
   readonly loaders: readonly PluginLoader[];
@@ -422,6 +434,8 @@ class Loop implements Simulation {
   readonly random: SeededRandom;
   readonly profiler: SimulationProfiler;
   readonly #parts: LoopParts;
+  /** True while the current Frame is profiled (read once per Frame, M18 §5.1). */
+  #profiling = false;
   readonly #report = { ticksRun: 0, ticksDropped: 0 };
   #accumulator = 0;
   /** The phase being run, or null between phases. */
@@ -448,7 +462,7 @@ class Loop implements Simulation {
     this.time = parts.clock;
     this.random = new SeededRandom(deriveSeed(parts.settings.seed, "game"));
     this.#loaded = parts.loaders.length === 0;
-    const profiler = new InertSimulationProfiler(parts.settings.now);
+    const profiler = parts.profiler;
     const profile = parts.settings.profile;
     if (profile !== false) profiler.enable({ marks: profile === "marks" });
     this.profiler = profiler;
@@ -482,6 +496,7 @@ class Loop implements Simulation {
     if (!Number.isSafeInteger(ticks) || ticks < 0) throw coreErrors.invalidStepCount({ ticks });
     this.#assertOutsidePhase("step()");
     const clock = this.#parts.clock;
+    this.#profiling = this.#parts.profiler.beginFrame();
     clock.beginStepFrame(ticks);
     this.#runPhase("input");
     for (let i = 0; i < ticks; i++) {
@@ -491,6 +506,7 @@ class Loop implements Simulation {
     this.#accumulator = 0;
     clock.alpha = 1;
     this.#runFramePhases();
+    if (this.#profiling) this.#parts.profiler.endFrame();
   }
 
   advance(realDeltaSeconds: number): FrameReport {
@@ -503,6 +519,7 @@ class Loop implements Simulation {
     // The scale is read once per Frame, so setScale() inside this Frame applies to the next one.
     // The Game Speed assist multiplies it (M18 §13.6).
     const scale = clock.scale * clock.assistScale;
+    this.#profiling = this.#parts.profiler.beginFrame();
     clock.beginAdvanceFrame(realDelta, scale);
     this.#runPhase("input");
     // Tick holds (M04 §4.6): a hold active when the Frame starts stops its accumulation. The last
@@ -540,6 +557,7 @@ class Loop implements Simulation {
     if (this.#accumulator < 0) this.#accumulator = 0;
     if (!held) clock.alpha = Math.min(this.#accumulator / fixedDelta, 1);
     this.#runFramePhases();
+    if (this.#profiling) this.#parts.profiler.endFrame();
 
     this.#report.ticksRun = ticksRun;
     this.#report.ticksDropped = ticksDropped;
@@ -682,6 +700,8 @@ class Loop implements Simulation {
     const { world, debugDraw, runtimesByPhase } = this.#parts;
     const runtimes = runtimesByPhase[phase];
     const isTickPhase = phase === "preTick" || phase === "tick" || phase === "postTick";
+    const profiling = this.#profiling;
+    if (profiling) this.#parts.profiler.startPhase();
     let failure: ToyArtError | undefined;
     this.#phase = phase;
     debugDraw.lifetime = isTickPhase ? "tick" : "frame";
@@ -691,7 +711,8 @@ class Loop implements Simulation {
         const runtime = runtimes[i];
         if (!runtime.record.enabled) continue;
         try {
-          runtime.record.run(world, runtime.context);
+          if (profiling) this.#runProfiled(runtime);
+          else runtime.record.run(world, runtime.context);
         } catch (cause) {
           failure = this.#handleSystemError(runtime, phase, cause);
           if (failure !== undefined) break;
@@ -705,7 +726,23 @@ class Loop implements Simulation {
         debugDraw.lifetime = "frame";
       }
     }
+    if (profiling) this.#parts.profiler.endPhase(PHASE_INDEX[phase]);
     if (failure !== undefined) throw failure;
+  }
+
+  /** Runs one System and adds its time to the profiler's accumulators (M18 §5.1). */
+  #runProfiled(runtime: SystemRuntime): void {
+    const profiler = this.#parts.profiler;
+    const start = profiler.now();
+    try {
+      runtime.record.run(this.#parts.world, runtime.context);
+    } finally {
+      const end = profiler.now();
+      const index = runtime.profileIndex;
+      profiler.systemMs[index] += end - start;
+      profiler.systemRuns[index] += 1;
+      if (profiler.marks && index === profiler.drawIndex) measure(DRAW_MEASURE, start, end);
+    }
   }
 
   /** Apply the onSystemError policy; returns the error to throw after the flush, if any. */

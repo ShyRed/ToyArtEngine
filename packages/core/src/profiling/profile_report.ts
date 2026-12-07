@@ -57,3 +57,23 @@ export function emptyProfileReport(): ProfileReport {
     systems: [],
   };
 }
+
+/**
+ * Mean, 95th percentile (nearest rank) and maximum of the first `count` values; zeros when `count`
+ * is 0. Allocates one sorted copy (report time only).
+ */
+export function statOf(values: ArrayLike<number>, count: number): ProfileStat {
+  if (count <= 0) return { mean: 0, p95: 0, max: 0 };
+  const sorted = new Float64Array(count);
+  let sum = 0;
+  for (let i = 0; i < count; i++) {
+    sorted[i] = values[i];
+    sum += values[i];
+  }
+  sorted.sort();
+  return {
+    mean: sum / count,
+    p95: sorted[Math.max(0, Math.ceil(count * 0.95) - 1)],
+    max: sorted[count - 1],
+  };
+}
