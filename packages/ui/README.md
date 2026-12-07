@@ -307,6 +307,9 @@ A **String Table** is a `stringTable` Data Document per locale in the Content Fo
   still missing).
 - `ui.localization`: `locale`, `locales`, `setLocale(locale | null)` (null follows the browser
   again), `t(key, args)`, `formatNumber`, `formatDate`. Every `Intl` call uses the resolved locale.
+- `ui.localization.addTable(table)` adds a table given as data; `addEngineTable(table)` (M16) adds
+  the table of an opt-in engine entry (`@toyart/engine/kit`, `@toyart/engine/screens`). It ranks
+  with the engine tables, so Game tables still override its keys; the same id again replaces it.
 - Declarative markup, translated now and after every locale switch: `data-toy-text`,
   `data-toy-label` (`aria-label`), `data-toy-title`, `data-toy-args='{"total": 11}'` and
   `data-toy-glyph-<arg>="<action>"` (renders that argument as a Glyph).

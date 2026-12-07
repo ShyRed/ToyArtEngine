@@ -61,6 +61,7 @@ Deno.test({
       assertEquals(entries, EXAMPLES.length, "one entry per example");
 
       const failures: string[] = [];
+      if (errors.length > 0) failures.push(`list:\n  ${errors.join("\n  ")}`);
       for (const example of EXAMPLES) {
         errors.length = 0;
         await openReady(page, `example=${example.name}`, errors);
