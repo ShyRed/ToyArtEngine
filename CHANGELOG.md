@@ -12,9 +12,14 @@ Each version section uses the headings `Added`, `Changed`, `Fixed`, `Removed`, `
 
 ## [Unreleased]
 
-The first version available as packages: milestones M00–M17 and M20 of the
-[roadmap](docs/roadmap/README.md). It gets its version heading when it is tagged; the first
-practice tag is `v0.1.0-preview.1`.
+## [0.1.0-preview.1] - 2026-12-07
+
+The first preview of the engine as packages, and the first run of the release pipeline: the five
+lockstep packages with milestones M00–M17 and M20 of the
+[roadmap](https://github.com/ShyRed/ToyArtEngine/blob/main/docs/roadmap/README.md). Pre-releases go
+only to the GitHub Packages staging feed, not to nuget.org; installing from it needs a GitHub token
+([Install a preview](https://github.com/ShyRed/ToyArtEngine/blob/main/README.md#install-a-preview)).
+Pre-alpha: the public API can still change in any minor version, always with an upgrade page.
 
 ### Added
 

@@ -62,6 +62,22 @@ linux-x64` builds the client and embeds it in one Native AOT binary. The Game's 
 `AGENTS.md` explain the layout. Once the packages are published, the first step becomes
 `dotnet new install ToyArtEngine.Templates`.
 
+### Install a preview
+
+Previews (`0.1.0-preview.1` and later) are on the GitHub Packages feed of this repository, not on
+nuget.org. GitHub Packages needs a token even for public packages: a personal access token
+(classic) with the `read:packages` scope. Register the feed once under the name `toyart-local`,
+the name the template's `nuget.config` gives the engine source, so NuGet finds the credentials:
+
+```sh
+dotnet nuget add source https://nuget.pkg.github.com/ShyRed/index.json --name toyart-local --username <github-user> --password <token> --store-password-in-clear-text
+dotnet new install ToyArtEngine.Templates::0.1.0-preview.1
+dotnet new toyart-game -n MyGame -o MyGame --engine-source https://nuget.pkg.github.com/ShyRed/index.json
+```
+
+`--store-password-in-clear-text` is needed on Linux and macOS; on Windows NuGet encrypts the token
+without it.
+
 ## Quick start (engine development)
 
 Requirements: [Deno](https://deno.com) 2.9.5+ and the [.NET SDK](https://dotnet.microsoft.com) 11.0.100+.

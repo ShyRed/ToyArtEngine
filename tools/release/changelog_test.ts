@@ -178,17 +178,26 @@ Deno.test("the repository CHANGELOG.md passes the check", () => {
 });
 
 Deno.test("the next pre-release of VersionPrefix can be released as CONTRIBUTING.md describes", () => {
-  // M17 §0: the first practice tag is v<VersionPrefix>-preview.1, cut without bumping
-  // VersionPrefix. Its section goes directly below [Unreleased], so no dated section may already
-  // claim VersionPrefix itself (that would sort below its own pre-release and fail the check).
+  // M17 §0: practice tags are v<VersionPrefix>-preview.N, cut without bumping VersionPrefix. The
+  // next one's section goes directly below [Unreleased], so no dated section may already claim
+  // VersionPrefix itself (that would sort below its own pre-release and fail the check).
   const text = Deno.readTextFileSync(new URL("CHANGELOG.md", REPOSITORY));
   const prefix = readVersionPrefix(Deno.readTextFileSync(new URL(VERSION_PROPS, REPOSITORY)));
-  const released = parseChangelog(text).some((section) =>
-    section.date !== null && section.name === prefix
-  );
+  const sections = parseChangelog(text);
+  const released = sections.some((section) => section.date !== null && section.name === prefix);
   if (released) return; // VersionPrefix is out: the next release bumps it first (step 2).
-  const version = `${prefix}-preview.1`;
-  const releasedText = moveUnreleasedTo(text, version, "2026-12-08");
+  const previews = sections.flatMap((section) => {
+    const match = new RegExp(`^${prefix.replaceAll(".", "\\.")}-preview\\.(\\d+)$`)
+      .exec(section.name);
+    return match === null ? [] : [Number(match[1])];
+  });
+  const version = `${prefix}-preview.${Math.max(0, ...previews) + 1}`;
+  // Right after a release [Unreleased] is empty; the next release has at least one entry.
+  const unreleased = sections.find((section) => section.name === "Unreleased");
+  const withEntry = unreleased !== undefined && unreleased.body === ""
+    ? text.replace("## [Unreleased]\n", "## [Unreleased]\n\n### Fixed\n\n- A sample fix.\n")
+    : text;
+  const releasedText = moveUnreleasedTo(withEntry, version, "2026-12-08");
   assertEquals(changelogProblems(releasedText, repositoryFileExists), []);
   assert(releaseNotes(releasedText, version).length > 0);
 });
