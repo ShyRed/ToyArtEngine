@@ -586,6 +586,27 @@ Runs in `MapToyArtEngine` before step 1 (migrations) when `RestoreFrom` is set:
   migrates forward; a newer schema fails with TAE8702).
 - Log information "restored backup <name> (<n> blobs)".
 
+Implementation note (S3): the backup code is `Backups/BackupService.cs` (single flight; the
+snapshot SQL is `Storage/DatabaseSnapshot.cs`, because only `Storage/` touches SQLite),
+`BackupScheduler.cs` (a `BackgroundService`; the first due time is fixed in `StartAsync`, so a
+clock that moves before `ExecuteAsync` runs still triggers the first backup), `BackupStore.cs`
+(layout, listing, prune), `BackupRestore.cs` (`RunBeforeMigrations(app.Services)`, one line in
+`MapToyArtEngine` before the migrations) and `BackupEndpoints.cs`. `RestoreFrom` is resolved against
+the content root, like `Directory`. The age of an incomplete folder comes from its name (its UTC
+start time) compared with the injected `TimeProvider`; folders whose names are not backup names
+(and the shared `blobs/`) are never touched. A blob deleted between the enumeration and its copy
+(its Asset was deleted) is left out of the manifest. `POST /api/admin/backups` is not cancelled
+when the client disconnects. The audit entry goes through the internal seam
+`Audit/IAuditRecorder.cs` (`RecordAsync` with the §9.3 signature); `AddToyArtBackups` registers
+`NullAuditRecorder` with `TryAdd`, so the audit log's `AuditLog` must implement `IAuditRecorder`
+and be registered as it in `AddToyArtAudit`. Metrics: `ToyArtMetrics.RecordBackup(result, trigger,
+ms)` in `Diagnostics/ToyArtMetrics.Backups.cs` creates `toyart.backups` and
+`toyart.backup.duration` (tag `result`) on first use from the `ToyArtEngine` meter. The root
+`.gitignore` rule `Backup*/` (Visual Studio upgrade backups) also matched the `Backups/` feature
+folders, so the Seed stubs were never committed; the `.gitignore` now excludes
+`server/src/ToyArtEngine.Server/Backups/` and `server/tests/ToyArtEngine.Server.Tests/Backups/`
+from that rule.
+
 ---
 
 ## 11. Project Archives (SRV-33)
@@ -634,6 +655,29 @@ added, updated, unchanged } }`):
   lacks are deleted like the Asset delete route.
 - A save conflict during import (a concurrent editor save) retries once with the new revision.
 - Audit `project.import` (one entry, not one per document).
+
+Implementation note (S3): the code is `Projects/Archive/` (`ProjectArchiveExporter`,
+`ProjectArchiveValidator` with `ArchiveLayout` and `AssetRecordValidation`,
+`ProjectArchiveImporter`, `ProjectArchiveEndpoints`). Deviations and details:
+
+- `assets.json` is required like the manifest (missing → TAE8519), so a hand-made archive without
+  it cannot make replace mode delete every Asset record.
+- Zero-length folder entries `documents/` and `blobs/` (added by some zip tools) are accepted; a
+  duplicate entry name is TAE8519. A blob entry's declared size must equal its listed `size`, and
+  every entry is read only up to its declared size, so the 4 × `MaxImportBytes` total holds for
+  the bytes actually unpacked.
+- Export normalizes each current document like a save, so a hand-written base file that is not
+  canonical is exported in canonical form; a stored document that does not normalize fails the
+  export with TAE8806. The zip is written to `DataRoot/tmp/` and sent as a file.
+- Only blobs that an Asset record names are committed to the blob store; other listed blobs are
+  validated but not kept. Asset records keep the archive's `createdAt`; `createdBy` is the
+  importing admin. A changed record replaces the row (`AssetRepository.UpsertAsync`), and its old
+  blob is deleted when no row uses it, as the Asset delete route does.
+- `IDocumentStore.SaveAsync` and `DeleteAsync` take `string? authorId`: the author is the importing
+  admin's Account id, or null for an Admin API Key (the column references `accounts`).
+- In files mode, a new Asset whose `source/uploads/<fileName>` exists with other bytes is TAE8519
+  (path `assets.json`), checked before any write, like TAE8812 for an upload.
+- An unknown `mode` is 422 TAE8512 with path `mode`. The `Content-Type` is not checked.
 
 ---
 

@@ -137,6 +137,7 @@ public static partial class ToyArtEngineHostingExtensions
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(ToyArtLogCategories.Server);
 
         // 1. Migrations run synchronously; a failure stops startup (S6).
+        BackupRestore.RunBeforeMigrations(app.Services);
         app.Services.GetRequiredService<MigrationRunner>().Run();
 
         // 1b. The Game's handlers, tags and data tables (M10 §8.2); TAE8925 stops startup.
