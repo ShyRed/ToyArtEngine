@@ -94,6 +94,7 @@ function sample(intervalMs: number): AdaptiveFrameSample {
     frameWorkMs: NaN,
     dynamicAtFloor: true,
     dynamicAtCeiling: false,
+    targetRelaxed: false,
   };
 }
 

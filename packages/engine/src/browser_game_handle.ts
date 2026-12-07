@@ -94,6 +94,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   readonly #displayRate = new DisplayRateEstimator();
   /** The target fps last handed to the renderer (M18 §7). */
   #rendererTargetFps = 0;
+  #rendererTargetRelaxed = false;
   /** Removes the page side of platform services (M18 §6). */
   #detachPlatform: (() => void) | null = null;
   /** The first worked Frame after start() is the first playable one (M18 §5.2). */
@@ -510,9 +511,11 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
    */
   #sendTargetFps(): void {
     const target = this.frameRate.targetFps;
-    if (target === this.#rendererTargetFps) return;
+    const relaxed = this.frameRate.relaxed;
+    if (target === this.#rendererTargetFps && relaxed === this.#rendererTargetRelaxed) return;
     this.#rendererTargetFps = target;
-    this.renderer.engineSeams?.setTargetFps(target);
+    this.#rendererTargetRelaxed = relaxed;
+    this.renderer.engineSeams?.setTargetFps(target, relaxed);
   }
 }
 

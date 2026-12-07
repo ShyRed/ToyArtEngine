@@ -321,8 +321,10 @@ export interface RendererEngineSeams {
   /**
    * §7, §8.2: the frame rate the loop aims at now (`game.frameRate.state.targetFps`); dynamic
    * resolution and Adaptive Quality judge frame intervals against `1000 / fps`. Default 60.
+   * `relaxed` is true while the target is lowered for a pause, lost focus or idle Edit Mode
+   * (reason `paused`, `unfocused` or `idle`); Adaptive Quality does not step up then (§8.3).
    */
-  setTargetFps(fps: number): void;
+  setTargetFps(fps: number, relaxed?: boolean): void;
   /**
    * §5.3: the Simulation profiler; while it is enabled the renderer resolves GPU timestamps and
    * reports each Frame's GPU ms to `recordGpuMs`. Null detaches it.

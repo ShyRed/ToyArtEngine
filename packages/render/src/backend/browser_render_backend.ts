@@ -147,6 +147,7 @@ export class BrowserRenderBackend implements RenderBackend {
     frameWorkMs: NaN,
     dynamicAtFloor: false,
     dynamicAtCeiling: true,
+    targetRelaxed: false,
   };
   /** `performance.now()` at the start of this Frame's render work (`render.quality`). */
   #workStartMs = NaN;
@@ -622,6 +623,7 @@ export class BrowserRenderBackend implements RenderBackend {
     const fps = host === null ? DEFAULT_TARGET_FPS : host.targetFps;
     sample.intervalMs = this.#world.resource("time").realDelta * 1000;
     sample.targetMs = 1000 / (fps > 0 ? fps : DEFAULT_TARGET_FPS);
+    sample.targetRelaxed = host !== null && host.targetRelaxed;
     sample.gpuMs = this.#gpu.lastMs;
     sample.dynamicAtFloor = this.#dynamicController.atFloor;
     sample.dynamicAtCeiling = this.#dynamicController.atCeiling;

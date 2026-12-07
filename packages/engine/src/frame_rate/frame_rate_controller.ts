@@ -121,6 +121,14 @@ export class FrameRateController implements FrameRateControl {
     return this.#times[2];
   }
 
+  /**
+   * True while the target is lowered below the gameplay rate (reason `paused`, `unfocused` or
+   * `idle`): the renderer then counts no Adaptive Quality step-up headroom (M18 §8.3).
+   */
+  get relaxed(): boolean {
+    return this.#reason >= PAUSED;
+  }
+
   requestFrame(): void {
     this.noteActivity();
   }

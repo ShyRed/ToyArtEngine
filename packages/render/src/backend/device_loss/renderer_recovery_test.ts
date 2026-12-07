@@ -100,8 +100,34 @@ Deno.test("recovery: a loss during a recovery joins it; nothing to recover after
   const second = recovery.handleLoss();
   assertEquals(await first, true);
   assertEquals(await second, true);
-  assertEquals(host.calls.filter((c) => c === "detach").length, 1);
+  // The joined loss may be the backend being created: the recovery starts over once.
+  assertEquals(host.calls, ["detach", "wait", "create webgpu", "detach", "wait", "create webgpu"]);
   host.attached = false;
   assertEquals(await recovery.handleLoss(), false);
   assertEquals(recovery.state, "idle");
+});
+
+Deno.test("recovery: a new backend lost while it is created is replaced, not installed dead", async () => {
+  const host = new FakeHost();
+  const recovery = new RendererRecovery(host);
+  let created = 0;
+  let joined: Promise<boolean> | null = null;
+  const create = host.create.bind(host);
+  host.create = (canvas, backend) => {
+    created++;
+    // The first new backend's watcher reports a loss before prewarm resolves (WebGPU prewarm does
+    // not reject on a lost device).
+    if (created === 1) joined = recovery.handleLoss();
+    return create(canvas, backend);
+  };
+  assertEquals(await recovery.handleLoss(), true);
+  assertEquals(await joined, true);
+  assertEquals(created, 2, "a second backend replaced the lost one");
+  assertEquals(host.calls.filter((c) => c === "detach").length, 2);
+  assertEquals(recovery.state, "idle");
+  assertEquals(host.errors, []);
+  // Both losses count towards the TAE2019 window.
+  assertEquals(await recovery.handleLoss(), true);
+  assertEquals(await recovery.handleLoss(), false);
+  assertEquals(host.errors.map((e) => e.code), ["TAE2019"]);
 });

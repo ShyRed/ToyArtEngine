@@ -7,7 +7,10 @@
  *   last 3 s exceeds 1.25 T (`T = 1000 / targetFps`). At most once per level per Game.
  * - Step up one level, once per Game, when the level is below `high`, dynamic resolution has sat
  *   at its ceiling for 10 s, and over that time every Frame's GPU time (timestamp queries) and
- *   Frame work stayed at or below 0.4 T. Without GPU timing it never steps up.
+ *   Frame work stayed at or below 0.4 T. Without GPU timing it never steps up. It never steps up
+ *   into a level it already stepped down from (that level measured too slow), and it does not count
+ *   headroom while the target is relaxed (paused, unfocused or idle, §7): `T` is then the 30 fps
+ *   (or 1 fps) background rate, not the gameplay budget the next level has to fit.
  *
  * The once-per-Game memory ({@link AdaptiveQualityMemory}) outlives a backend, so a device loss
  * recovery does not grant a second step. Inputs travel in an {@link AdaptiveFrameSample} (no
@@ -53,6 +56,11 @@ export interface AdaptiveFrameSample extends ResolutionFrameSample {
   dynamicAtFloor: boolean;
   /** Dynamic resolution is at its ceiling. */
   dynamicAtCeiling: boolean;
+  /**
+   * The target is lowered for a pause, lost focus or idle Edit Mode (`game.frameRate.state.reason`
+   * `paused`, `unfocused` or `idle`, §7): no step-up headroom is counted against it.
+   */
+  targetRelaxed: boolean;
 }
 
 /** The Adaptive Quality controller of one backend (see the module doc). */
@@ -82,12 +90,14 @@ export class AdaptiveQuality {
   }
 
   /**
-   * True while a step up is still possible (level below `high`, none taken yet): the backend
-   * resolves GPU timestamps only then or while profiling (§5.3).
+   * True while a step up is still possible (level below `high`, none taken yet, and the next level
+   * not one already stepped down from): the backend resolves GPU timestamps only then or while
+   * profiling (§5.3).
    */
   get probing(): boolean {
-    return !this.#memory.steppedUp &&
-      QUALITY_LEVELS.indexOf(this.#level) < QUALITY_LEVELS.length - 1;
+    if (this.#memory.steppedUp) return false;
+    const next = QUALITY_LEVELS.indexOf(this.#level) + 1;
+    return next < QUALITY_LEVELS.length && !this.#memory.steppedFrom.has(QUALITY_LEVELS[next]);
   }
 
   /** Start over after start() or any Quality switch: warm-up, empty windows. */
@@ -130,7 +140,10 @@ export class AdaptiveQuality {
   }
 
   #stepUp(sample: Readonly<AdaptiveFrameSample>): QualityLevel | null {
-    if (!this.probing) return null;
+    if (!this.probing || sample.targetRelaxed) {
+      this.#headroomMs = 0;
+      return null;
+    }
     const limit = ADAPTIVE_QUALITY_UP_RATIO * sample.targetMs;
     const gpuMs = sample.gpuMs;
     const workMs = sample.frameWorkMs;
