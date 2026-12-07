@@ -3,14 +3,24 @@
  * the transform it writes): a collectible within `magnetRadiusM` of a Player Character the kit
  * simulates here moves toward the nearest such Character at `magnetSpeedMps`; a body is made
  * `kinematicPosition` while pulled and gets its kind back when released. Remote Characters pull
- * only on their own client. Allocation-free in steady state (PERF-05).
+ * only on their own client. Online, a server-confirmed collectible this client does not simulate
+ * stays within {@link MAGNET_LEASH_M} of its home (where the server has it): the server measures a
+ * `PickUp` from there with `collectRadiusM` + its pickup tolerance, so a longer pull would end in
+ * TAE8967. Allocation-free in steady state (PERF-05).
  *
  * @module
  */
 
 import { defineSystem, type EntityWith, type World } from "@toyart/core";
-import { kitSimulatesHere } from "../kit_simulates_here.ts";
+import { isOnline, kitSimulatesHere } from "../kit_simulates_here.ts";
+import { KIT_DEFAULTS } from "../kit_options.ts";
 import { type CollectibleRecord, pickupsRuntimeOf, recordOf } from "./pickups_state.ts";
+
+/**
+ * How far the magnet may pull a server-checked collectible from its home (m): half the server's
+ * pickup tolerance, leaving the rest for the lag of the Character's position on the server.
+ */
+export const MAGNET_LEASH_M = KIT_DEFAULTS.pickupToleranceM / 2;
 
 /** System `kitPickups.magnet`. */
 export const magnetSystem = defineSystem({
@@ -27,6 +37,7 @@ export const magnetSystem = defineSystem({
     const runtime = pickupsRuntimeOf(world);
     const players = ctx.queries.players.entities;
     const dt = ctx.time.fixedDelta;
+    const online = isOnline(world);
     for (let i = 0; i < collectibles.length; i++) {
       const entity = collectibles[i];
       const data = entity.collectible;
@@ -51,6 +62,9 @@ export const magnetSystem = defineSystem({
       position.x += dx * t;
       position.y += dy * t;
       position.z += dz * t;
+      if (online && data.serverConfirmed && entity.networked !== undefined) {
+        if (!kitSimulatesHere(world, entity.id)) leash(position, record);
+      }
     }
   },
 });
@@ -80,6 +94,20 @@ function nearestPlayer(
     bestSq = distanceSq;
   }
   return best;
+}
+
+/** Keeps `position` within {@link MAGNET_LEASH_M} of the record's home. */
+function leash(position: { x: number; y: number; z: number }, record: CollectibleRecord): void {
+  const home = record.home;
+  const dx = position.x - home.x;
+  const dy = position.y - home.y;
+  const dz = position.z - home.z;
+  const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (distance <= MAGNET_LEASH_M) return;
+  const scale = MAGNET_LEASH_M / distance;
+  position.x = home.x + dx * scale;
+  position.y = home.y + dy * scale;
+  position.z = home.z + dz * scale;
 }
 
 /** Makes a pulled body kinematic (once). */

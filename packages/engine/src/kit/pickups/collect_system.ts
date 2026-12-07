@@ -11,7 +11,7 @@
  *   Player; the answer is applied by `kitPickups.news` (§5, `pickup_online.ts`).
  *
  * Both play the VFX, the SFX and a `tick` rumble. An Entity awaiting an answer is not collected
- * again. Allocation-free while nothing is collected (PERF-05).
+ * again, nor one the server refused within the last `PICKUP_RETRY_S`. Allocation-free while nothing is collected (PERF-05).
  *
  * @module
  */
@@ -93,6 +93,7 @@ function collect(
   const position = entity.transform.position;
   const record = recordOf(runtime, entity.id, position);
   if (record.inactive || data.item === "") return;
+  if (record.retryTick >= 0 && !timer.done(time, record.retryTick)) return; // refused just now
   const confirmOnline = isOnline(world) && data.serverConfirmed &&
     entity.networked !== undefined;
   const netId = entity.netEntity?.netId;
