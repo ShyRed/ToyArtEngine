@@ -152,6 +152,51 @@ export function installDefaultScreensWith(
   const holding = (name: DefaultScreenName, screen: ScreenDefinition<void>) =>
     screen === DEFAULTS[name] ? withHold(screen, offline()) : screen;
 
+  // The default main menu stays open across a Room status change (a Room that falls back offline
+  // after install, or a join), so it holds Ticks through a hold of its own that follows the
+  // status instead of a holdTicks fixed when it was pushed.
+  const mainMenus = new Set<ScreenHandle>();
+  let releaseMainHold: (() => void) | null = null;
+  const syncMainHold = () => {
+    const hold = mainMenus.size > 0 && offline();
+    if (hold && releaseMainHold === null) {
+      releaseMainHold = host.world.resource("time").hold("ui.screen:engine.menu.main");
+    } else if (!hold && releaseMainHold !== null) {
+      releaseMainHold();
+      releaseMainHold = null;
+    }
+  };
+
+  // A pause Screen opened by its trigger (no handle comes back from openOn) registers itself in
+  // `context.opened` while mounted, so a Room join and dispose() close it like any other.
+  const tracked = (screen: ScreenDefinition<void>): ScreenDefinition<void> =>
+    defineScreen({
+      ...screen,
+      mount(screenHost) {
+        let close!: () => void;
+        const closed = new Promise<undefined>((resolve) => close = () => resolve(undefined));
+        const handle: ScreenHandle = {
+          name: screen.name,
+          get player() {
+            return screenHost.player;
+          },
+          closed,
+          close: (result?: unknown) => screenHost.close(result),
+        };
+        context.opened.add(handle);
+        const view = screen.mount(screenHost) ?? {};
+        return {
+          ...(view.onBack === undefined ? {} : { onBack: () => view.onBack!() }),
+          ...(view.onResume === undefined ? {} : { onResume: () => view.onResume!() }),
+          dispose() {
+            context.opened.delete(handle);
+            close();
+            view.dispose?.();
+          },
+        };
+      },
+    });
+
   let stopPause: (() => void) | null = null;
   let pausedOffline: boolean | null = null;
   const armPause = () => {
@@ -159,17 +204,27 @@ export function installDefaultScreensWith(
     if (pause === undefined || pausedOffline === offline()) return;
     pausedOffline = offline();
     stopPause?.();
-    stopPause = host.ui.screens.openOn("pause", holding("engine.menu.pause", pause));
+    stopPause = host.ui.screens.openOn("pause", tracked(holding("engine.menu.pause", pause)));
   };
   armPause();
-  const stopRoomWatch = host.room.onChange(armPause);
+  const stopRoomWatch = host.room.onChange(() => {
+    armPause();
+    syncMainHold();
+  });
 
   const open = (name: DefaultScreenName, player: LocalPlayerSlot = 0): ScreenHandle => {
     const screen = screens[name];
     if (screen === undefined) throw new Error(`default Screen "${name}" is not installed`);
-    const handle = host.ui.screens.push(holding(name, screen), undefined, { player });
+    const mainMenu = name === "engine.menu.main" && screen === DEFAULTS[name];
+    const definition = mainMenu ? withHold(screen, false) : holding(name, screen);
+    const handle = host.ui.screens.push(definition, undefined, { player });
     context.opened.add(handle);
-    void handle.closed.then(() => context.opened.delete(handle));
+    if (mainMenu) mainMenus.add(handle);
+    syncMainHold();
+    void handle.closed.then(() => {
+      context.opened.delete(handle);
+      if (mainMenus.delete(handle)) syncMainHold();
+    });
     return handle;
   };
   if (wanted["engine.menu.main"]) open("engine.menu.main");
@@ -182,6 +237,8 @@ export function installDefaultScreensWith(
       stopPause = null;
       stopRoomWatch();
       for (const handle of [...context.opened]) handle.close();
+      mainMenus.clear();
+      syncMainHold();
       unregisterScreensContext(context);
     },
   };

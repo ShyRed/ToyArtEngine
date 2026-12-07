@@ -3,6 +3,7 @@ import { defineScreen } from "@toyart/ui";
 import { FakeUiDocument } from "../../../ui/src/testing/fake_dom.ts";
 import { createGame } from "../create_game.ts";
 import { createScreensTest, roomInfo } from "./screens_test_kit.ts";
+import { closeDefaultScreens, screensContextOf } from "./screen_context.ts";
 
 Deno.test("installDefaultScreens installs settings, pause and, with a net client, rooms and account", () => {
   using online = createScreensTest();
@@ -48,6 +49,39 @@ Deno.test("the pause Action opens the pause Screen, holding Ticks only offline",
   pause();
   assertEquals(test.game.ui.screens.names, ["engine.menu.pause"]);
   assert(!test.game.time.holds.includes("ui.screen:engine.menu.pause"), "a Room never pauses");
+});
+
+Deno.test("the open main menu holds Ticks while the Room is offline, following its status", async () => {
+  using test = createScreensTest({ mainMenu: true });
+  const held = () => test.game.time.holds.includes("ui.screen:engine.menu.main");
+  assert(held(), "offline at install");
+  test.room.setStatus("connecting");
+  assertEquals([test.game.ui.screens.names, held()], [["engine.menu.main"], false]);
+  test.room.setStatus("offline"); // the Room fell back offline after install
+  assertEquals([test.game.ui.screens.names, held()], [["engine.menu.main"], true]);
+  test.game.ui.screens.pop();
+  await test.settle();
+  assertEquals(held(), false, "released when the menu closes");
+});
+
+Deno.test("a pause Screen the trigger opened closes after a join and on dispose", () => {
+  const test = createScreensTest();
+  const pause = () => {
+    test.game.input.press("pause", { ticks: 1 });
+    test.frame(2);
+  };
+  pause();
+  assertEquals(test.game.ui.screens.names, ["engine.menu.pause"]);
+  closeDefaultScreens(screensContextOf(test.game.world)); // what the Room browser does on a join
+  test.frame();
+  assertEquals(test.game.ui.screens.names, [], "closed after a join");
+  pause();
+  assertEquals(test.game.ui.screens.names, ["engine.menu.pause"]);
+  test.screens.dispose();
+  test.frame();
+  assertEquals(test.game.ui.screens.names, [], "closed on dispose");
+  assertEquals(test.game.time.holds, []);
+  test.game.stop();
 });
 
 Deno.test("dispose closes the default Screens and stops the pause trigger", () => {
