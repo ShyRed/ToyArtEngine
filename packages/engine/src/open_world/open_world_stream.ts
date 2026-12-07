@@ -32,6 +32,7 @@ import { type ChunkUnitInputs, nextUnit, runUnit } from "./chunk_units.ts";
 import { releaseChunkBundle, updateChunkBundle } from "./chunk_bundles.ts";
 import { setContentLod } from "./chunk_entities.ts";
 import { recenterFocus } from "./recenter.ts";
+import { applyQualityRings } from "../quality/open_world_rings.ts";
 import {
   builtStateOf,
   type ChunkRecord,
@@ -139,14 +140,18 @@ function followFocus(
 ): void {
   const streamer = runtime.streamer!;
   const out = runtime.transitions;
-  let count = 0;
-  if (runtime.teleportTo !== null) {
+  // M18 §11: a Quality switch changes the rings around the same centre first; a move waits for
+  // the next Frame.
+  let count = runtime.setting === null || link.info === null
+    ? 0
+    : applyQualityRings(world, runtime, runtime.setting.rings, link.info, streamer, out);
+  if (count === 0 && runtime.teleportTo !== null) {
     count = streamer.teleport(runtime.teleportTo, out);
     runtime.motionFrom.known = false; // a teleport is no motion
     runtime.motion.x = 0;
     runtime.motion.z = 0;
     runtime.teleportTo = null;
-  } else {
+  } else if (count === 0) {
     const focus = recenterFocus(world, characters, cameras);
     if (focus === null) return;
     updateMotion(runtime, focus.x, focus.z);

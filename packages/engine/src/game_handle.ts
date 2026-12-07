@@ -69,7 +69,7 @@ import { type LocalPlayersApi, LocalPlayersFacade } from "./local_coop/local_pla
 import {
   createPlatformService,
   type PlatformEnvironment,
-  type PlatformService,
+  type PlatformServiceState,
 } from "./platform/platform_service.ts";
 import { createGameProfiler, type GameProfiler } from "./profiling/game_profiler.ts";
 import { TargetAssistState } from "./touch/target_assist.ts";
@@ -101,7 +101,7 @@ export abstract class GameHandle implements GameBase {
   readonly room: GameRoom;
   readonly actions: GameActions;
   readonly tables: GameTables;
-  readonly platform: PlatformService;
+  readonly platform: PlatformServiceState;
   readonly profiler: GameProfiler;
   readonly targetAssist: TargetAssistState;
 
@@ -172,6 +172,8 @@ export abstract class GameHandle implements GameBase {
       editor: () => this.editorControl(),
       assertUsable: (method) => this.assertUsable(method),
       logBook,
+      firstPlayableMs: () => this.firstPlayableMs(),
+      activity: () => this.automationActivity(),
     };
     this.automation = createAutomation(host);
   }
@@ -277,6 +279,14 @@ export abstract class GameHandle implements GameBase {
   setSystemEnabled(name: string, enabled: boolean): void {
     this.assertUsable("setSystemEnabled()");
     this.simulation.setSystemEnabled(name, enabled);
+  }
+
+  /** An automation call happened (M18 §7: browser Games leave idle Edit Mode). */
+  protected automationActivity(): void {}
+
+  /** ms from navigation start to the first playable Frame (M18 §5.2); browser Games measure it. */
+  protected firstPlayableMs(): number | null {
+    return null;
   }
 
   printSystems(): string {

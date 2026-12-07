@@ -53,11 +53,13 @@ export interface OpenWorldLink {
   clearRefused(): void;
 }
 
-/** What the engine reads of a `ChunkStreamer`. */
-export type StreamerView = Pick<
-  ChunkStreamer,
-  "update" | "teleport" | "stateOf" | "center" | "rings" | "bounds" | "clampToBounds"
->;
+/** What the engine reads of a `ChunkStreamer` (`setRings` since M18 §11, optional for doubles). */
+export type StreamerView =
+  & Pick<
+    ChunkStreamer,
+    "update" | "teleport" | "stateOf" | "center" | "rings" | "bounds" | "clampToBounds"
+  >
+  & Partial<Pick<ChunkStreamer, "setRings">>;
 
 /** What the engine reads of a `FrameBudget`. */
 export type BudgetView = Pick<FrameBudget, "begin" | "hasTime" | "spend" | "end" | "stats">;

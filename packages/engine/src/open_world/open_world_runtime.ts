@@ -20,6 +20,7 @@ import type {
   StreamingRingRadii,
 } from "@toyart/world";
 import { DEFAULT_STREAMING_RINGS } from "@toyart/world";
+import type { QualityLevel } from "@toyart/render";
 import type { BudgetView, StreamerView } from "./open_world_sources.ts";
 import type { OpenWorldChunkData, OpenWorldChunkInfo } from "./open_world_types.ts";
 
@@ -113,6 +114,8 @@ export interface OpenWorldRuntime {
   warnedOffline: boolean;
   setting: OpenWorldSetting | null;
   rings: StreamingRingRadii;
+  /** The Quality the rings were clamped for (M18 §11); null without a renderer. */
+  ringsQuality: QualityLevel | null;
   /** The home Chunk (the Level's `chunk`). */
   home: ChunkKey;
   streamer: StreamerView | null;
@@ -170,6 +173,7 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       warnedOffline: false,
       setting: null,
       rings: DEFAULT_STREAMING_RINGS,
+      ringsQuality: null,
       home: { x: 0, z: 0 },
       streamer: null,
       budget: null,

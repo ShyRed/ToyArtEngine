@@ -18,8 +18,8 @@ import {
   type LevelDocument,
   type OpenWorldSetting,
   readOpenWorldSetting,
-  type StreamingRingRadii,
 } from "@toyart/world";
+import { clampStreamingRings, renderQualityOf } from "../quality/open_world_rings.ts";
 import { engineErrors } from "../engine_errors.ts";
 import { criticalConnectivityOf } from "../critical/critical_runtime.ts";
 import { clearChunkEntities } from "./chunk_entities.ts";
@@ -83,22 +83,13 @@ export function updateActivation(world: World, log: Logger): OpenWorldLink | nul
   const setting = runtime.setting!;
   runtime.active = true;
   runtime.home = document === null ? { x: 0, z: 0 } : levelChunkKey(document);
-  runtime.rings = ringsOf(setting.rings, info!);
+  // M18 §11: the current Quality's openWorldRings clamp the rings too.
+  runtime.ringsQuality = renderQualityOf(world);
+  runtime.rings = clampStreamingRings(setting.rings, info!, runtime.ringsQuality);
   const options = { rings: runtime.rings, bounds: setting.bounds };
   runtime.streamer = sources.createStreamer?.(options) ?? new ChunkStreamer(options);
   runtime.budget = sources.createBudget?.() ?? new FrameBudget();
   return link;
-}
-
-/** The Level's rings, never beyond what the server enforces. */
-function ringsOf(
-  rings: StreamingRingRadii,
-  info: NonNullable<OpenWorldLink["info"]>,
-): StreamingRingRadii {
-  const lowDetail = Math.min(rings.lowDetail, info.lowDetailRadius);
-  const render = Math.min(rings.render, info.renderRadius, lowDetail);
-  const simulate = Math.min(rings.simulate, info.simulateRadius, render);
-  return Object.freeze({ simulate, render, lowDetail });
 }
 
 /** Unloads every streamed Chunk, releases them and unfreezes the bodies frozen for them. */
