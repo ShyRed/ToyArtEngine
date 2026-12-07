@@ -9,7 +9,7 @@ it with xUnit, NUnit, MSTest or anything else.
 
 ```csharp
 await using var fixture = await RoomFixture.StartAsync(
-    new RoomFixtureOptions { ContentRoot = "../client/content", Level = "level.yard" },
+    new RoomFixtureOptions { ContentRoot = GameContent.Root, Level = "level.yard" },
     engine => engine
         .AddGameProtocol(GameProtocol.Instance)
         .AddGameActionHandler<CollectMarbleRequest, CollectMarbleResult, CollectMarbleHandler>(GameProtocol.CollectMarble));
@@ -22,6 +22,10 @@ fixture.Advance(TimeSpan.FromSeconds(2));       // 40 Ticks at 20 Hz
 fixture.Disconnect(ada);                        // what Ada simulated is handed over in this Tick
 var chunk = await fixture.GenerateAsync(new ChunkKey(0, 0)); // the Level Recipe's Critical Generators
 ```
+
+`ContentRoot` must be absolute: a relative path resolves against the test binary folder under
+`dotnet test`. The templates' `GameContent.Root` (`Server.Tests/GameContent.cs`) reads the absolute
+path that the build writes into the `ToyGame.ContentRoot` `AssemblyMetadata`.
 
 - `Join` ticks until the Room answers, reports the Player's RTT and places its Player Character
   with a first owned update. The first `Join` opens the Room; `Room` throws before that.

@@ -254,6 +254,8 @@ on every change (no Apply step). The first control appends the controls' CSS onc
   `role="tabpanel"` and `aria-labelledby` the tab's id.
 - `menuList(ui, { items, onPress })`: a `.toy-list.toy-menu-list` of buttons with
   `data-toy-action="<id>"`; an item's `disabled` Selector disables its button.
+- An element with `data-toy-capturing` (the Rebind row's keyboard-and-mouse cell while it waits
+  for a mouse button) gets a dashed primary outline, so the cell to click is visible.
 - Register each control's root with `host.focusGroup(...)` in a Screen. Invalid options throw TAE9410.
 - The engine's Default Screens and settings Screen (`@toyart/engine/screens`) are built from these
   controls ([docs/gameplay-kit.md](../../docs/gameplay-kit.md#default-screens)).

@@ -149,7 +149,10 @@ Deno.test("Controls: preset, rebind (capture, cancel, conflict), reset, Glyphs a
   const row = test.root().querySelector('.toy-rebind[data-toy-target="jump"]')!;
   const status = test.root().querySelector(".toy-rebind__status")!;
   row.querySelector("button")!.click();
-  assertEquals(status.textContent, "Press a key or button");
+  assertEquals(
+    status.textContent,
+    "Press a key or button, or click the highlighted cell for a mouse button",
+  );
   test.keyboard.dispatch("keydown", { code: "KeyK" });
   await settle();
   test.keyboard.dispatch("keyup", { code: "KeyK" });

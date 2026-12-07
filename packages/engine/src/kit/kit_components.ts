@@ -241,7 +241,11 @@ export const Spawner = defineComponent("spawner", {
       { maxLength: 16 },
     ),
     enabled: field.boolean({ default: true }),
-    signal: field.string({ maxLength: 64, doc: '"" or a Signal that must be on to spawn.' }),
+    signal: field.string({
+      maxLength: 64,
+      doc:
+        '"" or a Signal that must be on to spawn. Gates only offline Spawners; server Spawners ignore it.',
+    }),
     seed: field.integer({ default: 0, min: 0, max: 4294967295 }),
   },
 });

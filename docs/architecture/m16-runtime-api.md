@@ -470,10 +470,16 @@ Server rule (§18.3): see `PickUp`.
 - Implementation note (A): the generated `PickUp` request carries only `netId`; the Player comes
   from the call's seat option (`game.actions.call(PickUp, { netId }, { player: slot })`). A
   confirmed collectible stays hidden until replication despawns it. Online the magnet also pulls
-  server-owned collectibles (visual only; the server's distance tolerance absorbs it). The offline
+  server-owned collectibles (visual only; the review note below bounds how far). The offline
   tally calls `kitItems.addLocal(item, count)` when the items feature provides it.
 - Implementation note (integration): the offline tally goes through
   `kitItemsControlOf(world).add(item, count)` of the items Plugin (§3.5); there is no `addLocal`.
+- Implementation note (review): online the magnet keeps a server-checked collectible that is not
+  simulated here within `MAGNET_LEASH_M` (half of `Gameplay:PickupTolerance`) of its home, which
+  replaces "the server's distance tolerance absorbs it" of note A. A refused `PickUp` moves the
+  collectible back home and blocks collecting it for `PICKUP_RETRY_S` (1 s). A collectible is
+  collected at most once per Tick (its record stays inactive until the despawn flushes). A guest
+  seat's own `ItemPickedUp` plays no effects (the Local Player already played them).
 
 ---
 
@@ -552,6 +558,10 @@ signalMover:    { signal: string; offset: Vec3 /* open position relative to the 
   stays on; `pulse` is on for `periodS` from that moment; `repeat` alternates on and off every
   `periodS` from that moment; every mode is off while the input is off. Gate `not` is on when no
   input is on (NOR). A Level change is detected by `level.current` and `level.document` identity.
+- Implementation note (review): Signals reset on every Level load, a reload of the same Level
+  included: the kit reads the LevelControl load serial (`kit/level_load.ts`) instead of the
+  identity check of note A. Signal movers read the new Level before moving, so an inverted mover's
+  closed position is not shifted by a load.
 
 ---
 
@@ -599,6 +609,9 @@ export function applyDamage(
   fields), because `{ x, y, z }` literals share a hidden-class tree that boxes fractional writes.
 - Implementation note (F3): `health.current` defaults to 3, not to `max` (Component defaults are
   static), so a Level or Prefab that sets `max` sets `current` too (the examples do).
+- Implementation note (review): `kitCombat.damageInbox` drops a received `Damage` payload unless
+  `amount` is finite and > 0, caps it at `DAMAGE_MAX_AMOUNT` (1e6), zeroes non-finite knockback
+  components and clamps them to ±50 m/s, and clamps `stunS` to 0..10 s.
 
 ---
 
@@ -662,6 +675,11 @@ pathFollower: {
   leaves the Entity to the enemies feature's patrol System when it has a `patrol` Component, and
   idles otherwise. Without a controller the transform moves at `NPC_FREE_SPEED_MPS` (3 m/s) ×
   `speed`. The path follower also re-searches when the `navMap` version changes.
+- Implementation note (review): a Player Character, local or remote, is an Entity with
+  `playerInput` or a stripped default Remote Copy (`netRemote` + `characterState`, no
+  `playerInput` or `characterController`, a collider on the `player` layer;
+  `kit/player_characters.ts`). `nearestPlayer` and patrol chase (§12) see both, so online they
+  also react to other Players.
 
 ---
 
@@ -777,6 +795,12 @@ export const NAV_DEFAULTS: Readonly<{ maxNodes: 4096 }>;
   added to an empty map sets its `cellSize`; once every grid is removed, another size may follow.
   Snapping searches Chebyshev rings up to 2 cells and takes the nearest centre (ties: the lower
   cell index).
+- Implementation note (review): `WalkableGrid` gains an optional `extent` (metres from the origin
+  that the grid answers for). `walkableGridFromCritical` sets it to the Chunk size (64 m), and Nav
+  Map lookups ignore cells at or past it. When `cellSizeMm` does not divide 64000, the
+  overhanging last column and row of a Chunk grid therefore never shadow the next Chunk's cells.
+  Lattice centres in a neighbouring Chunk read that Chunk's cell under them, which can be up to
+  one cell size off its own centres.
 
 ### 10.3 The kit's `navMap` Resource
 
@@ -875,6 +899,9 @@ contactDamage: { amount: number /* 1 */; knockbackSpeed: number /* 6 */; layers:
   stands on the enemy (`characterState.ground`). Contact knockback adds a lift of half
   `knockbackSpeed`. Patrol turns at points always, at ledges only while grounded, and at walls
   and ledges only when the physics World is ready.
+- Implementation note (review): contact damage and stomps reach every Player Character as defined
+  in the §9 review note, remote ones included; the layer is read as
+  `characterController?.layer ?? collider?.layer`.
 
 ---
 
@@ -1046,6 +1073,12 @@ export function createBuildMode(game: GameBase, options: BuildModeOptions): Buil
   - Prefabs: offline they get the Stable IDs `build-<n>`. `remove` finds a built Prefab within
     1 m of the aim point.
   - Terrain: offline, terrain entries do nothing.
+- Implementation note (review): `BuildModeOptions.actions` overrides `BUILD_MODE_ACTIONS` (place
+  `interact`, remove `dash`, previous `menuLeft`, next `menuRight`, rotate `zoom`). Online
+  `BuildPlace`/`BuildRemove` carry `{ player: slot }`; Kit Piece and terrain edits are refused
+  online (`engine.kit.notBuildable`) for slots other than 0. Online `remove` targets built roots
+  only (no parent, and `editPlaced` or a Stable ID that `BuildPlace` answered) within 1 m in 3D.
+  `dispose()` despawns the ghost and unmounts the palette strip.
 
 ---
 
@@ -1117,6 +1150,10 @@ export interface WorldTransformations {
     waits until every `worldTransformation` Asset of the manifest has loaded, or failed with
     TAE9040, and until the Flags have arrived (online: the first Flag change or 2 s). It applies
     once per id per Level, offline too, so a reloaded Level keeps an earlier transformation.
+  - Implementation note (review): the settled final states reset on every Level load, a reload of
+    the same Level included (the LevelControl load serial, as for Signals in §7). A run still
+    going across a Level change remembers its Level; when it finishes after the change it applies
+    its full final state silently (no SFX, no particles) instead of marking the new Level settled.
   - Effects: a music `section` applies only while a score plays. Particles need the render
     `particleBurst` event and a known preset. Patches shallow-merge `data` into the Component.
 
@@ -1258,6 +1295,15 @@ export const MAIN_MENU_SCREEN, PAUSE_SCREEN, SETTINGS_SCREEN, ROOM_BROWSER_SCREE
 - Implementation note (D): `installDefaultScreensWith(host, options)` (internal, not exported from
   `@toyart/engine/screens`) takes an explicit host with a fake `game.room`, `game.net.auth`, Local
   Players and interval timers; the default Screen tests use it.
+- Implementation note (review): the Controls tab works on the Menu Owner's Input (changes by
+  slots other than 0 last for the session; M20 §16). Rebind captures a mouse button by a pointer
+  down on the row's keyboard-and-mouse cell (marked `data-toy-capturing` while it waits); a click
+  anywhere else cancels. The default main menu is pushed without `holdTicks` and holds Ticks
+  through its own hold that follows the Room status while it is open, which replaces the first
+  note D above for the main menu. A pause Screen opened by its trigger is tracked and closed on a
+  Room join and on `dispose()`. A failed import of the connection Screens chunk is retried on the
+  next use. The Account Screen clears typed credentials once they are used and when the section
+  changes.
 
 ### 17.2 Control widgets in `@toyart/ui`
 
@@ -1384,6 +1430,13 @@ Engine Entity message tags live in the engine range 100–199 (160 is the first)
 `EditKitPiece`/`EditTerrain` gain the `Gameplay:BuildRange` check (0 turns it off; default 8 m only
 for Player calls, never for editors in Edit Mode) and the `IBuildRules` hook.
 
+- Implementation note (review): TAE8971 also answers a node the Player cannot be at: one not
+  shown from `start` or from the node the server answered last for that Player and dialogue
+  (`PlayerGameplay.DialogueNodes`), following line `next`s and choices without conditions and
+  effects, and skipping nodes whose conditions fail. The server reads the document's `start`. A
+  dialogue id the content does not have is neither cached nor logged as a warning (only documents
+  that exist but are invalid are cached and reported once).
+
 ### 18.4 Server APIs (`ToyArtEngine.Server.Gameplay`)
 
 ```csharp
@@ -1392,7 +1445,7 @@ public interface IGameRoom   // additions
     IWorldFlags Flags { get; }
     IWorldTransformations Transformations { get; }
 }
-public interface IRoomPlayer { IWorldFlags Flags { get; } }   // player scope (in the Player Save; session-only for guest seats)
+public interface IRoomPlayer { IWorldFlags Flags { get; } }   // player scope (in the Player Save; a guest seat shares its primary Player's)
 
 public interface IWorldFlags
 {
@@ -1424,7 +1477,10 @@ public interface IBuildRules
     void Charge(BuildContext context);
     void Refund(BuildContext context);
 }
-public sealed record BuildContext(IGameRoom Room, IRoomPlayer Player, string What, Vector3d Position, bool Removing);
+public sealed record BuildContext(IGameRoom Room, IRoomPlayer Player, string What, Vector3d Position, bool Removing)
+{
+    public IReadOnlyList<(string ItemId, int Count)>? Charged { get; init; }   // a removal's recorded charge (review note)
+}
 
 public static class ToyArtGameplayExtensions  // additions
 {
@@ -1464,7 +1520,8 @@ public static class ToyArtGameplayExtensions  // additions
   Player with permission may remove any build. `BuildContext.What` is the Prefab for
   `BuildPlace`/`BuildRemove`, `kitPiece:<kit>/<piece>` and `terrain:<mode>` for the edits; removing
   an empty Kit Piece cell (no op) neither charges nor refunds. The default `IBuildRules` charges the
-  `AddBuildable` cost of `What`, so a Game may also price `kitPiece:…` keys.
+  `AddBuildable` cost of `What`, so a Game may also price `kitPiece:…` keys; refunds use the charge
+  recorded with the build (review note below), not the current price.
 - Implementation note (C1): `Defeat` accepts the caller or the primary Player of its guest seat as
   the Owner (an Owner of 0 is nobody); it refuses Player Characters as TAE8966.
 - Implementation note (C1): a picked-up collectible whose `respawnS` > 0 comes back as the same
@@ -1474,7 +1531,8 @@ public static class ToyArtGameplayExtensions  // additions
   root's field by field; a Prefab spawned at runtime uses its root's collectible, read once per
   Room through the Level catalog. A `spawner` is read from the Level entry itself.
 - Implementation note (C1): a dialogue document is read off the Room thread on first use and then
-  cached for the Room's life; a missing or invalid one answers TAE8969 and logs its problem once.
+  cached for the Room's life; a missing or invalid one answers TAE8969; an invalid one logs its
+  problem once, and a missing one is not cached (§18.3 review note).
   A `worldTransformation` document is read synchronously on the first `Start` of its id (then
   cached); an invalid one is TAE8976 like a missing one. Effects that would break the 256-Flag
   limit answer TAE8923 (`engine.errors.gameActionFailed`); effects applied before stay.
@@ -1487,6 +1545,23 @@ public static class ToyArtGameplayExtensions  // additions
   rotation) and set no `spawnedBy` Component on their spawns (the Room tracks it). A spawn's Stable
   ID is `<spawner id>-<n>`, or `t-<n>` when that would exceed 40 characters. Spawners restart with
   every Level activation; a spawn that fails stops its Spawner for that Level (TAE8977 logged).
+- Implementation note (review): `<n>` is the Room's transient counter (a uint shared by every
+  spawn, never reset), so a Spawner keeps its own id as the prefix only when `<id>-4294967295`
+  fits in 40 characters (ids of at most 29 characters); a longer id uses `t-<n>` from the start.
+- Implementation note (review): `BuildPlace` and a Player's `EditKitPiece` store the reserved op
+  entry `$charged` (`EditOpPayloads.ChargedEntry`: the `What` and the `AddBuildable` cost at
+  charge time, UTF-8 JSON) next to `$builtBy`. `BuildContext` gains
+  `IReadOnlyList<(string ItemId, int Count)>? Charged { get; init; }`, set on removals to that
+  record. A removal's `What` is the recorded one (a Kit Piece removal never prices the client's
+  piece). `IBuildRules.Refund` is called only for ops with a record, never for Rule Handler or
+  editor placements. The default rules refund exactly `Charged` and ask nothing of a removal in
+  `CheckAsync`.
+- Implementation note (review): a guest seat (Local Player 2-4) shares its primary Player's
+  player-scope Flags: `FlagsChanged` carries no Local Player slot and the client's `flags`
+  Resource has one player scope per connection, so every Local Player of a device reads and
+  writes that scope (saved with the primary's Player Save). Separate per-slot player Flags would
+  need a slot field appended to `FlagsChanged` and a per-slot player scope in the client's `flags`
+  Resource and DialogueSession.
 
 ### 18.5 Client (`@toyart/net`, engine)
 
@@ -1595,7 +1670,7 @@ public sealed class FixturePlayer
     public int PlayerId { get; }
     public IRoomPlayer Player { get; }
     public int RttMs { get; set; }
-    public void MoveTo(Vector3d position);              // as an accepted owned update
+    public void MoveTo(Vector3d position);              // walks in steps the speed check accepts, one Tick each; throws when corrected
     public IReadOnlyList<T> Events<T>(GameEventDescriptor<T> gameEvent);
     public bool Owns(uint netId);
     public IReadOnlyList<uint> Owned { get; }
@@ -1621,7 +1696,9 @@ public sealed class FixturePlayer
   10 s of wall time), reports the RTT and ticks once more to place the Character at
   `RoomJoined.Spawn`. `NowMs` is `RoomFixture.StartTimeMs` (1000) + Ticks · 1000 / `TickRateHz`.
   `CallAsync` ticks until the result arrives and throws TimeoutException for a dropped call;
-  `MoveTo` and `Disconnect` tick once; setting `RttMs` posts the report for the next Tick.
+  `Disconnect` ticks once and `MoveTo` once per step (review: it walks in a straight line in steps
+  within one Tick's speed allowance and throws InvalidOperationException when the Room corrects
+  one); setting `RttMs` posts the report for the next Tick.
   `GenerateAsync` uses the Level Recipe's seed and overrides (another Recipe name gets that seed,
   or 0, and no overrides) and world id "". Additions to the signatures: `RoomFixture.Services`,
   `RoomFixture.StartTimeMs`, `FixturePlayer.CharacterNetId` and `FixturePlayer.Connected`.
@@ -1754,8 +1831,8 @@ Each starter's tests (its own, run by template smoke):
   adds `client/src/testdata/garden_walkable.json` (the `walkable@1` output of `level.garden` at
   1 m, a cell walkable when all four 0.5 m cells are) to `navMap`; the C# test
   `GardenWalkableTests` regenerates the Walkable Data with `RoomFixture.GenerateAsync` and fails
-  when the file no longer matches. The C# tests walk Players in 2 m steps half a second apart,
-  because one large `FixturePlayer.MoveTo` is corrected by the server's speed check. The starter
+  when the file no longer matches. The C# tests walk Players in 2 m steps half a second apart, so
+  Room time passes on the way (`FixturePlayer.MoveTo` itself walks in accepted steps). The starter
   opens the engine's `PAUSE_SCREEN` with `ui.screens.openOn` instead of `installDefaultScreens`
   (no main menu, so nothing delays the automatic Room join).
 
@@ -1786,8 +1863,9 @@ Each starter's tests (its own, run by template smoke):
   sets (a System has no Game handle). The music layer is `sparkle` of the `cozy-village` Music Style
   played by a `musicZone` over the camp. In the C# tests, `RoomFixture` loads an Open World Chunk
   only once a Player Character stands near it, so the tests tick until the bell exists, and they walk
-  in 2 m steps (`FixturePlayer.MoveTo` beyond the speed allowance, about 3.6 m per Tick, is
-  corrected). The offline TS tests run on the home Chunk only (TAE9025 and TAE9021 are warnings).
+  in 2 m steps (`FixturePlayer.MoveTo` walks in steps within the speed allowance, about 3.6 m per
+  Tick, by itself). The offline TS tests run on the home Chunk only (TAE9025 and TAE9021 are
+  warnings).
 
 ### 20.3 Template smoke and CI
 

@@ -27,8 +27,8 @@ public sealed class GardenRulesTests
 
     /// <summary>
     /// Walks <paramref name="player"/> to <paramref name="target"/> in 2 m steps half a second apart,
-    /// like a client would: the server refuses an owned update that moves faster than a Character can
-    /// (its speed check), so one big <see cref="FixturePlayer.MoveTo"/> would be corrected.
+    /// like a client would, so Room time passes on the way (<see cref="FixturePlayer.MoveTo"/> alone
+    /// also passes the server's speed check, but it takes only one Tick per step).
     /// </summary>
     private static void WalkTo(RoomFixture fixture, FixturePlayer player, Vector3d target)
     {

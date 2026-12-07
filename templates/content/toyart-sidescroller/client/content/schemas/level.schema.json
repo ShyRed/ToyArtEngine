@@ -3529,7 +3529,7 @@
         },
         "signal": {
           "type": "string",
-          "description": "\"\" or a Signal that must be on to spawn.",
+          "description": "\"\" or a Signal that must be on to spawn. Gates only offline Spawners; server Spawners ignore it.",
           "maxLength": 64
         },
         "startDelayS": {
@@ -8092,7 +8092,7 @@
         },
         "signal": {
           "type": "string",
-          "description": "\"\" or a Signal that must be on to spawn.",
+          "description": "\"\" or a Signal that must be on to spawn. Gates only offline Spawners; server Spawners ignore it.",
           "maxLength": 64
         },
         "startDelayS": {

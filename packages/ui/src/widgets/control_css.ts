@@ -30,6 +30,7 @@ ${O} .toy-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 ${O} .toy-tab[aria-selected="true"] { background: var(--toy-color-primary); color: var(--toy-color-on-primary); box-shadow: 0 var(--toy-depth, 4px) 0 var(--toy-color-primary-depth); }
 ${O} .toy-menu-list { align-items: stretch; }
 ${O} .toy-menu-list .toy-button { width: 100%; }
+${O} [data-toy-capturing] { cursor: pointer; border-radius: var(--toy-radius-m, 12px); outline: var(--toy-border-width, 3px) dashed var(--toy-color-primary); outline-offset: 2px; }
 ${O}[data-toy-reduce-motion="true"] .toy-toggle__thumb { transition: none; }
 `;
 

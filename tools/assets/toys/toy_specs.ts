@@ -1,6 +1,6 @@
 /**
  * Every file the procedural toy generator writes (M04 §11.6), as `TOY_SPECS`: raw GLB sources
- * (the importer compresses them), the Draco crate with its sidecar, the felt-dots PNG and the raw
+ * (the importer compresses them), the Draco crate with its sidecar, the felt-dots PNGs and the raw
  * source of the render test fixture. Paths are relative to the repository root.
  *
  * @module
@@ -39,6 +39,8 @@ export type ToySpec = MeshToySpec | ImageToySpec;
 const SANDBOX = "apps/sandbox/content/source";
 /** Source folder of the demo content. */
 const DEMO = "apps/demo/content/source";
+/** Source folder of the examples content. */
+const EXAMPLES = "apps/examples/content/source";
 
 /** Raw source of the render test fixture (the sandbox toy, byte-identical). */
 export const RENDER_FIXTURE_SOURCE = "packages/render/testdata/char-windup-toy.glb";
@@ -66,6 +68,7 @@ export const TOY_SPECS: readonly ToySpec[] = [
     sidecar: { asset: "mesh.prop-draco-crate", import: { compression: "keep" } },
   },
   { kind: "png", output: `${SANDBOX}/felt-dots.png`, image: () => feltDotsImage(256) },
+  { kind: "png", output: `${EXAMPLES}/felt-dots.png`, image: () => feltDotsImage(256) },
   {
     kind: "mesh",
     output: `${DEMO}/char-windup-player.glb`,

@@ -60,8 +60,9 @@ public static class Meadow
 
     /// <summary>
     /// Walks <paramref name="player"/> to <paramref name="target"/> in steps of at most 2 m per Tick,
-    /// as a client would: the server corrects a move faster than its speed limit (50 m/s with a
-    /// tolerance: about 3.6 m per Tick at 20 Hz) instead of accepting it.
+    /// as a client would (<see cref="FixturePlayer.MoveTo"/> also splits a long move into steps the
+    /// server's speed check accepts, about 3.6 m per Tick at 20 Hz; the shorter steps here give the
+    /// Room more Ticks to load the Chunks on the way).
     /// </summary>
     /// <param name="player">The Player.</param>
     /// <param name="target">Where the Player Character goes.</param>

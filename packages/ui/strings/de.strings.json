@@ -217,7 +217,7 @@
     "engine.openWorld.loadingHint": "Der Bereich vor dir lädt…",
     "engine.pause": "Pause",
     "engine.rebind.conflict": "{control} ist schon mit {action} belegt.",
-    "engine.rebind.waiting": "Taste drücken",
+    "engine.rebind.waiting": "Taste drücken oder für eine Maustaste auf das markierte Feld klicken",
     "engine.stepper.next": "Nächste Option",
     "engine.stepper.previous": "Vorherige Option",
     "engine.subtitles.sound": "[{text}]",

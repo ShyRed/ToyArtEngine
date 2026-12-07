@@ -121,7 +121,7 @@ delegation, Game Actions, events, Spawners and Flags behave as on a host.
 | `Join(name, rttMs)`                  | joins a Player and places their Character at the spawn point; the first opens the Room |
 | `Tick(n)`, `Advance(time)`           | steps the server; `NowMs` and `ServerTick` follow                                      |
 | `CallAsync(player, action, request)` | calls a Game Action and ticks until the answer; errors come back as `GameError`        |
-| `player.MoveTo(position)`            | moves the Character as an accepted owned update                                        |
+| `player.MoveTo(position)`            | walks the Character there in accepted steps (one Tick each)                            |
 | `player.Events(gameEvent)`           | the Game events that Player received                                                   |
 | `player.Owns(netId)`, `player.Owned` | what that Player simulates                                                             |
 | `Disconnect(player)`                 | leaves; what they simulated is handed over in that Tick                                |
@@ -131,10 +131,9 @@ delegation, Game Actions, events, Spawners and Flags behave as on a host.
 
 Three things behave as on a real host:
 
-- `player.MoveTo` passes the server's movement check. A move further than one Tick allows (about
-  3.6 m at 20 Hz) is corrected and the Character stays where it was, so walk in steps: the
-  top-down and Open World starters move 2 m per `MoveTo` with `Advance(TimeSpan.FromMilliseconds(500))`
-  between steps.
+- `player.MoveTo` passes the server's movement check: it walks in a straight line in steps within
+  one Tick's speed allowance (about 3.6 m at 20 Hz), one Tick per step, and throws
+  InvalidOperationException when the Room corrects a step.
 - An Open World Room loads a Chunk off-thread only once a Player Character stands near it. Tick
   until the Chunk's networked Entities exist (the Open World starter's `Meadow.cs` waits for its
   bell) before you use them.
