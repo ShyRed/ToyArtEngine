@@ -86,20 +86,20 @@ From the [M17 runtime API contract](../architecture/m17-runtime-api.md), confirm
 code and tests on the milestone branch (deviations are Implementation notes in the contract).
 Deferred parts follow contract §19.
 
-| Feature | Status                                                                                                                                                                                                                                                        |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| DIST-04 | Implemented (`ToyArtEngine.Protocol` with an explicit package id, checked with the other four by `tools/release/check_packages.ts` in CI and the release workflow)                                                                                            |
-| DIST-07 | Implemented (one `VersionPrefix`; `ENGINE_VERSION` stamped at pack time; the handshake refuses another engine version with TAE8978/TAE8123; `EngineVersionHandshakeTests.cs`, `realtime_client_test.ts`, `connection_screens_test.ts`, `rooms.e2e.ts`)        |
-| DIST-08 | Implemented (`release.yml`: tag check, build, test, pack, local smoke, staging feed, smoke from the feed, nuget.org for stable, GitHub release; `tools/release/*_test.ts`). The PR dry run passes in CI. Publishing runs on the first pushed tag (open issue) |
-| DIST-11 | Implemented (`CHANGELOG.md`, `docs/upgrading/`, `release:check` with TAE9712/TAE9713; data migrations run by themselves); codemods deferred until the first incompatible API change                                                                           |
-| SRV-23  | Implemented (base-template `Dockerfile` and `.dockerignore`; CI `template-docker`: size limit, `/healthz`, `/readyz`, an Account survives a container replacement on the volume)                                                                              |
-| SRV-26  | Implemented (`UseKestrelHttpsConfiguration`, `ToyArt:Hosting` forwarded headers with `KnownProxies`/`KnownNetworks`, optional HTTPS redirect; `ForwardedHeadersTests.cs`, `HttpsEndpointTests.cs`, the HTTPS run of `server:smoke`)                           |
-| DIST-13 | Implemented ([docs/deploy/](../deploy/README.md): single binary, Docker, LAN, backups, operations; LAN URLs in the log, `LanUrlLoggerTests.cs`); see the Verification record for which guides were followed                                                   |
-| SRV-18  | Implemented (`/api/admin` status, Prometheus metrics, Rooms, kick, broadcast as Server Notices with `GameRoom.onNotice` and toasts; `AdminRoomsTests.cs`, `AdminOpenWorldRoomsTests.cs`, `MetricsTextTests.cs`, `game_room_test.ts`)                          |
-| SRV-24  | Implemented (`VACUUM INTO` snapshots with shared blobs, every 6 h keep 7, `RestoreFrom` into a fresh server; `BackupRestoreTests.cs`, `BackupServiceTests.cs`, `BackupRestoreGuardTests.cs`)                                                                  |
-| SRV-33  | Implemented (Project Archives, merge or replace, validated before writing; `ProjectArchiveTests.cs`, `ProjectArchiveValidationTests.cs`, `ProjectArchiveImportGuardTests.cs`, the `editor-server` e2e case)                                                   |
-| SEC-14  | Implemented (admin role or Admin API Key, `Admin:Enabled`, `Admin:Port` by local port, unknown-looking 404s; `AdminProtectionTests.cs`, `AdminPortTests.cs`)                                                                                                  |
-| SEC-16  | Implemented (`audit_log`, migration 0007, `GET /api/admin/audit`, 90-day pruning; `AuditLogTests.cs`)                                                                                                                                                         |
+| Feature | Status                                                                                                                                                                                                                                                                                                                                            |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DIST-04 | Implemented (`ToyArtEngine.Protocol` with an explicit package id, checked with the other four by `tools/release/check_packages.ts` in CI and the release workflow)                                                                                                                                                                                |
+| DIST-07 | Implemented (one `VersionPrefix`; `ENGINE_VERSION` stamped at pack time; the handshake refuses another engine version with TAE8978/TAE8123; `EngineVersionHandshakeTests.cs`, `realtime_client_test.ts`, `connection_screens_test.ts`, `rooms.e2e.ts`)                                                                                            |
+| DIST-08 | Implemented (`release.yml`: tag check, build, test, pack, local smoke, staging feed, smoke from the feed, nuget.org for stable, GitHub release; `tools/release/*_test.ts`). The PR dry run passes in CI. The first tag, `v0.1.0-preview.1`, published to the staging feed (see the Verification record); nuget.org waits for the first stable tag |
+| DIST-11 | Implemented (`CHANGELOG.md`, `docs/upgrading/`, `release:check` with TAE9712/TAE9713; data migrations run by themselves); codemods deferred until the first incompatible API change                                                                                                                                                               |
+| SRV-23  | Implemented (base-template `Dockerfile` and `.dockerignore`; CI `template-docker`: size limit, `/healthz`, `/readyz`, an Account survives a container replacement on the volume)                                                                                                                                                                  |
+| SRV-26  | Implemented (`UseKestrelHttpsConfiguration`, `ToyArt:Hosting` forwarded headers with `KnownProxies`/`KnownNetworks`, optional HTTPS redirect; `ForwardedHeadersTests.cs`, `HttpsEndpointTests.cs`, the HTTPS run of `server:smoke`)                                                                                                               |
+| DIST-13 | Implemented ([docs/deploy/](../deploy/README.md): single binary, Docker, LAN, backups, operations; LAN URLs in the log, `LanUrlLoggerTests.cs`); see the Verification record for which guides were followed                                                                                                                                       |
+| SRV-18  | Implemented (`/api/admin` status, Prometheus metrics, Rooms, kick, broadcast as Server Notices with `GameRoom.onNotice` and toasts; `AdminRoomsTests.cs`, `AdminOpenWorldRoomsTests.cs`, `MetricsTextTests.cs`, `game_room_test.ts`)                                                                                                              |
+| SRV-24  | Implemented (`VACUUM INTO` snapshots with shared blobs, every 6 h keep 7, `RestoreFrom` into a fresh server; `BackupRestoreTests.cs`, `BackupServiceTests.cs`, `BackupRestoreGuardTests.cs`)                                                                                                                                                      |
+| SRV-33  | Implemented (Project Archives, merge or replace, validated before writing; `ProjectArchiveTests.cs`, `ProjectArchiveValidationTests.cs`, `ProjectArchiveImportGuardTests.cs`, the `editor-server` e2e case)                                                                                                                                       |
+| SEC-14  | Implemented (admin role or Admin API Key, `Admin:Enabled`, `Admin:Port` by local port, unknown-looking 404s; `AdminProtectionTests.cs`, `AdminPortTests.cs`)                                                                                                                                                                                      |
+| SEC-16  | Implemented (`audit_log`, migration 0007, `GET /api/admin/audit`, 90-day pruning; `AuditLogTests.cs`)                                                                                                                                                                                                                                             |
 
 ## Verification record
 
@@ -120,15 +120,21 @@ On the milestone branch, 2026-12-07, on Windows 11:
 - The LAN guide was followed on this machine in Development (the `LAN URL` line, health checks on
   the LAN address); the result and what was not tried are in [lan.md](../deploy/lan.md#tested).
 
+The first release, after the merge: the tag `v0.1.0-preview.1` on 2026-12-07 (release pull request
+#34) ran `release.yml` green from end to end. It checked the tag and the changelog section, built,
+tested and packed the five packages, passed the template smoke test from the packed files, pushed
+them to the GitHub Packages staging feed, installed the template and the packages from that feed
+into a clean folder and passed the template smoke test again, and created the GitHub pre-release
+with the five `.nupkg` files; nuget.org was skipped, as for every pre-release. That covers the
+first exit criterion.
+
 ## Open issues
 
-- Nothing has been published yet. The first pushed tag (`v0.1.0-preview.1`) runs the staging part
-  of the exit criterion. nuget.org is set up for Trusted Publishing (ADR 0116): a policy for
-  `ToyArtEngine.*` trusts `release.yml` in the `release` environment, so no API key is stored;
-  the first stable tag is its first real use.
+- nuget.org has not received a version yet. It is set up for Trusted Publishing (ADR 0116): a
+  policy for `ToyArtEngine.*` trusts `release.yml` in the `release` environment, so no API key is
+  stored; the first stable tag is its first real use.
 - The single-binary (VPS) and Docker guides have not been followed on a clean VM, nor the LAN
-  guide with a second device; the Docker steps
-  are covered by `template-docker` in CI. The Prometheus scrape config in `operations.md` has not
+  guide with a second device; the Docker steps are covered by `template-docker` in CI. The Prometheus scrape config in `operations.md` has not
   been run against a real Prometheus.
 - Production over plain-HTTP LAN drops the `Secure` refresh cookie, so a reload signs Players out
   (documented in `lan.md`; HTTPS is the fix).
