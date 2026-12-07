@@ -122,7 +122,7 @@ internal sealed partial class Room
             return;
         }
 
-        // The phase mapping of M18 §5.4 (docs/architecture/m18-notes/s.md): each hook runs in one phase.
+        // The phase mapping of M18 §5.4 (docs/architecture/m18-runtime-api.md): each hook runs in one phase.
         var profiler = TickProfiler;
         profiler.BeginTick(RoomTickPhase.Messages);
         CurrentTimeMs = serverTimeMs;
