@@ -41,7 +41,8 @@ Deno.test({
         );
       }
       const assist = game.targetAssist as TargetAssistState;
-      assist.alwaysOn = true;
+      // The aim assist setting owns `alwaysOn` (M18 §3), so the gate turns it on there.
+      game.settings.update({ accessibility: { aimAssist: true } });
       assist.view = {
         projectEntity(_entity, _offset, out) {
           out.x = 402;

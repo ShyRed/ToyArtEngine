@@ -74,13 +74,14 @@ function serverMeanMs(value: unknown): number | undefined {
 }
 
 /**
- * Means of the server bench JSON. Accepted shapes (the bench project's output; stream S fixes
- * which): `{ benches: [{ id | name, meanMs | meanUs | mean + unit }] }`, or a record of id to value
- * at the top level or under `benchmarks` / `results`, where a value is milliseconds or an object
- * like the array entries.
+ * Means of the server bench JSON. The bench project writes a top-level array
+ * `[{ id, meanMs }]`; also accepted: `{ benches: [{ id | name, meanMs | meanUs | mean + unit }] }`,
+ * or a record of id to value at the top level or under `benchmarks` / `results`, where a value is
+ * milliseconds or an object like the array entries.
  */
 export function parseServerBench(text: string): BenchMeans {
-  const json = JSON.parse(text) as Record<string, unknown>;
+  const parsed = JSON.parse(text) as unknown;
+  const json = (Array.isArray(parsed) ? { benches: parsed } : parsed) as Record<string, unknown>;
   const means: BenchMeans = new Map();
   const add = (id: unknown, value: unknown) => {
     const mean = serverMeanMs(value);

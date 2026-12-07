@@ -8,7 +8,8 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError, PERSPECTIVES } from "@toyart/core";
 import { DEFAULT_TOUCH_LAYOUTS } from "./default_touch_layouts.ts";
-import { type TouchControlDefinition, validateTouchLayout } from "./touch_layout.ts";
+import type { TouchControlDefinition } from "./touch_layout.ts";
+import { validateTouchLayout } from "./touch_layout_validate.ts";
 
 function problemsOf(layout: unknown): string[] {
   const error = assertThrows(() => validateTouchLayout(layout, "layout"));

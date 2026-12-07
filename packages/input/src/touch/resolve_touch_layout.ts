@@ -23,8 +23,8 @@ import {
   type TouchLayoutDefinition,
   type TouchLayoutSettings,
   type TouchRegion,
-  validateTouchLayout,
 } from "./touch_layout.ts";
+import { validateTouchLayout } from "./touch_layout_validate.ts";
 
 /** Default stick diameter in rem at scale 1. */
 export const STICK_SIZE_REM = 7.5;

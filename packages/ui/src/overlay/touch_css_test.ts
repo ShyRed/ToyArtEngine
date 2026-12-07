@@ -11,7 +11,7 @@ import { createTestUi } from "../testing/ui_test_kit.ts";
 import { mountTouchCss, touchCssLoaded } from "./mount_touch_css.ts";
 import { TOUCH_CSS } from "./touch_css.ts";
 
-Deno.test("TOUCH_CSS: the §12.5 classes, theme colours, safe area and per-control variables", () => {
+Deno.test("TOUCH_CSS: the §12.5 classes and theme colours; geometry stays the runtime's", () => {
   for (
     const name of [
       ".toy-touch ",
@@ -25,22 +25,21 @@ Deno.test("TOUCH_CSS: the §12.5 classes, theme colours, safe area and per-contr
   }
   for (
     const variable of [
-      "--toy-touch-size",
-      "--toy-touch-opacity",
-      "--toy-touch-x",
-      "--toy-touch-y",
       "--toy-color-panel",
       "--toy-color-primary",
       "--toy-color-on-primary",
       "--toy-border-width",
-      "--toy-safe-left",
-      "--toy-safe-bottom",
+      "--toy-text-scale",
     ]
   ) {
     assert(TOUCH_CSS.includes(`var(${variable}`), variable);
   }
   assert(TOUCH_CSS.includes("touch-action: none"));
-  assert(TOUCH_CSS.includes('[data-toy-reduce-motion="true"] .toy-touch-button[data-toy-pressed'));
+  assert(TOUCH_CSS.includes('[data-toy-reduce-motion="true"] .toy-touch-button[data-toy-active'));
+  // The runtime writes position, size and the knob offset inline (a CSS translate would add to it).
+  for (const property of ["left:", "top:", "translate:", "width:", "height:", "opacity:"]) {
+    assert(!TOUCH_CSS.includes(` ${property}`), property);
+  }
   for (const line of TOUCH_CSS.split("\n").filter((text) => text.trim().length > 0)) {
     assert(line.startsWith("[data-toyart-overlay]") || !line.includes("{"), line);
   }

@@ -79,6 +79,15 @@ Deno.test("parseServerBench: array or record shapes, units converted to ms, ids 
     benchmarks: { "server/calibration": 2, "server/critical.chunk": { meanUs: 9000 } },
   }));
   assertEquals([...fromRecord], [[SERVER_CALIBRATION_ID, 2], ["server/critical.chunk", 9]]);
+  // The shape ToyArtEngine.Server.Bench writes with --json.
+  const fromBenchProject = parseServerBench(JSON.stringify([
+    { id: "server/calibration", meanMs: 3.5 },
+    { id: "server/room.openWorld.tick64", meanMs: 0.7 },
+  ]));
+  assertEquals([...fromBenchProject], [[SERVER_CALIBRATION_ID, 3.5], [
+    "server/room.openWorld.tick64",
+    0.7,
+  ]]);
 });
 
 Deno.test("calibratedRatios divides by the calibration of the same kind and skips the calibrations", () => {

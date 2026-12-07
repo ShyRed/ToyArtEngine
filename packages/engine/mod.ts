@@ -1061,7 +1061,7 @@ export type {
   TouchLayoutDefinition,
   TouchLayoutSettings,
 } from "@toyart/input";
-export { DEFAULT_TOUCH_LAYOUTS, validateTouchLayout } from "@toyart/input";
+export { DEFAULT_TOUCH_LAYOUTS } from "@toyart/input";
 export type { ColorVisionMode } from "@toyart/style";
 export { COLOR_VISION_MODES } from "@toyart/style";
 export type { PhysicsAssists } from "@toyart/physics";

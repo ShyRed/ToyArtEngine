@@ -185,7 +185,7 @@ export interface SoakSamplerOptions {
 export class SoakSampler {
   readonly #options: SoakSamplerOptions;
   readonly #samples: SoakSample[] = [];
-  #timer: number | null = null;
+  #timer: ReturnType<typeof setInterval> | null = null;
   #pending: Promise<void> = Promise.resolve();
   #errors: string[] = [];
 

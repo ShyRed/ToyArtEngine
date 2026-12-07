@@ -344,3 +344,15 @@ Deno.test("an update before attach is applied when the store attaches", () => {
   assertEquals(fake.calls.length, before);
   store.dispose();
 });
+
+Deno.test("a partial input.touchLayout patch merges field by field (M18 §3)", () => {
+  const store = createSettingsStore({ storage: memorySettingsStorage(), key: KEY });
+  store.update({ input: { touchLayout: { opacity: 0.5 } } });
+  store.update({ input: { touchLayout: { mirrored: true } } });
+  assertEquals(store.value.input.touchLayout, {
+    ...DEFAULT_SETTINGS.input.touchLayout,
+    opacity: 0.5,
+    mirrored: true,
+  });
+  assertEquals(store.value.input.bindings, DEFAULT_SETTINGS.input.bindings);
+});

@@ -87,7 +87,7 @@ export class SoakBot {
   readonly #transform: NetTransform = { chunkX: 0, chunkZ: 0, x: 0, y: 0, z: 0, rotation: 0 };
   #client: RealtimeClient | null = null;
   #path: BotPath | null = null;
-  #timer: number | null = null;
+  #timer: ReturnType<typeof setInterval> | null = null;
   #lastStepMs = 0;
   #clientSeq = 0;
   #placed = false;

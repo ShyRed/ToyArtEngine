@@ -50,6 +50,7 @@ import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
 import { FrameRateController } from "./frame_rate/frame_rate_controller.ts";
 import { DisplayRateEstimator } from "./frame_rate/display_rate_estimator.ts";
 import { installTouchGlue, type TouchGlue } from "./touch/touch_lazy.ts";
+import { attachRenderEngineSeams } from "./glue/render_engine_seams.ts";
 
 const engineLog = getLogger("engine");
 
@@ -83,6 +84,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   /** The container's window: keyboard target and home of window.__toyart. */
   #view: Window | null = null;
   #detachDevices: (() => void) | null = null;
+  /** M18 §5.3, §9.2: the profiler and the recovery-failed dialog on the renderer's seams. */
+  #detachRenderSeams: (() => void) | null = null;
   /** The lazy touch controls (M18 §12.3). */
   #touchGlue: TouchGlue | null = null;
   #frameRequest: number | null = null;
@@ -256,6 +259,14 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         : undefined,
     });
 
+    // M18 §5.3, §9.2: GPU frame times reach the profiler; a recovery that gave up shows Reload.
+    this.#detachRenderSeams = attachRenderEngineSeams({
+      seams: this.renderer.engineSeams,
+      profiler: this.simulation.profiler,
+      ui: this.ui,
+      reload: () => view.location.reload(),
+    });
+
     // M18 §12.3: touch controls load lazily once they become visible; §12.6: sticky aim projects
     // Assist Targets through the renderer.
     this.#touchGlue = installTouchGlue({
@@ -413,6 +424,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#devKeys = null;
     this.#touchGlue?.dispose();
     this.#touchGlue = null;
+    this.#detachRenderSeams?.();
+    this.#detachRenderSeams = null;
     this.targetAssist.view = null;
     this.#detachDevices?.();
     this.#detachDevices = null;

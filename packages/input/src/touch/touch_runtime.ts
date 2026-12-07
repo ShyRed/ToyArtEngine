@@ -270,6 +270,7 @@ function wireControl(
     if (!input.isButtonDown(binding)) fingers.clear();
     fingers.add(pointer.pointerId);
     input.setButton(binding, true);
+    element.setAttribute("data-toy-active", "true"); // the press style (ui's touch_css.ts)
     options.onButtonPress?.();
   };
   const moveStick = (pointer: ControlPointerEvent): void => {
@@ -299,7 +300,10 @@ function wireControl(
     if (control.kind === "stick") {
       input.setVector("Touch.Stick", 0, 0);
       view.setStick(index, null, 0, 0);
-    } else if (binding !== null) input.setButton(binding, false);
+    } else if (binding !== null) {
+      input.setButton(binding, false);
+      element.setAttribute("data-toy-active", "false");
+    }
   };
   const onContextMenu = (event: Event): void => event.preventDefault();
   element.addEventListener("pointerdown", onDown);
@@ -318,6 +322,7 @@ function wireControl(
     const held = fingers.size > 0;
     fingers.clear();
     if (binding !== null && held) input.setButton(binding, false);
+    if (control.kind === "button") element.setAttribute("data-toy-active", "false");
     if (control.kind === "stick" && held) input.setVector("Touch.Stick", 0, 0);
   };
 }

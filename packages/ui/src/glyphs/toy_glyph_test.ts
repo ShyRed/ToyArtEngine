@@ -127,7 +127,7 @@ Deno.test("on touch a target without a Touch Binding hides silently", () => {
   const logs = captureLogs();
   const element = glyphElement(document!);
   ui.mount("bottom", element);
-  bindGlyph(ui, element, attributes({ action: "pause", device: "touch" }));
+  bindGlyph(ui, element, attributes({ action: "dash", device: "touch" }));
   game.step(1);
   logs.dispose();
   assertEquals(codes(logs.records), []);

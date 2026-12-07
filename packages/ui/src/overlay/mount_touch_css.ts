@@ -14,7 +14,7 @@ import type { UiRuntime } from "../ui_runtime.ts";
  * is not attached, or when the rules were already there). The element is in place at once; its
  * text arrives when the rules module has loaded ({@link touchCssLoaded}).
  */
-export function mountTouchCss(ui: UiRuntime): () => void {
+export function mountTouchCss(ui: Pick<UiRuntime, "document" | "layer">): () => void {
   const document = ui.document;
   const root = ui.layer("touch")?.parentElement ?? null;
   if (document === null || root === null) return () => {};

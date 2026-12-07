@@ -130,3 +130,47 @@ Deno.test("edit: editing mode reports selections and drags until end()", async (
     t.game.stop();
   }
 });
+
+Deno.test("loading the runtime mounts the touch style sheet once; dispose removes it", async () => {
+  const game = kitGame([], { input: { touchControls: "on" } });
+  const styles: { attribute: string; removed: boolean }[] = [];
+  const root = {
+    querySelector: () => (styles.some((style) => !style.removed) ? {} : null),
+    append: () => {},
+  };
+  const document = {
+    createElement: () => {
+      const style = {
+        attribute: "",
+        removed: false,
+        textContent: "",
+        setAttribute: (name: string) => void (style.attribute = name),
+        remove: () => void (style.removed = true),
+      };
+      styles.push(style);
+      return style;
+    },
+  };
+  const glue = installTouchGlue({
+    world: game.world,
+    canvas: new FakeCanvas() as unknown as HTMLElement,
+    layer: fakeOverlay() as unknown as HTMLElement,
+    settings: game.settings,
+    ui: {
+      localization: game.ui.localization,
+      document: document as unknown as Document,
+      layer: () => ({ parentElement: root }) as unknown as HTMLElement,
+    },
+    renderer: { pick: () => null },
+    haptics: null,
+    isTouchDevice: false,
+  });
+  try {
+    await glue.load();
+    assertEquals(styles.map((style) => style.attribute), ["data-toyart-touch"]);
+  } finally {
+    glue.dispose();
+    game.stop();
+  }
+  assertEquals(styles[0].removed, true);
+});

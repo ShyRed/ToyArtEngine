@@ -19,7 +19,7 @@ import { getLogger, isToyArtError, type World } from "@toyart/core";
 import { type Haptics, type InputOptions, touchControlsVisible } from "@toyart/input";
 import type { TouchRuntime } from "@toyart/input/touch";
 import type { Renderer } from "@toyart/render";
-import type { UiRuntime } from "@toyart/ui";
+import { mountTouchCss, type UiRuntime } from "@toyart/ui";
 import type { SettingsStore } from "../settings/settings_store.ts";
 import { emitTouchTapped } from "./tap_to_interact.ts";
 
@@ -33,7 +33,8 @@ export interface TouchGlueHost {
   /** The Overlay's `touch` layer. */
   readonly layer: HTMLElement;
   readonly settings: SettingsStore;
-  readonly ui: Pick<UiRuntime, "localization">;
+  /** Labels (String Tables) and the Overlay the touch style sheet goes into (M18 §12.5). */
+  readonly ui: Pick<UiRuntime, "localization" | "document" | "layer">;
   readonly renderer: Pick<Renderer, "pick"> | null;
   readonly haptics: Pick<Haptics, "supported" | "intensity" | "play"> | null;
   /** `matchMedia("(pointer: coarse)").matches`. */
@@ -83,6 +84,7 @@ export function installTouchGlue(host: TouchGlueHost): TouchGlue {
   let disposed = false;
   let editHandlers: TouchEditHandlers | null = null;
   let stopSettings = () => {};
+  let removeCss = () => {};
 
   const attach = async (): Promise<TouchRuntime | null> => {
     const touch = await (host.load ?? (() => import("@toyart/input/touch")))();
@@ -94,6 +96,7 @@ export function installTouchGlue(host: TouchGlueHost): TouchGlue {
       logFailure(error); // TAE3021: the default layouts stand in
       layouts = touch.resolveTouchLayouts(undefined);
     }
+    removeCss = mountTouchCss(host.ui);
     const perspective = world.resource("perspective");
     let touchLayout = host.settings.value.input.touchLayout;
     const attached = touch.attachTouchRuntime(input, host.layer, {
@@ -164,6 +167,7 @@ export function installTouchGlue(host: TouchGlueHost): TouchGlue {
       disposed = true;
       host.canvas.removeEventListener("pointerdown", onFirstTouch);
       stopSettings();
+      removeCss();
       runtime?.detach();
       runtime = null;
       glues.delete(world);

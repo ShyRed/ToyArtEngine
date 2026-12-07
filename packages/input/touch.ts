@@ -24,6 +24,8 @@ export {
   resolveTouchLayouts,
   STICK_SIZE_REM,
 } from "./src/touch/resolve_touch_layout.ts";
+/** TAE3021 (M18 §12.2): lazy with the runtime, so the eager bundle does not carry the check. */
+export { validateTouchLayout } from "./src/touch/touch_layout_validate.ts";
 export {
   SWIPE_MAX_SECONDS,
   SWIPE_MIN_PX,

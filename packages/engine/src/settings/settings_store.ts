@@ -109,8 +109,8 @@ export interface SettingsStoreOptions {
 }
 
 /**
- * Merges `patch` over `base` (objects key by key, `audio.volumes` Bus by Bus; records, arrays and
- * scalars replace; null removes).
+ * Merges `patch` over `base` (objects key by key, `audio.volumes` Bus by Bus and
+ * `input.touchLayout` field by field; records, arrays and scalars replace; null removes).
  */
 function merge(base: Readonly<SettingsDocument>, patch: SettingsPatch): Record<string, unknown> {
   const next: Record<string, unknown> = { ...base };
@@ -126,9 +126,16 @@ function merge(base: Readonly<SettingsDocument>, patch: SettingsPatch): Record<s
           ? { ...base.audio.volumes, ...volumes }
           : (volumes ?? base.audio.volumes),
       };
-    } else if (
-      (key === "input" || key === "accessibility" || key === "graphics") && isObject(value)
-    ) {
+    } else if (key === "input" && isObject(value)) {
+      const touchLayout = (value as { readonly touchLayout?: unknown }).touchLayout;
+      next.input = {
+        ...base.input,
+        ...value,
+        touchLayout: isObject(touchLayout)
+          ? { ...base.input.touchLayout, ...touchLayout }
+          : (touchLayout ?? base.input.touchLayout),
+      };
+    } else if ((key === "accessibility" || key === "graphics") && isObject(value)) {
       next[key] = { ...(base[key] as object), ...(value as object) };
     } else next[key] = value;
   }

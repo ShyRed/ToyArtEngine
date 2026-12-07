@@ -55,7 +55,6 @@ export {
   TOUCH_SETTING_STEP,
   TOUCH_SIZE_REM_MAX,
   TOUCH_SIZE_REM_MIN,
-  validateTouchLayout,
 } from "./src/touch/touch_layout.ts";
 export { DEFAULT_TOUCH_LAYOUTS } from "./src/touch/default_touch_layouts.ts";
 export {

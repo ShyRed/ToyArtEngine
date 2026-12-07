@@ -577,7 +577,7 @@ defineSystem({
   work stayed at or below 40 % of the frame budget
 - Fix: none needed; set `renderer.autoQuality = false` or a fixed `quality` to keep the preset.
   (The contract's table named this code TAE2015, which M04 already gave "Several renderables";
-  see `docs/architecture/m18-notes/seed.md`.)
+  see the implementation note in `docs/architecture/m18-runtime-api.md` §8.3.)
 
 <a id="tae3001"></a>
 
