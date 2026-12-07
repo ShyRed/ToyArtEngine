@@ -925,6 +925,12 @@ github-release (needs verify-staging and, for stable, publish-nuget; contents: w
                                 gh release create <tag> --notes-file release-notes.md [--prerelease] packages/*.nupkg
 ```
 
+Implementation note (after M17, ADR 0116): `publish-nuget` uses nuget.org Trusted Publishing
+instead of the `NUGET_API_KEY` secret. The job has `permissions: id-token: write`, calls
+`NuGet/login@v1` with the package owner's nuget.org profile name right before the push, and
+pushes with the one-hour key it returns. The nuget.org policy for `ToyArtEngine.*` names this
+repository, `release.yml` and the environment `release`.
+
 Implementation note (review): the dry run also triggers on `tools/template/**`, the template and
 Client csproj files and `Directory.Build.props`. Only a suffixed pack runs
 `_ToyArtWriteVersionedTemplateConfigs` and `_ToyArtWriteVersionedEngineVersion` (ci.yml packs

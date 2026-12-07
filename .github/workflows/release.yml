@@ -6,7 +6,7 @@
 #   smoke-local    - QA-15 against the packed files (template:smoke --mode run --packages)
 #   publish        - push to the staging feed (GitHub Packages of the repository owner)
 #   verify-staging - install from the staging feed into a clean folder and run QA-15 again
-#   publish-nuget  - stable versions only: push to nuget.org (secret NUGET_API_KEY)
+#   publish-nuget  - stable versions only: push to nuget.org with Trusted Publishing (ADR 0116)
 #   github-release - the GitHub release with the notes and the packages
 # A pull request that changes this file, tools/release/, tools/template/ or the csproj files with
 # the pre-release pack targets (the template package's versioned template.json files, the Client
@@ -225,7 +225,11 @@ jobs:
     if: github.ref_type == 'tag' && needs.prepare.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Trusted Publishing (ADR 0116): the nuget.org policy for ToyArtEngine.* accepts an OIDC token
+    # from this workflow file in the environment "release" and returns an API key valid for 1 hour.
     environment: release
+    permissions:
+      id-token: write
     steps:
       - uses: actions/setup-dotnet@v6
         with:
@@ -237,14 +241,17 @@ jobs:
           name: packages
           path: packages
 
+      - name: NuGet login (OIDC token for a short-lived API key)
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          # The nuget.org profile name of the package owner (public on every package page).
+          user: ShyRed
+
       - name: dotnet nuget push (nuget.org)
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          if [ -z "$NUGET_API_KEY" ]; then
-            echo "::error::The secret NUGET_API_KEY is not set: add a nuget.org API key for the ToyArtEngine.* packages to the release environment."
-            exit 1
-          fi
           dotnet nuget push "packages/*.nupkg" --source https://api.nuget.org/v3/index.json \
             --api-key "$NUGET_API_KEY" --skip-duplicate
 

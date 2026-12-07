@@ -1,6 +1,6 @@
 # 0110. Tag-triggered releases: pre-releases to a staging feed, stable versions to nuget.org
 
-- Status: Accepted
+- Status: Accepted (nuget.org credential superseded by [0116](0116-trusted-publishing-to-nuget-org.md))
 - Date: 2026-12-07
 
 ## Context
