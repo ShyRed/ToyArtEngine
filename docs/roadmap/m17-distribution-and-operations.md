@@ -123,8 +123,9 @@ On the milestone branch, 2026-12-07, on Windows 11:
 ## Open issues
 
 - Nothing has been published yet. The first pushed tag (`v0.1.0-preview.1`) runs the staging part
-  of the exit criterion; nuget.org also needs the `release` environment with `NUGET_API_KEY` and
-  the `ToyArtEngine.*` prefix reserved.
+  of the exit criterion. nuget.org is set up for Trusted Publishing (ADR 0116): a policy for
+  `ToyArtEngine.*` trusts `release.yml` in the `release` environment, so no API key is stored;
+  the first stable tag is its first real use.
 - The single-binary (VPS) and Docker guides have not been followed on a clean VM, nor the LAN
   guide with a second device; the Docker steps
   are covered by `template-docker` in CI. The Prometheus scrape config in `operations.md` has not

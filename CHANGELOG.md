@@ -44,7 +44,8 @@ practice tag is `v0.1.0-preview.1`.
   four Players with a Group Camera (M20).
 - **Releases (M17):** a `vX.Y.Z[-pre]` tag builds, tests and packs the five packages once,
   smoke-tests a generated Game against them, publishes them to a staging feed and, for stable
-  versions, to nuget.org (ADR 0110).
+  versions, to nuget.org through Trusted Publishing, with no stored API key (ADR 0110, ADR
+  0116).
 - **Engine version (M17):** the TypeScript engine knows its version (`ENGINE_VERSION` in
   `@toyart/engine`), and the handshake refuses a client whose engine version differs from the
   server's with an upgrade message (ADR 0111).

@@ -64,8 +64,9 @@ needs the platform's C++ toolchain (on Windows the Visual Studio C++ workload); 
 - **The tag starts `.github/workflows/release.yml`** (ADR 0110): it checks the tag against
   `VersionPrefix` (TAE9711), builds, tests and packs once, smoke-tests a generated Game from the
   packed files, publishes to the staging feed (GitHub Packages), installs from there into a clean
-  folder and smoke-tests again, pushes a stable version to nuget.org (secret `NUGET_API_KEY`, in
-  the `release` environment) and creates the GitHub release with the changelog section as notes.
+  folder and smoke-tests again, pushes a stable version to nuget.org (Trusted Publishing, no
+  stored key: the nuget.org policy trusts this workflow in the `release` environment, ADR 0116)
+  and creates the GitHub release with the changelog section as notes.
   A pull request that changes the workflow, `tools/release/`, `tools/template/`,
   `Directory.Build.props` or the template or Client csproj (their pre-release pack targets) runs
   the first three jobs as a dry run.
