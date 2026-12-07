@@ -46,7 +46,7 @@ internal sealed partial class Room
                 member.JoinedAtMs,
                 member.RttMs))
             .ToArray();
-        return new AdminRoomSnapshot(Id, HostsOpenWorld, Level, IsPrivate, JoinCode, MaxPlayers, CreatedAt, Responding: true, _members.Count, members);
+        return new AdminRoomSnapshot(Id, HostsOpenWorld, Level, IsPrivate, JoinCode, MaxPlayers, CreatedAt, Responding: true, _members.Count, members, TickProfiler.Summarize());
     }
 
     /// <summary>

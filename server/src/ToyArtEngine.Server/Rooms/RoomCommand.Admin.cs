@@ -1,3 +1,5 @@
+using ToyArtEngine.Server.Diagnostics;
+
 namespace ToyArtEngine.Server.Rooms;
 
 /// <summary>
@@ -27,6 +29,7 @@ internal sealed record AdminKickCommand(int PlayerId, string? Reason, TaskComple
 /// <param name="Responding">False when it did not answer in time.</param>
 /// <param name="PlayerCount">Its members (guest seats included); the reserved seats when it did not answer.</param>
 /// <param name="Members">Its primary members; empty when it did not answer.</param>
+/// <param name="TickProfile">Its Tick and Tick phase timings over the last Ticks (M18 §5.4); null when it did not answer.</param>
 internal sealed record AdminRoomSnapshot(
     string RoomId,
     bool OpenWorld,
@@ -37,7 +40,8 @@ internal sealed record AdminRoomSnapshot(
     DateTimeOffset CreatedAt,
     bool Responding,
     int PlayerCount,
-    IReadOnlyList<AdminMemberSnapshot> Members);
+    IReadOnlyList<AdminMemberSnapshot> Members,
+    RoomTickProfile? TickProfile = null);
 
 /// <summary>One primary member of a Room.</summary>
 /// <param name="PlayerId">The Player id.</param>

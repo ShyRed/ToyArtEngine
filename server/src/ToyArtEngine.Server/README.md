@@ -612,38 +612,39 @@ logged. Logs are JSON console lines outside Development
 `ToyArtMetrics` owns the meter **`ToyArtEngine`** (`ToyArtMetrics.MeterName`). Instrument names are
 API:
 
-| Instrument                          | Kind           | Tags                                                                              |
-| ----------------------------------- | -------------- | --------------------------------------------------------------------------------- |
-| `toyart.accounts.created`           | counter        | `kind`: `guest`, `registered`                                                     |
-| `toyart.auth.signins`               | counter        | `provider`; `result`: `success`, `failure`, `locked`                              |
-| `toyart.auth.refreshes`             | counter        | `result`: `rotated`, `rejected`, `reused`                                         |
-| `toyart.uploads.bytes`              | counter        |                                                                                   |
-| `toyart.uploads.rejected`           | counter        | `code`                                                                            |
-| `toyart.documents.saved`            | counter        | `mode`: `files`, `database`                                                       |
-| `toyart.storage.migration.duration` | histogram (ms) |                                                                                   |
-| `toyart.realtime.connections`       | up-down        |                                                                                   |
-| `toyart.realtime.messages`          | counter        | `direction`: `in`, `out`; `type`: the message name                                |
-| `toyart.realtime.bytes`             | counter        | `direction`, `type`                                                               |
-| `toyart.realtime.rejected`          | counter        | `reason`: `tooLarge`, `malformed`, `notOwner`, `rateLimited`, `componentTooLarge` |
-| `toyart.realtime.corrections`       | counter        | `reason`: `speed`, `teleport`, `outOfBounds`                                      |
-| `toyart.rooms.open`                 | up-down        |                                                                                   |
-| `toyart.room.tick.duration`         | histogram (ms) |                                                                                   |
-| `toyart.room.tick.late`             | counter        | schedule resets after a Room fell 5 periods behind                                |
-| `toyart.gameplay.actions`           | counter        | `action`; `outcome`                                                               |
-| `toyart.gameplay.action.duration`   | histogram (ms) | from request to result                                                            |
-| `toyart.realtime.ownership`         | counter        | `outcome`                                                                         |
-| `toyart.realtime.delegations`       | counter        | Delegated Entities assigned to a Player                                           |
-| `toyart.realtime.entity_messages`   | counter        | `outcome`                                                                         |
-| `toyart.realtime.interest.relevant` | histogram      | relevant Entities per member and Tick                                             |
-| `toyart.persistence.flush.duration` | histogram (ms) | one committed batch                                                               |
-| `toyart.persistence.batches`        | counter        | committed batches                                                                 |
-| `toyart.persistence.failures`       | counter        | failed batch writes                                                               |
-| `toyart.rooms.active`               | gauge          | `kind`: `room`, `openWorld`                                                       |
-| `toyart.players.online`             | gauge          | Players with a live connection, guest seats included                              |
-| `toyart.connections.open`           | gauge          | open realtime connections                                                         |
-| `toyart.backups`                    | counter        | `result`: `success`, `failure`; `trigger`: `scheduled`, `admin`                   |
-| `toyart.backup.duration`            | histogram (ms) | one backup                                                                        |
-| `toyart.audit.entries`              | counter        | `action`                                                                          |
+| Instrument                          | Kind           | Tags                                                                                          |
+| ----------------------------------- | -------------- | --------------------------------------------------------------------------------------------- |
+| `toyart.accounts.created`           | counter        | `kind`: `guest`, `registered`                                                                 |
+| `toyart.auth.signins`               | counter        | `provider`; `result`: `success`, `failure`, `locked`                                          |
+| `toyart.auth.refreshes`             | counter        | `result`: `rotated`, `rejected`, `reused`                                                     |
+| `toyart.uploads.bytes`              | counter        |                                                                                               |
+| `toyart.uploads.rejected`           | counter        | `code`                                                                                        |
+| `toyart.documents.saved`            | counter        | `mode`: `files`, `database`                                                                   |
+| `toyart.storage.migration.duration` | histogram (ms) |                                                                                               |
+| `toyart.realtime.connections`       | up-down        |                                                                                               |
+| `toyart.realtime.messages`          | counter        | `direction`: `in`, `out`; `type`: the message name                                            |
+| `toyart.realtime.bytes`             | counter        | `direction`, `type`                                                                           |
+| `toyart.realtime.rejected`          | counter        | `reason`: `tooLarge`, `malformed`, `notOwner`, `rateLimited`, `componentTooLarge`             |
+| `toyart.realtime.corrections`       | counter        | `reason`: `speed`, `teleport`, `outOfBounds`                                                  |
+| `toyart.rooms.open`                 | up-down        |                                                                                               |
+| `toyart.room.tick.duration`         | histogram (ms) |                                                                                               |
+| `toyart.room.tick.phase.duration`   | histogram (ms) | `phase`: `messages`, `actions`, `simulation`, `interest`, `snapshots`, `persistence`, `other` |
+| `toyart.room.tick.late`             | counter        | schedule resets after a Room fell 5 periods behind                                            |
+| `toyart.gameplay.actions`           | counter        | `action`; `outcome`                                                                           |
+| `toyart.gameplay.action.duration`   | histogram (ms) | from request to result                                                                        |
+| `toyart.realtime.ownership`         | counter        | `outcome`                                                                                     |
+| `toyart.realtime.delegations`       | counter        | Delegated Entities assigned to a Player                                                       |
+| `toyart.realtime.entity_messages`   | counter        | `outcome`                                                                                     |
+| `toyart.realtime.interest.relevant` | histogram      | relevant Entities per member and Tick                                                         |
+| `toyart.persistence.flush.duration` | histogram (ms) | one committed batch                                                                           |
+| `toyart.persistence.batches`        | counter        | committed batches                                                                             |
+| `toyart.persistence.failures`       | counter        | failed batch writes                                                                           |
+| `toyart.rooms.active`               | gauge          | `kind`: `room`, `openWorld`                                                                   |
+| `toyart.players.online`             | gauge          | Players with a live connection, guest seats included                                          |
+| `toyart.connections.open`           | gauge          | open realtime connections                                                                     |
+| `toyart.backups`                    | counter        | `result`: `success`, `failure`; `trigger`: `scheduled`, `admin`                               |
+| `toyart.backup.duration`            | histogram (ms) | one backup                                                                                    |
+| `toyart.audit.entries`              | counter        | `action`                                                                                      |
 
 **Prometheus**: `GET /api/admin/metrics` (an admin route, so a scraper uses an Admin API Key) renders
 every instrument of the meter, and the runtime meter `System.Runtime`, in the text format 0.0.4:

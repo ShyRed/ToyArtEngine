@@ -45,6 +45,7 @@ public sealed class MetricsTests
         metrics.RecordRoomsOpen(1);
         metrics.RecordRoomTickDuration(0.75);
         metrics.RecordRoomTickLate();
+        metrics.RecordRoomTickPhaseDuration("snapshots", 0.5);
 
         Assert.Equal(
             [
@@ -63,6 +64,7 @@ public sealed class MetricsTests
                 ("toyart.rooms.open", 1d, ""),
                 ("toyart.room.tick.duration", 0.75d, ""),
                 ("toyart.room.tick.late", 1d, ""),
+                ("toyart.room.tick.phase.duration", 0.5d, "phase=snapshots"),
             ],
             measurements);
     }
