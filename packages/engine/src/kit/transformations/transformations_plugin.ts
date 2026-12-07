@@ -19,6 +19,7 @@ import { createGameAttachment } from "../flags/game_attachment.ts";
 import { TransformationFinished, TransformationStarted } from "../kit_events.ts";
 import type { ResolvedKitOptions } from "../kit_options.ts";
 import { isOnline } from "../kit_simulates_here.ts";
+import { levelLoadOf } from "../level_load.ts";
 import { hasResource, optionalResource } from "../npc/npc_world.ts";
 import { createGameEffects, type TransformationEffects } from "./transformation_effects.ts";
 import { worldTransformationFormat } from "./transformation_format.ts";
@@ -82,7 +83,8 @@ interface SettleState {
   /** Ticks waited for the Flags online. */
   waitedTicks: number;
   flagsVersion: number;
-  level: string | null;
+  /** The Level load seen last (`levelLoadOf`; a reload of the same Level is a new load). */
+  level: unknown;
 }
 
 /** Plugin "kitTransformations": World Transformation Events: the transformations Resource and the stage player. */
@@ -91,7 +93,7 @@ export function createTransformationsPlugin(_options: ResolvedKitOptions): Plugi
   const stateOf = (world: World): SettleState => {
     let state = states.get(world);
     if (state === undefined) {
-      state = { pending: true, waitedTicks: 0, flagsVersion: 0, level: null };
+      state = { pending: true, waitedTicks: 0, flagsVersion: 0, level: undefined };
       states.set(world, state);
     }
     return state;
@@ -133,7 +135,7 @@ export function createTransformationsPlugin(_options: ResolvedKitOptions): Plugi
           const player = transformationPlayerOf(world);
           const tickRateHz = 1 / ctx.time.fixedDelta;
           const state = stateOf(world);
-          const level = hasResource(world, "level") ? world.resource("level").currentId : null;
+          const level = hasResource(world, "level") ? levelLoadOf(world) : null;
           if (level !== state.level) {
             state.level = level;
             player.levelChanged();
@@ -153,10 +155,18 @@ export function createTransformationsPlugin(_options: ResolvedKitOptions): Plugi
               player.settle(ids);
             }
           }
-          for (const error of failuresOf(world).splice(0)) ctx.log.error(error as never);
+          const failed = failuresOf(world);
+          if (failed.length > 0) {
+            for (const error of failed.splice(0)) ctx.log.error(error as never);
+          }
+          // Allocation-free while nothing plays (PERF-05): the update object is reused.
           const update = player.update(ctx.time.tick, tickRateHz);
-          for (const started of update.started) ctx.events.emit("transformationStarted", started);
-          for (const id of update.finished) ctx.events.emit("transformationFinished", { id });
+          for (let i = 0; i < update.started.length; i++) {
+            ctx.events.emit("transformationStarted", update.started[i]);
+          }
+          for (let i = 0; i < update.finished.length; i++) {
+            ctx.events.emit("transformationFinished", { id: update.finished[i] });
+          }
         },
       }),
     },

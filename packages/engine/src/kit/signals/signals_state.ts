@@ -37,9 +37,8 @@ export interface SignalsRuntime {
   readonly readersSeen: Set<EntityId>;
   /** `interacted` (registered by the interaction feature, when installed). */
   readonly interacted: OptionalEventReader<"interacted">;
-  /** The Level the Signals belong to: `level.current` and `level.document` at the last check. */
-  levelName: string | null;
-  levelDocument: unknown;
+  /** The Level load the Signals belong to (`levelLoadOf` at the last check; 0 = none). */
+  levelLoad: unknown;
 }
 
 const runtimes = new WeakMap<World, SignalsRuntime>();
@@ -58,8 +57,7 @@ export function signalsRuntimeOf(world: World): SignalsRuntime {
       warned: new Set(),
       readersSeen: new Set(),
       interacted: new OptionalEventReader("interacted"),
-      levelName: null,
-      levelDocument: null,
+      levelLoad: 0,
     };
     runtimes.set(world, runtime);
   }

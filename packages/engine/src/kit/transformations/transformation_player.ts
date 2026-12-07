@@ -45,12 +45,17 @@ interface Run {
   startedTick: number;
   /** Index of the next stage to apply. */
   next: number;
+  /** The Level the run started on (the player's Level serial then). */
+  readonly level: number;
   announced: boolean;
   readonly resolve: () => void;
   readonly finished: Promise<void>;
 }
 
-/** What one update reports for the events. */
+/**
+ * What one update reports for the events. The player reuses this object and its arrays on every
+ * update (PERF-05): read it before the next update.
+ */
 export interface TransformationUpdate {
   readonly started: { readonly id: string; readonly startedTick: number }[];
   readonly finished: string[];
@@ -66,6 +71,10 @@ export class TransformationPlayer implements WorldTransformations {
   readonly #settled = new Set<string>();
   /** Ids whose document failed to load or validate (not retried by `ready`). */
   readonly #failed = new Set<string>();
+  /** Counts Level changes; a run remembers the one it started on. */
+  #level = 0;
+  /** The update result, reused. */
+  readonly #update: TransformationUpdate = { started: [], finished: [] };
 
   constructor(host: TransformationHost) {
     this.#host = host;
@@ -133,9 +142,14 @@ export class TransformationPlayer implements WorldTransformations {
     return ready;
   }
 
-  /** Forgets the final states applied (a new Level loaded). */
+  /**
+   * Forgets the final states applied (a new Level loaded). A run still playing keeps going on the
+   * new Level and applies its full final state when it finishes (its earlier stages went to the
+   * previous Level's Entities).
+   */
   levelChanged(): void {
     this.#settled.clear();
+    this.#level++;
   }
 
   /**
@@ -159,7 +173,10 @@ export class TransformationPlayer implements WorldTransformations {
 
   /** One Tick: applies due stages, reports started and finished runs. */
   update(tick: number, tickRateHz: number): TransformationUpdate {
-    const update: TransformationUpdate = { started: [], finished: [] };
+    const update = this.#update;
+    update.started.length = 0;
+    update.finished.length = 0;
+    if (this.#runs.length === 0) return update;
     for (let i = 0; i < this.#runs.length; i++) {
       const run = this.#runs[i];
       if (run.startTick === null && run.startTimeMs === null) {
@@ -182,6 +199,12 @@ export class TransformationPlayer implements WorldTransformations {
       }
       if (run.next >= stages.length && elapsedS + 1e-9 >= transformationLengthS(run.document)) {
         this.#runs.splice(i--, 1);
+        if (run.level !== this.#level) {
+          // Started on an earlier Level: the stages before the change missed this Level.
+          for (const stage of stages) {
+            applyStage(this.#host.effects, stage, { lateS: Infinity, silent: true });
+          }
+        }
         this.#settled.add(run.document.id);
         update.finished.push(run.document.id);
         run.resolve();
@@ -211,6 +234,7 @@ export class TransformationPlayer implements WorldTransformations {
       startTimeMs,
       startedTick,
       next: 0,
+      level: this.#level,
       announced: false,
       resolve,
       finished,

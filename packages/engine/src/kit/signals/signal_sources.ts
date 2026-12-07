@@ -23,6 +23,7 @@ import { liveEntity } from "../combat/optional_events.ts";
 import { type SignalsState, signalsStateOf } from "./signals_resource.ts";
 import { resetSignalsRuntime, type SignalsRuntime, signalsRuntimeOf } from "./signals_state.ts";
 import { updateSwitches } from "./signal_switch.ts";
+import { levelLoadOf } from "../level_load.ts";
 
 /** System `kitSignals.evaluate`. */
 export const evaluateSignalsSystem = defineSystem({
@@ -66,12 +67,15 @@ export const evaluateSignalsSystem = defineSystem({
   },
 });
 
-/** Clears Signals and runtime state when the Level changed since the last evaluation. */
-function checkLevel(world: World, signals: SignalsState, runtime: SignalsRuntime): void {
-  const level = world.resource("level");
-  if (level.current === runtime.levelName && level.document === runtime.levelDocument) return;
-  runtime.levelName = level.current;
-  runtime.levelDocument = level.document;
+/**
+ * Clears Signals and runtime state when a Level load started since the last check (a reload of
+ * the same Level included). `kitSignals.movers` calls it first, so closed positions it records
+ * for the new Level are never cleared afterwards.
+ */
+export function checkLevel(world: World, signals: SignalsState, runtime: SignalsRuntime): void {
+  const load = levelLoadOf(world);
+  if (load === runtime.levelLoad) return;
+  runtime.levelLoad = load;
   signals.clear();
   resetSignalsRuntime(runtime);
 }

@@ -255,3 +255,43 @@ Deno.test("loading a Level clears the Signals", async () => {
     game.stop();
   }
 });
+
+Deno.test("reloading the same Level clears the Signals too", async () => {
+  const one = defineLevel({ name: "one" });
+  const game = kitGame([kitPlugins.signals()], { level: one });
+  await game.start();
+  try {
+    const signals = game.world.resource("signals");
+    game.step(1);
+    signals.set("bridge", true);
+    await game.loadLevel(one);
+    game.step(1);
+    assertEquals(signals.get("bridge"), false);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("an inverted mover keeps its authored closed position across a Level load", async () => {
+  const one = defineLevel({
+    name: "one",
+    entities: [{
+      transform: {},
+      signalMover: { signal: "open", invert: true, offset: { x: 0, y: 3, z: 0 }, speedMps: 2 },
+    }],
+  });
+  const logs = captureLogs(); // TAE9033: nothing drives "open" in this test
+  const game = kitGame([kitPlugins.signals()], { level: one });
+  await game.start();
+  try {
+    const door = () => game.world.query({ with: ["signalMover", "transform"] }).entities[0];
+    game.step(300);
+    assertEquals(door().transform.position.y, 3, "open while the Signal is off (inverted)");
+    game.world.resource("signals").set("open", true);
+    game.step(300);
+    assertEquals(door().transform.position.y, 0, "closed exactly where it was authored");
+  } finally {
+    game.stop();
+    logs.dispose();
+  }
+});

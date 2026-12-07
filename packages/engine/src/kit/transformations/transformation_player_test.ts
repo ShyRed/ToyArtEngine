@@ -11,6 +11,7 @@ import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { isToyArtError } from "@toyart/core";
 import { WorldTransformationStarted } from "@toyart/net";
 import { createGame } from "../../create_game.ts";
+import { defineLevel } from "../../../mod.ts";
 import { memoryContent } from "../../testing/memory_content.ts";
 import { createFlags, type FlagsResource } from "../flags/flags_resource.ts";
 import { createFlagsPlugin } from "../flags/flags_plugin.ts";
@@ -163,6 +164,56 @@ Deno.test("settle applies the final state silently, once per Level, only when th
   assertEquals(player.settle(["transformation.spring"]), []);
   player.levelChanged();
   assertEquals(player.settle(["transformation.spring"]), ["transformation.spring"]);
+});
+
+Deno.test("a run that crosses a Level change applies its full final state when it finishes", async () => {
+  const { player, log } = testPlayer();
+  void player.play("transformation.spring" as never);
+  await Promise.resolve();
+  await Promise.resolve();
+  player.update(100, 60); // stage "start" on the old Level
+  player.levelChanged();
+  assertEquals(player.settle(["transformation.spring"]), [], "still running: not settled");
+  log.length = 0;
+  const last = player.update(100 + 180, 60);
+  assertEquals(last.finished, ["transformation.spring"]);
+  assertEquals(log, [
+    "signal gardenOpen=true",
+    "patch tree-1",
+    "style 0",
+    "music 0.8",
+    "signal gardenOpen=true",
+    "patch tree-1",
+  ], "bloom as it falls due, then the whole final state for the new Level (silent)");
+  assertEquals(player.settle(["transformation.spring"]), [], "settled now");
+});
+
+Deno.test("the Plugin sees a reload of the same Level as a Level change", async () => {
+  const content = await memoryContent([SPRING]);
+  const one = defineLevel({ name: "one" });
+  const game = createGame({
+    headless: true,
+    assets: content.assets,
+    level: one,
+    plugins: [createFlagsPlugin(), createTransformationsPlugin(resolveKitOptions())],
+  });
+  await game.start();
+  try {
+    const player = game.world.resource("transformations") as TransformationPlayer;
+    let changes = 0;
+    const levelChanged = player.levelChanged.bind(player);
+    player.levelChanged = () => {
+      changes++;
+      levelChanged();
+    };
+    game.step(2);
+    const before = changes;
+    await game.loadLevel(one);
+    game.step(2);
+    assertEquals(changes, before + 1);
+  } finally {
+    game.stop();
+  }
 });
 
 /** Waits (macrotasks, at most 100) until `done` holds. */
