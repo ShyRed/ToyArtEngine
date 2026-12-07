@@ -233,14 +233,27 @@ function fakeStyle(): FakeStyle {
 
 /** The document a {@link FakeElement} belongs to. */
 export class FakeDocument {
+  /** The root element, whose computed font size is `rootFontSizePx`. */
+  readonly documentElement: FakeElement;
+  /** The window, with a `getComputedStyle` that only knows the root font size. */
+  readonly defaultView: { getComputedStyle(element: unknown): { fontSize: string } };
+
+  constructor(rootFontSizePx = 16) {
+    this.documentElement = new FakeElement("html", this);
+    this.defaultView = { getComputedStyle: () => ({ fontSize: `${rootFontSizePx}px` }) };
+  }
+
   createElement(tagName: string): FakeElement {
     return new FakeElement(tagName, this);
   }
 }
 
-/** A fake Overlay root element (cast to HTMLElement where the API wants one). */
-export function fakeOverlay(): FakeElement {
-  return new FakeDocument().createElement("div");
+/**
+ * A fake Overlay root element (cast to HTMLElement where the API wants one); its document's root
+ * font size is `rootFontSizePx` (the browser default 16 unless given).
+ */
+export function fakeOverlay(rootFontSizePx = 16): FakeElement {
+  return new FakeDocument(rootFontSizePx).createElement("div");
 }
 
 /** A phase you can set by hand, standing in for the World. */

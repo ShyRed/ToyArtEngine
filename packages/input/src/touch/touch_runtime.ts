@@ -29,7 +29,7 @@ import {
   unmirrorX,
 } from "./resolve_touch_layout.ts";
 import type { TouchLayoutDefinition, TouchLayoutSettings } from "./touch_layout.ts";
-import { mountTouchView, REM_PX, type TouchView } from "./touch_view.ts";
+import { mountTouchView, type TouchView } from "./touch_view.ts";
 import { attachTouchZones, type TouchPulse, type TouchZones } from "./touch_zones.ts";
 
 /** The attached touch runtime (`attachTouchRuntime`). */
@@ -131,7 +131,7 @@ export function attachTouchRuntime(
       input,
       options.pointer,
       layout.controls,
-      { deadzone: input.options.deadzone, tapSeconds: options.tapSeconds },
+      { deadzone: input.options.deadzone, tapSeconds: options.tapSeconds, remPx: view.remPx },
       {
         stick(index, active, originX, originY, x, y) {
           view.setStick(index, active ? { x: originX, y: originY } : null, x, y);
@@ -274,7 +274,7 @@ function wireControl(
     options.onButtonPress?.();
   };
   const moveStick = (pointer: ControlPointerEvent): void => {
-    const radius = control.sizeRem * REM_PX / 2;
+    const radius = control.sizeRem * view.remPx / 2;
     const x = (pointer.clientX - stickX) / radius;
     const y = control.stick?.axes === "horizontal" ? 0 : -(pointer.clientY - stickY) / radius;
     applyRadialDeadzone(x, y, input.options.deadzone, stickValue);

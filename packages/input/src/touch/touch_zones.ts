@@ -25,7 +25,6 @@ import type { InputRuntime } from "../input_runtime.ts";
 import type { DeviceTargets } from "../devices/device_targets.ts";
 import { applyRadialDeadzone } from "../devices/radial_deadzone.ts";
 import type { ResolvedTouchControl } from "./resolve_touch_layout.ts";
-import { REM_PX } from "./touch_view.ts";
 
 /** Touch.Pinch reports 1 per this many pixels of finger distance change. */
 export const TOUCH_PINCH_STEP = 100;
@@ -102,7 +101,12 @@ export function attachTouchZones(
   input: InputRuntime,
   target: DeviceTargets["pointer"],
   controls: readonly ResolvedTouchControl[],
-  options: { readonly deadzone: number; readonly tapSeconds: number },
+  options: {
+    readonly deadzone: number;
+    readonly tapSeconds: number;
+    /** CSS px per rem (the root font size), which a stick's `sizeRem` resolves against. */
+    readonly remPx: number;
+  },
   hooks: TouchZoneHooks,
 ): TouchZones {
   const zones: ZoneState[] = [];
@@ -207,7 +211,7 @@ export function attachTouchZones(
     zone.lastY = y;
     zone.travel += Math.abs(dx) + Math.abs(dy);
     if (control.kind === "stick") {
-      const radius = control.sizeRem * REM_PX / 2;
+      const radius = control.sizeRem * options.remPx / 2;
       const sx = (x - zone.originX) / radius;
       const sy = control.stick!.axes === "horizontal" ? 0 : -(y - zone.originY) / radius;
       applyRadialDeadzone(sx, sy, options.deadzone, stickValue);

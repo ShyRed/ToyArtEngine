@@ -14,7 +14,11 @@ import type { InputOptions } from "../default_bindings.ts";
 import { createTestInput, FakeCanvas, type FakeElement, fakeOverlay } from "../testing/fakes.ts";
 import { DEFAULT_TOUCH_LAYOUTS } from "./default_touch_layouts.ts";
 import { attachTouchRuntime } from "./touch_runtime.ts";
-import { DEFAULT_TOUCH_LAYOUT_SETTINGS, type TouchLayoutSettings } from "./touch_layout.ts";
+import {
+  DEFAULT_TOUCH_LAYOUT_SETTINGS,
+  type TouchLayoutDefinition,
+  type TouchLayoutSettings,
+} from "./touch_layout.ts";
 
 const touch = (pointerId: number, clientX: number, clientY: number, timeStamp = 0) => ({
   pointerType: "touch",
@@ -28,10 +32,12 @@ function setup(
   perspective: Perspective = "full3d",
   options: InputOptions = {},
   settings: TouchLayoutSettings = DEFAULT_TOUCH_LAYOUT_SETTINGS,
+  rootFontSizePx = 16,
+  layouts: Readonly<Record<Perspective, TouchLayoutDefinition>> = DEFAULT_TOUCH_LAYOUTS,
 ) {
   const t = createTestInput({ deadzone: 0, ...options });
   const canvas = new FakeCanvas();
-  const layer = fakeOverlay();
+  const layer = fakeOverlay(rootFontSizePx);
   const taps: [number, number][] = [];
   const edits: [string, number, number][] = [];
   const selected: string[] = [];
@@ -39,7 +45,7 @@ function setup(
   const follow = { current: perspective, version: 0 };
   const runtime = attachTouchRuntime(t.input, layer as unknown as HTMLElement, {
     perspective,
-    layouts: DEFAULT_TOUCH_LAYOUTS,
+    layouts,
     settings,
     tapSeconds: 0.2,
     onTap: (x, y) => taps.push([x, y]),
@@ -81,6 +87,34 @@ Deno.test("touch runtime: the floating stick centres where the finger lands (rad
   t.canvas.dispatch("pointerup", touch(1, 200, 220));
   t.frame(1, () => assertEquals(t.input.axis("move"), { x: 0, y: 0 }));
   assertEquals(stick.getAttribute("data-toy-active"), "false");
+});
+
+Deno.test("touch runtime: a floating stick's radius and knob travel follow the root font size", () => {
+  // html { font-size: 125% }: the 7.5 rem stick draws 150 px wide, so its radius is 75 px.
+  const t = setup("full3d", {}, DEFAULT_TOUCH_LAYOUT_SETTINGS, 20);
+  t.canvas.dispatch("pointerdown", touch(1, 200, 400));
+  t.canvas.dispatch("pointermove", touch(1, 230, 400));
+  t.frame(1, () => assertAlmostEquals(t.input.axis("move").x, 0.4));
+  t.canvas.dispatch("pointermove", touch(1, 275, 400));
+  t.frame(1, () => assertEquals(t.input.axis("move"), { x: 1, y: 0 }));
+  // Full tilt moves the knob 30 % of the 150 px diameter.
+  const knob = t.control("move").children[0] as FakeElement;
+  assertEquals(knob.style.transform, "translate(calc(-50% + 45px), calc(-50% + 0px))");
+});
+
+Deno.test("touch runtime: a fixed stick's radius follows the root font size", () => {
+  const full3d = DEFAULT_TOUCH_LAYOUTS.full3d.controls.map((control) =>
+    control.kind === "stick" ? { ...control, stick: { mode: "fixed" as const } } : control
+  );
+  const layouts = { ...DEFAULT_TOUCH_LAYOUTS, full3d: { controls: full3d } };
+  const t = setup("full3d", {}, DEFAULT_TOUCH_LAYOUT_SETTINGS, 12, layouts);
+  const stick = t.control("move");
+  stick.rect = { left: 150, top: 375, width: 90, height: 90 }; // 7.5 rem at 12 px, centre (195, 420)
+  stick.dispatch("pointerdown", touch(1, 195, 420));
+  stick.dispatch("pointermove", touch(1, 195, 393));
+  t.frame(1, () => assertAlmostEquals(t.input.axis("move").y, 0.6));
+  stick.dispatch("pointermove", touch(1, 240, 420));
+  t.frame(1, () => assertEquals(t.input.axis("move"), { x: 1, y: 0 }));
 });
 
 Deno.test("touch runtime: a sideScroller stick is horizontal only", () => {
