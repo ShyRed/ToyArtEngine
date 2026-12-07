@@ -10,12 +10,18 @@ import { assertEquals } from "@std/assert";
 import { captureLogs } from "@toyart/core";
 import { completeCapabilities, type GpuEnvironment, probeGpu } from "./capabilities.ts";
 import type { FullscreenDom } from "./fullscreen.ts";
+import { createPlatformControls } from "./browser_platform.ts";
 import {
   createPlatformService,
   detectCapabilities,
   HEADLESS_CAPABILITIES,
   type PlatformEnvironment,
 } from "./platform_service.ts";
+
+/** Attaches the page side's controls over `page` (what start() does). */
+function attachPage(service: ReturnType<typeof createPlatformService>, page: FullscreenDom): void {
+  service.attachControls(createPlatformControls(page, () => service.orientationOption));
+}
 
 const phone: PlatformEnvironment = {
   navigator: { maxTouchPoints: 5, hardwareConcurrency: 8, deviceMemory: 4, getGamepads: () => [] },
@@ -141,7 +147,7 @@ function fakePage(options: { refuseFullscreen?: boolean; refuseLock?: boolean } 
 Deno.test("fullscreen: request, toggle and exit; the orientation option locks on entry", async () => {
   const service = createPlatformService(phone, { orientation: "landscape" });
   const { page, calls } = fakePage();
-  service.attach(page);
+  attachPage(service, page);
   assertEquals(service.fullscreen.active, false);
   assertEquals(await service.fullscreen.request(), true);
   assertEquals(service.fullscreen.active, true);
@@ -156,11 +162,11 @@ Deno.test("fullscreen: refused or unavailable resolves false with TAE9045", asyn
   try {
     const service = createPlatformService(phone);
     assertEquals(await service.fullscreen.request(), false, "not started");
-    service.attach(fakePage({ refuseFullscreen: true }).page);
+    attachPage(service, fakePage({ refuseFullscreen: true }).page);
     assertEquals(await service.fullscreen.request(), false, "refused");
     const disabled = fakePage();
     disabled.document.fullscreenEnabled = false;
-    service.attach(disabled.page);
+    attachPage(service, disabled.page);
     assertEquals(await service.fullscreen.request(), false, "disabled");
     assertEquals(logs.records.map((record) => [record.level, record.code]), [
       ["warn", "TAE9045"],
@@ -177,14 +183,14 @@ Deno.test("orientation: a refused lock resolves false with TAE9046 at info level
   try {
     const service = createPlatformService(phone);
     const { page, calls } = fakePage({ refuseLock: true });
-    service.attach(page);
+    attachPage(service, page);
     assertEquals(await service.orientation.lock("landscape"), false);
     service.orientation.unlock();
     assertEquals(calls, ["lock landscape", "unlock"]);
     assertEquals(logs.records.length, 1);
     assertEquals(logs.records[0].level, "info");
     assertEquals((logs.records[0].data as { code: string }).code, "TAE9046");
-    service.attach(fakePage().page);
+    attachPage(service, fakePage().page);
     assertEquals(await service.orientation.lock("portrait"), true);
   } finally {
     logs.dispose();
@@ -195,6 +201,6 @@ Deno.test("orientation.current falls back to the window size without screen.orie
   const service = createPlatformService(phone);
   assertEquals(service.orientation.current, "landscape", "before start");
   const { page } = fakePage();
-  service.attach({ ...page, screen: {}, innerWidth: 390, innerHeight: 844 });
+  attachPage(service, { ...page, screen: {}, innerWidth: 390, innerHeight: 844 });
   assertEquals(service.orientation.current, "portrait");
 });

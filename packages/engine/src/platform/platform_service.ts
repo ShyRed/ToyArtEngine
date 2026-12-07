@@ -6,14 +6,13 @@
  * (headless Games: everything false, null or 0); a browser Game's start() completes `webgpu`,
  * `webgl2`, `backend` and `timestampQuery` (`capabilities.ts`) before the first Frame, and the
  * Frame loop estimates the display rate (60 until known). Fullscreen (`fullscreen.ts`),
- * orientation (`orientation.ts`) and auto-pause (`auto_pause.ts`) work on the page start()
- * attached.
+ * orientation (`orientation.ts`), auto-pause (`auto_pause.ts`) and the memory warnings load with
+ * the page side (`browser_platform.ts`, behind `import()`, M18 §2.3), which start() attaches;
+ * before that (and in headless Games) a fullscreen request or an orientation lock resolves false
+ * and logs its code.
  *
  * @module
  */
-
-import { createFullscreenControl, type FullscreenDom } from "./fullscreen.ts";
-import { createOrientationControl } from "./orientation.ts";
 
 /** What the device and browser can do, computed once at start (§6). */
 export interface PlatformCapabilities {
@@ -137,7 +136,8 @@ export class PlatformServiceState implements PlatformService {
   readonly orientation: PlatformService["orientation"];
   #capabilities: PlatformCapabilities;
   #displayHz = 60;
-  #dom: FullscreenDom | null = null;
+  /** The page side's controls while attached (start() to stop()). */
+  #controls: PlatformControls | null = null;
   /** `createGame({ platform: { orientation } })`: locked on fullscreen entry unless "any". */
   orientationOption: "any" | "landscape" | "portrait";
 
@@ -145,12 +145,29 @@ export class PlatformServiceState implements PlatformService {
     this.#capabilities = capabilities;
     this.autoPause = options.autoPause ?? true;
     this.orientationOption = options.orientation ?? "any";
-    this.orientation = createOrientationControl(() => this.#dom);
-    this.fullscreen = createFullscreenControl(
-      () => this.#dom,
-      () => this.orientationOption,
-      (orientation) => this.orientation.lock(orientation),
-    );
+    const controls = () => this.#controls;
+    const notStarted = "the Game has not started";
+    this.fullscreen = {
+      get active() {
+        return controls()?.fullscreen.active ?? false;
+      },
+      request: () =>
+        controls()?.fullscreen.request() ??
+          import("./fullscreen.ts").then((page) => page.fullscreenUnavailable(notStarted)),
+      exit: () => controls()?.fullscreen.exit() ?? Promise.resolve(),
+      toggle: () =>
+        controls()?.fullscreen.toggle() ??
+          import("./fullscreen.ts").then((page) => page.fullscreenUnavailable(notStarted)),
+    };
+    this.orientation = {
+      get current() {
+        return controls()?.orientation.current ?? "landscape";
+      },
+      lock: (orientation) =>
+        controls()?.orientation.lock(orientation) ??
+          import("./orientation.ts").then((page) => page.lockRefused(orientation, notStarted)),
+      unlock: () => controls()?.orientation.unlock(),
+    };
   }
 
   get capabilities(): PlatformCapabilities {
@@ -171,10 +188,16 @@ export class PlatformServiceState implements PlatformService {
     if (Number.isFinite(hz) && hz > 0) this.#displayHz = hz;
   }
 
-  /** The page fullscreen and orientation use; null after stop. */
-  attach(dom: FullscreenDom | null): void {
-    this.#dom = dom;
+  /** The page side's fullscreen and orientation controls (start()); null after stop. */
+  attachControls(controls: PlatformControls | null): void {
+    this.#controls = controls;
   }
+}
+
+/** The fullscreen and orientation controls of the page side (`browser_platform.ts`). */
+export interface PlatformControls {
+  readonly fullscreen: PlatformService["fullscreen"];
+  readonly orientation: PlatformService["orientation"];
 }
 
 /** Creates `game.platform`; `env` null for headless Games. */

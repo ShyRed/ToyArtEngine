@@ -1,7 +1,8 @@
 /**
  * The page side of platform services of a browser Game (CORE-17, REN-31, PERF-02; M18 contract
- * §4.1, §6, §7), attached by `start()` and removed by `stop()`: the page fullscreen and orientation
- * use, auto-pause on `visibilitychange`, the activity listeners that wake an idle Edit Mode
+ * §4.1, §6, §7), loaded behind `import()` by `start()` (M18 §2.3) and removed by `stop()`: the
+ * GPU probe of the Capability Report, the fullscreen and orientation controls, auto-pause on
+ * `visibilitychange`, the activity listeners that wake an idle Edit Mode
  * (`frameRate.noteActivity`), and the periodic memory budget check (TAE9050).
  *
  * Internal module.
@@ -17,7 +18,11 @@ import {
   MEMORY_CHECK_INTERVAL_MS,
   performanceHeapBytes,
 } from "./memory_budget.ts";
-import type { PlatformServiceState } from "./platform_service.ts";
+import type { PlatformControls, PlatformServiceState } from "./platform_service.ts";
+import { createFullscreenControl, type FullscreenDom } from "./fullscreen.ts";
+import { createOrientationControl } from "./orientation.ts";
+
+export { completeCapabilities, type GpuEnvironment, probeGpu } from "./capabilities.ts";
 
 /** What the page side needs of the Game. */
 export interface BrowserPlatformHost {
@@ -38,10 +43,23 @@ export interface BrowserPlatformHost {
 /** Input events that count as activity for the idle rule (§7). */
 const ACTIVITY_EVENTS = ["pointerdown", "pointermove", "wheel", "keydown", "touchstart"] as const;
 
+/** The fullscreen and orientation controls over `page`; fullscreen entry locks `orientation()`. */
+export function createPlatformControls(
+  page: FullscreenDom,
+  orientationOption: () => "any" | "landscape" | "portrait",
+): PlatformControls {
+  const orientation = createOrientationControl(() => page);
+  const lock = (wanted: "landscape" | "portrait") => orientation.lock(wanted);
+  return {
+    orientation,
+    fullscreen: createFullscreenControl(() => page, orientationOption, lock),
+  };
+}
+
 /** Attaches the page side; returns the function that removes it. */
 export function installBrowserPlatform(host: BrowserPlatformHost): () => void {
   const { view, platform, frameRate } = host;
-  platform.attach({
+  const page = {
     document: view.document,
     element: host.container,
     get screen() {
@@ -53,7 +71,8 @@ export function installBrowserPlatform(host: BrowserPlatformHost): () => void {
     get innerHeight() {
       return view.innerHeight;
     },
-  });
+  };
+  platform.attachControls(createPlatformControls(page, () => platform.orientationOption));
   const stopAutoPause = installAutoPause({
     document: view.document,
     enabled: () => platform.autoPause,
@@ -74,6 +93,6 @@ export function installBrowserPlatform(host: BrowserPlatformHost): () => void {
     view.clearInterval(timer);
     for (const type of ACTIVITY_EVENTS) view.removeEventListener(type, onActivity, listenerOptions);
     stopAutoPause();
-    platform.attach(null);
+    platform.attachControls(null);
   };
 }

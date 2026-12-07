@@ -49,8 +49,7 @@ import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
 import { FrameRateController } from "./frame_rate/frame_rate_controller.ts";
 import { DisplayRateEstimator } from "./frame_rate/display_rate_estimator.ts";
-import { completeCapabilities, type GpuEnvironment, probeGpu } from "./platform/capabilities.ts";
-import { installBrowserPlatform } from "./platform/browser_platform.ts";
+import type { GpuEnvironment, GpuProbe } from "./platform/capabilities.ts";
 import { correctedStartQuality } from "./quality/start_quality.ts";
 
 const engineLog = getLogger("engine");
@@ -191,8 +190,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     if (start === undefined) throw new Error("render Plugin in browser mode has no start()");
     // The renderer and every Plugin's load (Rapier) start together (M02 contract §10.1). Both are
     // awaited before a failure is rethrown, so the rollback never races a start still running.
-    // The WebGPU adapter query of the Capability Report runs alongside (M18 §6; never rejects).
-    const gpuProbe = probeGpu(view as unknown as GpuEnvironment);
+    // The page side of platform services loads and the WebGPU adapter query of the Capability
+    // Report runs alongside (M18 §2.3, §6; the probe never rejects).
+    const platformPage = import("./platform/browser_platform.ts");
+    const gpuProbe = platformPage.then((page) => page.probeGpu(view as unknown as GpuEnvironment));
     const [rendered, loaded] = await Promise.allSettled([
       start(this.world, container),
       this.simulation.load(),
@@ -200,7 +201,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     if (rendered.status === "rejected") throw rendered.reason;
     if (loaded.status === "rejected") throw loaded.reason;
     if (this.isStopped) return;
-    await this.#completeCapabilities(await gpuProbe, view);
+    const page = await platformPage;
+    await this.#completeCapabilities(page.completeCapabilities, await gpuProbe, view);
     if (this.isStopped) return;
     if (!this.#loadersRegistered) {
       registerRenderAssetLoaders(this.assets, this.renderer); // mesh and texture (M04 §12.2)
@@ -323,7 +325,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#editor.attach({ keyboard: view, container, editorLayer: () => ui.layer("editor") });
 
     if (this.#resolved.automation) installToyartGlobals(view, this.automation);
-    this.#detachPlatform = installBrowserPlatform({
+    this.#detachPlatform = page.installBrowserPlatform({
       view,
       container,
       platform: this.platform,
@@ -352,11 +354,12 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
    * createGame predicted (only while nothing else chose the level).
    */
   async #completeCapabilities(
-    probe: Awaited<ReturnType<typeof probeGpu>>,
+    complete: typeof import("./platform/capabilities.ts").completeCapabilities,
+    probe: GpuProbe,
     view: Window,
   ): Promise<void> {
     const renderer = this.renderer;
-    const capabilities = completeCapabilities(
+    const capabilities = complete(
       this.platform.capabilities,
       probe,
       renderer.backend,

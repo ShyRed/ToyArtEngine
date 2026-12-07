@@ -15,6 +15,13 @@ import { platformErrors } from "./platform_errors.ts";
 
 const log = getLogger("engine");
 
+/** Logs TAE9046 at info level and resolves false: what a refused lock returns. */
+export function lockRefused(orientation: string, reason: string): boolean {
+  const refused = platformErrors.orientationLockRefused({ orientation, reason });
+  log.info(refused.message, { code: refused.code });
+  return false;
+}
+
 /** `game.platform.orientation` over `dom()` (null before start: landscape, every lock refused). */
 export function createOrientationControl(
   dom: () => FullscreenDom | null,
@@ -35,12 +42,7 @@ export function createOrientationControl(
         await lock.lock(orientation);
         return true;
       } catch (error) {
-        const refused = platformErrors.orientationLockRefused({
-          orientation,
-          reason: reasonOf(error),
-        });
-        log.info(refused.message, { code: refused.code });
-        return false;
+        return lockRefused(orientation, reasonOf(error));
       }
     },
     unlock() {

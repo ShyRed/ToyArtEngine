@@ -35,6 +35,12 @@ export interface FullscreenDom {
   readonly innerHeight?: number;
 }
 
+/** Logs TAE9045 (warn) with `reason` and resolves false: what a refused request returns. */
+export function fullscreenUnavailable(reason: string): boolean {
+  log.warn(platformErrors.fullscreenUnavailable({ reason }));
+  return false;
+}
+
 /** A message for a rejection reason. */
 export function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -53,10 +59,7 @@ export function createFullscreenControl(
     },
     async request() {
       const page = dom();
-      const unavailable = (reason: string) => {
-        log.warn(platformErrors.fullscreenUnavailable({ reason }));
-        return false;
-      };
+      const unavailable = fullscreenUnavailable;
       if (page === null) return unavailable("the Game has not started");
       if (page.document.fullscreenEnabled !== true) {
         return unavailable("document.fullscreenEnabled is false");
