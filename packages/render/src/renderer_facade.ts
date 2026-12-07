@@ -5,9 +5,10 @@
  * with TAE2002, and `setQuality` / `autoQuality` only record the configuration the backend starts
  * with.
  *
- * The M18 members (dynamic resolution, device loss, Animation LOD, accessibility knobs, Screen
- * Flashes) are inert here until their streams fill them: `dynamicResolution.scale` is the ceiling,
- * no device is ever lost, and `flash()` counts the request and returns true without drawing.
+ * Since M18 it is also the backend's {@link BackendHost}: it owns the state that outlives one
+ * backend (dynamic resolution, Adaptive Quality's once-per-Game memory, the Screen Flash and its
+ * Flash Limiter, `flashStats`, device loss counts) and the engine seams (`engineSeams`), so a
+ * device loss recovery can replace the backend underneath it (§9).
  *
  * @module
  */
@@ -20,6 +21,23 @@ import { defaultRenderAccessibility, type RenderAccessibility } from "./accessib
 import type { AnimationLodSettings } from "./animation_lod.ts";
 import type { DynamicResolution } from "./dynamic_resolution.ts";
 import type { FlashStats, ScreenFlashOptions } from "./flash.ts";
+import type { BackendHost } from "./backend/backend_host.ts";
+import { DeviceLossCoordinator } from "./backend/device_loss/device_loss_coordinator.ts";
+import type { MutableFlashStats } from "./backend/flash/flash_guard.ts";
+import { FlashLimiter } from "./backend/flash/flash_limiter.ts";
+import {
+  createScreenFlashState,
+  extendFlash,
+  FLASH_DEFAULT_COLOR,
+  FLASH_DEFAULT_DURATION_S,
+  FLASH_DEFAULT_INTENSITY,
+  FLASH_MAX_DURATION_S,
+  FLASH_MIN_DURATION_S,
+  startFlash,
+} from "./backend/flash/flash_overlay.ts";
+import type { GpuMsSink } from "./backend/gpu_timing.ts";
+import type { AdaptiveQualityMemory } from "./backend/quality/adaptive_quality.ts";
+import type { DynamicResolutionState } from "./backend/quality/dynamic_resolution.ts";
 import { type QualityLevel, qualitySettings } from "./quality.ts";
 import { renderErrors } from "./render_errors.ts";
 import type {
@@ -31,6 +49,7 @@ import type {
   ProjectedPoint,
   RenderEffects,
   Renderer,
+  RendererEngineSeams,
   ScreenRect,
   ScreenRectLike,
   ThumbnailTarget,
@@ -71,8 +90,14 @@ function emptyStats(): MutableRenderStats {
   };
 }
 
+/** `value` clamped to [min, max]; NaN gives `fallback`. */
+function clampOr(value: number | undefined, min: number, max: number, fallback: number): number {
+  if (value === undefined || !(value === value)) return fallback;
+  return value < min ? min : value > max ? max : value;
+}
+
 /** The Renderer of one browser render Plugin (see the module doc). */
-export class RendererFacade implements Renderer {
+export class RendererFacade implements Renderer, BackendHost {
   #backend: RenderBackend | null = null;
   #resolutionScale = 1;
   /** The canvas the backend draws to, set together with {@link backendInstance}. */
@@ -93,17 +118,35 @@ export class RendererFacade implements Renderer {
   readonly stats: MutableRenderStats = emptyStats();
   shakeScale: number;
   readonly dynamicResolution: DynamicResolution;
-  readonly deviceLosses = 0;
-  readonly recovering = false;
   readonly animationLod: AnimationLodSettings = { enabled: true, nearM: 20, midM: 50 };
   readonly accessibility: RenderAccessibility = defaultRenderAccessibility();
-  readonly #flashStats = {
+  /** BackendHost (M18 §8.1): `renderer.dynamicResolution`'s state, written by the backend. */
+  readonly dynamicResolutionState: DynamicResolutionState = {
+    enabled: true,
+    scale: 1,
+    ceiling: 1,
+  };
+  /** BackendHost (M18 §8.3): Adaptive Quality's once-per-Game steps. */
+  readonly adaptiveMemory: AdaptiveQualityMemory = { steppedFrom: new Set(), steppedUp: false };
+  /** BackendHost (M18 §7): the engine's target fps (`engineSeams.setTargetFps`). */
+  targetFps = 60;
+  /** BackendHost (M18 §5.3): the Simulation profiler (`engineSeams.setProfiler`). */
+  gpuSink: GpuMsSink | null = null;
+  /** BackendHost (M18 §13.7): the flash `flash()` started or extended last. */
+  readonly flashState = createScreenFlashState();
+  /** BackendHost (M18 §13.7): `flashStats`, also written by the backend's Luminance Guard. */
+  readonly mutableFlashStats: MutableFlashStats = {
     requested: 0,
     suppressed: 0,
     guardOnsets: 0,
     guardDamped: 0,
     outputOnsetsMaxPerSecond: 0,
   };
+  /** Device loss counts, events and the lazy recovery (M18 §9). */
+  readonly deviceLoss: DeviceLossCoordinator;
+  readonly engineSeams: RendererEngineSeams;
+  readonly #flashLimiter = new FlashLimiter();
+  readonly #now: () => number;
 
   /**
    * The running backend, set by the Plugin's start() and cleared by stop(). A new backend receives
@@ -126,33 +169,102 @@ export class RendererFacade implements Renderer {
 
   set resolutionScale(value: number) {
     this.#resolutionScale = clampResolutionScale(value);
-    this.stats.scale = this.#resolutionScale;
+    const dynamic = this.dynamicResolutionState;
+    dynamic.ceiling = this.#resolutionScale;
+    if (this.#backend === null) {
+      dynamic.scale = this.#resolutionScale;
+      this.stats.scale = this.#resolutionScale;
+    }
     this.#backend?.setResolutionScale?.(this.#resolutionScale);
   }
 
-  constructor(level: QualityLevel, shakeScale: number) {
+  /** `now` is the real-time clock of flashes and device loss timings (tests inject one). */
+  constructor(
+    level: QualityLevel,
+    shakeScale: number,
+    now: () => number = () => performance.now(),
+  ) {
     qualitySettings(level); // TAE2009 for an unknown level
     this.configuredLevel = level;
     this.shakeScale = shakeScale;
-    const scale = () => this.resolutionScale;
+    this.#now = now;
+    this.deviceLoss = new DeviceLossCoordinator(now);
+    const state = this.dynamicResolutionState;
     this.dynamicResolution = {
-      enabled: true,
+      get enabled() {
+        return state.enabled;
+      },
+      set enabled(value: boolean) {
+        state.enabled = value === true;
+      },
       get scale() {
-        return scale();
+        return state.scale;
       },
       get ceiling() {
-        return scale();
+        return state.ceiling;
       },
+    };
+    const loss = this.deviceLoss;
+    this.engineSeams = {
+      setTargetFps: (fps) => {
+        this.targetFps = Number.isFinite(fps) && fps > 0 ? fps : 60;
+      },
+      setProfiler: (profiler) => {
+        this.gpuSink = profiler;
+      },
+      simulateDeviceLoss: () => loss.simulate(),
+      onRecoveryFailed: (listener) => loss.onRecoveryFailed(listener),
     };
   }
 
-  get flashStats(): FlashStats {
-    return this.#flashStats;
+  get deviceLosses(): number {
+    return this.deviceLoss.losses;
   }
 
-  flash(_options?: ScreenFlashOptions): boolean {
-    this.#flashStats.requested++;
+  get recovering(): boolean {
+    return this.deviceLoss.recovering;
+  }
+
+  get flashStats(): FlashStats {
+    return this.mutableFlashStats;
+  }
+
+  /**
+   * M18 §13.7: asks the Flash Limiter, then starts a flash (an onset) or extends the visible one.
+   * Intensity × `accessibility.flashIntensityScale`; duration clamped to 0.05–1 s.
+   */
+  flash(options: ScreenFlashOptions = {}): boolean {
+    const stats = this.mutableFlashStats;
+    stats.requested++;
+    const now = this.#now();
+    const durationMs = 1000 *
+      clampOr(
+        options.durationS,
+        FLASH_MIN_DURATION_S,
+        FLASH_MAX_DURATION_S,
+        FLASH_DEFAULT_DURATION_S,
+      );
+    const decision = this.#flashLimiter.request(now, durationMs);
+    if (decision === "refused") {
+      stats.suppressed++;
+      return false;
+    }
+    const peak = clampOr(options.intensity, 0, 1, FLASH_DEFAULT_INTENSITY) *
+      clampOr(this.accessibility.flashIntensityScale, 0, 1, 1);
+    const color = options.color ?? FLASH_DEFAULT_COLOR;
+    if (decision === "onset") startFlash(this.flashState, now, durationMs, peak, color);
+    else extendFlash(this.flashState, now, durationMs, peak, color);
     return true;
+  }
+
+  /** BackendHost: the flash clock. */
+  readNow(out: { nowMs: number }): void {
+    out.nowMs = this.#now();
+  }
+
+  /** BackendHost (M18 §9.2): a backend lost its device or context. */
+  deviceLost(reason: string, simulated: boolean, restored: Promise<void> | null): void {
+    this.deviceLoss.lost(reason, simulated, restored);
   }
 
   get backend(): "webgpu" | "webgl2" | "none" {
@@ -205,7 +317,8 @@ export class RendererFacade implements Renderer {
   }
 
   get quality(): QualityLevel {
-    return this.backendInstance === null ? "low" : this.backendInstance.qualityLevel;
+    if (this.backendInstance !== null) return this.backendInstance.qualityLevel;
+    return this.recovering ? this.configuredLevel : "low"; // M18 §9: the level being restored
   }
 
   get qualitySwitching(): boolean {

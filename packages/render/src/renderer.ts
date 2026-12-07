@@ -274,6 +274,11 @@ export interface Renderer {
   flash(options?: ScreenFlashOptions): boolean;
   /** What the Flash Limiter and the Luminance Guard counted (§13.7). */
   readonly flashStats: FlashStats;
+  /**
+   * Since M18: the engine's internal seams (target fps, profiler, `__toyart.loseDevice()`, fatal
+   * recovery errors). Browser render Plugins only; Games never call them.
+   */
+  readonly engineSeams?: RendererEngineSeams;
 
   // Since M08 (§6, §8.1, §14.3, §15.3): editor seams, usable by gameplay too (click-to-move).
   // Optional because Renderer test doubles and backend "none" lack them; the browser render
@@ -305,4 +310,32 @@ export interface Renderer {
    * `size` × `size` px (default 96). At most one renders at a time; later calls queue.
    */
   thumbnail?(target: ThumbnailTarget, size?: number): Promise<string>;
+}
+
+/**
+ * The browser Renderer's internal engine seams (M18; not for Games). Implementation note (render):
+ * §5.3, §7, §8.2, §9.2 and §9.4 say what the engine feeds render and asks of it without fixing a
+ * member for it, so these four live here, optional like the M08 seams.
+ */
+export interface RendererEngineSeams {
+  /**
+   * §7, §8.2: the frame rate the loop aims at now (`game.frameRate.state.targetFps`); dynamic
+   * resolution and Adaptive Quality judge frame intervals against `1000 / fps`. Default 60.
+   */
+  setTargetFps(fps: number): void;
+  /**
+   * §5.3: the Simulation profiler; while it is enabled the renderer resolves GPU timestamps and
+   * reports each Frame's GPU ms to `recordGpuMs`. Null detaches it.
+   */
+  setProfiler(profiler: { readonly enabled: boolean; recordGpuMs(ms: number): void } | null): void;
+  /**
+   * §9.4 (`__toyart.loseDevice()`): loses the device or context on purpose and resolves when the
+   * restore finished (`restored` true), failed, or timed out after 10 s; `ms` counts from the loss.
+   */
+  simulateDeviceLoss(): Promise<{ readonly restored: boolean; readonly ms: number }>;
+  /**
+   * §9.2: `listener` runs with TAE2018 or TAE2019 when recovery gave up (drawing stays stopped; the
+   * engine shows its error Screen with a Reload button). Returns the unsubscribe function.
+   */
+  onRecoveryFailed(listener: (error: Error) => void): () => void;
 }

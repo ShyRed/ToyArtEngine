@@ -38,6 +38,11 @@ export interface RigFrame {
    * Group Camera applies (M20 §8.4; `group_follow.ts` writes it, threeQuarter and sideScroller read it).
    */
   groupDistance: number;
+  /**
+   * Since M18 (§13.1): `renderer.accessibility.cameraLagScale`, clamped to 0.25..1 (absent: 1).
+   * Follow springs respond `lagScale` times as slowly (`camera_lag.ts`).
+   */
+  lagScale?: number;
 }
 
 /** A rig's result for one Frame (reused; the rig overwrites every field). */

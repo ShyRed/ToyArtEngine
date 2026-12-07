@@ -38,6 +38,8 @@ export interface WebGPURendererParameters {
   canvas: HTMLCanvasElement;
   antialias?: boolean;
   forceWebGL?: boolean;
+  /** Since M18 (§5.3): timestamp queries where the device has `timestamp-query`. */
+  trackTimestamp?: boolean;
   powerPreference?: "high-performance" | "low-power";
 }
 

@@ -67,6 +67,8 @@ import {
 import { SideScrollerRig } from "./rigs/side_scroller_rig.ts";
 import { ThreeQuarterRig } from "./rigs/three_quarter_rig.ts";
 import { UsedCameraSelector } from "./rigs/used_camera.ts";
+import type { RenderAccessibility } from "../accessibility.ts";
+import { CAMERA_LAG_SCALE_MAX, CAMERA_LAG_SCALE_MIN } from "./rigs/camera_lag.ts";
 import type { PerspectiveCamera, ThreeModule } from "./three_types.ts";
 
 /** Longer Frames (a hidden tab) are clamped. */
@@ -91,8 +93,23 @@ export type { DrawnPositions } from "./rigs/followed_point.ts";
 export interface CameraRigOptions {
   /** Physics reads for avoidance and side-scroller framing; absent when render is used alone. */
   readonly cameraPhysics?: CameraPhysics;
-  /** The Renderer handle: `shakeScale` multiplies shake and zoom punch (read every Frame). */
-  readonly shake: { readonly shakeScale: number };
+  /**
+   * The Renderer handle: `shakeScale` multiplies shake and zoom punch; since M18 (§13.1)
+   * `accessibility.cameraLagScale` scales the follow lag (both read every Frame).
+   */
+  readonly shake: RendererCameraKnobs;
+}
+
+/**
+ * The Renderer members the camera (and, since M18, the post uniforms) read every Frame: the
+ * browser render Plugin passes its `RendererFacade`.
+ */
+export interface RendererCameraKnobs {
+  readonly shakeScale: number;
+  /** Since M18 (§13.1): camera lag, DoF blur and bloom scales; absent: all 1. */
+  readonly accessibility?: Readonly<
+    Pick<RenderAccessibility, "cameraLagScale" | "tiltShiftScale" | "bloomScale">
+  >;
 }
 
 /** The camera, the rigs and the blend state. */
@@ -166,6 +183,7 @@ export class CameraRig {
       physics: options.cameraPhysics,
       bounds: undefined,
       groupDistance: 0,
+      lagScale: 1,
     };
   }
 
@@ -235,6 +253,13 @@ export class CameraRig {
     rigFrame.camera = used;
     rigFrame.cameraStyle = frame.cameraStyle;
     rigFrame.dt = dt;
+    // M18 §13.1, clamped inline (no fractional call argument, PERF-05).
+    const lag = this.#options.shake.accessibility?.cameraLagScale ?? CAMERA_LAG_SCALE_MAX;
+    rigFrame.lagScale = !(lag === lag) || lag > CAMERA_LAG_SCALE_MAX
+      ? CAMERA_LAG_SCALE_MAX
+      : lag < CAMERA_LAG_SCALE_MIN
+      ? CAMERA_LAG_SCALE_MIN
+      : lag;
     rigFrame.aspect = this.camera.aspect > 0 ? this.camera.aspect : 16 / 9;
     rigFrame.bounds = used !== undefined && this.#settingsCheck.check(used)
       ? used.camera.bounds

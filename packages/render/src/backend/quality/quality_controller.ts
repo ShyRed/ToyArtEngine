@@ -1,6 +1,6 @@
 /**
- * Runtime Quality switches and the step-down monitor (M03 contract §8.5, §8.7). `request(level)`
- * (renderer.setQuality, the monitor) applies at the next Frame boundary, in `render.quality`:
+ * Runtime Quality switches and Adaptive Quality (M03 contract §8.5; M18 §8.3, which replaces the
+ * M03 §8.7 step-down monitor). `request(level)` (renderer.setQuality, Adaptive Quality) applies at the next Frame boundary, in `render.quality`:
  *
  * 1. Mark `switching` and open the recompile-guard exemption; `render.draw` keeps the last Frame.
  * 2. Apply the level's settings except the pixel ratio (shadow map, light pool, particle capacity,
@@ -20,10 +20,15 @@
  */
 
 import { getLogger } from "@toyart/core";
-import { type QualityLevel, qualitySettings } from "../../quality.ts";
+import { QUALITY_LEVELS, type QualityLevel, qualitySettings } from "../../quality.ts";
 import { renderErrors } from "../../render_errors.ts";
 import type { QualityControllerApi, RenderCountersApi } from "../seams.ts";
-import { AutoQualityMonitor } from "./auto_quality.ts";
+import {
+  type AdaptiveFrameSample,
+  AdaptiveQuality,
+  type AdaptiveQualityMemory,
+} from "./adaptive_quality.ts";
+import { qualityStepErrors } from "./quality_step_errors.ts";
 
 /** A pipeline as the controller sees it. */
 export interface SwitchPipeline {
@@ -57,21 +62,35 @@ const log = getLogger("render");
 /** The Quality controller of one backend (see the module doc). */
 export class QualityController<P extends SwitchPipeline = SwitchPipeline>
   implements QualityControllerApi {
-  /** The step-down monitor is active (renderer.autoQuality). */
+  /** Adaptive Quality is active (renderer.autoQuality). */
   autoQuality: boolean;
-  /** False while the page is hidden (the monitor ignores those Frames). */
+  /** False while the page is hidden (Adaptive Quality ignores those Frames). */
   pageVisible = true;
   readonly #targets: QualityTargets<P>;
-  readonly #monitor: AutoQualityMonitor;
+  readonly #adaptive: AdaptiveQuality;
   #level: QualityLevel;
   #switching = false;
   #pending: Pending | null = null;
 
-  constructor(targets: QualityTargets<P>, level: QualityLevel, autoQuality: boolean) {
+  /** `memory` keeps Adaptive Quality's once-per-Game steps across backends (device loss). */
+  constructor(
+    targets: QualityTargets<P>,
+    level: QualityLevel,
+    autoQuality: boolean,
+    memory?: AdaptiveQualityMemory,
+  ) {
     this.#targets = targets;
     this.#level = level;
     this.autoQuality = autoQuality;
-    this.#monitor = new AutoQualityMonitor(level);
+    this.#adaptive = new AdaptiveQuality(level, memory);
+  }
+
+  /**
+   * True while Adaptive Quality is active and could still step up: the backend resolves GPU
+   * timestamps then (M18 §5.3).
+   */
+  get probing(): boolean {
+    return this.autoQuality && this.pageVisible && this.#adaptive.probing;
   }
 
   get level(): QualityLevel {
@@ -116,8 +135,8 @@ export class QualityController<P extends SwitchPipeline = SwitchPipeline>
     }
   }
 
-  /** `render.quality`, each Frame: starts a pending switch and feeds the step-down monitor. */
-  frame(frameMs: number): void {
+  /** `render.quality`, each Frame: starts a pending switch and feeds Adaptive Quality. */
+  frame(sample: Readonly<AdaptiveFrameSample>): void {
     if (!this.#switching && this.#pending !== null) {
       const pending = this.#pending;
       this.#pending = null;
@@ -125,17 +144,26 @@ export class QualityController<P extends SwitchPipeline = SwitchPipeline>
       return;
     }
     if (this.#switching) return;
-    const step = this.#monitor.frame(frameMs, this.autoQuality && this.pageVisible);
-    if (step !== null) {
+    const adaptive = this.#adaptive;
+    const step = adaptive.frame(sample, this.autoQuality && this.pageVisible);
+    if (step === null) return;
+    if (QUALITY_LEVELS.indexOf(step) < QUALITY_LEVELS.indexOf(adaptive.level)) {
       log.warn(
         renderErrors.qualityStepDown({
           from: this.#level,
           to: step,
-          meanFrameMs: this.#monitor.lastMeanMs,
+          meanFrameMs: adaptive.lastMeanMs,
         }),
       );
-      this.request(step).catch(() => {}); // a failure is logged as TAE2008
+    } else {
+      const message = qualityStepErrors.qualityStepUp({
+        from: this.#level,
+        to: step,
+        gpuMs: adaptive.lastGpuMs,
+      });
+      log.info(message.message, { code: message.code }); // TAE2020 is an info message (§18)
     }
+    this.request(step).catch(() => {}); // a failure is logged as TAE2008
   }
 
   #enqueue(level: QualityLevel, force: boolean): Promise<void> {
@@ -164,7 +192,7 @@ export class QualityController<P extends SwitchPipeline = SwitchPipeline>
       targets.warmUp(pipeline); // step 5
       targets.swap(pipeline, level); // step 6
       this.#level = level;
-      this.#monitor.restart(level);
+      this.#adaptive.restart(level);
     } catch (cause) {
       const error = renderErrors.qualitySwitchFailed({
         level,

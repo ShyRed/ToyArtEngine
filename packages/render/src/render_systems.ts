@@ -8,8 +8,15 @@
 import { defineSystem } from "@toyart/core";
 import type { RenderBackend } from "./backend/render_backend.ts";
 
-/** The render Systems, reading the running backend (null before start and after stop). */
-export function renderSystems(backend: () => RenderBackend | null) {
+/**
+ * The render Systems, reading the running backend (null before start, after stop and while a
+ * device loss recovery replaces it, M18 §9). `frameDrawn` runs after each drawn Frame (the first
+ * Frame of a recovered backend completes the restore).
+ */
+export function renderSystems(
+  backend: () => RenderBackend | null,
+  frameDrawn: () => void = () => {},
+) {
   return {
     quality: defineSystem({
       phase: "preRender",
@@ -80,7 +87,12 @@ export function renderSystems(backend: () => RenderBackend | null) {
       phase: "render",
       doc:
         "Renders the post pipeline of the Quality Preset, then the debug draw pass; updates renderer.stats and frameTimes().",
-      run: () => backend()?.draw(),
+      run: () => {
+        const running = backend();
+        if (running === null) return;
+        running.draw();
+        frameDrawn();
+      },
     }),
   };
 }

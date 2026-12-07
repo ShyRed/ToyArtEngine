@@ -28,6 +28,7 @@ import {
   type RigFrame,
   type RigPose,
 } from "./rig_types.ts";
+import { scaleSpringLag } from "./camera_lag.ts";
 
 /** The input object the rig refills every Frame. */
 interface FramingInput {
@@ -57,6 +58,8 @@ export class SideScrollerRig implements CameraRigBehaviour {
   };
   readonly #previous: Vec3 = vec3.create();
   readonly #springX = { value: 0, velocity: 0 };
+  /** The style's follow spring with the accessibility lag scale applied (M18 §13.1). */
+  readonly #follow = { stiffness: 0, damping: 0, mass: 1 };
   readonly #aim: Vec3 = vec3.create();
   readonly #saved = {
     framing: createSideScrollerFraming(),
@@ -87,10 +90,11 @@ export class SideScrollerRig implements CameraRigBehaviour {
     } else if (frame.dt > 0) {
       stepSideScrollerFraming(framing, input, frame.dt, rig);
       const goal = viewCenterX(framing);
+      const follow = scaleSpringLag(this.#follow, rig.follow, frame);
       const steps = Math.max(1, Math.ceil(frame.dt / MAX_SPRING_STEP));
       const step = frame.dt / steps;
       for (let index = 0; index < steps; index++) {
-        springStep(this.#springX, goal, rig.follow, step);
+        springStep(this.#springX, goal, follow, step);
       }
     }
 

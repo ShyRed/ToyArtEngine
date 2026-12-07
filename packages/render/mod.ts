@@ -49,6 +49,7 @@ export type {
   ProjectedPoint,
   RenderEffects,
   Renderer,
+  RendererEngineSeams,
   RendererPreference,
   RenderStats,
   ScreenRect,

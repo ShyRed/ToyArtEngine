@@ -51,6 +51,7 @@ import "../../camera/group_framing_resource.ts";
 import { renderErrors } from "../../render_errors.ts";
 import type { DrawnPositions } from "./followed_point.ts";
 import { PITCH_LIMIT_DEG, type RigFrame } from "./rig_types.ts";
+import { lagScaleOf } from "./camera_lag.ts";
 
 /** The engine's Player Character marker, read by name (render never imports engine). */
 const PLAYER_INPUT = "playerInput" as ComponentName;
@@ -209,8 +210,10 @@ export class GroupFollow {
     }
     const dt = frame.dt;
     if (!(dt > 0)) return;
-    // core `damp` written out: no call takes a double, so nothing is boxed (PERF-05).
-    const centreBlend = 1 - Math.exp(-GROUP_CAMERA_DEFAULTS.centreLambda * dt);
+    // core `damp` written out: no call takes a double, so nothing is boxed (PERF-05). The
+    // catch-up rates are divided by the accessibility lag scale (M18 §13.1): less lag, same curve.
+    const lag = lagScaleOf(frame);
+    const centreBlend = 1 - Math.exp(-GROUP_CAMERA_DEFAULTS.centreLambda / lag * dt);
     const centre = this.centre;
     centre.x += (goal.x - centre.x) * centreBlend;
     centre.y += (goal.y - centre.y) * centreBlend;
@@ -218,7 +221,7 @@ export class GroupFollow {
     const distanceLambda = goalDistance > this.distance
       ? GROUP_CAMERA_DEFAULTS.pullOutLambda
       : GROUP_CAMERA_DEFAULTS.pushInLambda;
-    this.distance += (goalDistance - this.distance) * (1 - Math.exp(-distanceLambda * dt));
+    this.distance += (goalDistance - this.distance) * (1 - Math.exp(-distanceLambda / lag * dt));
   }
 
   /** The used rig's view: the same yaw, pitch, FOV and one-Player distance the rig uses. */
