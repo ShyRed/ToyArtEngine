@@ -366,23 +366,27 @@ Blend rules per value type (shared by `mixPresets` and the style stack):
 
 Quality changes cost, never the art direction: the same palette, shapes and animation feel at every level.
 
-| Setting                              | Low (touch default)                                            | Medium                             | High (desktop default)             |
-| ------------------------------------ | -------------------------------------------------------------- | ---------------------------------- | ---------------------------------- |
-| Pixel ratio cap                      | 1.0                                                            | 1.5                                | 2.0                                |
-| Anti-aliasing                        | FXAA                                                           | MSAA 4× (WebGPU) / FXAA (WebGL2)   | MSAA 4×                            |
-| Shadows                              | blob shadows only (+ key-light shading)                        | 1024 map, PCF                      | 2048 map, PCF                      |
-| Ambient occlusion                    | off                                                            | GTAO half-res, 8 samples           | GTAO half-res, 16 samples          |
-| Bloom                                | off                                                            | quarter resolution                 | half resolution                    |
-| Tilt-shift / DoF                     | lite: 1/4-res 5-tap blur mixed by mask                         | 3 blur levels, 9-sample kernels    | 3 blur levels, 13-sample kernels   |
-| Environment ink (edge pass)          | off                                                            | off                                | on (weighted by the preset)        |
-| Outlines                             | inverted hulls for player, collectibles, hazards               | inverted hulls, all preset targets | inverted hulls, all preset targets |
-| Materials                            | lite class: no sheen/clearcoat terms, albedo-only micro detail | full toy material                  | full toy material                  |
-| Point / spot lights                  | 1 / 0                                                          | 4 / 1                              | 8 / 2                              |
-| Sky cloud octaves                    | 1                                                              | 2                                  | 3                                  |
-| Particle count multiplier / capacity | 0.5 / 1024                                                     | 0.75 / 2048                        | 1.0 / 4096                         |
-| Grass tufts                          | 1/6 (2 per m²)                                                 | 0.5 (6 per m²)                     | 1.0 (12 per m²)                    |
-| Generated decor (`decorDensity`)     | 0.25                                                           | 0.6                                | 1.0                                |
-| Decor draw distance                  | 0.6                                                            | 0.8                                | 1.0                                |
+| Setting                                       | Low (touch default)                                            | Medium                             | High (desktop default)             |
+| --------------------------------------------- | -------------------------------------------------------------- | ---------------------------------- | ---------------------------------- |
+| Pixel ratio cap                               | 1.0                                                            | 1.5                                | 2.0                                |
+| Anti-aliasing                                 | FXAA                                                           | MSAA 4× (WebGPU) / FXAA (WebGL2)   | MSAA 4×                            |
+| Shadows                                       | blob shadows only (+ key-light shading)                        | 1024 map, PCF                      | 2048 map, PCF                      |
+| Ambient occlusion                             | off                                                            | GTAO half-res, 8 samples           | GTAO half-res, 16 samples          |
+| Bloom                                         | off                                                            | quarter resolution                 | half resolution                    |
+| Tilt-shift / DoF                              | lite: 1/4-res 5-tap blur mixed by mask                         | 3 blur levels, 9-sample kernels    | 3 blur levels, 13-sample kernels   |
+| Environment ink (edge pass)                   | off                                                            | off                                | on (weighted by the preset)        |
+| Outlines                                      | inverted hulls for player, collectibles, hazards               | inverted hulls, all preset targets | inverted hulls, all preset targets |
+| Materials                                     | lite class: no sheen/clearcoat terms, albedo-only micro detail | full toy material                  | full toy material                  |
+| Point / spot lights                           | 1 / 0                                                          | 4 / 1                              | 8 / 2                              |
+| Sky cloud octaves                             | 1                                                              | 2                                  | 3                                  |
+| Particle count multiplier / capacity          | 0.5 / 1024                                                     | 0.75 / 2048                        | 1.0 / 4096                         |
+| Grass tufts                                   | 1/6 (2 per m²)                                                 | 0.5 (6 per m²)                     | 1.0 (12 per m²)                    |
+| Generated decor (`decorDensity`)              | 0.25                                                           | 0.6                                | 1.0                                |
+| Decor draw distance                           | 0.6                                                            | 0.8                                | 1.0                                |
+| KTX2 top mips skipped (`textureMipSkip`)      | 1 (textures ≥ 512 px)                                          | 0                                  | 0                                  |
+| Mesh LOD bias (`meshLodBias`)                 | +1 (one level coarser)                                         | 0                                  | 0                                  |
+| Animation LOD distances (`animationLodScale`) | × 0.5                                                          | × 0.75                             | × 1.0                              |
+| Open World rings (`openWorldRings`)           | render 2, low detail 4                                         | render 3, low detail 6             | render 3, low detail 6             |
 
 Exact values: [m03-runtime-api.md §8.4](../architecture/m03-runtime-api.md); generated decor density:
 [m11-runtime-api.md §11.4](../architecture/m11-runtime-api.md) (scatter instances are thinned by rank, so a switch
@@ -394,23 +398,57 @@ Never switched off by quality, because they carry readability: rim, colored shad
 (blob) shadows, the hull outlines on the player, collectibles and hazards (principles §3.5), the tilt-shift look (lite
 on low), grading, vignette, grain, the sky gradient and fog.
 
-`auto` picks `low` on touch devices (coarse pointer) and `high` otherwise, then steps down one level if the mean
-frame time exceeds 20 ms for 3 s (at most once per level, never up). A startup GPU benchmark is deferred to M18.
-URLs accept `?quality=low|medium|high|auto`.
+The M18 rows are asset and simulation cost, not look: `textureMipSkip` drops the top KTX2 mip level of textures of
+512 px and more when they load, `meshLodBias` draws the next coarser mesh LOD (and generated meshes one detail level
+lower), `animationLodScale` scales the distances at which skinned models are sampled every second or fourth Frame, and
+`openWorldRings` sets the Streaming Rings an Open World client requests. Texture and audio choices happen at load time,
+so a Quality switch affects only what loads afterwards; on `low` audio also plays the lowest-bitrate file the Asset
+Manifest lists ([m18-runtime-api.md §10–§11](../architecture/m18-runtime-api.md)).
+
+`auto` picks the start level from the Capability Report: `low` with a coarse pointer or at most 4 GB of device memory,
+`medium` when the renderer runs WebGL2 on a fine pointer, else `high`. While it runs, Dynamic Resolution lowers the
+render resolution first (0.5 to the Player's `resolutionScale`, which never rebuilds), and Adaptive Quality steps the
+level down only when that sits at its floor and Frames stay over 1.25 × the frame budget for 3 s; it steps up at most
+once per Game, only with GPU timing headroom ([ADR 0119](../adr/0119-adaptive-quality-resolution-first-then-quality-steps.md)).
+Neither ever changes a Style Vector value. URLs accept `?quality=low|medium|high|auto`.
 
 ## Accessibility layers
 
-Accessibility settings are ordinary style layers with high priority, so they work with every preset, mix and event:
+Accessibility settings that change style values are Style Layers in the accessibility band (priority 1000), so they
+work with every preset, mix and event. Settings that change rendering cost or the UI, not style values, drive engine
+knobs directly (`renderer.accessibility`, the UI Theme;
+[ADR 0121](../adr/0121-accessibility-settings-drive-engine-knobs.md)). The Player's guide is
+[accessibility.md](../accessibility.md).
 
-| Layer id       | Setting                                                                                         | Override                                                                                                                         |
-| -------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `colorAssist`  | "Color assist"                                                                                  | outlines on `characters`, `interactive`, `collectibles`, `hazards` at 2 px, opacity 1.0; hazard stripes at double contrast       |
-| `reduceFlash`  | "Reduce flashing"                                                                               | transformation-event flashes become a ring wipe; bloom strength × 0.5                                                            |
-| `reduceMotion` | "Reduce motion" (Local Settings `system`/`on`/`off`; `system` follows `prefers-reduced-motion`) | camera roll clamped to ±15°, screen shake × 0, idle sway × 0.5, UI bounces become fades                                          |
-| `readableFont` | "Readable font"                                                                                 | Since M05 a UI Theme switch, not a style layer (see [UI Theme](#ui-theme-m05)): both font variables become `--toy-font-readable` |
+| Layer id                   | Setting (Local Settings)                                                                                      | Override                                                                                                                                                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reduceMotion`             | "Reduce motion" (`accessibility.reduceMotion` `system`/`on`/`off`; `system` follows `prefers-reduced-motion`) | `animation.motionScale` 0.5 (squash, lean, bob, sway), `camera.shakeScale` 0, `camera.rollDeg` 0; the applier also halves depth-of-field blur and camera follow lag (`renderer.accessibility`)                         |
+| `colorVision.protanopia`   | "Colour vision" (`accessibility.colorVision`)                                                                 | the Signal Slots (palette `hero-primary`, `hero-accent`, `collectible`, `hazard`, `hazard-stripe`; UI `success`, `warning`, `danger`, `primary`, `secondary`, plus `on-primary` and `on-secondary`) with one fixed set |
+| `colorVision.deuteranopia` | "Colour vision"                                                                                               | as above, the deuteranopia set                                                                                                                                                                                         |
+| `colorVision.tritanopia`   | "Colour vision"                                                                                               | as above, the tritanopia set                                                                                                                                                                                           |
+
+The `colorVision.<mode>` layers change only the Signal Slots; the rest of the palette, and so the look, stays as
+authored (no full-frame filter). Both shipped presets share each set, and the four Player Colours switch with the mode
+in the UI Theme. The layer data loads on first use; a Game that pushes the layers itself registers them with
+`registerColorVisionLayers(registry)`. `checkStylePreset` simulates protanopia, deuteranopia and tritanopia (Machado
+2009) on the preset and on each mode's layer over it: palette signal slots must stay at OKLab ΔE ≥ 0.10 from each other
+and ≥ 0.08 from the ground slots (`felt-grass`, `wood`, `sand-path`, `cream`, `soil`), UI colours ≥ 0.10 from each
+other (TAE4014). Every Signal Slot also carries a non-colour cue (shape, pattern, icon or number).
+
+Engine knobs instead of layers:
+
+| Setting                              | Effect                                                                                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "High contrast" (`highContrast`)     | UI Theme high-contrast token set; hull outlines of every gameplay role (all but `environment`) × 2 width at full opacity (Paper Cutout hulls excluded) |
+| "Reduce flashing" (`reduceFlashing`) | Screen Flash intensity × 0.5 and bloom × 0.5; the 3-per-second Flash Limiter and the Luminance Guard are always on                                     |
+| "Text size" (`textScale`)            | `--toy-text-scale` 1–2 on every Overlay root                                                                                                           |
+| "Readable font" (`readableFont`)     | Since M05 a UI Theme switch (see [UI Theme](#ui-theme-m05)): both font variables become `--toy-font-readable`                                          |
+
+The M03 `colorAssist` and `reduceFlash` layers of the original plan were not built: High Contrast and Reduce
+flashing replace them as knobs, because outline width and flash strength are not Style Vector values.
 
 Reduce motion also sets `data-toy-reduce-motion="true"` on every Overlay root, where the base CSS replaces UI scale
-and bounce with 120 ms opacity fades (M05). The setting lives in Local Settings (`accessibility.reduceMotion`).
+and bounce with 120 ms opacity fades (M05).
 
 ## UI Theme (M05)
 
@@ -453,8 +491,9 @@ lists every token with its default.
 - Default to **Low** quality on touch devices; allow Medium on capable tablets via `auto`.
 - Keep the look by moving cost into authoring: vertex-color gradients and vertex AO, albedo-only micro detail and
   blob shadows; these carry the toy feel without post FX.
-- Thermal: cap at 30 fps when the battery is low or after sustained frame drops; animation timings are time-based, not
-  frame-based, so feel is unchanged.
+- Thermal and battery: the Frame Rate Cap `auto` runs `low` on a coarse pointer at 30 fps, paused or unfocused Games
+  at most 30 fps, and Dynamic Resolution sheds pixels before Adaptive Quality drops a level; animation timings are
+  time-based, not frame-based, so feel is unchanged ([mobile.md](../mobile.md)).
 - Touch UI uses `--toy-touch-min` 48px targets and larger text (`--toy-text-min` 18px); controls live in HTML overlay
   slots, never in the canvas.
 - Diorama on portrait screens: increase camera distance so ≥ 12 m of ground width is visible; Storybook on portrait:

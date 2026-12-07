@@ -21,6 +21,11 @@ impulses, teleport and the physics debug view. The binding API is §4–§7 of t
   stepping (outside phases; scene queries see them after the next step). While Ticks are held
   (Edit Mode, a Level load) the System `physics.debugHeld` (preRender, last) applies the edits and
   redraws the debug view every Frame, so moved colliders show at once; in Play Mode it does nothing.
+- **Assists (M18, A11Y-07).** `physics.assists` (`PhysicsAssists`, default
+  `DEFAULT_PHYSICS_ASSISTS`): the jump step multiplies `coyoteTime` by `coyoteTimeScale` and
+  `bufferTime` by `jumpBufferScale` for Character Controllers whose Entity has `playerInput`;
+  NPCs and Remote Copies keep 1. The engine's Jump Assist setting writes 2 and 1.5
+  ([m18-runtime-api.md §13.6](../../docs/architecture/m18-runtime-api.md#136-assists-a11y-07)).
 - **Events**: `triggerEntered`/`triggerExited`, `contactStarted`/`contactEnded`, `contactImpact`,
   `characterLanded`, `characterJumped`.
 - **Helpers**: `applyImpulse`, `applyKnockback`, `explode`, `teleport`, `jumpPhysics`,

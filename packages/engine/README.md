@@ -479,6 +479,45 @@ await test.dispose();
 `player(slot)` and `entity(stableId)` fail with TAE9042 when nothing matches. `step(n)` runs one
 Frame per Tick. Guide: [docs/game-testing.md](../../docs/game-testing.md).
 
+## Performance, platform, touch and accessibility (M18)
+
+Contract: [docs/architecture/m18-runtime-api.md](../../docs/architecture/m18-runtime-api.md);
+guides [docs/mobile.md](../../docs/mobile.md), [docs/accessibility.md](../../docs/accessibility.md)
+and [docs/performance.md](../../docs/performance.md).
+
+- `game.platform` (`PlatformService`): the Capability Report (`capabilities`), `displayHz`,
+  `fullscreen` (TAE9045), `orientation` (TAE9046, info) and `autoPause`, which holds the Ticks of an
+  offline Game while the page is hidden (`pageVisibilityChanged`). Option
+  `platform: { autoPause, orientation }` (`PlatformOptions`). Memory warnings TAE9050 every 5 s.
+- `game.frameRate` (browser Games): `cap` (`FrameRateCap`, TAE9047), `state`
+  (`{ cap, targetFps, reason }`) and `requestFrame()`; power saving while paused, unfocused or idle
+  in Edit Mode. The setting `graphics.frameRateCap` is applied over the `frameRateCap` option on
+  the first Frame.
+- `game.profiler` (`GameProfiler`): `enable({ marks })`, `disable()`, `report()`; `?profile=1|marks`;
+  the F3 line `sim · render · gpu ms · res · quality`.
+- Start Quality for `quality: "auto"` from the Capability Report (`low` with a coarse pointer or
+  ≤ 4 GB, `medium` on WebGL2 with a fine pointer, else `high`), corrected once the backend is known;
+  Open World clients request the Quality's `openWorldRings`.
+- Touch: the glue loads `@toyart/input/touch` when Touch Controls show, follows
+  `input.touchLayout`, and turns Look Zone taps into `touchTapped` (`TouchTapped`) through
+  `renderer.pick`; the Gameplay Kit's Interactables treat a tap in range as `interact`.
+  `game.targetAssist` (`TargetAssist`, option `targetAssist`, TAE9048) with sticky aim and
+  auto-face toward `assistTarget` (`AssistTarget`) Entities and kit enemies. Re-exports
+  `DEFAULT_TOUCH_LAYOUTS` and the Touch Layout types.
+- Settings v4 (`settingsV3ToV4`): `input.touchLayout`, `accessibility.textScale`, `colorVision`,
+  `highContrast`, `reduceFlashing`, `holdToToggle`, `gameSpeed` (offline only, TAE9049),
+  `jumpAssist`, `aimAssist`, and `graphics.dynamicResolution`, `frameRateCap`; each field is
+  applied to the owning package's knob at once.
+- `@toyart/engine/screens`: Graphics rows Fullscreen, Dynamic resolution, Frame rate cap; Controls
+  touch rows (Customise, Mirror, Size, Opacity) while Touch Controls show; Accessibility rows Text
+  size, Colour vision, High contrast, Reduce flashing, Hold to toggle (with `input.toggleActions`),
+  Game speed, Jump assist, Aim assist; the touch layout Screen `engine.menu.touchLayout`.
+- Device loss: a failed Device Loss Recovery (TAE2018, TAE2019) shows a dialog with a Reload
+  button.
+- Automation: `__toyart.perf()` (profile report, render stats, Quality, dynamic scale, frame rate,
+  heap and texture MB, device losses, flash stats), `__toyart.platform()`,
+  `__toyart.loseDevice()` and `__toyart.state().firstPlayableMs`.
+
 ## Must NOT
 
 - Contain feature logic of its own; features live in the specific packages. The glue Systems only
