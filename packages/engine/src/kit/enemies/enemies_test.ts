@@ -72,6 +72,26 @@ Deno.test("a patroller chases a Player Character in range on its lane only", () 
   }
 });
 
+Deno.test("online, a patroller chases a stripped Remote Copy of another Player's Character", () => {
+  const game = enemiesGame();
+  try {
+    goOnline(game, 1);
+    const enemy = spawnPatroller(game, { chaseRangeM: 3, chaseSpeed: 0.8 });
+    game.world.spawn({
+      transform: { position: { x: -1.5, y: 0, z: 0 } },
+      characterState: {},
+      collider: { shape: { kind: "capsule" }, layer: "player" },
+      networked: {},
+      netEntity: { netId: 9, owner: 2 },
+      netRemote: {},
+    });
+    game.step(1);
+    assertEquals(enemy.characterIntent.move.x, -0.8, "chases toward -X");
+  } finally {
+    game.stop();
+  }
+});
+
 Deno.test("landing on a stompable enemy bounces, damages it and spares the stomper", () => {
   const game = enemiesGame();
   try {
@@ -138,6 +158,29 @@ Deno.test("online, stomping a Remote Copy sends Damage to its Owner", () => {
     assertEquals(stomped.poll(), [{ enemy: enemy.id, actor: hero.id }]);
     assertEquals(enemy.health.current, 2, "the Owner applies it");
     assertEquals(room.sent.map((sent) => [sent.entity, sent.message]), [[enemy.id, "Damage"]]);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("online, contact damage reaches a stripped Remote Copy of another Player's Character", () => {
+  const game = enemiesGame();
+  try {
+    const room = goOnline(game, 1);
+    game.world.spawn({ transform: {}, contactDamage: { amount: 1, knockbackSpeed: 6 } });
+    // A default Remote Copy: no playerInput or characterController, a capsule collider instead.
+    const other = game.world.spawn({
+      transform: { position: { x: 0.8, y: 0, z: 0 } },
+      characterState: {},
+      collider: { shape: { kind: "capsule", height: 1, radius: 0.3 }, layer: "player" },
+      health: { max: 3, current: 3 },
+      networked: {},
+      netEntity: { netId: 9, owner: 2 },
+      netRemote: {},
+    });
+    game.step(1);
+    assertEquals(other.health.current, 3, "the Owner applies it");
+    assertEquals(room.sent.map((sent) => [sent.entity, sent.message]), [[other.id, "Damage"]]);
   } finally {
     game.stop();
   }

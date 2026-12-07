@@ -17,6 +17,7 @@ import { defineSystem, type EntityId, type EntityWith, type Vec3, type World } f
 import type { CollisionLayer, PhysicsWorld } from "@toyart/physics";
 import { kitSimulatesHere } from "../kit_simulates_here.ts";
 import { enemiesRuntimeOf } from "./enemies_state.ts";
+import { isRemotePlayerCharacter } from "../player_characters.ts";
 import { scratchVec3 } from "../combat/scratch_vec3.ts";
 
 /** Distance to a patrol point that counts as reached (m). */
@@ -31,7 +32,7 @@ export const CHASE_LANE_Z_M = 0.75;
 export const CHASE_LANE_Y_M = 2;
 
 type Patroller = EntityWith<"patrol" | "transform" | "characterIntent">;
-type Player = EntityWith<"playerInput" | "transform">;
+type Player = EntityWith<"transform">;
 
 const origin: Vec3 = scratchVec3();
 const direction: Vec3 = scratchVec3();
@@ -57,6 +58,7 @@ export const patrolSystem = defineSystem({
   queries: {
     patrollers: { with: ["patrol", "transform", "characterIntent"] },
     players: { with: ["playerInput", "transform"] },
+    characters: { with: ["characterState", "transform"] }, // Remote Copies of Characters
   },
   doc:
     "Walks patrol Entities between their two points, turning at points, ledges and walls, and chases a Player Character in range.",
@@ -78,7 +80,7 @@ export const patrolSystem = defineSystem({
       const planar = entity.characterController !== undefined &&
         entity.characterController.movement.mode !== "platformer";
       steerPatrol(entity, home, planar);
-      const chased = nearestChased(entity, players, planar);
+      const chased = nearestChased(entity, players, ctx.queries.characters.entities, planar);
       if (chased !== null) {
         aim(position, chased.transform.position, planar);
         wish[SPEED] = entity.patrol.chaseSpeed;
@@ -124,10 +126,14 @@ function aim(from: Readonly<Vec3>, to: Readonly<Vec3>, planar: boolean): void {
   wish[DISTANCE] = distance;
 }
 
-/** The nearest Player Character within `chaseRangeM` (same lane in platformer mode), or null. */
+/**
+ * The nearest Player Character within `chaseRangeM` (same lane in platformer mode), or null: a
+ * local one from `players`, or a Remote Copy of another Player's Character from `characters`.
+ */
 function nearestChased(
   entity: Patroller,
   players: readonly Player[],
+  characters: readonly Player[],
   planar: boolean,
 ): Player | null {
   const range = entity.patrol.chaseRangeM;
@@ -135,15 +141,19 @@ function nearestChased(
   const from = entity.transform.position;
   let best: Player | null = null;
   let bestSq = range * range;
-  for (let p = 0; p < players.length; p++) {
-    const at = players[p].transform.position;
+  const count = players.length + characters.length;
+  for (let p = 0; p < count; p++) {
+    const local = p < players.length;
+    const candidate = local ? players[p] : characters[p - players.length];
+    if (!local && !isRemotePlayerCharacter(candidate)) continue;
+    const at = candidate.transform.position;
     const dx = at.x - from.x;
     const dy = at.y - from.y;
     const dz = at.z - from.z;
     if (!planar && (Math.abs(dz) > CHASE_LANE_Z_M || Math.abs(dy) > CHASE_LANE_Y_M)) continue;
     const distanceSq = planar ? dx * dx + dz * dz : dx * dx;
     if (distanceSq <= bestSq) {
-      best = players[p];
+      best = candidate;
       bestSq = distanceSq;
     }
   }

@@ -7,7 +7,8 @@
  *   falling (`velocity.y` < 0) or standing on the enemy, bounces (`velocity.y = bounceSpeed`),
  *   damages the enemy (`kind: "stomp"`, sent to its Owner when remote) and emits `stomped`.
  * - **Contact damage** runs where the _enemy_ is simulated: a Character on one of `layers` touching
- *   it that did not stomp it this Tick takes `amount` (`kind: "contact"`, sent to its Owner when
+ *   it (its controller's layer, or the capsule collider's on a Remote Copy of another Player's
+ *   Character) that did not stomp it this Tick takes `amount` (`kind: "contact"`, sent to its Owner when
  *   remote) with a knockback away from the enemy at `knockbackSpeed` plus a small lift.
  *
  * "Touching" compares upright boxes from simulation state ({@link bodyExtents}), so it works
@@ -104,7 +105,9 @@ export const contactSystem = defineSystem({
   after: ["physicsWriteback", "kitEnemies.stomp"],
   queries: {
     enemies: { with: ["contactDamage", "transform"] },
-    characters: { with: ["characterController", "characterState", "transform"] },
+    // Not `characterController`: a default Remote Copy of another Player's Character loses it
+    // (DEFAULT_REMOTE_STRIP) and keeps `characterState` and a capsule `collider` with its layer.
+    characters: { with: ["characterState", "transform"] },
   },
   doc:
     "Touching an enemy with contactDamage damages Characters on its layers and knocks them away.",
@@ -123,7 +126,8 @@ export const contactSystem = defineSystem({
       for (let c = 0; c < characters.length; c++) {
         const character = characters[c];
         if (character.id === enemy.id) continue;
-        if (!contact.layers.includes(character.characterController.layer)) continue;
+        const layer = character.characterController?.layer ?? character.collider?.layer;
+        if (layer === undefined || !contact.layers.includes(layer)) continue;
         bodyExtents(character, actorBox);
         if (!touching(enemyBox, actorBox)) continue;
         if (stompedThisTick(runtime, tick, enemy.id, character.id)) continue;

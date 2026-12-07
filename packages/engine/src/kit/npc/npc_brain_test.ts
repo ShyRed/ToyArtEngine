@@ -15,6 +15,7 @@ import { createFlagsPlugin } from "../flags/flags_plugin.ts";
 import { resolveKitOptions } from "../kit_options.ts";
 import { createNavPlugin } from "../nav/nav_plugin.ts";
 import { createNpcPlugin } from "./npc_plugin.ts";
+import { goOnline, kitGame } from "../combat/kit_test_support.ts";
 
 function npcGame(): HeadlessGame {
   const options = resolveKitOptions();
@@ -57,6 +58,37 @@ Deno.test("an NPC seeks the nearest Player and switches state when it is close",
     const position = game.world.get(npc.id)!.transform!.position;
     assert(position.x > 3.9 && position.x < 4.2, String(position.x));
     assertEquals(reader.read().map((event) => [event.from, event.to]), [["chase", "rest"]]);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("online, playerWithin sees a stripped Remote Copy of another Player's Character", () => {
+  const options = resolveKitOptions();
+  const game = kitGame([createFlagsPlugin(), createNavPlugin(options), createNpcPlugin(options)]);
+  try {
+    goOnline(game, 1);
+    // A default Remote Copy: no playerInput or characterController, a capsule collider instead.
+    game.world.spawn({
+      transform: { position: { x: 0.5, y: 0, z: 0 } },
+      characterState: {},
+      collider: { shape: { kind: "capsule" }, layer: "player" },
+      networked: {},
+      netEntity: { netId: 9, owner: 2 },
+      netRemote: {},
+    } as never);
+    const npc = game.world.spawn({
+      transform: {},
+      npcBrain: {
+        initial: "idle",
+        states: [
+          state("idle", { transitions: [{ to: "alert", when: "playerWithin", value: 1 }] }),
+          state("alert"),
+        ],
+      },
+    } as never);
+    game.step(2);
+    assertEquals(game.world.get(npc.id)!.npcBrain!.state, "alert");
   } finally {
     game.stop();
   }

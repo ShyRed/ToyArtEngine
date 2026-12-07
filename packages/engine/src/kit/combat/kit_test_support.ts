@@ -113,6 +113,7 @@ export function goOnline(game: HeadlessGame, playerId = 1): FakeRoom {
     },
     playerId,
     status: "connected",
+    onChange: () => () => {},
     sendEntityMessage(
       entity: EntityId,
       message: { name: string },

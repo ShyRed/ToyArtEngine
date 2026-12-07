@@ -104,6 +104,7 @@ export function createNpcBrainSystem() {
     queries: {
       npcs: { with: ["npcBrain", "transform"] },
       players: { with: ["playerInput", "transform"] },
+      characters: { with: ["characterState", "transform"] }, // Remote Copies of Characters
     },
     run(world, ctx) {
       let map = runtimes.get(world);
@@ -139,7 +140,7 @@ export function createNpcBrainSystem() {
         if (runtime.invalid) continue;
         const position = npc.transform.position;
         let state = brain.states[stateIndex(brain, brain.state)];
-        findNearestPlayer(ctx.queries.players, position, nearest);
+        findNearestPlayer(ctx.queries.players, ctx.queries.characters, position, nearest);
         const hasTarget = resolveTarget(world, state, brain, target);
         inputs.playerDistance = nearest.distance;
         inputs.secondsInState = Math.max(0, tick - brain.stateEnteredTick) / tickRateHz;
