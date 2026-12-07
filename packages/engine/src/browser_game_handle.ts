@@ -212,7 +212,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     if (loaded.status === "rejected") throw loaded.reason;
     if (this.isStopped) return;
     const page = await platformPage;
-    await page.completeStartCapabilities({
+    // Requests the start Quality correction without awaiting it: it settles in a Frame (§8.3).
+    page.completeStartCapabilities({
       platform: this.platform,
       renderer: this.renderer,
       probe: await gpuProbe,

@@ -12,6 +12,7 @@ import {
   e2eBrowserName,
   forceWebgl2,
   launchOptionsFor,
+  noWebglAllowed,
   withRenderer,
 } from "./e2e_browser_options.ts";
 
@@ -39,4 +40,13 @@ Deno.test("withRenderer forces webgl2 only when asked", () => {
     "level=hello&renderer=webgl2&automation=1",
   );
   assertEquals(withRenderer("level=hello", true), "level=hello&renderer=webgl2");
+});
+
+Deno.test("noWebglAllowed: only a browser TOYART_E2E_ALLOW_NO_WEBGL lists, never Chromium", () => {
+  assertEquals(noWebglAllowed("firefox", undefined), false, "no variable: TAE2001 fails the run");
+  assertEquals(noWebglAllowed("firefox", ""), false);
+  assertEquals(noWebglAllowed("firefox", "firefox"), true);
+  assertEquals(noWebglAllowed("webkit", "firefox, webkit"), true);
+  assertEquals(noWebglAllowed("webkit", "firefox"), false);
+  assertEquals(noWebglAllowed("chromium", "chromium"), false);
 });

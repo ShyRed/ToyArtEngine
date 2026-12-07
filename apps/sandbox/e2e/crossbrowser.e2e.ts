@@ -11,15 +11,22 @@
  *
  * With `TOYART_E2E_FORCE_WEBGL2=1` every page gets `?renderer=webgl2` and each case asserts the
  * backend is `webgl2`. When Firefox or WebKit cannot create any WebGL2 context on the runner
- * (§0.1), case 1 asserts the engine's TAE2001 error instead and records the browser as an open
- * issue in the log (the exit criterion then stays open; the other cases are skipped).
+ * (§0.1), the page shows the engine's TAE2001 error and the run fails, unless
+ * `TOYART_E2E_ALLOW_NO_WEBGL` lists the browser (a recorded decision, with the open issue on the
+ * milestone page): then it logs the open issue and reports the five cases as ignored steps.
  *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
 import type { Browser, Page } from "playwright";
-import { currentE2eBrowser, launchE2eBrowser, webgl2Forced, withRenderer } from "./e2e_browser.ts";
+import {
+  currentE2eBrowser,
+  launchE2eBrowser,
+  noWebglAllowedForRun,
+  webgl2Forced,
+  withRenderer,
+} from "./e2e_browser.ts";
 import {
   type AutomationPage,
   automationState,
@@ -30,6 +37,15 @@ import {
   waitFrames,
 } from "./perf_page.ts";
 import { EXPECTED_CONSOLE_ERROR } from "./assets_page.ts";
+
+/** The five cases, in order (also the names of the steps a recorded TAE2001 skips). */
+const CASES = [
+  "hello draws 60 Frames and reports a backend",
+  "the platformer course moves and jumps by keyboard",
+  "pause and Controls open; text size 200 % applies",
+  "assetsDemo loads its KTX2 texture and the skinned toy",
+  "the demo draws its first Frame",
+] as const;
 
 const browserName = currentE2eBrowser();
 const forced = webgl2Forced();
@@ -108,21 +124,27 @@ Deno.test({
     const browser = await launchE2eBrowser();
     try {
       if (browserName !== "chromium" && await showsNoRendererError(browser)) {
-        console.warn(
-          `OPEN ISSUE (M18 §0.1): ${browserName} ${browser.version()} cannot create a WebGL2 ` +
-            "context on this runner; the page shows TAE2001. Record it on the milestone page.",
-        );
+        const issue = `${browserName} ${browser.version()} cannot create a WebGL2 context on ` +
+          "this runner; the page shows TAE2001";
+        if (!noWebglAllowedForRun()) {
+          throw new Error(
+            `${issue}. If that is accepted for now, record it on the milestone page as an open ` +
+              `issue and set TOYART_E2E_ALLOW_NO_WEBGL=${browserName} for this shard (M18 §0.1).`,
+          );
+        }
+        console.warn(`OPEN ISSUE (M18 §0.1): ${issue}; TOYART_E2E_ALLOW_NO_WEBGL skips the cases.`);
+        for (const name of CASES) await t.step({ name, ignore: true, fn: () => {} });
         return;
       }
 
-      await t.step("hello draws 60 Frames and reports a backend", async () => {
+      await t.step(CASES[0], async () => {
         await withSandbox(browser, "level=hello&quality=low&automation=1&debug=1", async (page) => {
           await waitFrames(page, 60);
           assertBackend((await automationState(page)).backend);
         });
       });
 
-      await t.step("the platformer course moves and jumps by keyboard", async () => {
+      await t.step(CASES[1], async () => {
         await withSandbox(
           browser,
           "level=platformerCourse&quality=low&automation=1",
@@ -144,7 +166,7 @@ Deno.test({
         );
       });
 
-      await t.step("pause and Controls open; text size 200 % applies", async () => {
+      await t.step(CASES[2], async () => {
         await withSandbox(
           browser,
           "level=platformerCourse&quality=low&automation=1",
@@ -169,7 +191,7 @@ Deno.test({
         );
       });
 
-      await t.step("assetsDemo loads its KTX2 texture and the skinned toy", async () => {
+      await t.step(CASES[3], async () => {
         await withSandbox(
           browser,
           "level=assetsDemo&quality=low&automation=1",
@@ -191,7 +213,7 @@ Deno.test({
         );
       });
 
-      await t.step("the demo draws its first Frame", async () => {
+      await t.step(CASES[4], async () => {
         const opened = await openAutomationPage(
           browser,
           `${DEMO_URL}/?${withRenderer("automation=1&seed=1&quality=low", forced)}`,

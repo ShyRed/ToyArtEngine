@@ -3,6 +3,7 @@
  * launches the Playwright browser `TOYART_E2E_BROWSER` names (`chromium` by default, `firefox`,
  * `webkit`), with the pinned SwiftShader flags on Chromium only. `TOYART_E2E_FORCE_WEBGL2=1` makes
  * {@link withRenderer} add `renderer=webgl2` to every page query (the `webgl2` CI shard).
+ * `TOYART_E2E_ALLOW_NO_WEBGL=firefox,webkit` records that a browser may lack WebGL2 on the runner.
  *
  * Only `crossbrowser.e2e.ts` honours the variables; every other spec keeps Chromium. Not a test
  * file itself (no `_test`/`.e2e` suffix).
@@ -16,6 +17,7 @@ import {
   e2eBrowserName,
   forceWebgl2,
   launchOptionsFor,
+  noWebglAllowed,
 } from "./e2e_browser_options.ts";
 
 export { withRenderer } from "./e2e_browser_options.ts";
@@ -29,6 +31,11 @@ export function currentE2eBrowser(): E2eBrowserName {
 /** Whether this run forces WebGL2 (`TOYART_E2E_FORCE_WEBGL2=1`). */
 export function webgl2Forced(): boolean {
   return forceWebgl2(Deno.env.get("TOYART_E2E_FORCE_WEBGL2"));
+}
+
+/** Whether `TOYART_E2E_ALLOW_NO_WEBGL` lists this run's browser (TAE2001 is then a skip). */
+export function noWebglAllowedForRun(): boolean {
+  return noWebglAllowed(currentE2eBrowser(), Deno.env.get("TOYART_E2E_ALLOW_NO_WEBGL"));
 }
 
 /** Launches the browser `TOYART_E2E_BROWSER` names (§17). */
