@@ -1141,6 +1141,14 @@ set and a String Table label:
 The default bindings keep `jump` ← `Touch.ButtonA`, `interact` ← `Touch.ButtonB`; the Gameplay
 Kit binds its attack-like Actions to `Touch.ButtonC` where it defines them.
 
+- Implementation note (i): §12.1. Nothing binds `Touch.ButtonC` by default. The Gameplay Kit
+  defines no attack-like Action, and its only other gameplay button Action, `dash` (also Build
+  Mode's `remove`), keeps its M16 keyboard and gamepad Bindings without a touch one; so the default
+  layouts' C button stays hidden (`data-toy-unbound`) until the Game binds an Action to it, as
+  `docs/mobile.md` shows. A Game whose touch Players should dash or remove Build Mode pieces adds
+  `Touch.ButtonC` to `dash` (`actions: { dash: ["ShiftLeft", "ShiftRight", "Gamepad.R1",
+  "Touch.ButtonC"] }`). Binding it by default would make C show in every Game, including those
+  that do not use `dash`, and take the button the guide reserves for the Game's own Action.
 - Implementation note (templates): §12.1. The Gameplay Kit defines no attack-like Action (a stomp is
   `jump`), so no engine default binds `Touch.ButtonC` and the default layouts hide button C until a
   Game binds it. The Starter Templates bind their own Actions instead: the base template `throwToy`

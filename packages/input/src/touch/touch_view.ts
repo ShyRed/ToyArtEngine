@@ -16,8 +16,8 @@
 
 import type { ResolvedTouchControl, ResolvedTouchLayout } from "./resolve_touch_layout.ts";
 
-/** CSS px per rem the stick radius assumes (the Overlay's root font size). */
-export const REM_PX = 16;
+/** CSS px per rem when the root font size cannot be read (headless, no `getComputedStyle`). */
+export const FALLBACK_REM_PX = 16;
 /** Knob travel at full tilt, as a fraction of the stick diameter. */
 const KNOB_TRAVEL = 0.3;
 
@@ -36,6 +36,11 @@ export interface TouchControlElement {
 export interface TouchView {
   readonly root: HTMLElement;
   readonly controls: readonly TouchControlElement[];
+  /**
+   * CSS px per rem, read from the root element's computed font size when mounted: the unit the
+   * controls' `--toy-touch-size` resolves against, so stick radius and knob travel match the ring.
+   */
+  readonly remPx: number;
   /** Places a stick at a layer point (px; null = its layout position) and moves its knob. */
   setStick(index: number, at: { x: number; y: number } | null, knobX: number, knobY: number): void;
   /** Hides or shows a button whose binding no active Action uses. */
@@ -68,6 +73,7 @@ export function mountTouchView(
     root.appendChild(entry.element);
   }
   layer.appendChild(root);
+  const remPx = rootRemPx(document);
   let editing = false;
 
   const place = (entry: TouchControlElement): void => {
@@ -81,6 +87,7 @@ export function mountTouchView(
   return {
     root,
     controls,
+    remPx,
     setStick(index, at, knobX, knobY) {
       const entry = controls[index];
       if (at === null) place(entry);
@@ -88,7 +95,7 @@ export function mountTouchView(
         entry.element.style.left = `${at.x}px`;
         entry.element.style.top = `${at.y}px`;
       }
-      const travel = entry.control.sizeRem * REM_PX * KNOB_TRAVEL;
+      const travel = entry.control.sizeRem * remPx * KNOB_TRAVEL;
       if (entry.knob !== null) {
         entry.knob.style.transform = `translate(calc(-50% + ${knobX * travel}px), ` +
           `calc(-50% + ${-knobY * travel}px))`;
@@ -187,6 +194,20 @@ function watchMenuCorner(
       overlayRoot.style.removeProperty("--toy-touch-menu-bottom");
     },
   };
+}
+
+/**
+ * CSS px per rem in `document`: the computed font size of its root element (a browser default
+ * of 20 px or `html { font-size: 125% }` makes it 20), or {@link FALLBACK_REM_PX} when unreadable.
+ */
+export function rootRemPx(document: Document): number {
+  const root = document.documentElement as Element | null | undefined;
+  const view = document.defaultView as Window | null | undefined;
+  if (root == null || view == null || typeof view.getComputedStyle !== "function") {
+    return FALLBACK_REM_PX;
+  }
+  const px = Number.parseFloat(view.getComputedStyle(root).fontSize);
+  return Number.isFinite(px) && px > 0 ? px : FALLBACK_REM_PX;
 }
 
 function showIf(element: HTMLElement, visible: boolean): void {
