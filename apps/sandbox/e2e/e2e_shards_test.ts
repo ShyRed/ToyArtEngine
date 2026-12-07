@@ -1,6 +1,6 @@
 /**
  * The e2e file filter of `serve_and_test.ts` and the CI shards that use it: every `*.e2e.ts` file
- * of the sandbox and the demo runs in exactly one shard of the `e2e` job in
+ * of the sandbox, the demo and the examples app runs in exactly one shard of the `e2e` job in
  * `.github/workflows/ci.yml` (and every QA-04 case in exactly one of the visual shards), so adding
  * an e2e file or a manifest case can never drop it from CI.
  *
@@ -327,14 +327,29 @@ Deno.test("M20 §13.2: coop.e2e.ts runs in the coop shard only, from the preview
   assertEquals(files, ["apps/sandbox/e2e/coop.e2e.ts"]);
 });
 
-Deno.test("M11 §14.1: deno task ci writes the procgen previews and the deno job uploads them", async () => {
+Deno.test("M16 §21: examples.e2e.ts runs in the examples shard only, from the preview build", async () => {
+  const shards = await ciShards();
+  const examples = shards.find((shard) => shard.name === "examples");
+  assertEquals(examples?.only, ["examples"]);
+  const runIn = shards.filter((shard) => matchesFilter("examples.e2e.ts", shard)).map((s) =>
+    s.name
+  );
+  assertEquals(runIn, ["examples"]);
+  assert(!isSelfServed("examples.e2e.ts"), "examples.e2e.ts reads the preview of the build");
+  const rest = shards.find((shard) => shard.name === "rest");
+  assert(rest?.skip?.includes("examples"), `rest skips ${JSON.stringify(rest?.skip)}`);
+  const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, examples!)))).flat();
+  assertEquals(files, ["apps/examples/e2e/examples.e2e.ts"]);
+});
+
+Deno.test("M11 §14.1: deno task ci:static writes the procgen previews and the deno job uploads them", async () => {
   const config = JSON.parse(
     await Deno.readTextFile(new URL("../../../deno.json", import.meta.url)),
   );
-  const ci: string = config.tasks.ci.command;
+  const ci: string = config.tasks["ci:static"].command;
   assert(
     ci.includes("deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen"),
-    "deno task ci runs procgen:preview --all",
+    "deno task ci:static runs procgen:preview --all",
   );
   const workflow = await Deno.readTextFile(
     new URL("../../../.github/workflows/ci.yml", import.meta.url),
@@ -353,4 +368,23 @@ Deno.test("QA-18: a failed large-coords shard uploads the idle captures it saved
   assert(upload.test(workflow), "the large-coords shard uploads out/large-coords/ on a failure");
   const test = await Deno.readTextFile(new URL("./large_coords.e2e.ts", import.meta.url));
   assert(test.includes(`new URL("./out/large-coords/", import.meta.url)`), "the e2e saves there");
+});
+
+Deno.test("M16: deno task ci is ci:static, the unit tests and e2e; CI runs them in separate jobs", async () => {
+  const config = JSON.parse(
+    await Deno.readTextFile(new URL("../../../deno.json", import.meta.url)),
+  );
+  assertEquals(config.tasks.ci.command, "deno task ci:static && deno task test && deno task e2e");
+  const staticChecks: string = config.tasks["ci:static"].command;
+  assert(!/deno task test(?!:)/.test(staticChecks), "ci:static leaves the unit tests out");
+  assert(!staticChecks.includes("deno task e2e"), "ci:static leaves e2e out");
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  assert(/\n\s+run: deno task ci:static\n/.test(workflow), "the deno job runs ci:static");
+  assert(
+    /\n\s+run: deno task test\n\s+env:\n\s+TOYART_SKIP_TEMPLATE_CLIENT_TESTS: "1"\n/.test(workflow),
+    "the unit-tests job runs deno task test without the template clients",
+  );
+  assert(/\n\s+run: deno task test:templates\n/.test(workflow), "template-clients runs them");
 });

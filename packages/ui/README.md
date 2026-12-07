@@ -237,6 +237,29 @@ With one Player that is always slot 0, so nothing changes.
   `createGame({ ui: { loadingScreen } })` or turn it off with `false`. The start-up load shows none;
   put a static splash in `index.html`.
 
+## Controls (M16)
+
+Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-runtime-api.md) §17.2.
+Each factory returns `{ element, dispose }`, takes String Table keys and Selectors, and calls back
+on every change (no Apply step). The first control appends the controls' CSS once to the Overlay.
+
+- `sliderControl(ui, { labelKey, min, max, step, value, format?, onChange })`: `.toy-slider` with a
+  `role="slider"` `.toy-slider__control` (`aria-valuetext` from `format`), a track and fill
+  (`--toy-slider-fill`) and a value read-out. Menu left/right, arrow keys, Home/End,
+  PageUp/PageDown and pointer drag change it by `step`.
+- `toggleControl(ui, { labelKey, value, onChange })`: a `.toy-button.toy-toggle` with
+  `role="switch"` and `aria-checked`; pressing it flips it.
+- `tabStrip(ui, { tabs, value, onChange })`: a `role="tablist"` `.toy-tabs` of `.toy-tab` buttons
+  (`role="tab"`, `data-toy-tab`); focusing or pressing a tab selects it. Give the panel
+  `role="tabpanel"` and `aria-labelledby` the tab's id.
+- `menuList(ui, { items, onPress })`: a `.toy-list.toy-menu-list` of buttons with
+  `data-toy-action="<id>"`; an item's `disabled` Selector disables its button.
+- An element with `data-toy-capturing` (the Rebind row's keyboard-and-mouse cell while it waits
+  for a mouse button) gets a dashed primary outline, so the cell to click is visible.
+- Register each control's root with `host.focusGroup(...)` in a Screen. Invalid options throw TAE9410.
+- The engine's Default Screens and settings Screen (`@toyart/engine/screens`) are built from these
+  controls ([docs/gameplay-kit.md](../../docs/gameplay-kit.md#default-screens)).
+
 ## UI Theme
 
 `ui.flush` writes the `--toy-*` custom properties on the Overlay root from the evaluated Style
@@ -286,6 +309,9 @@ A **String Table** is a `stringTable` Data Document per locale in the Content Fo
   still missing).
 - `ui.localization`: `locale`, `locales`, `setLocale(locale | null)` (null follows the browser
   again), `t(key, args)`, `formatNumber`, `formatDate`. Every `Intl` call uses the resolved locale.
+- `ui.localization.addTable(table)` adds a table given as data; `addEngineTable(table)` (M16) adds
+  the table of an opt-in engine entry (`@toyart/engine/kit`, `@toyart/engine/screens`). It ranks
+  with the engine tables, so Game tables still override its keys; the same id again replaces it.
 - Declarative markup, translated now and after every locale switch: `data-toy-text`,
   `data-toy-label` (`aria-label`), `data-toy-title`, `data-toy-args='{"total": 11}'` and
   `data-toy-glyph-<arg>="<action>"` (renders that argument as a Glyph).

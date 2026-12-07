@@ -30,6 +30,10 @@ import {
 import { editorErrorTemplates } from "../packages/editor/src/editor_errors.ts";
 import { audioImportErrorTemplates } from "../packages/assets/src/audio_import_errors.ts";
 import { audioRuntimeErrorTemplates } from "@toyart/audio/runtime";
+import { kitErrorTemplates } from "../packages/engine/src/kit/kit_errors.ts";
+import { navErrorTemplates } from "../packages/world/src/nav/nav_errors.ts";
+import { decalErrorTemplates } from "../packages/render/src/decals/decal_errors.ts";
+import { controlErrorTemplates } from "../packages/ui/src/widgets/control_errors.ts";
 import type { RecipeDocument } from "@toyart/procgen";
 import {
   installGenerators,
@@ -50,7 +54,8 @@ import {
  * The error catalogs the engine cannot import statically: the editor's TAE96xx (M08 §20; the
  * engine loads the editor through a dynamic import only), procgen's TAE79xx (M11 §2; it loads
  * with the generation code, `@toyart/procgen/generators`), the audio errors only the lazy runtime
- * raises (`@toyart/audio/runtime`) and the audio import errors only the importer raises (M14).
+ * raises (`@toyart/audio/runtime`) and the audio import errors only the importer raises (M14);
+ * M16 adds the opt-in kit's, the nav code's, the lazy decal renderer's and the control widgets'.
  */
 const CATALOG_OPTIONS: EngineCatalogOptions = {
   errorCatalogs: [
@@ -58,6 +63,11 @@ const CATALOG_OPTIONS: EngineCatalogOptions = {
     { pkg: "procgen", templates: procgenErrorTemplates },
     { pkg: "audio", templates: audioRuntimeErrorTemplates },
     { pkg: "assets", templates: audioImportErrorTemplates },
+    // M16 §2.3: the kit, nav, decal and control widget errors load only with that code.
+    { pkg: "engine", templates: kitErrorTemplates },
+    { pkg: "world", templates: navErrorTemplates },
+    { pkg: "render", templates: decalErrorTemplates },
+    { pkg: "ui", templates: controlErrorTemplates },
   ],
 };
 

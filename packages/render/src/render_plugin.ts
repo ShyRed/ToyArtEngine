@@ -35,6 +35,7 @@ import {
   Readability,
   Water,
 } from "./components.ts";
+import { Decal } from "./decals/decal_component.ts";
 import { GroupFramingResource } from "./camera/group_framing_resource.ts";
 import { ParticleBurst } from "./particles/particle_burst.ts";
 import type { QualityLevel } from "./quality.ts";
@@ -126,6 +127,8 @@ const RENDER_COMPONENTS = [
   Water,
   GroupCamera,
   GroupCameraTarget,
+  // M16 §16: the decal Component (visual); the renderer part loads on the first decal.
+  Decal,
 ] as const;
 
 /** Every render event (registered in headless and browser Games alike). */

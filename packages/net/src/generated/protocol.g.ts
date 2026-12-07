@@ -49,18 +49,21 @@ import {
 import {
   type CriticalDataDescriptor,
   defineCriticalData,
+  defineEntityMessage,
   defineGameAction,
   defineGameEvent,
+  type EntityMessageDescriptor,
   type GameActionDescriptor,
+  type GameErrorDef,
   type GameEventDescriptor,
   payloadCodec,
 } from "../game/descriptors.ts";
 
 /** The protocol version the handshake compares (`protocolVersion` in protocol/schema.ts). */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only). */
-export const PROTOCOL_SCHEMA_HASH = "321bba6c008ff558";
+export const PROTOCOL_SCHEMA_HASH = "d95819f65626b859";
 
 /** Stable numeric message ids. */
 export const MessageId = {
@@ -355,6 +358,15 @@ const terrainBrushModeIndex: Readonly<Record<TerrainBrushMode, number>> = {
   paint: 4,
 };
 
+/** Where a Flag lives (ADR 0104). */
+export type FlagScope = "world" | "player";
+
+const flagScopeValues: readonly FlagScope[] = ["world", "player"];
+const flagScopeIndex: Readonly<Record<FlagScope, number>> = {
+  world: 0,
+  player: 1,
+};
+
 /** Collision and interaction shape of a gameplay object. */
 export type ProxyKind = "none" | "box" | "sphere" | "capsule";
 
@@ -568,6 +580,12 @@ export interface EditOpRef {
   seq: number;
 }
 
+/** One Flag and its value. */
+export interface FlagValue {
+  name: string;
+  value: number;
+}
+
 /** One inventory slot (empty: itemId ""). */
 export interface InventorySlot {
   itemId: string;
@@ -634,6 +652,14 @@ export interface TerrainData {
   heights: Uint8Array;
   materials: Uint8Array;
   materialNames: string[];
+}
+
+/** The walkable grid of one Chunk (PROC-23). */
+export interface WalkableData {
+  cellSizeMm: number;
+  width: number;
+  depth: number;
+  cells: Uint8Array;
 }
 
 /** Latency probe and heartbeat. */
@@ -1067,6 +1093,62 @@ export interface EditTerrainResult {
   ops: EditOpRef[];
 }
 
+/** The request of the Game Action PickUp. */
+export interface PickUpRequest {
+  netId: number;
+}
+
+/** The result of the Game Action PickUp. */
+export interface PickUpResult {
+  itemId: string;
+  count: number;
+}
+
+/** The request of the Game Action ChooseDialogue. */
+export interface ChooseDialogueRequest {
+  dialogue: string;
+  node: string;
+  choice: string;
+  speakerNetId: number;
+}
+
+/** The result of the Game Action ChooseDialogue. */
+export interface ChooseDialogueResult {
+  next: string;
+}
+
+/** The request of the Game Action BuildPlace. */
+export interface BuildPlaceRequest {
+  prefab: string;
+  xMm: number;
+  yMm: number;
+  zMm: number;
+  yawMdeg: number;
+}
+
+/** The result of the Game Action BuildPlace. */
+export interface BuildPlaceResult {
+  stableId: string;
+}
+
+/** The request of the Game Action BuildRemove. */
+export interface BuildRemoveRequest {
+  stableId: string;
+}
+
+/** The result of the Game Action BuildRemove. */
+export interface BuildRemoveResult {
+}
+
+/** The request of the Game Action Defeat. */
+export interface DefeatRequest {
+  netId: number;
+}
+
+/** The result of the Game Action Defeat. */
+export interface DefeatResult {
+}
+
 /** The payload of the Game event Saved. */
 export interface SavedEvent {
   savedAtMs: number;
@@ -1076,6 +1158,45 @@ export interface SavedEvent {
 export interface InventoryChangedEvent {
   revision: number;
   slots: InventorySlot[];
+}
+
+/** The payload of the Game event FlagsChanged. */
+export interface FlagsChangedEvent {
+  scope: FlagScope;
+  full: boolean;
+  flags: FlagValue[];
+}
+
+/** The payload of the Game event WorldTransformationStarted. */
+export interface WorldTransformationStartedEvent {
+  id: string;
+  serverTick: number;
+  startTimeMs: number;
+}
+
+/** The payload of the Game event ItemPickedUp. */
+export interface ItemPickedUpEvent {
+  netId: number;
+  playerId: number;
+  itemId: string;
+  count: number;
+}
+
+/** The payload of the Game event Defeated. */
+export interface DefeatedEvent {
+  netId: number;
+  byPlayerId: number;
+}
+
+/** The payload of the Entity message Damage. */
+export interface DamageMessage {
+  amount: number;
+  kind: string;
+  kx: number;
+  ky: number;
+  kz: number;
+  stunS: number;
+  source: string;
 }
 
 /** Any protocol message, tagged by `type`. */
@@ -4502,6 +4623,71 @@ function fromJsonEditOpRef(json: unknown): EditOpRef {
   }
 }
 
+function writeFlagValue(writer: MessagePackWriter, value: FlagValue): void {
+  writer.writeArrayHeader(2);
+  writer.writeString(value.name);
+  writer.writeInt(value.value);
+}
+
+function readFlagValue(reader: MessagePackReader): FlagValue {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "name";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "value";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      name: v0,
+      value: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkFlagValue(value: FlagValue): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "name";
+    checkString(value.name, 64);
+    at = "value";
+    checkInt(value.value, -2147483648, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonFlagValue(value: FlagValue): Record<string, unknown> {
+  return {
+    name: value.name,
+    value: value.value,
+  };
+}
+
+function fromJsonFlagValue(json: unknown): FlagValue {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "name";
+    const j0 = jsonField(object, "name");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    at = "value";
+    const j1 = jsonField(object, "value");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    return {
+      name: v0,
+      value: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
 function writeInventorySlot(writer: MessagePackWriter, value: InventorySlot): void {
   writer.writeArrayHeader(2);
   writer.writeString(value.itemId);
@@ -5285,6 +5471,93 @@ function fromJsonTerrainData(json: unknown): TerrainData {
       heights: v3,
       materials: v4,
       materialNames: v5,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeWalkableData(writer: MessagePackWriter, value: WalkableData): void {
+  writer.writeArrayHeader(4);
+  writer.writeInt(value.cellSizeMm);
+  writer.writeInt(value.width);
+  writer.writeInt(value.depth);
+  writer.writeBytes(value.cells);
+}
+
+function readWalkableData(reader: MessagePackReader): WalkableData {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "cellSizeMm";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "width";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "depth";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "cells";
+    const v3 = count > 3 ? reader.readBytes() : new Uint8Array(0);
+    at = "";
+    for (let extra = 4; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      cellSizeMm: v0,
+      width: v1,
+      depth: v2,
+      cells: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkWalkableData(value: WalkableData): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "cellSizeMm";
+    checkInt(value.cellSizeMm, 250, 2000);
+    at = "width";
+    checkInt(value.width, 1, 256);
+    at = "depth";
+    checkInt(value.depth, 1, 256);
+    at = "cells";
+    checkBytes(value.cells, 65536);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonWalkableData(value: WalkableData): Record<string, unknown> {
+  return {
+    cellSizeMm: value.cellSizeMm,
+    width: value.width,
+    depth: value.depth,
+    cells: encodeBase64(value.cells),
+  };
+}
+
+function fromJsonWalkableData(json: unknown): WalkableData {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "cellSizeMm";
+    const j0 = jsonField(object, "cellSizeMm");
+    const v0 = j0 === undefined ? 0 : jsonNumber(j0);
+    at = "width";
+    const j1 = jsonField(object, "width");
+    const v1 = j1 === undefined ? 0 : jsonNumber(j1);
+    at = "depth";
+    const j2 = jsonField(object, "depth");
+    const v2 = j2 === undefined ? 0 : jsonNumber(j2);
+    at = "cells";
+    const j3 = jsonField(object, "cells");
+    const v3 = j3 === undefined ? new Uint8Array(0) : jsonBytes(j3);
+    return {
+      cellSizeMm: v0,
+      width: v1,
+      depth: v2,
+      cells: v3,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -10013,6 +10286,370 @@ function checkEditTerrainResult(value: EditTerrainResult): void {
   }
 }
 
+function writePickUpRequest(writer: MessagePackWriter, value: PickUpRequest): void {
+  writer.writeArrayHeader(1);
+  writer.writeInt(value.netId);
+}
+
+function readPickUpRequest(reader: MessagePackReader): PickUpRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "netId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      netId: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkPickUpRequest(value: PickUpRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writePickUpResult(writer: MessagePackWriter, value: PickUpResult): void {
+  writer.writeArrayHeader(2);
+  writer.writeString(value.itemId);
+  writer.writeInt(value.count);
+}
+
+function readPickUpResult(reader: MessagePackReader): PickUpResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "itemId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "count";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      itemId: v0,
+      count: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkPickUpResult(value: PickUpResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "itemId";
+    checkString(value.itemId, 64);
+    at = "count";
+    checkInt(value.count, -2147483648, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeChooseDialogueRequest(writer: MessagePackWriter, value: ChooseDialogueRequest): void {
+  writer.writeArrayHeader(4);
+  writer.writeString(value.dialogue);
+  writer.writeString(value.node);
+  writer.writeString(value.choice);
+  writer.writeInt(value.speakerNetId);
+}
+
+function readChooseDialogueRequest(reader: MessagePackReader): ChooseDialogueRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "dialogue";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "node";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "choice";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "speakerNetId";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 4; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      dialogue: v0,
+      node: v1,
+      choice: v2,
+      speakerNetId: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChooseDialogueRequest(value: ChooseDialogueRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "dialogue";
+    checkString(value.dialogue, 128);
+    at = "node";
+    checkString(value.node, 64);
+    at = "choice";
+    checkString(value.choice, 64);
+    at = "speakerNetId";
+    checkInt(value.speakerNetId, 0, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeChooseDialogueResult(writer: MessagePackWriter, value: ChooseDialogueResult): void {
+  writer.writeArrayHeader(1);
+  writer.writeString(value.next);
+}
+
+function readChooseDialogueResult(reader: MessagePackReader): ChooseDialogueResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "next";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      next: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkChooseDialogueResult(value: ChooseDialogueResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "next";
+    checkString(value.next, 64);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeBuildPlaceRequest(writer: MessagePackWriter, value: BuildPlaceRequest): void {
+  writer.writeArrayHeader(5);
+  writer.writeString(value.prefab);
+  writer.writeInt(value.xMm);
+  writer.writeInt(value.yMm);
+  writer.writeInt(value.zMm);
+  writer.writeInt(value.yawMdeg);
+}
+
+function readBuildPlaceRequest(reader: MessagePackReader): BuildPlaceRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "prefab";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "xMm";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "yMm";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "zMm";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "yawMdeg";
+    const v4 = count > 4 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 5; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      prefab: v0,
+      xMm: v1,
+      yMm: v2,
+      zMm: v3,
+      yawMdeg: v4,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkBuildPlaceRequest(value: BuildPlaceRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "prefab";
+    checkString(value.prefab, 128);
+    at = "xMm";
+    checkInt(value.xMm, -2147483648, 2147483647);
+    at = "yMm";
+    checkInt(value.yMm, -2147483648, 2147483647);
+    at = "zMm";
+    checkInt(value.zMm, -2147483648, 2147483647);
+    at = "yawMdeg";
+    checkInt(value.yawMdeg, -2147483648, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeBuildPlaceResult(writer: MessagePackWriter, value: BuildPlaceResult): void {
+  writer.writeArrayHeader(1);
+  writer.writeString(value.stableId);
+}
+
+function readBuildPlaceResult(reader: MessagePackReader): BuildPlaceResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "stableId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      stableId: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkBuildPlaceResult(value: BuildPlaceResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "stableId";
+    checkString(value.stableId, 512);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeBuildRemoveRequest(writer: MessagePackWriter, value: BuildRemoveRequest): void {
+  writer.writeArrayHeader(1);
+  writer.writeString(value.stableId);
+}
+
+function readBuildRemoveRequest(reader: MessagePackReader): BuildRemoveRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "stableId";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      stableId: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkBuildRemoveRequest(value: BuildRemoveRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "stableId";
+    checkString(value.stableId, 512);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeBuildRemoveResult(writer: MessagePackWriter, value: BuildRemoveResult): void {
+  writer.writeArrayHeader(0);
+}
+
+function readBuildRemoveResult(reader: MessagePackReader): BuildRemoveResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "";
+    for (let extra = 0; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {};
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkBuildRemoveResult(value: BuildRemoveResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeDefeatRequest(writer: MessagePackWriter, value: DefeatRequest): void {
+  writer.writeArrayHeader(1);
+  writer.writeInt(value.netId);
+}
+
+function readDefeatRequest(reader: MessagePackReader): DefeatRequest {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "netId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      netId: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkDefeatRequest(value: DefeatRequest): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "netId";
+    checkInt(value.netId, 1, 4294967295);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeDefeatResult(writer: MessagePackWriter, value: DefeatResult): void {
+  writer.writeArrayHeader(0);
+}
+
+function readDefeatResult(reader: MessagePackReader): DefeatResult {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "";
+    for (let extra = 0; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {};
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkDefeatResult(value: DefeatResult): void {
+  checkObject(value);
+  let at = "";
+  try {
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
 function writeSavedEvent(writer: MessagePackWriter, value: SavedEvent): void {
   writer.writeArrayHeader(1);
   writer.writeInt(value.savedAtMs);
@@ -10096,6 +10733,276 @@ function checkInventoryChangedEvent(value: InventoryChangedEvent): void {
         }
       }
     }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeFlagsChangedEvent(writer: MessagePackWriter, value: FlagsChangedEvent): void {
+  writer.writeArrayHeader(3);
+  writer.writeInt(flagScopeIndex[value.scope]);
+  writer.writeBool(value.full);
+  {
+    const items0 = value.flags;
+    writer.writeArrayHeader(items0.length);
+    for (let i0 = 0; i0 < items0.length; i0++) {
+      writeFlagValue(writer, items0[i0]);
+    }
+  }
+}
+
+function readFlagsChangedEvent(reader: MessagePackReader): FlagsChangedEvent {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "scope";
+    const v0 = count > 0 ? readEnum(reader, flagScopeValues) : flagScopeValues[0];
+    at = "full";
+    const v1 = count > 1 ? reader.readBool() : false;
+    at = "flags";
+    const v2 = count > 2 ? readFlagValueArray256(reader) : [];
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      scope: v0,
+      full: v1,
+      flags: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkFlagsChangedEvent(value: FlagsChangedEvent): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "scope";
+    checkEnum(value.scope, flagScopeIndex);
+    at = "full";
+    checkBool(value.full);
+    at = "flags";
+    {
+      const items0 = value.flags;
+      const length0 = checkArray(items0, 256);
+      for (let i0 = 0; i0 < length0; i0++) {
+        try {
+          checkFlagValue(items0[i0]);
+        } catch (error) {
+          throw withPathSegment(error, i0);
+        }
+      }
+    }
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeWorldTransformationStartedEvent(
+  writer: MessagePackWriter,
+  value: WorldTransformationStartedEvent,
+): void {
+  writer.writeArrayHeader(3);
+  writer.writeString(value.id);
+  writer.writeInt(value.serverTick);
+  writer.writeInt(value.startTimeMs);
+}
+
+function readWorldTransformationStartedEvent(
+  reader: MessagePackReader,
+): WorldTransformationStartedEvent {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "id";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "serverTick";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "startTimeMs";
+    const v2 = count > 2 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 3; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      id: v0,
+      serverTick: v1,
+      startTimeMs: v2,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkWorldTransformationStartedEvent(value: WorldTransformationStartedEvent): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "id";
+    checkString(value.id, 128);
+    at = "serverTick";
+    checkInt(value.serverTick, 0, 4294967295);
+    at = "startTimeMs";
+    checkInt(value.startTimeMs, -9007199254740991, 9007199254740991);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeItemPickedUpEvent(writer: MessagePackWriter, value: ItemPickedUpEvent): void {
+  writer.writeArrayHeader(4);
+  writer.writeInt(value.netId);
+  writer.writeInt(value.playerId);
+  writer.writeString(value.itemId);
+  writer.writeInt(value.count);
+}
+
+function readItemPickedUpEvent(reader: MessagePackReader): ItemPickedUpEvent {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "netId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "playerId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "itemId";
+    const v2 = count > 2 ? reader.readString() : "";
+    at = "count";
+    const v3 = count > 3 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 4; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      netId: v0,
+      playerId: v1,
+      itemId: v2,
+      count: v3,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkItemPickedUpEvent(value: ItemPickedUpEvent): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "netId";
+    checkInt(value.netId, 0, 4294967295);
+    at = "playerId";
+    checkInt(value.playerId, -2147483648, 2147483647);
+    at = "itemId";
+    checkString(value.itemId, 64);
+    at = "count";
+    checkInt(value.count, -2147483648, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeDefeatedEvent(writer: MessagePackWriter, value: DefeatedEvent): void {
+  writer.writeArrayHeader(2);
+  writer.writeInt(value.netId);
+  writer.writeInt(value.byPlayerId);
+}
+
+function readDefeatedEvent(reader: MessagePackReader): DefeatedEvent {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "netId";
+    const v0 = count > 0 ? reader.readInt() : 0;
+    at = "byPlayerId";
+    const v1 = count > 1 ? reader.readInt() : 0;
+    at = "";
+    for (let extra = 2; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      netId: v0,
+      byPlayerId: v1,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkDefeatedEvent(value: DefeatedEvent): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "netId";
+    checkInt(value.netId, 0, 4294967295);
+    at = "byPlayerId";
+    checkInt(value.byPlayerId, -2147483648, 2147483647);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeDamageMessage(writer: MessagePackWriter, value: DamageMessage): void {
+  writer.writeArrayHeader(7);
+  writer.writeFloat32(value.amount);
+  writer.writeString(value.kind);
+  writer.writeFloat32(value.kx);
+  writer.writeFloat32(value.ky);
+  writer.writeFloat32(value.kz);
+  writer.writeFloat32(value.stunS);
+  writer.writeString(value.source);
+}
+
+function readDamageMessage(reader: MessagePackReader): DamageMessage {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "amount";
+    const v0 = count > 0 ? reader.readNumber() : 0;
+    at = "kind";
+    const v1 = count > 1 ? reader.readString() : "";
+    at = "kx";
+    const v2 = count > 2 ? reader.readNumber() : 0;
+    at = "ky";
+    const v3 = count > 3 ? reader.readNumber() : 0;
+    at = "kz";
+    const v4 = count > 4 ? reader.readNumber() : 0;
+    at = "stunS";
+    const v5 = count > 5 ? reader.readNumber() : 0;
+    at = "source";
+    const v6 = count > 6 ? reader.readString() : "";
+    at = "";
+    for (let extra = 7; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      amount: v0,
+      kind: v1,
+      kx: v2,
+      ky: v3,
+      kz: v4,
+      stunS: v5,
+      source: v6,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkDamageMessage(value: DamageMessage): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "amount";
+    checkNumber(value.amount);
+    at = "kind";
+    checkString(value.kind, 32);
+    at = "kx";
+    checkNumber(value.kx);
+    at = "ky";
+    checkNumber(value.ky);
+    at = "kz";
+    checkNumber(value.kz);
+    at = "stunS";
+    checkNumber(value.stunS);
+    at = "source";
+    checkString(value.source, 512);
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -10206,6 +11113,138 @@ export const EditTerrain: GameActionDescriptor<EditTerrainRequest, EditTerrainRe
     ),
   );
 
+/** Pick up a collectible on a networked Entity; the server grants its content's item. (Game Action, tag 114) */
+export const PickUp: GameActionDescriptor<PickUpRequest, PickUpResult> = defineGameAction(
+  114,
+  "PickUp",
+  payloadCodec("PickUpRequest", writePickUpRequest, readPickUpRequest, checkPickUpRequest),
+  payloadCodec("PickUpResult", writePickUpResult, readPickUpResult, checkPickUpResult),
+);
+
+/** The errors PickUp's Rule Handler may answer with. */
+export const PickUpErrors: {
+  readonly gone: GameErrorDef;
+  readonly notCollectible: GameErrorDef;
+  readonly tooFar: GameErrorDef;
+  readonly inventoryFull: GameErrorDef;
+} = {
+  gone: { code: "TAE8966", key: "engine.kit.gone" },
+  notCollectible: { code: "TAE8968", key: "engine.kit.notCollectible" },
+  tooFar: { code: "TAE8967", key: "engine.kit.tooFar" },
+  inventoryFull: { code: "TAE8935", key: "engine.inventory.full" },
+};
+
+/** Choose a dialogue answer; the server checks it, applies its effects and answers the next node. (Game Action, tag 115) */
+export const ChooseDialogue: GameActionDescriptor<ChooseDialogueRequest, ChooseDialogueResult> =
+  defineGameAction(
+    115,
+    "ChooseDialogue",
+    payloadCodec(
+      "ChooseDialogueRequest",
+      writeChooseDialogueRequest,
+      readChooseDialogueRequest,
+      checkChooseDialogueRequest,
+    ),
+    payloadCodec(
+      "ChooseDialogueResult",
+      writeChooseDialogueResult,
+      readChooseDialogueResult,
+      checkChooseDialogueResult,
+    ),
+  );
+
+/** The errors ChooseDialogue's Rule Handler may answer with. */
+export const ChooseDialogueErrors: {
+  readonly unknownDialogue: GameErrorDef;
+  readonly unknownChoice: GameErrorDef;
+  readonly tooFar: GameErrorDef;
+  readonly conditionsFailed: GameErrorDef;
+} = {
+  unknownDialogue: { code: "TAE8969", key: "engine.kit.unknownDialogue" },
+  unknownChoice: { code: "TAE8970", key: "engine.kit.unknownChoice" },
+  tooFar: { code: "TAE8967", key: "engine.kit.tooFar" },
+  conditionsFailed: { code: "TAE8971", key: "engine.kit.conditionsFailed" },
+};
+
+/** Place a Prefab the Game registered as buildable, with its cost. (Game Action, tag 116) */
+export const BuildPlace: GameActionDescriptor<BuildPlaceRequest, BuildPlaceResult> =
+  defineGameAction(
+    116,
+    "BuildPlace",
+    payloadCodec(
+      "BuildPlaceRequest",
+      writeBuildPlaceRequest,
+      readBuildPlaceRequest,
+      checkBuildPlaceRequest,
+    ),
+    payloadCodec(
+      "BuildPlaceResult",
+      writeBuildPlaceResult,
+      readBuildPlaceResult,
+      checkBuildPlaceResult,
+    ),
+  );
+
+/** The errors BuildPlace's Rule Handler may answer with. */
+export const BuildPlaceErrors: {
+  readonly notBuildable: GameErrorDef;
+  readonly editNotAllowed: GameErrorDef;
+  readonly tooFar: GameErrorDef;
+  readonly editRateLimited: GameErrorDef;
+} = {
+  notBuildable: { code: "TAE8972", key: "engine.kit.notBuildable" },
+  editNotAllowed: { code: "TAE8951", key: "engine.errors.editNotAllowed" },
+  tooFar: { code: "TAE8967", key: "engine.kit.tooFar" },
+  editRateLimited: { code: "TAE8952", key: "engine.errors.editRateLimited" },
+};
+
+/** Remove a Prefab placed by Build Mode, with its refund. (Game Action, tag 117) */
+export const BuildRemove: GameActionDescriptor<BuildRemoveRequest, BuildRemoveResult> =
+  defineGameAction(
+    117,
+    "BuildRemove",
+    payloadCodec(
+      "BuildRemoveRequest",
+      writeBuildRemoveRequest,
+      readBuildRemoveRequest,
+      checkBuildRemoveRequest,
+    ),
+    payloadCodec(
+      "BuildRemoveResult",
+      writeBuildRemoveResult,
+      readBuildRemoveResult,
+      checkBuildRemoveResult,
+    ),
+  );
+
+/** The errors BuildRemove's Rule Handler may answer with. */
+export const BuildRemoveErrors: {
+  readonly notRemovable: GameErrorDef;
+  readonly editNotAllowed: GameErrorDef;
+  readonly tooFar: GameErrorDef;
+} = {
+  notRemovable: { code: "TAE8973", key: "engine.kit.notRemovable" },
+  editNotAllowed: { code: "TAE8951", key: "engine.errors.editNotAllowed" },
+  tooFar: { code: "TAE8967", key: "engine.kit.tooFar" },
+};
+
+/** The Owner reports a defeated Entity; the server despawns it and frees its Spawner slot. (Game Action, tag 118) */
+export const Defeat: GameActionDescriptor<DefeatRequest, DefeatResult> = defineGameAction(
+  118,
+  "Defeat",
+  payloadCodec("DefeatRequest", writeDefeatRequest, readDefeatRequest, checkDefeatRequest),
+  payloadCodec("DefeatResult", writeDefeatResult, readDefeatResult, checkDefeatResult),
+);
+
+/** The errors Defeat's Rule Handler may answer with. */
+export const DefeatErrors: {
+  readonly gone: GameErrorDef;
+  readonly notOwner: GameErrorDef;
+} = {
+  gone: { code: "TAE8966", key: "engine.kit.gone" },
+  notOwner: { code: "TAE8974", key: "engine.kit.notOwner" },
+};
+
 /** The Player's save and the Game World were written. (Game event, tag 150) */
 export const Saved: GameEventDescriptor<SavedEvent> = defineGameEvent(
   150,
@@ -10223,6 +11262,57 @@ export const InventoryChanged: GameEventDescriptor<InventoryChangedEvent> = defi
     readInventoryChangedEvent,
     checkInventoryChangedEvent,
   ),
+);
+
+/** Flags of one scope changed (full: the whole scope). (Game event, tag 152) */
+export const FlagsChanged: GameEventDescriptor<FlagsChangedEvent> = defineGameEvent(
+  152,
+  "FlagsChanged",
+  payloadCodec(
+    "FlagsChangedEvent",
+    writeFlagsChangedEvent,
+    readFlagsChangedEvent,
+    checkFlagsChangedEvent,
+  ),
+);
+
+/** A World Transformation Event started on the server clock. (Game event, tag 153) */
+export const WorldTransformationStarted: GameEventDescriptor<WorldTransformationStartedEvent> =
+  defineGameEvent(
+    153,
+    "WorldTransformationStarted",
+    payloadCodec(
+      "WorldTransformationStartedEvent",
+      writeWorldTransformationStartedEvent,
+      readWorldTransformationStartedEvent,
+      checkWorldTransformationStartedEvent,
+    ),
+  );
+
+/** A collectible was picked up by a Player. (Game event, tag 154) */
+export const ItemPickedUp: GameEventDescriptor<ItemPickedUpEvent> = defineGameEvent(
+  154,
+  "ItemPickedUp",
+  payloadCodec(
+    "ItemPickedUpEvent",
+    writeItemPickedUpEvent,
+    readItemPickedUpEvent,
+    checkItemPickedUpEvent,
+  ),
+);
+
+/** An Entity was defeated and despawned. (Game event, tag 155) */
+export const Defeated: GameEventDescriptor<DefeatedEvent> = defineGameEvent(
+  155,
+  "Defeated",
+  payloadCodec("DefeatedEvent", writeDefeatedEvent, readDefeatedEvent, checkDefeatedEvent),
+);
+
+/** Damage to an Entity, routed to its Owner. (Entity message, tag 160) */
+export const Damage: EntityMessageDescriptor<DamageMessage> = defineEntityMessage(
+  160,
+  "Damage",
+  payloadCodec("DamageMessage", writeDamageMessage, readDamageMessage, checkDamageMessage),
 );
 
 /** Heights and materials of one Chunk (PROC-21). (Critical Data, tag 200) */
@@ -10244,6 +11334,13 @@ export const PlacementDataDescriptor: CriticalDataDescriptor<PlacementData> = de
   202,
   "PlacementData",
   payloadCodec("PlacementData", writePlacementData, readPlacementData, checkPlacementData),
+);
+
+/** The walkable grid of one Chunk (PROC-23). (Critical Data, tag 203) */
+export const WalkableDataDescriptor: CriticalDataDescriptor<WalkableData> = defineCriticalData(
+  203,
+  "WalkableData",
+  payloadCodec("WalkableData", writeWalkableData, readWalkableData, checkWalkableData),
 );
 
 function readComponentBlobArray64(reader: MessagePackReader): ComponentBlob[] {
@@ -10806,6 +11903,20 @@ function readInventorySlotArray1024(reader: MessagePackReader): InventorySlot[] 
   for (let i = 0; i < length; i++) {
     try {
       items.push(readInventorySlot(reader));
+    } catch (error) {
+      throw withPathSegment(error, i);
+    }
+  }
+  reader.endContainer();
+  return items;
+}
+
+function readFlagValueArray256(reader: MessagePackReader): FlagValue[] {
+  const length = readArrayLength(reader, 256);
+  const items: FlagValue[] = [];
+  for (let i = 0; i < length; i++) {
+    try {
+      items.push(readFlagValue(reader));
     } catch (error) {
       throw withPathSegment(error, i);
     }

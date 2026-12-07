@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Game's server tests (xUnit v3): RoomFixture from ToyArtEngine.Testing runs a Room of this
+    Game in-process, with the Game's own registrations (Rules/ToyGameRules.cs), its content from
+    ../client/content, a manual clock and fake clients. Run them with `dotnet test` in the Game
+    folder. The test package versions are the ones the engine tests itself with.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The Content Folder the fixture reads (Levels, Prefabs, data tables): see GameContent.cs. -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>ToyGame.ContentRoot</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../client/content'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ToyArtEngine.Testing" Version="TOYART_ENGINE_VERSION" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Server/ToyGame.Server.csproj" />
+  </ItemGroup>
+
+</Project>

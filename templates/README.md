@@ -10,14 +10,21 @@ deno task --cwd client doctor             # checks Deno and the .NET SDK
 dotnet run --project Server               # http://localhost:5000, starts Vite behind the Dev Proxy
 ```
 
-| Short name    | Identity                      | Creates                                                                                     |
-| ------------- | ----------------------------- | ------------------------------------------------------------------------------------------- |
-| `toyart-game` | `ToyArtEngine.Templates.Game` | `Server/MyGame.Server.csproj` (C#) + `client/` (Deno + Vite starter Game), `global.json`, `AGENTS.md` |
+| Short name            | Identity                              | Creates                                                                                                  |
+| --------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `toyart-game`         | `ToyArtEngine.Templates.Game`         | The base Game: `Server/` (C#), `Server.Tests/` (RoomFixture tests), `client/` (Deno + Vite), `AGENTS.md` |
+| `toyart-sidescroller` | `ToyArtEngine.Templates.Sidescroller` | The same layout with a side-scroller: Levels joined by portals, enemies to stomp, checkpoints, coins     |
+| `toyart-topdown`      | `ToyArtEngine.Templates.Topdown`      | The same layout with a top-down Game: a generated Level, an NPC with paths, a dialogue, a gated door     |
+| `toyart-openworld`    | `ToyArtEngine.Templates.Openworld`    | The same layout with an Open World: Build Mode with a Kit Piece palette and a World Transformation Event |
 
-| Parameter         | Default            | Effect                                                                                     |
-| ----------------- | ------------------ | ------------------------------------------------------------------------------------------ |
-| `--EngineVersion` | the engine version | Version of the `ToyArtEngine.Server` and `ToyArtEngine.Client` packages                    |
-| `--engine-source` | empty              | A folder with packed engine packages; the Game gets a `nuget.config` that uses it first    |
+Every template creates `MyGame.slnx` with `Server/` and `Server.Tests/`, so `dotnet test` in the
+Game folder runs its RoomFixture tests (`ToyArtEngine.Testing`), and `deno task test` in `client/`
+runs its headless `createTestWorld` tests (`@toyart/engine/testing`).
+
+| Parameter         | Default            | Effect                                                                                          |
+| ----------------- | ------------------ | ----------------------------------------------------------------------------------------------- |
+| `--EngineVersion` | the engine version | Version of the `ToyArtEngine.Server`, `ToyArtEngine.Client` and `ToyArtEngine.Testing` packages |
+| `--engine-source` | empty              | A folder with packed engine packages; the Game gets a `nuget.config` that uses it first         |
 
 The packages are not on nuget.org yet (M17). Until then, pack them from the engine repo and point
 the template at the folder:
@@ -35,7 +42,32 @@ settings and central package management).
 A repacked package with an unchanged version is not picked up while NuGet has the old one in its
 cache; `deno task template:smoke` avoids that with its own `NUGET_PACKAGES` folder.
 
-Planned variants: `toyart-sidescroller`, `toyart-topdown`, `toyart-openworld`.
+## Starter Templates are overlays
+
+The three starters are overlays on the base template (ADR 0106). A starter folder
+`content/toyart-<starter>/` holds its `.template.config/` and exactly these **overlay paths**:
+
+| Overlay path               | What the starter supplies                                                           |
+| -------------------------- | ----------------------------------------------------------------------------------- |
+| `client/src/`              | Its gameplay, UI and tests (`*_test.ts`)                                            |
+| `client/content/`          | Its Levels, Prefabs, Recipes, String Tables and Asset Manifest                      |
+| `client/toyart.project.ts` | Its Project Definition (`gameProject`, named `toygame` like every template)         |
+| `protocol/`                | Its Game protocol (`schema.ts`, `protocol.lock.json`)                               |
+| `Server/Rules/`            | Its Rule Handlers and `ToyGameRules.cs` (`AddToyGameRules`, called by `Program.cs`) |
+| `Server/Generated/`        | Its generated `GameProtocol.g.cs`                                                   |
+| `Server.Tests/`            | Its RoomFixture tests (`ToyGame.Server.Tests.csproj`)                               |
+| `README.md`                | Its README                                                                          |
+
+Everything else (`Server/Program.cs`, the `.csproj` files of `Server/`, `client/main.ts`,
+`client/deno.json`, `client/vite.config.ts`, `client/index.html`, `client/tools/`, `ToyGame.slnx`,
+`AGENTS.md`, the build props and `global.json`) comes from `content/toyart-game/`:
+`ToyArtEngine.Templates.csproj` packs every base file outside the overlay paths into each starter's
+package folder. So **to read a starter, read its folder for the Game and the base folder for the
+shared frame**. The shared `client/main.ts` imports `gameProject` from `toyart.project.ts`,
+`gameUiPlugin` from `src/ui/game_ui_plugin.ts` and `connectOnline` from `src/online.ts`, so every
+starter provides those three; `templates/overlay_test.ts` checks that, the overlay paths, and that
+each starter's `template.json` matches the base but for its identity, short name and texts. A
+change to a shared file changes all four templates.
 
 ## Working on the templates
 
@@ -45,13 +77,16 @@ Planned variants: `toyart-sidescroller`, `toyart-topdown`, `toyart-openworld`.
   its lower-case form (`toygame`) becomes the Project id.
 - `TOYART_ENGINE_VERSION` is replaced by the `EngineVersion` parameter. Its `defaultValue` must equal
   `VersionPrefix` in `Directory.Build.props`; the build fails otherwise (lockstep versioning).
-- `content/toyart-game/client/` is a Project of the engine repo: `deno task assets:import` imports
-  its Content Folder (the imported files and the manifest are committed, so a new Game runs without
-  the import tools), and `deno task fmt`, `lint` and `check` cover it (`check` against the repo's
-  `packages/` through the generated `templates/check.deno.json`).
+- Every `content/<template>/client/` is a Project of the engine repo: `deno task assets:import`
+  imports its Content Folder (the imported files and the manifest are committed, so a new Game runs
+  without the import tools), `deno task codegen` regenerates its Game protocol, and `deno task fmt`,
+  `lint`, `check` and `test` cover it (`check:templates` and `test:templates` run each client as its
+  own program against the repo's `packages/` through the generated `templates/check.deno.json`).
 - The Managed Imports in the committed `client/deno.json` equal what Client Sync writes for the
   current engine, so a new Game's first sync changes no import (tested).
-- `deno task template:smoke` packs the engine, generates a Game from these files and builds, checks,
-  runs and publishes it (QA-15). Try the template by hand without publishing:
+- `deno task template:smoke [--template <shortName>]` packs the engine, generates a Game from the
+  packed template and builds, checks, tests, runs and publishes it (QA-15); CI runs it once per
+  template. Try the base template by hand without publishing:
   `dotnet new install ./templates/content/toyart-game`, then `dotnet new uninstall` with the same
-  path when done.
+  path when done. A starter folder is not a complete template on its own: install it from the
+  packed `ToyArtEngine.Templates` package.

@@ -1,0 +1,42 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.coin",
+  "componentVersions": {
+    "collectible": 1,
+    "mesh": 1,
+    "networked": 1,
+    "transform": 1
+  },
+  "doc": "A coin to collect (kit collectible, item coin): a gold disc facing the camera. Offline the kit counts it; in a Room the built-in PickUp asks the server, which checks the reach and puts it into the inventory. Networked with simulation server. Instances set transform.position.",
+  "entities": [
+    {
+      "id": "root",
+      "collectible": {
+        "item": "coin"
+      },
+      "mesh": {
+        "color": "collectible",
+        "family": "collectible",
+        "offset": {
+          "rotationDeg": {
+            "x": 90,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "shape": "cylinder",
+        "size": {
+          "x": 0.5,
+          "y": 0.1,
+          "z": 0.5
+        }
+      },
+      "networked": {
+        "simulation": "server"
+      },
+      "transform": {}
+    }
+  ]
+}

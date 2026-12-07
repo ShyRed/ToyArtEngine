@@ -38,7 +38,7 @@ public sealed partial class KitPieceEditTests
     [Fact]
     public async Task AKitPieceIsAppliedAndBroadcastInTheTickOfTheAction()
     {
-        await using var kit = new GameplayTestKit();
+        await using var kit = new GameplayTestKit(configure: WithoutBuildRange);
         var (player, client, room) = kit.Join();
         var chunks = new FakeOpenWorldChunks().Activate(Chunk);
         room.OpenWorldChunks = chunks;
@@ -59,7 +59,7 @@ public sealed partial class KitPieceEditTests
     [Fact]
     public async Task RuleHandlersPlaceAndRemoveCellsAndAnEmptyCellRemovesToNothing()
     {
-        await using var kit = new GameplayTestKit();
+        await using var kit = new GameplayTestKit(configure: WithoutBuildRange);
         var (_, _, room) = kit.Join();
         room.OpenWorldChunks = new FakeOpenWorldChunks().Activate(Chunk);
         var cell = new KitPieceCell("kit.hedge", 2, 1, 3, 0, 4, "fence", 2);
@@ -82,7 +82,7 @@ public sealed partial class KitPieceEditTests
     [InlineData(0, 0, "wall", "Hedge")]
     public async Task AnInvalidCellIsTae8954(int x, int z, string piece, string kitName)
     {
-        await using var kit = new GameplayTestKit();
+        await using var kit = new GameplayTestKit(configure: WithoutBuildRange);
         var (player, client, room) = kit.Join();
         room.OpenWorldChunks = new FakeOpenWorldChunks().Activate(Chunk);
 
@@ -97,7 +97,7 @@ public sealed partial class KitPieceEditTests
     [Fact]
     public async Task AChunkThatIsNotActiveIsTae8953()
     {
-        await using var kit = new GameplayTestKit();
+        await using var kit = new GameplayTestKit(configure: WithoutBuildRange);
         var (player, client, room) = kit.Join();
         room.OpenWorldChunks = new FakeOpenWorldChunks().Activate(new ChunkKey(0, 0));
 
@@ -111,7 +111,7 @@ public sealed partial class KitPieceEditTests
     [Fact]
     public async Task InARoomOnALevelTheLevelsChunkIsEditableWithItsCriticalDataAndEveryMemberGetsTheOp()
     {
-        await using var kit = new CriticalRoomKit();
+        await using var kit = new CriticalRoomKit(configure: WithoutBuildRange);
         kit.Provider.Outputs = [CriticalRoomKit.Step("terrain", "terrain", OpenWorldKitTerrain())];
         var (player, client, room, _) = kit.Authority.Join();
         var (_, otherClient, _, _) = kit.Authority.Join();
@@ -131,7 +131,7 @@ public sealed partial class KitPieceEditTests
     [Fact]
     public async Task InARoomOnALevelWithoutCriticalDataPlayersCannotPlaceKitPieces()
     {
-        await using var kit = new GameplayTestKit();
+        await using var kit = new GameplayTestKit(configure: WithoutBuildRange);
         var (player, client, room) = kit.Join();
 
         Call(player, client, EngineActions.EditKitPiece, new EditKitPieceRequest { ChunkX = 0, ChunkZ = 0, Edit = Edit() }, 1);
@@ -146,6 +146,7 @@ public sealed partial class KitPieceEditTests
     {
         await using var kit = new CriticalRoomKit(configure: options =>
         {
+            WithoutBuildRange(options);
             options.Persistence.MaxEditOpsPerChunk = 16;
             options.OpenWorld.EditsPerSecond = 0;
         });

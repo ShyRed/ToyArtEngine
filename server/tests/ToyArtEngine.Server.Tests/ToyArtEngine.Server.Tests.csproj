@@ -43,6 +43,8 @@
     <!-- Direct reference: the tests reach the server's internals (InternalsVisibleTo). -->
     <ProjectReference Include="../../src/ToyArtEngine.Server/ToyArtEngine.Server.csproj" />
     <ProjectReference Include="../../src/ToyArtEngine.Protocol/ToyArtEngine.Protocol.csproj" />
+    <!-- The Game test kit (M16 §19.2): RoomFixture's own tests live in Testing/. -->
+    <ProjectReference Include="../../src/ToyArtEngine.Testing/ToyArtEngine.Testing.csproj" />
   </ItemGroup>
 
 </Project>

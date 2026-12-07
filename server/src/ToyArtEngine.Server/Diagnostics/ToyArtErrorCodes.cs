@@ -325,4 +325,40 @@ public static class ToyArtErrorCodes
 
     /// <summary>A malformed Local Player request: a slot already seated, or more than 4 Players on one connection.</summary>
     public const string LocalPlayerMalformed = "TAE8965";
+
+    /// <summary>A <c>PickUp</c> or <c>Defeat</c> of an Entity that is gone (or picked up this Tick) (M16 §18.3).</summary>
+    public const string PickupGone = "TAE8966";
+
+    /// <summary>A pickup, dialogue speaker or build position beyond its range of the Player Character (M16 §18.3).</summary>
+    public const string TooFar = "TAE8967";
+
+    /// <summary>A <c>PickUp</c> of an Entity whose content has no <c>collectible</c> (M16 §18.3).</summary>
+    public const string NotCollectible = "TAE8968";
+
+    /// <summary>A <c>ChooseDialogue</c> naming a dialogue document that does not exist (M16 §18.3).</summary>
+    public const string UnknownDialogue = "TAE8969";
+
+    /// <summary>A <c>ChooseDialogue</c> naming a node or choice the document does not have (M16 §18.3).</summary>
+    public const string UnknownDialogueChoice = "TAE8970";
+
+    /// <summary>A <c>ChooseDialogue</c> whose choice conditions fail on the server's Flags (M16 §18.3).</summary>
+    public const string DialogueConditionsFailed = "TAE8971";
+
+    /// <summary>A <c>BuildPlace</c> of a Prefab not registered with <c>AddBuildable</c> (M16 §18.3).</summary>
+    public const string NotBuildable = "TAE8972";
+
+    /// <summary>A <c>BuildRemove</c> of an Entity Build Mode did not place (M16 §18.3).</summary>
+    public const string NotRemovable = "TAE8973";
+
+    /// <summary>A <c>Defeat</c> by a Player who does not own the Entity (M16 §18.3).</summary>
+    public const string DefeatNotOwner = "TAE8974";
+
+    /// <summary>An invalid Flag name, or more than 256 Flags in a scope (M16 §18.3).</summary>
+    public const string InvalidFlag = "TAE8975";
+
+    /// <summary><c>Transformations.Start</c> with a transformation document that does not exist (M16 §18.3).</summary>
+    public const string UnknownWorldTransformation = "TAE8976";
+
+    /// <summary>A Level <c>spawner</c> entry the server cannot read (logged, the Spawner is skipped) (M16 §18.3).</summary>
+    public const string InvalidSpawner = "TAE8977";
 }

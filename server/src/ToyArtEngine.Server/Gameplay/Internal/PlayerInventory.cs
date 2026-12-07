@@ -107,6 +107,43 @@ internal sealed class PlayerInventory(int slotCount, IItemCatalog catalog, Actio
     }
 
     /// <inheritdoc/>
+    public bool CanAdd(string itemId, int count)
+    {
+        checkThread();
+        ArgumentNullException.ThrowIfNull(itemId);
+        if (count <= 0)
+        {
+            return true;
+        }
+
+        if (!catalog.Exists(itemId))
+        {
+            return false;
+        }
+
+        var maxStack = Math.Max(catalog.MaxStack(itemId), 1);
+        long room = 0;
+        foreach (var slot in _slots)
+        {
+            if (slot.IsEmpty)
+            {
+                room += maxStack;
+            }
+            else if (slot.ItemId == itemId && slot.Count < maxStack)
+            {
+                room += maxStack - slot.Count;
+            }
+
+            if (room >= count)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc/>
     public InventoryChange Remove(string itemId, int count)
     {
         checkThread();

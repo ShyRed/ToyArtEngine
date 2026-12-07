@@ -7,7 +7,7 @@ namespace ToyArtEngine.Server.Generation.Critical;
 /// <summary>
 /// The Critical Data formatters by type and by tag, which <see cref="CriticalPayload"/> encodes and
 /// decodes with. The engine's built-in payloads (<see cref="TerrainData"/>, <see cref="LayoutData"/>,
-/// <see cref="PlacementData"/>) are registered on first use; a Game's are registered from its
+/// <see cref="PlacementData"/>, <see cref="WalkableData"/>) are registered on first use; a Game's are registered from its
 /// generated <c>GameProtocol</c> descriptors (<see cref="Register{T}"/>). Registration is
 /// idempotent per (type, tag) and thread-safe.
 /// </summary>
@@ -21,6 +21,7 @@ public static class CriticalDataFormats
         Register(EngineActions.TerrainDataDescriptor);
         Register(EngineActions.LayoutDataDescriptor);
         Register(EngineActions.PlacementDataDescriptor);
+        Register(EngineActions.WalkableDataDescriptor);
     }
 
     /// <summary>Registers the codec of a generated Critical Data type.</summary>

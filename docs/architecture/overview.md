@@ -204,9 +204,19 @@ Rules:
   publishes the Tick framing into render's `groupFraming` Resource
   ([ADR 0100](../adr/0100-local-players-each-own-one-input-and-exclusive-devices.md),
   [ADR 0101](../adr/0101-group-camera-frames-players-from-tick-state.md)).
+- Since M16 the engine has three opt-in entries that nothing eager imports:
+  `@toyart/engine/kit` (the Gameplay Kit, `engine/src/kit/`: one Plugin per feature, local rules
+  offline and server-validated built-in Game Actions online,
+  [ADR 0103](../adr/0103-gameplay-kit-is-an-opt-in-engine-entry.md)), `@toyart/engine/screens` (the Default
+  Screens and the settings Screen, `engine/src/screens/`) and `@toyart/engine/testing`
+  (`createTestWorld`, `engine/src/testing/`, for `deno test` only). Their texts are the opt-in
+  engine String Tables (`packages/engine/strings/`). Pathfinding (`findPath`, `NavMap`) is pure code
+  in `world/src/nav/`, and the decal renderer is a lazy chunk of `render`
+  ([gameplay-kit.md](../gameplay-kit.md), [game-testing.md](../game-testing.md)).
 - Game code imports only from `@toyart/engine` and its public subpaths: `@toyart/engine/vite` in
-  `vite.config.ts` and, optionally, `@toyart/engine/preact` for Preact UI (the same module as
-  `@toyart/ui/preact`, which engine packages and the editor use).
+  `vite.config.ts`, optionally `@toyart/engine/preact` for Preact UI (the same module as
+  `@toyart/ui/preact`, which engine packages and the editor use), and the opt-in
+  `@toyart/engine/kit`, `@toyart/engine/screens` and `@toyart/engine/testing`.
 
 ## 3. Server modules
 
@@ -237,6 +247,7 @@ flowchart TB
     Persist["Persistence (M10)<br/>Game World and Player save stores,<br/>write-behind writer, graceful shutdown"]
     Worlds["Open Worlds (M13)<br/>Chunk streaming and activation"]
     Gen["Generation (M12)<br/>Critical Generator registry,<br/>Critical Data cache"]
+    Kit["Gameplay Kit (M16)<br/>pickups, Flags, Dialogue, Build Mode,<br/>Spawners, World Transformations"]
   end
   Protocol["ToyArtEngine.Protocol<br/>generated message types"]
   GameProto["Game's GameProtocol.g.cs<br/>generated Game codecs"]
@@ -260,6 +271,7 @@ flowchart TB
   Rooms --> Protocol
   Rooms --> Levels
   Rooms --> Gameplay
+  Gameplay --> Kit
   Rooms --> Persist
   Levels --> Projects
   Gameplay --> Projects
@@ -786,6 +798,7 @@ ToyArtEngine/
   packages/<name>/           @toyart/<name>: deno.json, mod.ts, README.md, src/
   apps/sandbox/              Vite app for trying the engine; baselines/ holds the QA-04 Visual Baselines
   apps/demo/                 the demo game (public API only)
+  apps/examples/             one small Example per Gameplay Kit feature, each with a headless test
   apps/*/toyart.project.ts   each app's Project Definition
   apps/*/content/            each app's Content Folder: source/ (+ sidecars), imported/, levels/,
                              prefabs/, anim/, schemas/ (generated), assets.manifest.json (generated)
@@ -796,10 +809,11 @@ ToyArtEngine/
                              doctor and import-map codegen (tools/toolchain/), the generated-Game smoke
                              test (tools/template/), the AOT server smoke test (tools/server/)
   server/src/                ToyArtEngine.Server, .Protocol, .Client (engine source, import-map.json,
-                             Client Sync and build targets)
+                             Client Sync and build targets), .Testing (RoomFixture for Game tests)
   server/hosts/              ToyArtEngine.DevHost (PublishAot)
   server/tests/              ToyArtEngine.Server.Tests (xUnit v3)
-  templates/                 ToyArtEngine.Templates (dotnet new toyart-game)
+  templates/                 ToyArtEngine.Templates (dotnet new toyart-game and the Starter Templates
+                             toyart-sidescroller, toyart-topdown, toyart-openworld)
   docs/                      vision, architecture, art-style, features, roadmap, adr
 ```
 
@@ -810,7 +824,7 @@ _(later)_ arrive with the milestones named.
 
 ```text
 MyGame/
-  MyGame.slnx                the Server project
+  MyGame.slnx                the Server project and Server.Tests
   global.json                .NET SDK 11.0.100, rollForward latestFeature
   nuget.config               only with --engine-source <folder> (a local package feed)
   .gitignore                 bin/, obj/, client/.toyart/, client/dist/, client/node_modules/, databases
@@ -826,6 +840,8 @@ MyGame/
     Generators/              (later, M12) Critical Generators (C#)
     Rules/                   Rule Handlers for Game Actions (C#, M10)
     Generated/GameProtocol.g.cs  generated from protocol/schema.ts (M10)
+  Server.Tests/              xUnit v3 tests of the Rule Handlers with RoomFixture from
+                             ToyArtEngine.Testing (M16, QA-16)
   client/
     deno.json                tasks (dev, dev:vite, build, check, doctor) + imports: the Managed
                              Imports ("@toyart/*" -> ./.toyart/engine/..., engine npm pins) and the
@@ -833,7 +849,7 @@ MyGame/
     index.html, main.ts      createGame({ container: "#game", project })
     toyart.project.ts        defineProject: Content Folder, Plugins, start Level, String Tables
     vite.config.ts           plugins: toyartVite() from @toyart/engine/vite
-    src/                     the starter Plugin (player, HUD, pause Screen) and its headless test
+    src/                     the starter Plugin (player, HUD, pause Screen) and its headless tests
     src/generated/           game_protocol.g.ts, generated from ../protocol/schema.ts (M10)
     content/                 the Project: Levels, strings/, imported/ + assets.manifest.json (committed)
     tools/doctor.ts          `deno task doctor` (runs before the first dotnet build)
@@ -853,6 +869,8 @@ Client Sync (only when the Engine Stamp differs). `dotnet publish` also runs `de
 `client/` and embeds `client/dist/` in the Native AOT binary (DIST-09,
 [ADR 0062](../adr/0062-games-build-and-publish-through-the-client-targets.md)). Upgrading the engine
 means changing the engine package version in `Server/MyGame.Server.csproj` and building once.
+The five NuGet packages (`ToyArtEngine.Server`, `.Protocol`, `.Client`, `.Templates` and, since
+M16, `.Testing`) share one version ([ADR 0107](../adr/0107-game-test-kit-in-a-fifth-lockstep-package.md)).
 
 ```mermaid
 flowchart LR

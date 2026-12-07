@@ -92,6 +92,12 @@ internal sealed class ServerEntity
     /// <summary>Server Unix ms of the last owned state the Owner sent (the held idle timeout).</summary>
     public long LastOwnedUpdateMs { get; set; }
 
+    /// <summary>True for a transient networked Entity of <c>IRoomEntities.Spawn</c> (M16 §18.4): never persisted, gone with the Level.</summary>
+    public bool Transient { get; set; }
+
+    /// <summary>The Level Spawner that spawned it (its Stable ID), or null (M16 §18.4).</summary>
+    public string? SpawnedBy { get; set; }
+
     /// <summary>True for a Player Character record.</summary>
     public bool IsPlayerCharacter { get; set; }
 

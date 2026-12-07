@@ -14,7 +14,7 @@
       "const": "assetManifest"
     },
     "formatVersion": {
-      "const": 3
+      "const": 4
     },
     "assets": {
       "type": "object",
@@ -33,7 +33,9 @@
               "dataTable",
               "recipe",
               "audio",
-              "midi"
+              "midi",
+              "dialogue",
+              "worldTransformation"
             ]
           },
           "aliases": {
@@ -42,7 +44,7 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi|dialogue|transformation)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },
@@ -92,7 +94,7 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi|dialogue|transformation)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },
@@ -247,7 +249,7 @@
             "items": {
               "type": "string",
               "maxLength": 96,
-              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              "pattern": "^(|(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi|dialogue|transformation)\\.[a-z0-9]+(-[a-z0-9]+)*)$"
             },
             "maxItems": 10000
           },
@@ -462,7 +464,7 @@
       },
       "description": "Asset ID -> entry, sorted by Asset ID.",
       "propertyNames": {
-        "pattern": "^(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi)\\.[a-z0-9]+(-[a-z0-9]+)*$"
+        "pattern": "^(mesh|texture|level|prefab|anim|data|table|recipe|audio|midi|dialogue|transformation)\\.[a-z0-9]+(-[a-z0-9]+)*$"
       }
     },
     "importer": {

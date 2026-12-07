@@ -33,6 +33,10 @@ import { netErrorTemplates } from "../../net/src/net_errors.ts";
 import { realtimeErrorTemplates } from "../../net/src/realtime/realtime_errors.ts";
 import { codegenErrorTemplates } from "../../protocol/src/protocol_errors.ts";
 import { toolchainErrorTemplates } from "../../../tools/toolchain/toolchain_errors.ts";
+import { kitErrorTemplates } from "./kit/kit_errors.ts";
+import { navErrorTemplates } from "../../world/src/nav/nav_errors.ts";
+import { decalErrorTemplates } from "../../render/src/decals/decal_errors.ts";
+import { controlErrorTemplates } from "../../ui/src/widgets/control_errors.ts";
 
 /** Package -> its catalog and the code prefix its codes must start with. */
 const CATALOGS: readonly {
@@ -89,6 +93,12 @@ const TOOL_CATALOGS: readonly {
   { pkg: "tools/toolchain", prefix: /^TAE97\d\d$/, templates: toolchainErrorTemplates },
   // M09 §13, M10 §15.1: the protocol codegens' TAE8201 and TAE8202 (`@toyart/protocol`).
   { pkg: "protocol/codegen", prefix: /^TAE82\d\d$/, templates: codegenErrorTemplates },
+  // M16 §2.3, §22: catalogs of opt-in or tree-shaken code, kept out of the eager catalogs so a Game
+  // that never uses them does not ship their text; the catalog tool adds them like the editor's.
+  { pkg: "engine/kit", prefix: /^TAE90[34]\d$/, templates: kitErrorTemplates },
+  { pkg: "world/nav", prefix: /^TAE76\d\d$/, templates: navErrorTemplates },
+  { pkg: "render/decals", prefix: /^TAE2\d{3}$/, templates: decalErrorTemplates },
+  { pkg: "ui/controls", prefix: /^TAE94\d\d$/, templates: controlErrorTemplates },
 ];
 
 const allTemplates = [...CATALOGS, ...TOOL_CATALOGS].flatMap(({ pkg, templates }) =>

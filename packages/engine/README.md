@@ -353,6 +353,24 @@ Guide: [docs/open-worlds.md](../../docs/open-worlds.md).
   (`[data-toyart-loading-hint]`, `engine.openWorld.loadingHint`) after 300 ms and logs TAE9027
   after 10 s; also clamps owned Entities into the bounds.
 
+## Default Screens and settings (M16)
+
+Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-runtime-api.md) §17.
+
+- `installDefaultScreens(game, options)` from `@toyart/engine/screens` installs the main menu
+  (`mainMenu: true` or `{ titleKey, onPlay }`), the pause Screen on the `pause` Action, the
+  settings Screen and, with a net client, the Room browser and the account Screen. `replace` swaps
+  in a Game Screen of the same name (TAE9044 otherwise); `settingsTabs` picks the tabs;
+  `open(name, { player })` pushes one for a Menu Owner; `dispose()` removes them. The main menu and
+  pause hold Ticks only offline.
+- The settings Screen writes `game.settings.update` on every change; Controls changes go through
+  `input.bindings` and reach the settings by the store's Bindings write-back. Storage saves at the
+  end of the Frame and the Account copy uploads after its debounce, as before.
+- Settings v3 adds `graphics.resolutionScale` (0.5–1, step 0.05; `settingsV2ToV3`), applied live
+  as `renderer.resolutionScale` after the Quality Preset's pixel ratio cap.
+- Default Screen names, element classes and actions (`data-toy-action`, `data-toy-room`,
+  `data-toy-section`, `.toy-rebind[data-toy-target]`) are stable hooks for Game CSS and tests.
+
 ## Local co-op (M20)
 
 Contract: [docs/architecture/m20-runtime-api.md](../../docs/architecture/m20-runtime-api.md)
@@ -390,6 +408,72 @@ Contract: [docs/architecture/m20-runtime-api.md](../../docs/architecture/m20-run
 - Automation: `__toyart.localPlayers` (`max`, `players()`, `join`, `leave`, `press`, `setAxis`,
   `framing()`); dev console: `coop.join`, `coop.leave`, `coop.list`. `replayRecording` installs
   the driver for recordings with Local Player streams.
+
+## Gameplay Kit: interaction, pickups, checkpoints, Signals, combat, enemies (M16)
+
+Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-runtime-api.md)
+§4–§8 and §12. The code lives in `src/kit/<feature>/`, one Plugin per feature
+(`<feature>_plugin.ts`, Systems named `kit<Feature>.<name>`).
+
+- `kitInteraction`: `focus` (postTick) fills the `interactionFocus` Resource per slot and emits
+  `interacted`; `prompts` (preRender, browser only) anchors `.toy-kit-prompt` elements with a
+  `<toy-glyph>` and the localized verb.
+- `kitPickups`: `magnet` (tick), `collect` (postTick, offline collect and local respawn) and
+  `news` (preTick: `PickUp` answers, rollback with a toast, another Player's `ItemPickedUp` VFX).
+- `kitCheckpoints`: `reach`, `respawn` (the Tick-timed fade-out, teleport, fade-in sequence) and
+  `fallOut` (respawners below `killPlaneY` never reach `engine.levelFellOut`); the `screenFade`
+  Resource, which the Level fade glue (`glue/level_fade.ts`) combines with `level.fade`.
+- `kitSignals`: the `signals` Resource; `evaluate` (postTick: plates, switches, timers, gates)
+  and `movers` (tick). A switch another client owns is flipped after `requestOwnership`.
+- `kitCombat`: `applyDamage` (sends `Damage` to the Owner of a Remote Copy), `damageInbox`
+  (preTick), `defeats` and `hitStop` (offline `time.hold("kit.hitStop")` for real milliseconds;
+  online squash and camera trauma).
+- `kitEnemies`: `patrol` (tick), `stomp` and `contact` (postTick).
+- Allocation gates (PERF-05): `interaction_alloc_test.ts`, `magnet_alloc_test.ts`,
+  `signals_alloc_test.ts`, `patrol_alloc_test.ts`.
+
+## Gameplay Kit: Flags, items, NPCs, nav, Spawners, Dialogue, Build Mode, World Transformations, Decals (M16)
+
+Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-runtime-api.md)
+§3.4–§3.5, §9–§11 and §13–§16. Guide: [docs/gameplay-kit.md](../../docs/gameplay-kit.md); one
+runnable Example per feature in [apps/examples/](../../apps/examples/).
+
+- `kitFlags` and `kitItems` (always installed with `createKitPlugin`): the `flags` Resource
+  (offline `set`, online a mirror of `FlagsChanged`; TAE9037, TAE9038) and the `kitItems`
+  Resource (the offline tally, online `game.room.inventory`).
+- `kitNpc`: `brain` (tick) runs each `npcBrain` state machine and writes `characterIntent.move`;
+  `seek`, `flee`, `arrive` and `wander` are exported pure steering functions.
+- `kitNav`: `feed` (preTick) adds the Walkable Data of `game.critical` to the `navMap` Resource;
+  `pathFollower` Entities walk `findPath` routes (`@toyart/world`).
+- `kitSpawners`: `run` (tick) spawns Prefabs offline from the shared `spawnSchedule`; online
+  the server spawns.
+- `kitDialogue`: `run` (preTick) starts a speaker's `dialogue` on `interacted`, shows speech
+  bubbles and the `engine.kit.dialogue` Screen; `startDialogue(world, id, options)` from code.
+- `kitBuilding`: `createBuildMode(game, options)` and its `update` System (preRender: aim,
+  ghost, palette strip, and the input of `options.actions` over `BUILD_MODE_ACTIONS`). Online,
+  Build Mode calls go out for its `slot`; Kit Piece and terrain edits work only for slot 0.
+- `kitTransformations`: the `transformations` Resource (`play` offline, TAE9041 online) and
+  `play` (tick), which runs stages and applies end states after a late join.
+- `kitDecals`: `spawnDecal(world, options)`; the decal renderer in `@toyart/render` loads on
+  demand.
+
+## Test World (M16)
+
+`createTestWorld()` from `@toyart/engine/testing` starts a headless Game for Game tests: the
+project's Plugins, Level Scripts and content folder (or `contentRoot`), the Game Seed 1,
+`onSystemError: "throw"` and `localPlayers` slots joined without devices.
+
+```ts
+const test = await createTestWorld({ project, level: "level.coop-yard", localPlayers: 2 });
+test.axis("move", 1, 0, 1); // Player 2 walks right
+test.press("jump", { ticks: 3 });
+test.stepSeconds(0.5);
+const hits = test.events("triggerEntered"); // payload copies since start
+await test.dispose();
+```
+
+`player(slot)` and `entity(stableId)` fail with TAE9042 when nothing matches. `step(n)` runs one
+Frame per Tick. Guide: [docs/game-testing.md](../../docs/game-testing.md).
 
 ## Must NOT
 

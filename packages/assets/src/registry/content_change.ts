@@ -25,7 +25,7 @@ export function patchManifest(
   change: ContentChange,
 ): AssetManifestDocument | null {
   const base: AssetManifestDocument = manifest ??
-    { type: "assetManifest", formatVersion: 3, importer: 0, assets: {} };
+    { type: "assetManifest", formatVersion: 4, importer: 0, assets: {} };
   const assets: Record<AssetId, AssetManifestEntry> = { ...base.assets };
   const existing = Object.hasOwn(assets, change.id) ? assets[change.id] : undefined;
   if (change.removed === true) {

@@ -84,6 +84,7 @@ Deno.test("render plugin: headless mode registers no Systems, only the Component
     "water",
     "groupCamera",
     "groupCameraTarget",
+    "decal",
   ]);
 });
 
@@ -113,6 +114,7 @@ Deno.test("render plugin: browser mode registers the same Components as headless
     "water",
     "groupCamera",
     "groupCameraTarget",
+    "decal",
   ]);
 });
 
@@ -180,7 +182,7 @@ Deno.test("render plugin: stop() before start() is harmless", () => {
   assertEquals(plugin.renderer!.backend, "none");
 });
 
-Deno.test("the M03, M04 and M13 render Components are visual (outside the default hashWorld set)", () => {
+Deno.test("the M03, M04, M13 and M16 render Components are visual (outside the default hashWorld set)", () => {
   const { simulation } = renderSystemsOf("headless");
   const visual = simulation.registry.components()
     .filter((component) => component.plugin === "render" && component.visual)
@@ -193,5 +195,6 @@ Deno.test("the M03, M04 and M13 render Components are visual (outside the defaul
     "feltTufts",
     "model",
     "water",
+    "decal",
   ]);
 });

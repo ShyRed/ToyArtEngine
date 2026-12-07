@@ -7,7 +7,7 @@ namespace ToyArtEngine.Server.Rooms;
 
 /// <summary>
 /// One revision of a Room's Critical Data as Rule Handlers query it (<see cref="ICriticalWorld"/>,
-/// M12 contract §10.5): the first terrain and layout outputs and the Gameplay Objects of every
+/// M12 contract §10.5, M16 §10.1): the first terrain, layout and walkable outputs and the Gameplay Objects of every
 /// placement step, in step then id order. Immutable; the Room builds a new one per revision and reads
 /// it on its thread only. Heights and cells are sampled the way <c>terrainHeightAt</c> and
 /// <c>layoutCellAt</c> of <c>@toyart/core</c> sample them.
@@ -20,6 +20,7 @@ internal sealed class RoomCriticalWorld : ICriticalWorld
     private readonly ChunkKey _chunk;
     private readonly TerrainData? _terrain;
     private readonly LayoutData? _layout;
+    private readonly WalkableData? _walkable;
 
     /// <summary>Reads the outputs of <paramref name="result"/>.</summary>
     /// <param name="revision">The revision of these outputs.</param>
@@ -43,6 +44,9 @@ internal sealed class RoomCriticalWorld : ICriticalWorld
                     break;
                 case PlacementData placements:
                     objects.AddRange(placements.Objects.OrderBy(entry => entry.Id));
+                    break;
+                case WalkableData walkable when _walkable is null && walkable.CellSizeMm > 0 && walkable.Cells.Length >= walkable.Width * walkable.Depth:
+                    _walkable = walkable;
                     break;
             }
         }
@@ -98,6 +102,27 @@ internal sealed class RoomCriticalWorld : ICriticalWorld
         }
 
         cell = layout.Cells[(row * layout.Columns) + column];
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetWalkable(double x, double z, out bool walkable)
+    {
+        walkable = false;
+        if (_walkable is not { } grid || !double.IsFinite(x) || !double.IsFinite(z))
+        {
+            return false;
+        }
+
+        var (localX, localZ) = Local(x, z);
+        var column = Math.Floor(localX * 1000 / grid.CellSizeMm);
+        var row = Math.Floor(localZ * 1000 / grid.CellSizeMm);
+        if (column < 0 || row < 0 || column >= grid.Width || row >= grid.Depth)
+        {
+            return false;
+        }
+
+        walkable = grid.Cells[((int)row * grid.Width) + (int)column] != 0;
         return true;
     }
 

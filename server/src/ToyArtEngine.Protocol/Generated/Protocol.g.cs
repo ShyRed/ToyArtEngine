@@ -80,10 +80,10 @@ public interface IProtocolMessage
 public static class ProtocolInfo
 {
     /// <summary>The protocol version the handshake compares.</summary>
-    public const int Version = 5;
+    public const int Version = 6;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only).</summary>
-    public const string SchemaHash = "321bba6c008ff558";
+    public const string SchemaHash = "d95819f65626b859";
 
     /// <summary>The direction of message <paramref name="id"/>; throws for an unknown id.</summary>
     public static ProtocolDirection DirectionOf(int id) => id switch
@@ -355,6 +355,13 @@ public enum TerrainBrushMode
     Smooth = 2,
     Flatten = 3,
     Paint = 4,
+}
+
+/// <summary>Where a Flag lives (ADR 0104).</summary>
+public enum FlagScope
+{
+    World = 0,
+    Player = 1,
 }
 
 /// <summary>Collision and interaction shape of a gameplay object.</summary>
@@ -818,6 +825,17 @@ public sealed partial class EditOpRef
     public uint Seq { get; set; }
 }
 
+/// <summary>One Flag and its value.</summary>
+[MessagePackObject]
+public sealed partial class FlagValue
+{
+    [Key(0)]
+    public string Name { get; set; } = "";
+
+    [Key(1)]
+    public int Value { get; set; }
+}
+
 /// <summary>One inventory slot (empty: itemId "").</summary>
 [MessagePackObject]
 public sealed partial class InventorySlot
@@ -971,6 +989,23 @@ public sealed partial class TerrainData
 
     [Key(5)]
     public string[] MaterialNames { get; set; } = Array.Empty<string>();
+}
+
+/// <summary>The walkable grid of one Chunk (PROC-23).</summary>
+[MessagePackObject]
+public sealed partial class WalkableData
+{
+    [Key(0)]
+    public int CellSizeMm { get; set; }
+
+    [Key(1)]
+    public int Width { get; set; }
+
+    [Key(2)]
+    public int Depth { get; set; }
+
+    [Key(3)]
+    public byte[] Cells { get; set; } = Array.Empty<byte>();
 }
 
 /// <summary>Latency probe and heartbeat.</summary>
@@ -3254,6 +3289,21 @@ public static class ProtocolValidation
         return null;
     }
 
+    private static string? CheckFlagValue(FlagValue value)
+    {
+        if (value.Name is null)
+        {
+            return "name" + ": " + "required";
+        }
+        
+        if (value.Name.Length > 64)
+        {
+            return "name" + ": " + "string of " + value.Name.Length + " characters exceeds 64";
+        }
+        
+        return null;
+    }
+
     private static string? CheckInventorySlot(InventorySlot value)
     {
         if (value.ItemId is null)
@@ -3558,6 +3608,36 @@ public static class ProtocolValidation
             {
                 return "materialNames" + "[" + i0 + "]" + ": " + "string of " + value.MaterialNames[i0].Length + " characters exceeds 32";
             }
+        }
+        
+        return null;
+    }
+
+    private static string? CheckWalkableData(WalkableData value)
+    {
+        if (value.CellSizeMm < 250 || value.CellSizeMm > 2000)
+        {
+            return "cellSizeMm" + ": " + value.CellSizeMm + " is outside 250..2000";
+        }
+        
+        if (value.Width < 1 || value.Width > 256)
+        {
+            return "width" + ": " + value.Width + " is outside 1..256";
+        }
+        
+        if (value.Depth < 1 || value.Depth > 256)
+        {
+            return "depth" + ": " + value.Depth + " is outside 1..256";
+        }
+        
+        if (value.Cells is null)
+        {
+            return "cells" + ": " + "required";
+        }
+        
+        if (value.Cells.Length > 65536)
+        {
+            return "cells" + ": " + value.Cells.Length + " bytes exceed the limit of 65536";
         }
         
         return null;
@@ -5747,6 +5827,24 @@ public static class ProtocolJson
         };
     }
 
+    private static string NameOf(FlagScope value) => value switch
+    {
+        FlagScope.World => "world",
+        FlagScope.Player => "player",
+        _ => ((int)value).ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    private static FlagScope ReadFlagScope(JsonElement element, string path)
+    {
+        string? name = element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+        return name switch
+        {
+            "world" => FlagScope.World,
+            "player" => FlagScope.Player,
+            _ => throw new ProtocolMessageException(path, "expected a FlagScope name"),
+        };
+    }
+
     private static string NameOf(ProxyKind value) => value switch
     {
         ProxyKind.None => "none",
@@ -7195,6 +7293,42 @@ public static class ProtocolJson
         return value;
     }
 
+    private static void WriteFlagValue(Utf8JsonWriter writer, FlagValue value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("name");
+        writer.WriteStringValue(value.Name);
+        writer.WritePropertyName("value");
+        writer.WriteNumberValue(value.Value);
+        writer.WriteEndObject();
+    }
+
+    private static FlagValue ReadFlagValue(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new FlagValue();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new FlagValue();
+        if (element.TryGetProperty("name", out var nameElement))
+        {
+            value.Name = ReadString(nameElement, path + ".name");
+        }
+
+        if (element.TryGetProperty("value", out var valueElement))
+        {
+            value.Value = ReadInt32(valueElement, path + ".value");
+        }
+
+        return value;
+    }
+
     private static void WriteInventorySlot(Utf8JsonWriter writer, InventorySlot value)
     {
         writer.WriteStartObject();
@@ -7642,6 +7776,56 @@ public static class ProtocolJson
         if (element.TryGetProperty("materialNames", out var materialNamesElement))
         {
             value.MaterialNames = ReadStringArray16(materialNamesElement, path + ".materialNames");
+        }
+
+        return value;
+    }
+
+    private static void WriteWalkableData(Utf8JsonWriter writer, WalkableData value)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName("cellSizeMm");
+        writer.WriteNumberValue(value.CellSizeMm);
+        writer.WritePropertyName("width");
+        writer.WriteNumberValue(value.Width);
+        writer.WritePropertyName("depth");
+        writer.WriteNumberValue(value.Depth);
+        writer.WritePropertyName("cells");
+        writer.WriteBase64StringValue(value.Cells);
+        writer.WriteEndObject();
+    }
+
+    private static WalkableData ReadWalkableData(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Undefined)
+        {
+            return new WalkableData();
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new ProtocolMessageException(path, "expected an object");
+        }
+
+        var value = new WalkableData();
+        if (element.TryGetProperty("cellSizeMm", out var cellSizeMmElement))
+        {
+            value.CellSizeMm = ReadInt32(cellSizeMmElement, path + ".cellSizeMm");
+        }
+
+        if (element.TryGetProperty("width", out var widthElement))
+        {
+            value.Width = ReadInt32(widthElement, path + ".width");
+        }
+
+        if (element.TryGetProperty("depth", out var depthElement))
+        {
+            value.Depth = ReadInt32(depthElement, path + ".depth");
+        }
+
+        if (element.TryGetProperty("cells", out var cellsElement))
+        {
+            value.Cells = ReadBytes(cellsElement, path + ".cells");
         }
 
         return value;

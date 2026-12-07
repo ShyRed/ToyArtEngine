@@ -2,15 +2,20 @@
  * @toyart/engine: the umbrella package a Game imports. Game code imports nothing else.
  *
  * Exposes {@link createGame} and {@link defineLevel} and re-exports the curated public API of the
- * other engine packages. Augment the type maps on this module:
+ * other engine packages. Augment the type maps (`ComponentTypes`, `ResourceTypes`, `EventTypes`) on
+ * `@toyart/core`, the module that declares them:
  *
  * ```ts
- * declare module "@toyart/engine" {
+ * declare module "@toyart/core" {
  *   interface ComponentTypes {
  *     mover: ComponentData<typeof Mover>;
  *   }
  * }
  * ```
+ *
+ * Augmenting them on `@toyart/engine` works on its own, but next to the gameplay kit's
+ * augmentations of `@toyart/core` (`@toyart/engine/kit`) TypeScript can drop the kit's (M16
+ * contract §19.3). `InputActions` may stay on `@toyart/engine`.
  *
  * `@toyart/editor` is never imported statically; it is loaded with a dynamic `import()`, and the
  * static import graph of this module never contains three.js.
@@ -525,6 +530,7 @@ export type {
   CriticalPreviewResult,
   CriticalSpawnPoint,
   CriticalStats,
+  CriticalWalkable,
   GameCriticalFacade,
 } from "./src/critical/critical_facade.ts";
 export type { LevelRecipeSettingData } from "./src/critical/critical_runtime.ts";
@@ -849,6 +855,36 @@ export {
   Saved,
   SaveNow,
 } from "@toyart/net";
+// M16 §18.5: the protocol v6 built-in Game Actions, events, Entity message and Critical Data
+// (descriptor objects and their payload types).
+export type {
+  BuildPlaceRequest,
+  BuildPlaceResult,
+  ChooseDialogueRequest,
+  ChooseDialogueResult,
+  DamageMessage,
+  DefeatedEvent,
+  FlagsChangedEvent,
+  FlagValue,
+  ItemPickedUpEvent,
+  PickUpRequest,
+  PickUpResult,
+  WalkableData,
+  WorldTransformationStartedEvent,
+} from "@toyart/net";
+export {
+  BuildPlace,
+  BuildRemove,
+  ChooseDialogue,
+  Damage,
+  Defeat,
+  Defeated,
+  FlagsChanged,
+  ItemPickedUp,
+  PickUp,
+  WalkableDataDescriptor,
+  WorldTransformationStarted,
+} from "@toyart/net";
 export type {
   ConnectionScreenActions,
   ConnectionScreenKind,
@@ -961,6 +997,16 @@ export {
 // ui additions (M20 §5, §10.1: Menu Owners and Player Colours)
 export type { ScreenPushOptions } from "@toyart/ui";
 export { LOCAL_PLAYER_COLORS, localPlayerColor, localPlayerColorVariable } from "@toyart/ui";
+// ui additions (M16 §17.2: control widgets, tree-shaken unless imported)
+export type {
+  MenuListItem,
+  MenuListOptions,
+  SliderControlOptions,
+  TabStripOptions,
+  TabStripTab,
+  ToggleControlOptions,
+} from "@toyart/ui";
+export { menuList, sliderControl, tabStrip, toggleControl } from "@toyart/ui";
 
 // engine additions (M05 §16.5)
 export type {

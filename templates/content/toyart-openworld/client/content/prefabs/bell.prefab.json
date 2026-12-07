@@ -1,0 +1,51 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.bell",
+  "componentVersions": {
+    "bell": 1,
+    "collider": 1,
+    "interactable": 1,
+    "mesh": 1,
+    "networked": 1,
+    "transform": 1
+  },
+  "doc": "The meadow bell: a painted metal bell on a solid base. A Gameplay Kit interactable (prompt \"Ring\" within 2 m); ringing it starts the World Transformation Event its bell Component names (System game.ringBells; in a Room through the Game Action RingBell). Networked with simulation server, so the server knows where it stands. Place the root 0.6 m above the ground (shapes are centred on it).",
+  "entities": [
+    {
+      "id": "root",
+      "bell": {},
+      "collider": {
+        "shape": {
+          "height": 1.2,
+          "kind": "cylinder",
+          "radius": 0.45
+        }
+      },
+      "interactable": {
+        "offset": {
+          "x": 0,
+          "y": 1.6,
+          "z": 0
+        },
+        "promptKey": "prompt.ring",
+        "rangeM": 2
+      },
+      "mesh": {
+        "color": "sunflower",
+        "family": "paintedMetal",
+        "shape": "cone",
+        "size": {
+          "x": 0.9,
+          "y": 1.2,
+          "z": 0.9
+        }
+      },
+      "networked": {
+        "simulation": "server"
+      },
+      "transform": {}
+    }
+  ]
+}

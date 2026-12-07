@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>ToyArtEngine.Testing</RootNamespace>
+    <PackageId>ToyArtEngine.Testing</PackageId>
+    <IsPackable>true</IsPackable>
+    <Description>ToyArtEngine Game test kit (QA-16): RoomFixture runs a Game's Rooms in-process with a manual clock and fake clients, for server tests with any test runner.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>$(PackageTags);testing</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- RoomFixture drives the Room seams the engine keeps internal (InternalsVisibleTo in ToyArtEngine.Server). -->
+    <ProjectReference Include="../ToyArtEngine.Server/ToyArtEngine.Server.csproj" />
+    <ProjectReference Include="../ToyArtEngine.Protocol/ToyArtEngine.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+</Project>

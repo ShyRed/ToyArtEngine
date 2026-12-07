@@ -67,6 +67,19 @@ internal static class GameplayOptionsValidation
         var inventory = options.Inventory ?? new InventoryOptions();
         RequireRange(problems, "Inventory:Slots", inventory.Slots, 1, MaxInventorySlots);
         RequireRange(problems, "Inventory:DefaultMaxStack", inventory.DefaultMaxStack, 1, int.MaxValue);
+
+        var kit = options.Gameplay ?? new GameplayKitOptions();
+        RequireDistance(problems, "Gameplay:PickupTolerance", kit.PickupTolerance);
+        RequireDistance(problems, "Gameplay:DialogueRange", kit.DialogueRange);
+        RequireDistance(problems, "Gameplay:BuildRange", kit.BuildRange);
+    }
+
+    private static void RequireDistance(List<(string Path, string Message)> problems, string path, double value)
+    {
+        if (!double.IsFinite(value) || value < 0)
+        {
+            problems.Add((path, Format($"must be a finite distance of at least 0 m, got {value}")));
+        }
     }
 
     /// <summary>The Level change policy, or null when unknown (case-insensitive).</summary>

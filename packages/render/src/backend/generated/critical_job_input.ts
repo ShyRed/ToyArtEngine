@@ -225,6 +225,8 @@ function copyOutput(output: CriticalOutputData): CriticalOutputData {
       return { kind: "layout", data: copyLayout(output.data) };
     case "placements":
       return output; // plain numbers and strings: nothing to transfer
+    case "walkable":
+      return { kind: "walkable", data: { ...output.data, cells: output.data.cells.slice() } };
     case "game":
       // A Game payload's byte fields may view a shared message buffer: never hand those over.
       return { ...output, data: structuredClone(output.data) };

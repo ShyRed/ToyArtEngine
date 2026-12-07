@@ -36,7 +36,7 @@ export const Online = defineResource("online", {
   create: (): OnlineLink => ({ room: null, actions: null, warn: () => {} }),
 });
 
-declare module "@toyart/engine" {
+declare module "@toyart/core" {
   interface ResourceTypes {
     online: ResourceData<typeof Online>;
   }

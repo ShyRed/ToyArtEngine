@@ -77,6 +77,15 @@ export { hudObjective } from "./src/widgets/hud/hud_objective.ts";
 export { hudMinimap } from "./src/widgets/hud/hud_minimap.ts";
 export type { ChoiceStepperOptions } from "./src/widgets/choice_stepper.ts";
 export { choiceStepper } from "./src/widgets/choice_stepper.ts";
+// M16 §17.2 (UI-15): control widgets for settings and menus (tree-shaken unless imported).
+export type { SliderControlOptions } from "./src/widgets/slider_control.ts";
+export { sliderControl } from "./src/widgets/slider_control.ts";
+export type { ToggleControlOptions } from "./src/widgets/toggle_control.ts";
+export { toggleControl } from "./src/widgets/toggle_control.ts";
+export type { TabStripOptions, TabStripTab } from "./src/widgets/tab_strip.ts";
+export { tabStrip } from "./src/widgets/tab_strip.ts";
+export type { MenuListItem, MenuListOptions } from "./src/widgets/menu_list.ts";
+export { menuList } from "./src/widgets/menu_list.ts";
 export type { CompiledMessage, MessageArgs } from "./src/localization/message_format.ts";
 export { compileMessage } from "./src/localization/message_format.ts";
 export type { StringTableDocument } from "./src/localization/string_table_format.ts";

@@ -53,6 +53,11 @@ internal sealed class PersistenceCommitter(SqliteDatabase database) : IPersisten
             await EditChunkRepository.RecordAsync(transaction, batch.WorldId, chunk, lastSeq, through, now, cancellationToken).ConfigureAwait(false);
         }
 
+        foreach (var (name, value) in batch.WorldFlags)
+        {
+            await WorldFlagRepository.UpsertAsync(transaction, batch.WorldId, name, value, now, cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (var save in batch.Saves)
         {
             await PlayerSaveRepository.UpsertAsync(transaction, save, now, cancellationToken).ConfigureAwait(false);

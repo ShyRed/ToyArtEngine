@@ -358,3 +358,27 @@ Deno.test("a locale only the ui option tables provide logs no TAE9503 when set b
   assertEquals(codes(logs.records), []);
   game.stop();
 });
+
+Deno.test("an opt-in engine table ranks with the engine tables: Game tables override it", () => {
+  const { game, ui } = createTestUi({ document: null });
+  const l10n = ui.localization;
+  const before = l10n.version;
+  l10n.addTable(table("en", { "engine.optIn.title": "Game title" }, "data.strings-game-en"));
+  l10n.addEngineTable(
+    table(
+      "en",
+      { "engine.optIn.title": "Engine title", "engine.optIn.only": "Only here" },
+      "data.strings-opt-in-en",
+    ),
+  );
+  l10n.addEngineTable(table("de", { "engine.optIn.only": "Nur hier" }, "data.strings-opt-in-de"));
+  assert(l10n.version > before, "adding a table bumps the version");
+  assertEquals(l10n.t("engine.optIn.title"), "Game title");
+  assertEquals(l10n.t("engine.optIn.only"), "Only here");
+  assert(l10n.locales.includes("de"));
+  l10n.setLocale("de");
+  assertEquals(l10n.t("engine.optIn.only"), "Nur hier");
+  l10n.addEngineTable(table("de", { "engine.optIn.only": "Ersetzt" }, "data.strings-opt-in-de"));
+  assertEquals(l10n.t("engine.optIn.only"), "Ersetzt", "the same id replaces the table");
+  game.stop();
+});

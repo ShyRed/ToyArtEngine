@@ -2,7 +2,8 @@
  * I15 (M05 §1): visible engine text is localized. No string literal is assigned to `textContent`,
  * a `label:` / `text:` / `title:` property, or an `aria-label` / `title` attribute (DOM or JSX)
  * under `packages/ui/src/widgets/`, `packages/engine/src/dev/`, `packages/engine/src/net/` (the
- * M09 connection Screens) and `packages/engine/src/local_coop/` (M20 co-op HUD and prompts); those places take String Table
+ * M09 connection Screens), `packages/engine/src/local_coop/` (M20 co-op HUD and prompts), `packages/engine/src/kit/` and
+ * `packages/engine/src/screens/` (M16 prompts, dialogue and default Screens); those places take String Table
  * keys (`engine.*`) instead. Tests and benches are excluded; Console Command `doc` strings are API
  * documentation and are not matched. A template literal that starts with an interpolation (a
  * Bound's debug label such as `${label}.fill`) is computed, not literal text.
@@ -23,8 +24,12 @@ const SCANNED = [
   "packages/engine/src/net/",
   // M20 §4.4, §10: HUD panels, arrows, badges and the reconnect Screen.
   "packages/engine/src/local_coop/",
+  // M16 §4, §13, §17: kit prompts and dialogue, and the default Screens.
+  "packages/engine/src/kit/",
+  "packages/engine/src/screens/",
 ];
-const EXCLUDED = /(_test|_bench|_kit|test_support)\.tsx?$/;
+/** Tests, benches, test support and error catalogs (developer text, not Player-facing). */
+const EXCLUDED = /(_test|_bench|_kit|test_support|_errors)\.tsx?$/;
 const EXEMPT = new Set(["packages/engine/src/dev/debug_overlay.ts"]);
 
 /** A string literal start: a quote, or a backtick not followed by an interpolation. */

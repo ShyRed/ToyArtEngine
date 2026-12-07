@@ -45,6 +45,12 @@ public interface IInventory
     /// <returns>What changed.</returns>
     InventoryChange Add(string itemId, int count);
 
+    /// <summary>True when <see cref="Add"/> would take all <paramref name="count"/> items (a known item, room in stacks or empty slots). Changes nothing.</summary>
+    /// <param name="itemId">The item id.</param>
+    /// <param name="count">How many (≤ 0 always fits).</param>
+    /// <returns>Whether everything fits.</returns>
+    bool CanAdd(string itemId, int count) => throw new NotSupportedException("This IInventory cannot answer CanAdd.");
+
     /// <summary>All or nothing: <see cref="InventoryChange.Removed"/> is 0 when fewer are held.</summary>
     /// <param name="itemId">The item id.</param>
     /// <param name="count">How many.</param>

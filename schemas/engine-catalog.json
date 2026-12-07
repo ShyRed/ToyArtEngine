@@ -287,6 +287,13 @@
       "idPrefix": "table"
     },
     {
+      "type": "dialogue",
+      "extensions": [
+        ".dialogue.json"
+      ],
+      "idPrefix": "dialogue"
+    },
+    {
       "type": "level",
       "extensions": [
         ".level.json"
@@ -333,6 +340,13 @@
         ".webp"
       ],
       "idPrefix": "texture"
+    },
+    {
+      "type": "worldTransformation",
+      "extensions": [
+        ".transformation.json"
+      ],
+      "idPrefix": "transformation"
     }
   ],
   "behaviors": [],
@@ -502,6 +516,18 @@
       "persist": true,
       "plugin": "animation",
       "schema": "components/cutoutMotion.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A texture projected onto the surfaces inside a box (paint splats, footprints, scorch marks); optionally fades out after lifetimeS.",
+      "formerNames": [],
+      "name": "decal",
+      "persist": false,
+      "plugin": "render",
+      "schema": "components/decal.schema.json",
       "version": 1,
       "visual": true
     },
@@ -1033,12 +1059,13 @@
     },
     {
       "type": "assetManifest",
-      "formatVersion": 3,
+      "formatVersion": 4,
       "assetType": null,
       "fileSuffix": "assets.manifest.json",
       "migrations": [
         "Asset Manifest v2 adds audio Assets (alternates, audio meta, import.audio); entries unchanged",
-        "Asset Manifest v3 adds midi Assets (Standard MIDI Files); entries unchanged"
+        "Asset Manifest v3 adds midi Assets (Standard MIDI Files); entries unchanged",
+        "Asset Manifest v4 adds dialogue and worldTransformation Assets (Data Documents); entries unchanged"
       ],
       "schema": "asset-manifest.schema.json"
     },
@@ -1432,6 +1459,12 @@
       "level": "warn",
       "package": "render",
       "title": "Group Camera rig unsupported"
+    },
+    {
+      "code": "TAE2017",
+      "level": "warn",
+      "package": "render",
+      "title": "Decal texture unavailable"
     },
     {
       "code": "TAE3001",
@@ -2190,6 +2223,12 @@
       "title": "Position outside the Game World bounds"
     },
     {
+      "code": "TAE7601",
+      "level": "error",
+      "package": "world",
+      "title": "Nav grid mismatch"
+    },
+    {
       "code": "TAE7901",
       "level": "error",
       "package": "procgen",
@@ -2670,6 +2709,90 @@
       "title": "Invalid local co-op option"
     },
     {
+      "code": "TAE9031",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid kit option"
+    },
+    {
+      "code": "TAE9032",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid kit Component data"
+    },
+    {
+      "code": "TAE9033",
+      "level": "warn",
+      "package": "engine",
+      "title": "Unknown Signal source"
+    },
+    {
+      "code": "TAE9034",
+      "level": "error",
+      "package": "engine",
+      "title": "NPC state unknown"
+    },
+    {
+      "code": "TAE9035",
+      "level": "warn",
+      "package": "engine",
+      "title": "Damage to an Entity without health"
+    },
+    {
+      "code": "TAE9036",
+      "level": "warn",
+      "package": "engine",
+      "title": "Kit Component not replicated"
+    },
+    {
+      "code": "TAE9037",
+      "level": "error",
+      "package": "engine",
+      "title": "Flags are server-owned online"
+    },
+    {
+      "code": "TAE9038",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid Flag or Signal name"
+    },
+    {
+      "code": "TAE9039",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid dialogue"
+    },
+    {
+      "code": "TAE9040",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid World Transformation"
+    },
+    {
+      "code": "TAE9041",
+      "level": "error",
+      "package": "engine",
+      "title": "Transformation play online"
+    },
+    {
+      "code": "TAE9042",
+      "level": "error",
+      "package": "engine",
+      "title": "Test World lookup failed"
+    },
+    {
+      "code": "TAE9043",
+      "level": "error",
+      "package": "engine",
+      "title": "Build Mode unavailable"
+    },
+    {
+      "code": "TAE9044",
+      "level": "error",
+      "package": "engine",
+      "title": "Default Screen replaced wrongly"
+    },
+    {
       "code": "TAE9401",
       "level": "warn",
       "package": "ui",
@@ -2722,6 +2845,12 @@
       "level": "error",
       "package": "ui",
       "title": "Missing UI provider"
+    },
+    {
+      "code": "TAE9410",
+      "level": "error",
+      "package": "ui",
+      "title": "Invalid control options"
     },
     {
       "code": "TAE9501",
@@ -4653,6 +4782,11 @@
       "doc": "The Floating Origin that render positions are relative to (zero until M13).",
       "name": "floatingOrigin",
       "plugin": "core"
+    },
+    {
+      "doc": "Internal: the Game handle of this World's Game, for the opt-in engine entries (kit, screens, testing).",
+      "name": "gameLink",
+      "plugin": "engine"
     },
     {
       "doc": "The Generation Pool (PROC-04), created on first get(); disposed with the World.",

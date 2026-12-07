@@ -3,13 +3,18 @@
   <!--
     Template package for `dotnet new` (dotnet new install ToyArtEngine.Templates).
     Everything under content/ is template source: it is packed as-is and never compiled here.
+
+    content/toyart-game/ is the base template. Every other folder content/toyart-<starter>/ is a
+    Starter Template (ADR 0106): its .template.config/ and only the overlay paths below. The pack
+    puts the starter's own files plus every base file outside the overlay paths into
+    content/toyart-<starter>/ of the package, so each starter is a complete template there.
   -->
 
   <PropertyGroup>
     <PackageId>ToyArtEngine.Templates</PackageId>
     <PackageType>Template</PackageType>
     <IsPackable>true</IsPackable>
-    <Description>dotnet new templates for ToyArtEngine games (toyart-game: C# server + Deno/Vite client).</Description>
+    <Description>dotnet new templates for ToyArtEngine games (C# server + Deno/Vite client): toyart-game, toyart-sidescroller, toyart-topdown and toyart-openworld.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeContentInPack>true</IncludeContentInPack>
@@ -22,27 +27,66 @@
     <EnableDefaultItems>false</EnableDefaultItems>
     <!-- A template package has no lib/ folder on purpose. -->
     <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <_TemplateBuildOutput>content/**/bin/**;content/**/obj/**;content/**/.toyart/**;content/**/node_modules/**</_TemplateBuildOutput>
+    <!--
+      The overlay paths of a starter (ADR 0106, M16 contract §20.1), relative to the base folder.
+      templates/overlay_test.ts checks every starter against the same list.
+    -->
+    <_StarterOverlayPaths>
+      content/toyart-game/.template.config/**;
+      content/toyart-game/client/src/**;
+      content/toyart-game/client/content/**;
+      content/toyart-game/client/toyart.project.ts;
+      content/toyart-game/protocol/**;
+      content/toyart-game/Server/Rules/**;
+      content/toyart-game/Server/Generated/**;
+      content/toyart-game/Server.Tests/**;
+      content/toyart-game/README.md
+    </_StarterOverlayPaths>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- content/toyart-game/** is packed as content/toyart-game/** (the layout dotnet new expects). -->
+    <!-- content/<template>/** is packed as content/<template>/** (the layout dotnet new expects). -->
     <Content Include="content/**/*"
-             Exclude="content/**/bin/**;content/**/obj/**;content/**/.toyart/**;content/**/node_modules/**"
+             Exclude="$(_TemplateBuildOutput)"
              Pack="true"
              PackagePath="content/%(RecursiveDir)%(Filename)%(Extension)" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Every template folder (by its template.json); the starters are all but the base. -->
+    <_TemplateConfig Include="content/*/.template.config/template.json" />
+    <_StarterConfig Include="@(_TemplateConfig)" Exclude="content/toyart-game/.template.config/template.json">
+      <!-- content/toyart-sidescroller/.template.config/template.json -> toyart-sidescroller -->
+      <StarterName>$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))))</StarterName>
+    </_StarterConfig>
+    <!-- The base files every starter shares: everything outside the overlay paths. -->
+    <_SharedBaseFile Include="content/toyart-game/**/*"
+                     Exclude="$(_TemplateBuildOutput);$(_StarterOverlayPaths)">
+      <RelativePath>%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+    </_SharedBaseFile>
+  </ItemGroup>
+
+  <!-- Adds the shared base files once per starter folder (a cross product of the two lists). -->
+  <Target Name="PackSharedBaseFilesIntoStarters" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <_StarterSharedFile Include="@(_SharedBaseFile)">
+        <Starter>%(_StarterConfig.StarterName)</Starter>
+      </_StarterSharedFile>
+      <Content Include="@(_StarterSharedFile)"
+               Pack="true"
+               PackagePath="content/%(_StarterSharedFile.Starter)/%(_StarterSharedFile.RelativePath)" />
+    </ItemGroup>
+  </Target>
+
   <!--
-    Lockstep versioning guard: the template's default engine package version must equal the
+    Lockstep versioning guard: every template's default engine package version must equal the
     repo-wide $(Version) from Directory.Build.props.
   -->
   <Target Name="VerifyTemplateEngineVersion" BeforeTargets="Build;GenerateNuspec">
-    <PropertyGroup>
-      <_TemplateJson>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)content/toyart-game/.template.config/template.json'))</_TemplateJson>
-    </PropertyGroup>
-    <Error Condition="!$(_TemplateJson.Contains('&quot;defaultValue&quot;: &quot;$(Version)&quot;'))"
-           Text="templates/content/toyart-game/.template.config/template.json: set the EngineVersion defaultValue to &quot;$(Version)&quot; (lockstep with Directory.Build.props)." />
+    <Error Condition="!$([System.IO.File]::ReadAllText('%(_TemplateConfig.FullPath)').Contains('&quot;defaultValue&quot;: &quot;$(Version)&quot;'))"
+           Text="templates/%(_TemplateConfig.Identity): set the EngineVersion defaultValue to &quot;$(Version)&quot; (lockstep with Directory.Build.props)." />
   </Target>
 
 </Project>

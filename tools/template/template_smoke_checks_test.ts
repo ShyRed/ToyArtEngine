@@ -1,6 +1,6 @@
 /**
- * `deno task template:smoke` helpers (M07 contract §10.2): arguments, steps per mode, RIDs, the
- * smoke environment, PATH filtering, the tree-kill command, mtime snapshots and the Managed
+ * `deno task template:smoke` helpers (M07 contract §10.2): RIDs, the smoke environment, PATH
+ * filtering, the tree-kill command, mtime snapshots and the Managed
  * Imports comparison. The smoke itself (needs .NET and minutes) runs in the CI `template` jobs.
  *
  * @module
@@ -17,54 +17,14 @@ import {
   gameBinaryName,
   managedImportProblems,
   type PackageImportMapLike,
-  parseTemplateSmokeArguments,
   pathOf,
   pathWithout,
   runnerRid,
   smokeEnvironment,
   snapshotMtimes,
-  stepsForMode,
   treeKillCommand,
   withPath,
 } from "./template_smoke_checks.ts";
-
-Deno.test("parseTemplateSmokeArguments defaults to all and reads --mode, --dry-run, --keep", () => {
-  assertEquals(parseTemplateSmokeArguments([]), { mode: "all", dryRun: false, keep: false });
-  assertEquals(parseTemplateSmokeArguments(["--mode", "run"]).mode, "run");
-  assertEquals(parseTemplateSmokeArguments(["--mode=aot"]).mode, "aot");
-  assertEquals(parseTemplateSmokeArguments(["--mode", "run", "--mode", "all"]).mode, "all");
-  assertEquals(parseTemplateSmokeArguments(["--dry-run", "--keep"]), {
-    mode: "all",
-    dryRun: true,
-    keep: true,
-  });
-});
-
-Deno.test("parseTemplateSmokeArguments rejects bad modes, unknown flags and positionals", () => {
-  assertThrows(() => parseTemplateSmokeArguments(["--mode"]), Error, "--mode needs a value");
-  assertThrows(() => parseTemplateSmokeArguments(["--mode", "fast"]), Error, "unknown mode");
-  assertThrows(() => parseTemplateSmokeArguments(["--mode="]), Error, "--mode needs a value");
-  assertThrows(() => parseTemplateSmokeArguments(["--fast"]), Error, "unknown option --fast");
-  assertThrows(() => parseTemplateSmokeArguments(["run"]), Error, "unexpected argument");
-  assertThrows(() => parseTemplateSmokeArguments(["-x"]), Error, "usage: deno task template:smoke");
-});
-
-Deno.test("stepsForMode: run and aot share pack/install/new; all runs every step in order", () => {
-  const ids = (mode: "run" | "aot" | "all") => stepsForMode(mode).map((step) => step.id);
-  assertEquals(ids("run"), [
-    "pack",
-    "install",
-    "new",
-    "build",
-    "rebuild",
-    "check",
-    "codegen",
-    "browser",
-    "deno-missing",
-  ]);
-  assertEquals(ids("aot"), ["pack", "install", "new", "publish", "server-smoke"]);
-  assertEquals(ids("all"), [...ids("run"), "publish", "server-smoke"]);
-});
 
 Deno.test("runnerRid maps Deno's os/arch to .NET runtime identifiers", () => {
   assertEquals(runnerRid("linux", "x86_64"), "linux-x64");

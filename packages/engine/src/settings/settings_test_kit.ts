@@ -40,6 +40,7 @@ export interface FakeTarget {
     quality: string;
     autoQuality: boolean;
     shakeScale: number;
+    resolutionScale: number;
     preset: string;
   };
   /** Changes the locale without notifying listeners (the sync path). */
@@ -84,6 +85,7 @@ export function fakeTarget(options: FakeTargetOptions = {}): FakeTarget {
     quality: "high",
     autoQuality: false,
     shakeScale: 1,
+    resolutionScale: 1,
     preset: "default",
   };
   const fake = { inTick: false } as { inTick: boolean };
@@ -241,6 +243,13 @@ export function fakeTarget(options: FakeTargetOptions = {}): FakeTarget {
     },
     set shakeScale(value: number) {
       state.shakeScale = value;
+    },
+    get resolutionScale() {
+      return state.resolutionScale;
+    },
+    set resolutionScale(value: number) {
+      calls.push(`resolutionScale:${value}`);
+      state.resolutionScale = value;
     },
     setQuality(level: string) {
       calls.push(`setQuality:${level}`);

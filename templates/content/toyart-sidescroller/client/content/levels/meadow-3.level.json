@@ -1,0 +1,445 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 5,
+  "id": "level.meadow-3",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "atSpawnPoint": 1,
+    "camera": 1,
+    "characterController": 1,
+    "checkpoint": 1,
+    "collider": 1,
+    "health": 1,
+    "levelPortal": 1,
+    "mesh": 1,
+    "playerInput": 2,
+    "respawner": 1,
+    "spawnPoint": 1,
+    "transform": 1
+  },
+  "doc": "Meadow 3 (side-scroller, Storybook): floating ledges over a long pit, coins above them, a ladybug on each bank, a checkpoint and the goal portal that starts Meadow 1 again.",
+  "entities": [
+    {
+      "id": "ground-1",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 14,
+            "y": 1,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "color": "felt-grass",
+        "family": "felt",
+        "size": {
+          "x": 14,
+          "y": 1,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 3,
+          "y": -0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "ledge-1",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 2,
+            "y": 0.5,
+            "z": 2
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "size": {
+          "x": 2,
+          "y": 0.5,
+          "z": 2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 12.5,
+          "y": 0.75,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "ledge-2",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 2,
+            "y": 0.5,
+            "z": 2
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "size": {
+          "x": 2,
+          "y": 0.5,
+          "z": 2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 15.5,
+          "y": 1.75,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "ledge-3",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 2,
+            "y": 0.5,
+            "z": 2
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "size": {
+          "x": 2,
+          "y": 0.5,
+          "z": 2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 18.5,
+          "y": 0.75,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "ground-2",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 19,
+            "y": 1,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "color": "felt-grass",
+        "family": "felt",
+        "size": {
+          "x": 19,
+          "y": 1,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 30.5,
+          "y": -0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "coin-1",
+      "$prefab": "prefab.coin",
+      "transform": {
+        "position": {
+          "x": 12.5,
+          "y": 1.6,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "coin-2",
+      "$prefab": "prefab.coin",
+      "transform": {
+        "position": {
+          "x": 15.5,
+          "y": 2.6,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "coin-3",
+      "$prefab": "prefab.coin",
+      "transform": {
+        "position": {
+          "x": 18.5,
+          "y": 1.6,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "coin-4",
+      "$prefab": "prefab.coin",
+      "transform": {
+        "position": {
+          "x": 30,
+          "y": 0.6,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "coin-5",
+      "$prefab": "prefab.coin",
+      "transform": {
+        "position": {
+          "x": 31,
+          "y": 0.6,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "ladybug-1",
+      "$prefab": "prefab.ladybug",
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0.3,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "ladybug-2",
+      "$prefab": "prefab.ladybug",
+      "transform": {
+        "position": {
+          "x": 33,
+          "y": 0.3,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "checkpoint-1",
+      "$prefab": "prefab.checkpoint",
+      "checkpoint": {
+        "order": 1
+      },
+      "transform": {
+        "position": {
+          "x": 23,
+          "y": 1,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "portal-goal",
+      "$prefab": "prefab.portal",
+      "levelPortal": {
+        "level": "level.meadow-1"
+      },
+      "transform": {
+        "position": {
+          "x": 38,
+          "y": 1,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "bush-1",
+      "mesh": {
+        "castShadow": false,
+        "color": "mint",
+        "family": "felt",
+        "shape": "sphere",
+        "size": {
+          "x": 1.68,
+          "y": 1.2,
+          "z": 1.2
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 2,
+          "y": 0.3,
+          "z": -2
+        }
+      }
+    },
+    {
+      "id": "bush-2",
+      "mesh": {
+        "castShadow": false,
+        "color": "felt-grass",
+        "family": "felt",
+        "shape": "sphere",
+        "size": {
+          "x": 2.2399999999999998,
+          "y": 1.6,
+          "z": 1.6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 26,
+          "y": 0.3,
+          "z": -2
+        }
+      }
+    },
+    {
+      "id": "wall-start",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 8,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "color": "dark-wood",
+        "size": {
+          "x": 1,
+          "y": 8,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -4,
+          "y": 3,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "wall-end",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 1,
+            "y": 8,
+            "z": 3
+          }
+        }
+      },
+      "mesh": {
+        "color": "dark-wood",
+        "size": {
+          "x": 1,
+          "y": 8,
+          "z": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 41,
+          "y": 3,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "spawn",
+      "spawnPoint": {},
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "player",
+      "atSpawnPoint": {},
+      "characterController": {
+        "movement": {
+          "mode": "platformer"
+        }
+      },
+      "health": {
+        "max": 3
+      },
+      "mesh": {
+        "color": "hero-primary",
+        "shape": "capsule",
+        "size": {
+          "x": 0.6,
+          "y": 1,
+          "z": 0.6
+        }
+      },
+      "playerInput": {},
+      "respawner": {},
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "player",
+        "rig": "auto"
+      }
+    }
+  ],
+  "name": "meadow3",
+  "settings": {
+    "bounds": {
+      "max": {
+        "x": 41,
+        "y": 10,
+        "z": 3
+      },
+      "min": {
+        "x": -4,
+        "y": -4,
+        "z": -3
+      }
+    },
+    "killPlaneY": -6,
+    "perspective": "sideScroller",
+    "style": "storybook"
+  }
+}

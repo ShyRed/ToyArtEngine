@@ -1,0 +1,65 @@
+{
+  "$schema": "../../../schemas/asset-manifest.schema.json",
+  "type": "assetManifest",
+  "formatVersion": 4,
+  "assets": {
+    "data.strings-en": {
+      "type": "data",
+      "deps": [],
+      "file": "strings/en.strings.json",
+      "hash": "sha256-3bc2710c522997afe6b2efe1e3267d07a9c15fba902ca9bf9154ef0cad01dbe2",
+      "size": 1316
+    },
+    "dialogue.gardener": {
+      "type": "dialogue",
+      "deps": [],
+      "file": "dialogues/gardener.dialogue.json",
+      "hash": "sha256-5b9051eb9cf284d0cca3f807ff5be7514ab5c41c903b518f7e87eb93b99f89e7",
+      "size": 970
+    },
+    "prefab.beetle": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/beetle.prefab.json",
+      "hash": "sha256-cf1c0025a7bb81b41ff5210fc2e17f3087a9af1d252b9b386e713805ae52e185",
+      "size": 965
+    },
+    "prefab.crate": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/crate.prefab.json",
+      "hash": "sha256-10b9fae210219ab947ed3acf4880d8340ab66aab838a6a5ad42e94de3645655e",
+      "size": 1033
+    },
+    "texture.felt-dots": {
+      "type": "texture",
+      "deps": [],
+      "file": "imported/texture.felt-dots.ktx2",
+      "hash": "sha256-bd86f3768fb4a27c3b3a95119e849a324f73c457d7af2ef81d59b05cb9e63653",
+      "import": {
+        "mipmaps": true,
+        "usage": "color"
+      },
+      "meta": {
+        "colorSpace": "srgb",
+        "format": "ktx2-etc1s",
+        "height": 256,
+        "mipmaps": true,
+        "width": 256
+      },
+      "size": 6591,
+      "source": {
+        "file": "source/felt-dots.png",
+        "hash": "sha256-fe7f4cd93d4acaafe8d6676eb466ca2fd58b633723f8c9aa18f01d2210e2cb4b"
+      }
+    },
+    "transformation.bloom": {
+      "type": "worldTransformation",
+      "deps": [],
+      "file": "transformations/bloom.transformation.json",
+      "hash": "sha256-34f8b83854399ccc86c7e029667315ab90c6f4617f79ad6caca57bdf5381c061",
+      "size": 912
+    }
+  },
+  "importer": 3
+}

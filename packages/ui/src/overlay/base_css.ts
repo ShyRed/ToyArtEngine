@@ -10,6 +10,10 @@
  * - Motion uses easeOutBack; `[data-toy-reduce-motion="true"]` (settings folded with the media
  *   query) swaps scale and bounce for 120 ms opacity fades.
  * - Text sizes are root-relative with px floors; text wraps instead of overflowing.
+ * - A Screen without a panel (`.toy-screen:not(.toy-panel)`, such as the kit's dialogue choices)
+ *   scrolls but has no padding, so a hovered button's scale (and its easeOutBack overshoot) at its
+ *   edge would overflow and show scrollbars. 6 px of padding gives that growth room (a negative
+ *   margin to cancel it would shrink the flex slot, and `max-height: 100%` would then clip).
  * - The root defines the Player Colours `--toy-player-1..4` (M20 §10.1).
  *
  * @module
@@ -125,6 +129,7 @@ ${O} .toy-screen {
   position: relative; box-sizing: border-box; max-width: min(32rem, 100%); max-height: 100%;
   overflow-y: auto; pointer-events: auto;
 }
+${O} .toy-screen:not(.toy-panel) { padding: 6px; }
 ${O} .toy-screen[data-toy-state="entering"], ${O} .toy-screen[data-toy-state="active"] { animation: toy-pop-in 220ms ${BACK} both; }
 ${O} .toy-screen[data-toy-state="leaving"] { animation: toy-pop-out 160ms ease-in both; }
 @keyframes toy-pop-in { from { opacity: 0; transform: translateY(8px) scale(0.9); } to { opacity: 1; transform: none; } }

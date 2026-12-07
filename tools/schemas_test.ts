@@ -110,7 +110,15 @@ Deno.test("every engine Component has an authored-form schema without runtime fi
 
 Deno.test("project schemas are self-contained and include the project's Components", async () => {
   const projects = await findProjects({ root });
-  assertEquals(projects.map((project) => project.definition.name), ["demo", "sandbox", "toygame"]);
+  assertEquals(projects.map((project) => project.definition.name), [
+    "demo",
+    "examples",
+    "sandbox",
+    "toygame",
+    "toygame",
+    "toygame",
+    "toygame",
+  ]);
   for (const project of projects) {
     for (const file of projectSchemaFiles(project)) {
       const schema = JSON.parse(file.text);
@@ -207,7 +215,7 @@ Deno.test("the manifest schema rejects files outside the content root (R6)", asy
   const validate = ajv.compile(await committed("schemas/asset-manifest.schema.json"));
   const manifest = (file: string) => ({
     type: "assetManifest",
-    formatVersion: 3,
+    formatVersion: 4,
     importer: 1,
     assets: {
       "level.a": { type: "level", file, hash: `sha256-${"0".repeat(64)}`, size: 1, deps: [] },

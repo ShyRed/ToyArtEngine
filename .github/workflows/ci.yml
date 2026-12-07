@@ -1,11 +1,12 @@
-# CI for ToyArtEngine. Six independent jobs:
-#   deno    - TypeScript side: fmt, lint, type-check, tests, allocation gates, codegen check
-#             (protocol, JSON Schemas, engine catalog), the asset checks (assets:check and
-#             assets:generate --check: on this Linux runner they also prove the importer and the toy
-#             generator are byte-identical across OSes, M04 §11.2, §19.3), the procgen preview
-#             contact sheets (procgen:preview --all, uploaded as artifact procgen-previews, M11
-#             §14.1), sandbox and demo build, production bundle check (deno task ci; its e2e step
-#             skips here: TOYART_E2E is unset)
+# CI for ToyArtEngine. Independent jobs:
+#   deno    - TypeScript side without the unit tests (deno task ci:static): fmt, lint, type-check,
+#             allocation gates, codegen check (protocol, JSON Schemas, engine catalog), the asset
+#             checks (assets:check and assets:generate --check: on this Linux runner they also prove
+#             the importer and the toy generator are byte-identical across OSes, M04 §11.2, §19.3),
+#             the procgen preview contact sheets (procgen:preview --all, uploaded as artifact
+#             procgen-previews, M11 §14.1), sandbox, demo and examples build, production bundle check
+#   unit-tests - the Deno unit tests (deno task test, M16: split from the deno job, which took
+#             about 8.9 minutes on pull requests before M16 and would pass 10 with the M16 tests)
 #   e2e     - the Playwright e2e tests (TOYART_E2E=1) in SwiftShader Chromium, sharded over
 #             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts); the
 #             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each);
@@ -17,10 +18,15 @@
 #   aot     - Native AOT publish of the DevHost with the embedded sandbox client for win-x64,
 #             linux-x64 and linux-arm64, each on a native runner (zero trim/AOT warnings: warnings
 #             are errors), then the QA-11 smoke test `deno task server:smoke` (M06 §16.4)
-#   template, template-aot - QA-15 (M07 §10.3): pack the engine into a local feed, generate a Game
-#             with `dotnet new toyart-game` and run `deno task template:smoke --mode run` (builds,
-#             deno task check, first Frame in Chromium, Deno-missing build) or `--mode aot`
-#             (Native AOT publish of the Game and the server:smoke checks on its binary)
+#   template-clients - the headless tests of every template client (deno task test:templates,
+#             M16 §20.3): the unit-tests job skips them (TOYART_SKIP_TEMPLATE_CLIENT_TESTS); the
+#             deno job still type-checks them
+#   template, template-aot - QA-15 (M07 §10.3, M16 §20.3): pack the engine into a local feed,
+#             generate a Game with `dotnet new <template>` and run `deno task template:smoke
+#             --template <template> --mode run` (builds, deno task check, the Game's own tests,
+#             first Frame in Chromium, Deno-missing build), one job per template (the base and the
+#             three starters), or `--mode aot` (Native AOT publish of the base template's Game and
+#             the server:smoke checks on its binary)
 # Every job stays under 10 minutes (M04 §17.8); a job that nears it is split, not given more time.
 # Run the same commands locally: see AGENTS.md ("Commands").
 
@@ -62,12 +68,12 @@ jobs:
       - name: Install dependencies (lockfile must be up to date)
         run: deno install --frozen
 
-      # The e2e step inside skips (no TOYART_E2E); the e2e job below runs those tests.
-      - name: deno task ci
-        run: deno task ci
+      # deno task ci without the unit tests (the unit-tests job) and e2e (the e2e job).
+      - name: deno task ci:static
+        run: deno task ci:static
 
       # M11 §14.1: one contact sheet (PNG + .json) per shipped Generator Preset, written by the
-      # procgen:preview --all step of deno task ci.
+      # procgen:preview --all step of deno task ci:static.
       - name: Upload procgen previews
         if: always()
         uses: actions/upload-artifact@v7
@@ -125,10 +131,12 @@ jobs:
           - { name: music, only: music, skip: "", visual: "" }
           # M20 §13.2: coop.e2e.ts (two fake pads in the co-op yard: joins, Group Camera, device loss).
           - { name: coop, only: coop, skip: "", visual: "" }
+          # M16 §21: examples.e2e.ts opens every Gameplay Kit example of apps/examples.
+          - { name: examples, only: examples, skip: "", visual: "" }
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music,coop",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music,coop,examples",
               visual: "",
             }
     env:
@@ -305,10 +313,57 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  template:
-    name: Game template (dotnet run)
+  unit-tests:
+    name: Deno unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      # The template clients' tests run in the template-clients job.
+      - name: deno task test
+        run: deno task test
+        env:
+          TOYART_SKIP_TEMPLATE_CLIENT_TESTS: "1"
+
+  template-clients:
+    name: Template clients (headless tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      # Every templates/content/*/client/ as its own program, against the repo's engine source.
+      - name: deno task test:templates
+        run: deno task test:templates
+
+  template:
+    name: Game template (${{ matrix.template }}, dotnet run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # M16 §20.3: the base template and the three Starter Templates, one job each.
+        template: [toyart-game, toyart-sidescroller, toyart-topdown, toyart-openworld]
     steps:
       - uses: actions/checkout@v7
 
@@ -337,10 +392,11 @@ jobs:
       - name: Install the Playwright Chromium build (and its system libraries)
         run: deno task e2e:install
 
-      # QA-15: pack, dotnet new toyart-game, two builds (the second changes no client file),
-      # deno task check, dotnet run to the first Frame, and the Deno-missing build (TAE9701).
-      - name: deno task template:smoke --mode run
-        run: deno task template:smoke --mode run
+      # QA-15: pack, dotnet new <template>, two builds (the second changes no client file),
+      # deno task check, the Game's tests (dotnet test, deno task test), dotnet run to the first
+      # Frame (the base template also its yard and Open World), and the Deno-missing build (TAE9701).
+      - name: deno task template:smoke --template ${{ matrix.template }} --mode run
+        run: deno task template:smoke --template ${{ matrix.template }} --mode run
 
   template-aot:
     name: Game template (Native AOT publish)

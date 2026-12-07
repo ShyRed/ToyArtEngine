@@ -1,0 +1,45 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.beetle",
+  "componentVersions": {
+    "mesh": 1,
+    "npcBrain": 1,
+    "transform": 1
+  },
+  "doc": "A toy beetle the Spawner example spawns: a glossy dome that wanders around where it spawned (an npcBrain without a Character Controller moves its transform).",
+  "entities": [
+    {
+      "id": "root",
+      "mesh": {
+        "color": "lavender",
+        "family": "glossyPlastic",
+        "shape": "sphere",
+        "size": {
+          "x": 0.6,
+          "y": 0.4,
+          "z": 0.8
+        }
+      },
+      "npcBrain": {
+        "initial": "roam",
+        "states": [
+          {
+            "name": "roam",
+            "speed": 0.4,
+            "steer": "wander",
+            "target": "home"
+          }
+        ]
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.2,
+          "z": 0
+        }
+      }
+    }
+  ]
+}

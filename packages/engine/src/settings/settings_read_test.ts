@@ -14,8 +14,8 @@ import { createSettingsStore, memorySettingsStorage } from "./settings_store.ts"
 const stored = (patch: Record<string, unknown>) =>
   JSON.stringify({ ...DEFAULT_SETTINGS, ...patch });
 
-Deno.test("audio is its own unit, after accessibility", () => {
-  assertEquals(SETTINGS_UNITS.slice(-3), ["accessibility", "audio", "game"]);
+Deno.test("audio and graphics are their own units, after accessibility", () => {
+  assertEquals(SETTINGS_UNITS.slice(-4), ["accessibility", "audio", "graphics", "game"]);
 });
 
 Deno.test("a stored audio section with missing Buses and keys is completed from the defaults", () => {

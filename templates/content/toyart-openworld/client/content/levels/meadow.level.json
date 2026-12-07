@@ -1,0 +1,212 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 5,
+  "id": "level.meadow",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "characterController": 1,
+    "collider": 1,
+    "mesh": 1,
+    "musicZone": 1,
+    "playerInput": 2,
+    "spawnPoint": 1,
+    "transform": 1
+  },
+  "doc": "The starter's Open World: an unbounded meadow with ponds, trees and rocks, generated per Chunk on the Game server from the Level Recipe openworld.meadow and streamed in Streaming Rings around each Player; all Players share one Open World Room. The home Chunk holds the camp: a wooden deck (its top at 3 m, just above the generated ground there) with the spring bell and logs of wood to build with.",
+  "entities": [
+    {
+      "id": "player",
+      "characterController": {
+        "movement": {
+          "mode": "thirdPerson"
+        }
+      },
+      "mesh": {
+        "color": "hero-primary",
+        "shape": "capsule",
+        "size": {
+          "x": 0.6,
+          "y": 1,
+          "z": 0.6
+        }
+      },
+      "playerInput": {},
+      "transform": {
+        "position": {
+          "x": 32,
+          "y": 4,
+          "z": 34
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "player",
+        "rig": "auto"
+      }
+    },
+    {
+      "id": "spawn",
+      "spawnPoint": {
+        "name": "default"
+      },
+      "transform": {
+        "position": {
+          "x": 32,
+          "y": 3.5,
+          "z": 34
+        }
+      }
+    },
+    {
+      "id": "deck",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 10,
+            "y": 1.2,
+            "z": 10
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "cornerRadius": 0.1,
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 10,
+          "y": 1.2,
+          "z": 10
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 32,
+          "y": 2.4,
+          "z": 32
+        }
+      }
+    },
+    {
+      "id": "bell",
+      "$prefab": "prefab.bell",
+      "transform": {
+        "position": {
+          "x": 32,
+          "y": 3.6,
+          "z": 28.5
+        }
+      }
+    },
+    {
+      "id": "wood-1",
+      "$prefab": "prefab.wood",
+      "transform": {
+        "position": {
+          "x": 28.5,
+          "y": 3.15,
+          "z": 31
+        }
+      }
+    },
+    {
+      "id": "wood-2",
+      "$prefab": "prefab.wood",
+      "transform": {
+        "position": {
+          "x": 28.5,
+          "y": 3.15,
+          "z": 33.5
+        }
+      }
+    },
+    {
+      "id": "wood-3",
+      "$prefab": "prefab.wood",
+      "transform": {
+        "position": {
+          "x": 35.5,
+          "y": 3.15,
+          "z": 30.5
+        }
+      }
+    },
+    {
+      "id": "wood-4",
+      "$prefab": "prefab.wood",
+      "transform": {
+        "position": {
+          "x": 35.5,
+          "y": 3.15,
+          "z": 33
+        }
+      }
+    },
+    {
+      "id": "wood-5",
+      "$prefab": "prefab.wood",
+      "transform": {
+        "position": {
+          "x": 30.5,
+          "y": 3.15,
+          "z": 35.8
+        }
+      }
+    },
+    {
+      "id": "wood-6",
+      "$prefab": "prefab.wood",
+      "transform": {
+        "position": {
+          "x": 33.5,
+          "y": 3.15,
+          "z": 35.8
+        }
+      }
+    },
+    {
+      "id": "meadow-music",
+      "musicZone": {
+        "area": "meadow",
+        "intensity": 0.4,
+        "kind": "style",
+        "music": "cozy-village",
+        "shape": "box",
+        "size": {
+          "x": 192,
+          "y": 96,
+          "z": 192
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 32,
+          "y": 3,
+          "z": 32
+        }
+      }
+    }
+  ],
+  "name": "meadow",
+  "settings": {
+    "cameraRig": "follow",
+    "openWorld": {
+      "seaLevel": 0
+    },
+    "perspective": "full3d",
+    "recipe": {
+      "name": "openworld.meadow",
+      "overrides": {},
+      "seed": 13
+    },
+    "style": "diorama"
+  }
+}

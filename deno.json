@@ -16,7 +16,8 @@
     "./packages/editor",
     "./packages/engine",
     "./apps/sandbox",
-    "./apps/demo"
+    "./apps/demo",
+    "./apps/examples"
   ],
   "nodeModulesDir": "auto",
   "imports": {
@@ -57,7 +58,11 @@
     "**/dist/",
     "**/.toyart/",
     "templates/",
-    "!templates/content/toyart-game/client/"
+    "!templates/*.ts",
+    "!templates/content/toyart-game/client/",
+    "!templates/content/toyart-openworld/client/",
+    "!templates/content/toyart-sidescroller/client/",
+    "!templates/content/toyart-topdown/client/"
   ],
   "fmt": {
     "lineWidth": 100,
@@ -105,9 +110,13 @@
       "description": "Start the demo game's Vite dev server (port 5174)",
       "command": "deno task --cwd apps/demo dev"
     },
+    "dev:examples": {
+      "description": "Start the examples app's Vite dev server (port 5175; ?example=<name> runs one example)",
+      "command": "deno task --cwd apps/examples dev"
+    },
     "build": {
-      "description": "Production builds of the sandbox (apps/sandbox/dist) and the demo game (apps/demo/dist)",
-      "command": "deno task --cwd apps/sandbox build && deno task --cwd apps/demo build"
+      "description": "Production builds of the sandbox (apps/sandbox/dist), the demo game (apps/demo/dist) and the examples app (apps/examples/dist)",
+      "command": "deno task --cwd apps/sandbox build && deno task --cwd apps/demo build && deno task --cwd apps/examples build"
     },
     "assets:import": {
       "description": "Import every Project's content (meshes to Meshopt GLB, PNG to KTX2, documents checked) and write the Asset Manifests; --project <dir> for one, --migrate rewrites documents to the current versions",
@@ -146,32 +155,40 @@
       "command": "deno run --allow-read --allow-write apps/sandbox/recordings/make_recordings.ts"
     },
     "check": {
-      "description": "Type-check all TypeScript (packages, protocol, tools; then apps as a separate program, see M01 contract §16; then the toyart-game template client against the repo source, M07 §6.4)",
-      "command": "deno check packages/ protocol/ tools/ && deno check apps/ && deno check --no-lock --config templates/check.deno.json templates/content/toyart-game/client/"
+      "description": "Type-check all TypeScript (packages, protocol, tools, templates/*.ts; then the sandbox and demo as a separate program, see M01 contract §16; then the examples app as its own program, M16 §21; then every template client against the repo source, M07 §6.4, M16 §20.1)",
+      "command": "deno check packages/ protocol/ tools/ templates/overlay_test.ts && deno check apps/sandbox/ apps/demo/ && deno check apps/examples/ && deno task check:templates"
+    },
+    "check:templates": {
+      "description": "Type-check the client of every template (templates/content/*/client/) against the repo source with templates/check.deno.json, each as its own program; also type-checks the base client/main.ts against every starter (a temp copy whose ./ imports point at the starter)",
+      "command": "deno run --allow-read --allow-write --allow-run=deno --allow-env=TOYART_SKIP_TEMPLATE_CLIENT_TESTS tools/template/template_clients.ts check"
     },
     "test": {
-      "description": "Run all Deno unit tests (type_maps_test and layering_test run deno subprocesses and write temp files); then the template client's as a separate program (its Component augmentations of @toyart/engine would clash with the package tests')",
-      "command": "deno test --allow-read --allow-write --allow-run=deno --allow-env packages/ apps/ protocol/ tools/ && deno test --allow-read templates/content/toyart-game/client/"
+      "description": "Run all Deno unit tests (type_maps_test and layering_test run deno subprocesses and write temp files) and the templates' overlay test; then every template client's tests, each as its own program (their Component augmentations would clash with each other and with the package tests')",
+      "command": "deno test --allow-read --allow-write --allow-run=deno --allow-env packages/ apps/ protocol/ tools/ templates/overlay_test.ts && deno task test:templates"
+    },
+    "test:templates": {
+      "description": "Run the headless tests of every template client (templates/content/*/client/src/*_test.ts) in parallel, each as its own program; skipped when TOYART_SKIP_TEMPLATE_CLIENT_TESTS=1 (the CI unit-tests job: the template-clients job runs them)",
+      "command": "deno run --allow-read --allow-run=deno --allow-env=TOYART_SKIP_TEMPLATE_CLIENT_TESTS tools/template/template_clients.ts test"
     },
     "test:alloc": {
       "description": "PERF-05 allocation and heap-growth gates (needs --expose-gc; --allow-read for the render pose sampler fixture)",
-      "command": "deno test --allow-read --v8-flags=--expose-gc,--min-semi-space-size=64,--no-concurrent-recompilation,--no-concurrent-sweeping packages/core/src/ecs/query_alloc_test.ts packages/input/src/input_alloc_test.ts packages/animation/src/tween_alloc_test.ts packages/core/src/testing/allocation_gate_test.ts packages/core/src/ecs/hash_world_alloc_test.ts packages/physics/src/physics_alloc_test.ts packages/physics/src/physics_leak_test.ts packages/core/src/debug/debug_draw_alloc_test.ts packages/core/src/ecs/vector_values_alloc_test.ts packages/style/src/style_evaluate_alloc_test.ts packages/style/src/vector/blend_vectors_alloc_test.ts packages/animation/src/feel/feel_system_alloc_test.ts packages/render/src/backend/style_uniforms_alloc_test.ts packages/render/src/backend/particles/particle_spawn_alloc_test.ts packages/engine/src/glue/feel_triggers_alloc_test.ts packages/animation/src/animator/animator_system_alloc_test.ts packages/render/src/backend/skinning/pose_sampler_alloc_test.ts packages/core/src/ecs/stable_ids_alloc_test.ts packages/world/src/chunks/chunk_key_alloc_test.ts packages/world/src/streaming/streaming_alloc_test.ts packages/ui/src/bindings/flush_alloc_test.ts packages/ui/src/anchors/anchors_alloc_test.ts packages/input/src/contexts/contexts_alloc_test.ts packages/net/src/replication/offline_noop_test.ts packages/world/src/spatial/spatial_index_alloc_test.ts packages/render/src/backend/generated/generated_content_alloc_test.ts packages/engine/src/generation/kit_grid_colliders_alloc_test.ts packages/engine/src/critical/critical_content_alloc_test.ts packages/engine/src/open_world/open_world_alloc_test.ts packages/audio/src/audio_alloc_test.ts packages/audio/src/sources/sound_sources_alloc_test.ts packages/engine/src/audio/audio_glue_alloc_test.ts packages/audio/src/music/music_alloc_test.ts packages/audio/src/music/music_advancing_alloc_test.ts packages/audio/src/zones/music_zones_alloc_test.ts packages/render/src/camera/group_framing_alloc_test.ts packages/render/src/backend/rigs/group_follow_alloc_test.ts packages/engine/src/local_coop/group_push_alloc_test.ts"
+      "command": "deno test --allow-read --v8-flags=--expose-gc,--min-semi-space-size=64,--no-concurrent-recompilation,--no-concurrent-sweeping packages/core/src/ecs/query_alloc_test.ts packages/input/src/input_alloc_test.ts packages/animation/src/tween_alloc_test.ts packages/core/src/testing/allocation_gate_test.ts packages/core/src/ecs/hash_world_alloc_test.ts packages/physics/src/physics_alloc_test.ts packages/physics/src/physics_leak_test.ts packages/core/src/debug/debug_draw_alloc_test.ts packages/core/src/ecs/vector_values_alloc_test.ts packages/style/src/style_evaluate_alloc_test.ts packages/style/src/vector/blend_vectors_alloc_test.ts packages/animation/src/feel/feel_system_alloc_test.ts packages/render/src/backend/style_uniforms_alloc_test.ts packages/render/src/backend/particles/particle_spawn_alloc_test.ts packages/engine/src/glue/feel_triggers_alloc_test.ts packages/animation/src/animator/animator_system_alloc_test.ts packages/render/src/backend/skinning/pose_sampler_alloc_test.ts packages/core/src/ecs/stable_ids_alloc_test.ts packages/world/src/chunks/chunk_key_alloc_test.ts packages/world/src/streaming/streaming_alloc_test.ts packages/ui/src/bindings/flush_alloc_test.ts packages/ui/src/anchors/anchors_alloc_test.ts packages/input/src/contexts/contexts_alloc_test.ts packages/net/src/replication/offline_noop_test.ts packages/world/src/spatial/spatial_index_alloc_test.ts packages/render/src/backend/generated/generated_content_alloc_test.ts packages/engine/src/generation/kit_grid_colliders_alloc_test.ts packages/engine/src/critical/critical_content_alloc_test.ts packages/engine/src/open_world/open_world_alloc_test.ts packages/audio/src/audio_alloc_test.ts packages/audio/src/sources/sound_sources_alloc_test.ts packages/engine/src/audio/audio_glue_alloc_test.ts packages/audio/src/music/music_alloc_test.ts packages/audio/src/music/music_advancing_alloc_test.ts packages/audio/src/zones/music_zones_alloc_test.ts packages/render/src/camera/group_framing_alloc_test.ts packages/render/src/backend/rigs/group_follow_alloc_test.ts packages/engine/src/local_coop/group_push_alloc_test.ts packages/engine/src/kit/interaction/interaction_alloc_test.ts packages/engine/src/kit/pickups/magnet_alloc_test.ts packages/engine/src/kit/signals/signals_alloc_test.ts packages/engine/src/kit/enemies/patrol_alloc_test.ts packages/engine/src/kit/kit_idle_alloc_test.ts"
     },
     "bench": {
       "description": "PERF-05 benches (report only, not part of ci), engine packages and apps (--allow-read for the M04 fixture GLBs and documents)",
       "command": "deno bench --allow-read packages/ apps/"
     },
     "lint": {
-      "description": "Lint all TypeScript, the template client included (generated code excluded; toyart lint plugin)",
-      "command": "deno lint packages/ apps/ protocol/ tools/ templates/content/toyart-game/client/"
+      "description": "Lint all TypeScript, every template client included (generated code excluded; toyart lint plugin)",
+      "command": "deno lint packages/ apps/ protocol/ tools/ templates/*.ts templates/content/*/client/"
     },
     "fmt": {
-      "description": "Format the TypeScript side (the template client included)",
-      "command": "deno fmt deno.json packages/ apps/ protocol/ tools/ templates/content/toyart-game/client/"
+      "description": "Format the TypeScript side (every template client included)",
+      "command": "deno fmt deno.json packages/ apps/ protocol/ tools/ templates/*.ts templates/content/*/client/"
     },
     "fmt:check": {
       "description": "Check formatting of the TypeScript side",
-      "command": "deno fmt --check deno.json packages/ apps/ protocol/ tools/ templates/content/toyart-game/client/"
+      "command": "deno fmt --check deno.json packages/ apps/ protocol/ tools/ templates/*.ts templates/content/*/client/"
     },
     "format": {
       "description": "Format everything: TypeScript (deno fmt) and C# (dotnet format)",
@@ -222,7 +239,7 @@
       "command": "deno run --allow-run --allow-env tools/toolchain/doctor.ts"
     },
     "template:smoke": {
-      "description": "QA-15: pack the engine, generate a Game with dotnet new toyart-game, build it twice, deno task check, run it to its first Frame in Chromium, build without Deno (TAE9701), publish it with Native AOT and smoke the binary; --mode run|aot|all (default all), --dry-run, --keep",
+      "description": "QA-15: pack the engine, generate a Game with dotnet new <template>, build it twice, deno task check, run its tests (dotnet test, deno task test), run it to its first Frame in Chromium, build without Deno (TAE9701), publish it with Native AOT and smoke the binary; --template toyart-game|toyart-sidescroller|toyart-topdown|toyart-openworld (default toyart-game), --mode run|aot|all (default all), --dry-run, --keep",
       "command": "deno run -A tools/template/template_smoke.ts"
     },
     "e2e:install": {
@@ -230,8 +247,12 @@
       "command": "deno run -A npm:playwright@1.63.0 install --with-deps chromium"
     },
     "ci": {
-      "description": "Everything CI runs for the TypeScript side",
-      "command": "deno task fmt:check && deno task lint && deno task check && deno task test && deno task test:alloc && deno task codegen:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle && deno task e2e"
+      "description": "Everything CI runs for the TypeScript side: ci:static, the unit tests, then e2e (skipped unless TOYART_E2E=1)",
+      "command": "deno task ci:static && deno task test && deno task e2e"
+    },
+    "ci:static": {
+      "description": "The TypeScript CI checks except the unit tests and e2e (the CI deno job; the unit-tests job runs deno task test): fmt, lint, type-check, allocation gates, codegen and asset checks, procgen previews, builds, bundle check",
+      "command": "deno task fmt:check && deno task lint && deno task check && deno task test:alloc && deno task codegen:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle"
     },
     "verify": {
       "description": "Full local verification: TS side (ci) plus C# format check, build and tests",

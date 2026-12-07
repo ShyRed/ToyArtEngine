@@ -1,24 +1,32 @@
 /**
- * `deno task template:smoke [--mode run|aot|all]` (QA-15, M07 contract §10.2): makes a Game the
- * way Game Developers make one and proves it works, in a fresh temp folder.
+ * `deno task template:smoke [--template <shortName>] [--mode run|aot|all]` (QA-15, M07 contract
+ * §10.2, M16 §20.3): makes a Game the way Game Developers make one and proves it works, in a fresh
+ * temp folder. `--template` picks the base template `toyart-game` (default) or a Starter Template
+ * (`toyart-sidescroller`, `toyart-topdown`, `toyart-openworld`; TAE9710 for another name).
  *
  * 1. `dotnet pack` the engine into `<temp>/feed`, `dotnet new install` the template package into a
  *    custom hive (the user's template list stays untouched).
- * 2. `dotnet new toyart-game -n SmokeGame --engine-source <feed>`.
+ * 2. `dotnet new <template> -n <Game> --engine-source <feed>` (`SmokeGame` for the base,
+ *    `SmokeSidescroller` and so on for the starters).
  * 3. `run`: the first `dotnet build` syncs the client (Engine Stamp, engine copy, Managed Imports
  *    equal to the engine repo's import maps, I3); a second build changes no file under `client/`
  *    (I2); `deno task check` and `deno task codegen:check` (the committed Game protocol matches
- *    `protocol/schema.ts`, M10 §16.2) in `client/`; `dotnet run` in Development, then Playwright (SwiftShader
+ *    `protocol/schema.ts`, M10 §16.2) in `client/`; `dotnet test` of the Game's solution (its
+ *    `Server.Tests` RoomFixture tests) and `deno task test` in `client/` (M16 §19.3);
+ *    `dotnet run` in Development, then Playwright (SwiftShader
  *    Chromium) waits for `window.__toyart.state().ready`, then for the automatic Room join
  *    (`__toyart.state().room.status === "connected"` with a Room id within 10 s, M09 §15.3), then
  *    F1 enters Edit Mode
- *    (`[data-toyart-editor]`, M08 §21.3) and F1 again leaves it, with no console errors; the
- *    process tree is stopped; a build with Deno removed from PATH (stamp deleted) fails with TAE9701 (DEV-21).
+ *    (`[data-toyart-editor]`, M08 §21.3) and F1 again leaves it, with no console errors (the base
+ *    template then also checks its generated yard and its Open World); the process tree is
+ *    stopped; a build with Deno removed from PATH (stamp deleted) fails with TAE9701 (DEV-21).
  * 4. `aot`: `dotnet publish -c Release -r <runner rid>` and the `server:smoke` checks
  *    (`tools/server/aot_smoke.ts`) on the Game binary.
  *
  * Every Game step runs with `NUGET_PACKAGES` and `DOTNET_CLI_HOME` inside the temp folder, so a
- * repacked 0.1.0 never comes from a stale cache. The repo pack itself uses the normal NuGet cache
+ * repacked 0.1.0 never comes from a stale cache. The feed, the hive and the Game live in the run's
+ * own temp folder, and the Game server and its Vite dev server listen on free ports, so smoke runs
+ * of different checkouts (worktrees) can run at the same time. The repo pack itself uses the normal NuGet cache
  * (the CI job caches it for that restore). `--dry-run` prints the steps; `--keep` keeps the temp
  * folder. Not part of `deno task test` or `ci`: it needs the .NET SDK, Playwright's Chromium and
  * minutes.
@@ -34,6 +42,14 @@ import { createLinePrefixer, timeoutWithin } from "./smoke_output.ts";
 import { checkCriticalYard } from "./template_smoke_critical.ts";
 import { checkOpenWorld } from "./template_smoke_open_world.ts";
 import {
+  checksBaseLevels,
+  parseTemplateSmokeArguments,
+  smokeGameName,
+  type SmokeStepId,
+  stepsForMode,
+  type TemplateShortName,
+} from "./template_smoke_arguments.ts";
+import {
   describeSnapshotDiff,
   diffSnapshots,
   expectedFailureProblem,
@@ -42,20 +58,15 @@ import {
   gameBinaryName,
   managedImportProblems,
   type PackageImportMapLike,
-  parseTemplateSmokeArguments,
   pathOf,
   pathWithout,
   runnerRid,
   smokeEnvironment,
-  type SmokeStepId,
   snapshotMtimes,
-  stepsForMode,
   treeKillCommand,
   withPath,
 } from "./template_smoke_checks.ts";
 
-/** The generated Game's name (`dotnet new -n`). */
-const GAME_NAME = "SmokeGame";
 /**
  * The whole browser step (server start, Vite, first Frame). The CI `template` job has 10 minutes
  * and spends about 5 on setup, pack, builds and `deno task check` before this step, so a hang must
@@ -80,6 +91,10 @@ function localPath(url: URL): string {
 
 /** Everything the steps share. */
 interface SmokeContext {
+  /** The template short name (`dotnet new <template>`). */
+  readonly template: TemplateShortName;
+  /** The generated Game's name (`dotnet new -n`). */
+  readonly gameName: string;
   readonly temp: string;
   readonly feed: string;
   readonly hive: string;
@@ -175,9 +190,9 @@ async function install(context: SmokeContext): Promise<void> {
 async function generate(context: SmokeContext): Promise<void> {
   await runOk(context.dotnet, [
     "new",
-    "toyart-game",
+    context.template,
     "-n",
-    GAME_NAME,
+    context.gameName,
     "-o",
     context.game,
     "--engine-source",
@@ -238,6 +253,18 @@ async function codegen(context: SmokeContext): Promise<void> {
 }
 
 /**
+ * M16 §19.3: the Game's own tests pass: `dotnet test` of its solution (the RoomFixture tests in
+ * `Server.Tests/`), then `deno task test` in `client/` (the `createTestWorld` tests).
+ */
+async function test(context: SmokeContext): Promise<void> {
+  await runOk(context.dotnet, ["test", "--solution", `${context.game}/${context.gameName}.slnx`], {
+    cwd: context.game,
+    env: context.env,
+  });
+  await runOk(context.deno, ["task", "test"], { cwd: context.client, env: context.env });
+}
+
+/**
  * Reads `stream` into `into` and also echoes it to the console as `[game] ` lines while it runs,
  * so a job cancelled during a hang still shows what the Game server printed.
  */
@@ -272,8 +299,20 @@ async function stopTree(process: Deno.ChildProcess): Promise<void> {
 async function browser(context: SmokeContext): Promise<void> {
   const deadline = Date.now() + BROWSER_BUDGET_MS;
   const origin = `http://127.0.0.1:${findFreePort()}`;
+  // The Game's Vite dev server on a free port too (Server/appsettings.Development.json says 5173),
+  // so a smoke run never meets a dev server or another smoke run on the fixed port.
+  const vitePort = findFreePort();
   const process = new Deno.Command(context.dotnet, {
-    args: ["run", "--no-launch-profile", "--project", context.server, "--", "--urls", origin],
+    args: [
+      "run",
+      "--no-launch-profile",
+      "--project",
+      context.server,
+      "--",
+      "--urls",
+      origin,
+      ...viteOnPortArguments(vitePort),
+    ],
     cwd: context.game,
     env: { ...context.env, ASPNETCORE_ENVIRONMENT: "Development" },
     clearEnv: true,
@@ -305,7 +344,7 @@ async function browser(context: SmokeContext): Promise<void> {
       })(),
       exited,
     ]);
-    await Promise.race([firstFrame(origin, deadline), exited]);
+    await Promise.race([firstFrame(origin, deadline, checksBaseLevels(context.template)), exited]);
     console.log("template:smoke: the Game reached its first Frame with no console errors");
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -317,10 +356,23 @@ async function browser(context: SmokeContext): Promise<void> {
 }
 
 /**
- * Opens `origin` in SwiftShader Chromium and waits for `__toyart.state().ready`, failing on errors;
- * every wait ends by `deadline`.
+ * Game server configuration arguments that move the Dev Proxy and the Vite it starts
+ * (`deno task dev:vite`, then `--port <port>` appended) to `port`.
  */
-async function firstFrame(origin: string, deadline: number): Promise<void> {
+function viteOnPortArguments(port: number): string[] {
+  return [
+    `--ToyArt:Dev:ViteUrl=http://localhost:${port}`,
+    "--ToyArt:Dev:ViteArguments:2=--port",
+    `--ToyArt:Dev:ViteArguments:3=${port}`,
+  ];
+}
+
+/**
+ * Opens `origin` in SwiftShader Chromium and waits for `__toyart.state().ready`, failing on errors;
+ * every wait ends by `deadline`. With `baseLevels` (the base template) it then checks the
+ * generated yard and the Open World.
+ */
+async function firstFrame(origin: string, deadline: number, baseLevels: boolean): Promise<void> {
   const chrome = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
   try {
     const page = await chrome.newPage({ viewport: { width: 640, height: 360 } });
@@ -346,6 +398,7 @@ async function firstFrame(origin: string, deadline: number): Promise<void> {
     // Close the first page before the next ones: left open, it keeps rendering in SwiftShader on
     // the same CPU and alone took the yard page past its 90 s ready wait on a CI runner.
     await page.close();
+    if (!baseLevels) return;
     // M12 §15.2: the generated yard is playable (exit criterion 4).
     await checkCriticalYard(chrome, origin, timeoutWithin(deadline, Date.now(), READY_TIMEOUT_MS));
     // M13 §17: the template's Open World streams and settles.
@@ -428,7 +481,7 @@ async function publish(context: SmokeContext): Promise<void> {
 }
 
 async function serverSmoke(context: SmokeContext): Promise<void> {
-  const binary = `${context.publish}/${gameBinaryName(GAME_NAME, Deno.build.os)}`;
+  const binary = `${context.publish}/${gameBinaryName(context.gameName, Deno.build.os)}`;
   if (!isFile(binary)) throw new Error(`dotnet publish wrote no ${binary}`);
   await runNegativeSmoke(binary);
   await runPositiveSmoke(binary);
@@ -443,6 +496,7 @@ const STEP_RUNNERS: Readonly<Record<SmokeStepId, (context: SmokeContext) => Prom
   "rebuild": secondBuild,
   "check": check,
   "codegen": codegen,
+  "test": test,
   "browser": browser,
   "deno-missing": denoMissing,
   "publish": publish,
@@ -457,9 +511,10 @@ async function main(args: readonly string[]): Promise<number> {
     console.error(error instanceof Error ? error.message : error);
     return 2;
   }
-  const steps = stepsForMode(options.mode);
+  const steps = stepsForMode(options.mode, options.template);
+  const label = `--template ${options.template} --mode ${options.mode}`;
   if (options.dryRun) {
-    console.log(`template:smoke --mode ${options.mode} would run:`);
+    console.log(`template:smoke ${label} would run:`);
     steps.forEach((step, index) => console.log(`  ${index + 1}. ${step.id}: ${step.title}`));
     return 0;
   }
@@ -470,8 +525,11 @@ async function main(args: readonly string[]): Promise<number> {
     return 1;
   }
   const temp = (await Deno.makeTempDir({ prefix: "toyart-template-smoke-" })).replaceAll("\\", "/");
-  const game = `${temp}/${GAME_NAME}`;
+  const gameName = smokeGameName(options.template);
+  const game = `${temp}/${gameName}`;
   const context: SmokeContext = {
+    template: options.template,
+    gameName,
     temp,
     feed: `${temp}/feed`,
     hive: `${temp}/hive`,
@@ -495,9 +553,7 @@ async function main(args: readonly string[]): Promise<number> {
       );
     }
     console.log(
-      `\ntemplate:smoke --mode ${options.mode} passed in ${
-        Math.round((Date.now() - started) / 1000)
-      } s`,
+      `\ntemplate:smoke ${label} passed in ${Math.round((Date.now() - started) / 1000)} s`,
     );
     return 0;
   } catch (error) {

@@ -1,9 +1,9 @@
 /**
  * Project discovery for the tools (M04 §11.1): `findProjects` imports every
- * `apps/<app>/toyart.project.ts` and the `toyart-game` template client's (M07 §6.4), or the one folder
- * given with `--project <dir>`, takes its single exported Project Definition (TAE9012 when there is
- * none or more than one) and returns them sorted by name. Used by `assets:import`, `tools/schemas.ts`
- * and `tools/catalog.ts --project`.
+ * `apps/<app>/toyart.project.ts` and every template client's (the base `toyart-game`, M07 §6.4, and
+ * the Starter Templates, M16 §20.1), or the one folder given with `--project <dir>`, takes its single
+ * exported Project Definition (TAE9012 when there is none or more than one) and returns them sorted
+ * by name. Used by `assets:import`, `tools/schemas.ts` and `tools/catalog.ts --project`.
  *
  * @module
  */
@@ -82,25 +82,47 @@ export async function loadProjectModule(moduleUrl: URL): Promise<FoundProject> {
   return { definition, moduleUrl, contentRoot: projectContentUrl(definition) };
 }
 
-/**
- * Project folders outside `apps/` (relative to the repository root): the `toyart-game` template's
- * client (M07 §6.4), so its committed content is imported and checked like an app's.
- */
-export const TEMPLATE_PROJECT_FOLDERS: readonly string[] = [
-  "templates/content/toyart-game/client/",
-];
+/** Where the templates live: each `<template>/client/` with a toyart.project.ts is a Project. */
+export const TEMPLATES_FOLDER = "templates/content/";
 
 /**
  * The app folders under `root/apps/` that hold a toyart.project.ts, sorted, then the template
- * Project folders that hold one.
+ * clients under `root/templates/content/` that hold one, sorted (their committed content is
+ * imported and checked like an app's).
  */
 async function repositoryProjectModules(root: URL): Promise<URL[]> {
-  const modules = await appProjectModules(root);
-  for (const folder of TEMPLATE_PROJECT_FOLDERS) {
-    const moduleUrl = new URL(`${folder}${PROJECT_MODULE}`, root);
-    if (await isFile(moduleUrl)) modules.push(moduleUrl);
+  return [...await appProjectModules(root), ...await templateProjectModules(root)];
+}
+
+/** `templates/content/<template>/client/toyart.project.ts` of every template, sorted. */
+async function templateProjectModules(root: URL): Promise<URL[]> {
+  const templates = new URL(TEMPLATES_FOLDER, root);
+  const modules: URL[] = [];
+  try {
+    for await (const entry of Deno.readDir(templates)) {
+      if (!entry.isDirectory) continue;
+      const moduleUrl = new URL(`${entry.name}/client/${PROJECT_MODULE}`, templates);
+      if (await isFile(moduleUrl)) modules.push(moduleUrl);
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
-  return modules;
+  return modules.sort((a, b) => a.href < b.href ? -1 : 1);
+}
+
+/** True for a Project Definition module inside a template folder. */
+function isTemplateProject(moduleUrl: URL): boolean {
+  return moduleUrl.href.includes(`/${TEMPLATES_FOLDER}`);
+}
+
+/**
+ * How tool output names a Project: its name, plus the template folder for a template client
+ * (`toygame (toyart-topdown)`), since every template's Project is named "toygame".
+ */
+export function projectLabel(project: FoundProject): string {
+  if (!isTemplateProject(project.moduleUrl)) return project.definition.name;
+  const template = project.moduleUrl.href.split(`/${TEMPLATES_FOLDER}`)[1].split("/")[0];
+  return `${project.definition.name} (${template})`;
 }
 
 /** True when `url` names an existing file. */
@@ -136,8 +158,11 @@ export async function findProjects(options: FindProjectsOptions = {}): Promise<F
     : await repositoryProjectModules(options.root ?? REPOSITORY_ROOT);
   const projects: FoundProject[] = [];
   for (const moduleUrl of modules) projects.push(await loadProjectModule(moduleUrl));
+  // Every template keeps the name "toygame" (it becomes the Game's name, like the server's
+  // ToyArt:Project:Id), so only the other Projects must have unique names.
   const names = new Set<string>();
   for (const project of projects) {
+    if (isTemplateProject(project.moduleUrl)) continue;
     if (names.has(project.definition.name)) {
       throw engineErrors.invalidProject({
         project: project.definition.name,
@@ -146,5 +171,11 @@ export async function findProjects(options: FindProjectsOptions = {}): Promise<F
     }
     names.add(project.definition.name);
   }
-  return projects.sort((a, b) => a.definition.name < b.definition.name ? -1 : 1);
+  return projects.sort((a, b) =>
+    a.definition.name !== b.definition.name
+      ? a.definition.name < b.definition.name ? -1 : 1
+      : a.moduleUrl.href < b.moduleUrl.href
+      ? -1
+      : 1
+  );
 }

@@ -31,7 +31,7 @@ export const EngineTestCounter = defineResource("engineTestCounter", {
   create: () => ({ setups: 0, moved: 0 }),
 });
 
-declare module "../../mod.ts" {
+declare module "@toyart/core" {
   interface ComponentTypes {
     engineTestMover: ComponentData<typeof EngineTestMover>;
   }

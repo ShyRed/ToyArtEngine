@@ -36,6 +36,12 @@ public interface IGameRoom
     /// <summary>The registered data tables.</summary>
     IGameTables Tables { get; }
 
+    /// <summary>The Game World's Flags (M16 §18.4): persisted with it, or for the Room's life without persistence.</summary>
+    IWorldFlags Flags => throw new NotSupportedException("This IGameRoom has no Flags.");
+
+    /// <summary>The World Transformation Events of the Room (M16 §15, §18.4).</summary>
+    IWorldTransformations Transformations => throw new NotSupportedException("This IGameRoom has no World Transformations.");
+
     /// <summary>Sends a Game event to <paramref name="to"/>, or to every member when null.</summary>
     /// <typeparam name="T">The payload type.</typeparam>
     /// <param name="gameEvent">The event descriptor.</param>
@@ -89,6 +95,13 @@ public interface IRoomPlayer
 
     /// <summary>The primary Player whose connection carries this guest seat; null for a primary Player.</summary>
     IRoomPlayer? Primary { get; }
+
+    /// <summary>
+    /// The Player's Flags (M16 §18.4): stored in <see cref="Data"/> under <c>flag.&lt;name&gt;</c> and
+    /// saved with the Player Save. A guest seat shares its primary Player's Flags: clients keep one
+    /// player scope per connection.
+    /// </summary>
+    IWorldFlags Flags => throw new NotSupportedException("This IRoomPlayer has no Flags.");
 }
 
 /// <summary>A position in metres.</summary>
@@ -163,6 +176,23 @@ public interface IRoomEntities
     /// <param name="netId">The Net Id.</param>
     /// <param name="ownerPlayerId">The new Owner (0 = the server).</param>
     void SetOwner(uint netId, int ownerPlayerId);
+
+    /// <summary>
+    /// Spawns a transient networked Entity of <paramref name="prefab"/> (M16 §18.4): members see it in
+    /// their next Snapshot; it is never persisted and goes with a Level change.
+    /// </summary>
+    /// <param name="prefab">The Prefab's Asset ID.</param>
+    /// <param name="position">The position in metres.</param>
+    /// <param name="rotation">The rotation (identity when null).</param>
+    /// <param name="options">Delegation, transferability and the Stable ID prefix (defaults when null).</param>
+    /// <returns>The new Net Id.</returns>
+    uint Spawn(string prefab, Vector3d position, QuaternionD? rotation = null, SpawnOptions? options = null) =>
+        throw new NotSupportedException("This IRoomEntities cannot spawn.");
+
+    /// <summary>Despawns a networked Entity until the Room starts again (Level Entities return on the next Room start); members see a despawn.</summary>
+    /// <param name="netId">The Net Id.</param>
+    /// <returns>False when unknown or a Player Character.</returns>
+    bool Despawn(uint netId) => throw new NotSupportedException("This IRoomEntities cannot despawn.");
 }
 
 /// <summary>Game data saved with a Player save, by key.</summary>

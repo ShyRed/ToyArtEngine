@@ -59,13 +59,14 @@ internal sealed partial class EditLayerState
     /// <param name="chunk">The Chunk.</param>
     /// <param name="terrain">The terrain delta (kind <c>terrain</c>), or null.</param>
     /// <param name="kitPiece">The Kit Piece cell (kind <c>kitPiece</c>), or null.</param>
+    /// <param name="components">Reserved entries stored with the op (<see cref="EditOpPayloads.ChargedEntry"/>), or null.</param>
     /// <returns>The op.</returns>
     /// <exception cref="ToyArtException">TAE8940 when the Chunk is full.</exception>
-    public EditOperation AppendWorldEdit(ChunkKey chunk, TerrainEditDelta? terrain, KitPieceEdit? kitPiece)
+    public EditOperation AppendWorldEdit(ChunkKey chunk, TerrainEditDelta? terrain, KitPieceEdit? kitPiece, IReadOnlyDictionary<string, byte[]>? components = null)
     {
         RequireRoom(chunk, 1);
         var kind = terrain is not null ? EditOpKind.Terrain : EditOpKind.KitPiece;
-        var op = new EditOperation(chunk, LastSeq(chunk) + 1, kind, "", "", null, null, new Dictionary<string, byte[]>())
+        var op = new EditOperation(chunk, LastSeq(chunk) + 1, kind, "", "", null, null, components ?? new Dictionary<string, byte[]>())
         {
             Terrain = terrain,
             KitPiece = kitPiece,

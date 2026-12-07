@@ -10,6 +10,7 @@
 
 import type { Entity, EntityId, Vec3 } from "@toyart/core";
 import type { MutableRenderStats, RenderBackend } from "./backend/render_backend.ts";
+import { clampResolutionScale } from "./backend/resolution_scale.ts";
 import { encodePng } from "./encode_png.ts";
 import { type QualityLevel, qualitySettings } from "./quality.ts";
 import { renderErrors } from "./render_errors.ts";
@@ -61,8 +62,8 @@ function emptyStats(): MutableRenderStats {
 
 /** The Renderer of one browser render Plugin (see the module doc). */
 export class RendererFacade implements Renderer {
-  /** The running backend, set by the Plugin's start() and cleared by stop(). */
-  backendInstance: RenderBackend | null = null;
+  #backend: RenderBackend | null = null;
+  #resolutionScale = 1;
   /** The canvas the backend draws to, set together with {@link backendInstance}. */
   canvasElement: HTMLCanvasElement | null = null;
   /** The Quality Preset the backend starts with (`setQuality` before start changes it). */
@@ -80,6 +81,30 @@ export class RendererFacade implements Renderer {
   } = { selection: [], view: null, hidden: [], locked: [] };
   readonly stats: MutableRenderStats = emptyStats();
   shakeScale: number;
+
+  /**
+   * The running backend, set by the Plugin's start() and cleared by stop(). A new backend receives
+   * the current resolution scale (M16 §17.4).
+   */
+  get backendInstance(): RenderBackend | null {
+    return this.#backend;
+  }
+
+  set backendInstance(backend: RenderBackend | null) {
+    this.#backend = backend;
+    if (backend !== null && this.#resolutionScale !== 1) {
+      backend.setResolutionScale?.(this.#resolutionScale);
+    }
+  }
+
+  get resolutionScale(): number {
+    return this.#resolutionScale;
+  }
+
+  set resolutionScale(value: number) {
+    this.#resolutionScale = clampResolutionScale(value);
+    this.#backend?.setResolutionScale?.(this.#resolutionScale);
+  }
 
   constructor(level: QualityLevel, shakeScale: number) {
     qualitySettings(level); // TAE2009 for an unknown level

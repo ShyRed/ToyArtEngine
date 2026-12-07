@@ -4802,6 +4802,148 @@
               "wobble"
             ]
           },
+          "decal": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A texture projected onto the surfaces inside a box (paint splats, footprints, scorch marks); optionally fades out after lifetimeS.",
+            "properties": {
+              "color": {
+                "type": "string",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+              },
+              "fadeOutS": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: s.",
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "lifetimeS": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "0 = permanent. Unit: s.",
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "opacity": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "order": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Draw order among overlapping decals."
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "size": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Projector box: x, y = depth along the normal, z. Unit: m.",
+                "properties": {
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "z": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "z"
+                ]
+              },
+              "texture": {
+                "type": "string",
+                "maxLength": 96,
+                "pattern": "^(|texture\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              }
+            },
+            "required": [
+              "color",
+              "fadeOutS",
+              "lifetimeS",
+              "opacity",
+              "order",
+              "size",
+              "texture"
+            ]
+          },
           "editPlaced": {
             "type": "object",
             "additionalProperties": false,

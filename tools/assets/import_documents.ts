@@ -41,6 +41,8 @@ import { createGame, type HeadlessGame, type ProjectDefinition } from "@toyart/e
 import { installGenerators } from "@toyart/procgen/generators";
 import { migrateEntityEntries } from "../../packages/world/src/entities/migrate_entity_entries.ts";
 import { entryMode } from "../../packages/world/src/entities/validate_entries.ts";
+import { dialogueFormat } from "../../packages/engine/src/kit/dialogue/dialogue_format.ts";
+import { worldTransformationFormat } from "../../packages/engine/src/kit/transformations/transformation_format.ts";
 import type { StringTableDocument } from "@toyart/ui";
 import { sha256 } from "./content_files.ts";
 import { checkStringTables } from "./string_table_check.ts";
@@ -112,9 +114,21 @@ export async function importDocuments(
   const game = createGame({ headless: true, project: options.project });
   try {
     installGenerators(game.world); // registers the recipe document format (M11 §2)
+    registerKitFormats(game); // dialogue and worldTransformation (M16 §13.1, §15.1)
     return await runStep({ game, options, warnings: [], errors: [], failed: new Map() });
   } finally {
     game.stop();
+  }
+}
+
+/**
+ * Registers the Gameplay Kit's document formats unless the Project's kit Plugins already did, so
+ * every Project's dialogues and World Transformations are validated on import.
+ */
+export function registerKitFormats(game: HeadlessGame): void {
+  const formats = game.assets.formats;
+  for (const format of [dialogueFormat, worldTransformationFormat] as DocumentFormat<unknown>[]) {
+    if (!formats.has(format.type)) formats.register(format);
   }
 }
 

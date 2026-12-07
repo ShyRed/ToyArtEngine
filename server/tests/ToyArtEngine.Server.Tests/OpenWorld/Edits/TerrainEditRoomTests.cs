@@ -35,7 +35,7 @@ public sealed class TerrainEditRoomTests
     [Fact]
     public async Task ABrushAcrossABorderWritesTwoOpsAndLaterBrushesSeeTheSum()
     {
-        await using var kit = new GameplayTestKit();
+        await using var kit = new GameplayTestKit(configure: WithoutBuildRange);
         var (player, client, room) = kit.Join();
         var chunks = new FakeOpenWorldChunks().ActivateAround(1);
         room.OpenWorldChunks = chunks;
@@ -57,7 +57,7 @@ public sealed class TerrainEditRoomTests
     [Fact]
     public async Task TheCachedSumGrowsWithEachStrokeAndKitPiecesKeepIt()
     {
-        await using var kit = new GameplayTestKit();
+        await using var kit = new GameplayTestKit(configure: WithoutBuildRange);
         var (_, _, room) = kit.Join();
         room.OpenWorldChunks = new FakeOpenWorldChunks().ActivateAround(1);
         var chunk = new ChunkKey(0, 0);
@@ -80,7 +80,7 @@ public sealed class TerrainEditRoomTests
     [Fact]
     public async Task ARoomOnALevelSculptsItsLevelsChunkAndEveryMemberGetsTheOps()
     {
-        await using var kit = new CriticalRoomKit();
+        await using var kit = new CriticalRoomKit(configure: WithoutBuildRange);
         kit.Provider.Outputs = [CriticalRoomKit.Step("terrain", "terrain", FlatTerrain())];
         var (player, client, room, _) = kit.Authority.Join();
         var (other, otherClient, _, _) = kit.Authority.Join();
@@ -100,7 +100,7 @@ public sealed class TerrainEditRoomTests
     [Fact]
     public async Task AnUpgradedChunkKeepsItsDeltasOnTheNewHeights()
     {
-        await using var kit = new GameplayTestKit();
+        await using var kit = new GameplayTestKit(configure: WithoutBuildRange);
         var (_, _, room) = kit.Join();
         var chunks = new FakeOpenWorldChunks().ActivateAround(1);
         room.OpenWorldChunks = chunks;

@@ -1,0 +1,32 @@
+{
+  "type": "stringTable",
+  "formatVersion": 1,
+  "id": "data.strings-en",
+  "doc": "English texts of the examples app: the list, the example titles and the dialogue.",
+  "locale": "en",
+  "strings": {
+    "build.crate": "Crate",
+    "build.hedge": "Hedge",
+    "examples.build-mode": "Build Mode",
+    "examples.checkpoints": "Checkpoints and respawn",
+    "examples.collectibles": "Collectibles",
+    "examples.decals": "Decals",
+    "examples.default-screens": "Default Screens",
+    "examples.dialogue": "Dialogue and Flags",
+    "examples.dialogue.bye": "Goodbye!",
+    "examples.dialogue.gardener": "Gardener",
+    "examples.dialogue.hello": "Hello there! Could you light my lantern?",
+    "examples.dialogue.help": "Of course, I will help.",
+    "examples.dialogue.thanks": "Thank you, the garden glows again!",
+    "examples.health-and-damage": "Health and damage",
+    "examples.interactables": "Interactables",
+    "examples.list": "Gameplay Kit examples",
+    "examples.logic-wiring": "Signals and logic wiring",
+    "examples.npc-steering": "NPC steering",
+    "examples.pathfinding": "Pathfinding",
+    "examples.platformer-enemies": "Platformer enemies",
+    "examples.spawners": "Spawners",
+    "examples.world-transformation": "World Transformation",
+    "game.title": "Gameplay Kit examples"
+  }
+}

@@ -43,11 +43,11 @@ How ToyArtEngine gets from an empty scaffold to 1.0. The roadmap groups the feat
 | [M13](m13-open-world.md)                       | Open World                            | Streaming rings, Floating Origin, persistent Edit Layers, Interest Management at scale     | M10, M12      | 28       | done    |
 | [M14](m14-audio-and-sfx.md)                    | Audio and Procedural SFX              | Mixer, spatial audio, music playback, toy SFX synth, physics-driven sound                  | M02, M05      | 15       | done    |
 | [M15](m15-procedural-music.md)                 | Procedural Music                      | Generative sequencer, adaptive layers, music clock, MIDI via toy synth                     | M14           | 5        | done    |
-| [M16](m16-gameplay-kit-and-starters.md)        | Gameplay Kit and Starter Games        | Gameplay building blocks, default screens, side-scroller/top-down/Open World starters      | M13, M15      | 20       | planned |
+| [M16](m16-gameplay-kit-and-starters.md)        | Gameplay Kit and Starter Games        | Gameplay building blocks, default screens, side-scroller/top-down/Open World starters      | M13, M15      | 20       | done    |
 | [M17](m17-distribution-and-operations.md)      | Distribution and Operations           | Lockstep NuGet releases, version check, Docker, HTTPS, backups, admin, deploy guides       | M09           | 12       | planned |
 | [M18](m18-performance-mobile-accessibility.md) | Performance, Mobile and Accessibility | All PERF budgets met, touch controls and mobile `low`, accessibility options               | M13, M16      | 27       | planned |
 | [M19](m19-release-candidate.md)                | 1.0 Release Candidate                 | API docs, how-to recipes, RC soak, 1.0.0 published                                         | M16, M17, M18 | 2        | planned |
-| [M20](m20-local-coop.md)                       | Local Co-op                           | Two to four Players on one device with one shared Group Camera; drop-in join               | M05, M10      | 7        | done        |
+| [M20](m20-local-coop.md)                       | Local Co-op                           | Two to four Players on one device with one shared Group Camera; drop-in join               | M05, M10      | 7        | done    |
 
 Total: 408 features (288 Must + 120 Should).
 

@@ -1,0 +1,40 @@
+{
+  "protocolVersion": 1,
+  "schemaHash": "618aad9d8f7d9f2b",
+  "messages": [],
+  "structs": [
+    {
+      "name": "ItemDef",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "nameKey",
+          "type": "string"
+        },
+        {
+          "name": "maxStack",
+          "type": "int32"
+        }
+      ]
+    }
+  ],
+  "enums": [],
+  "gameActions": [
+    {
+      "tag": 10001,
+      "name": "OpenGate",
+      "request": [],
+      "result": [
+        {
+          "name": "alreadyOpen",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "gameEvents": [],
+  "entityMessages": []
+}

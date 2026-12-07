@@ -191,6 +191,7 @@ export type {
   LayoutRoomData,
   ProxyShapeData,
   TerrainField,
+  WalkableCells,
 } from "./src/critical/critical_types.ts";
 export {
   CRITICAL_CHUNK_SIZE_M,

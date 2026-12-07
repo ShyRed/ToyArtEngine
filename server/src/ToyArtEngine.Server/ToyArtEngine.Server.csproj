@@ -24,6 +24,8 @@
   <ItemGroup>
     <!-- Repositories, stores and the migration runner stay internal; the tests reach them directly. -->
     <InternalsVisibleTo Include="ToyArtEngine.Server.Tests" />
+    <!-- The Game test kit (M16 §19.2) drives Rooms through the same internal seams as the engine's tests. -->
+    <InternalsVisibleTo Include="ToyArtEngine.Testing" />
   </ItemGroup>
 
   <ItemGroup>

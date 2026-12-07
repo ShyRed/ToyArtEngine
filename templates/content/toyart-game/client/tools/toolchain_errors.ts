@@ -164,6 +164,17 @@ export const toolchainErrorTemplates = {
     fix: () =>
       "Pass a sandbox Level name or Asset ID, for example `deno task dev --clients 2 --level openWorld`.",
   }),
+  /** `deno task template:smoke --template X`: X is not a template short name (M16 §20.3). */
+  unknownTemplate: entry<{ value: string; known: string }>({
+    code: "TAE9710",
+    title: "Unknown template",
+    level: "error",
+    what: (p) => `\`--template ${p.value}\` is not a template short name (known: ${p.known}).`,
+    why: () =>
+      "Template smoke generates a Game with `dotnet new <shortName>` from the packed templates: the base template and the three starters.",
+    fix: () =>
+      "Pass one of toyart-game, toyart-sidescroller, toyart-topdown or toyart-openworld (default toyart-game).",
+  }),
 };
 
 /** The factories of {@link toolchainErrorTemplates}. */

@@ -101,13 +101,17 @@ function createHeadlessGame(options: HeadlessGameOptions): HeadlessGame {
   wiring.tickBoundary.attach(simulation);
   installLevelStepGuard(simulation); // TAE7305 while a Level switch holds Ticks (M04 §6.6)
   attachGameServices(simulation, wiring, undefined, false, options.account, realtime, NO_FRAGMENT);
-  return new HeadlessGameHandle(
-    simulation,
-    logBook,
-    resolveStartLevel(options),
-    wiring.levels,
-    options.project?.name ?? null,
-    options.devices?.getGamepads === undefined ? {} : { getGamepads: options.devices.getGamepads },
+  return linkGame(
+    new HeadlessGameHandle(
+      simulation,
+      logBook,
+      resolveStartLevel(options),
+      wiring.levels,
+      options.project?.name ?? null,
+      options.devices?.getGamepads === undefined
+        ? {}
+        : { getGamepads: options.devices.getGamepads },
+    ),
   );
 }
 
@@ -175,16 +179,24 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
     realtime,
     fragment,
   );
-  return new BrowserGameHandle(
-    simulation,
-    logBook,
-    options,
-    resolved,
-    renderPlugin,
-    overlayRef,
-    wiring.prewarm,
-    wiring.hotScripts,
+  return linkGame(
+    new BrowserGameHandle(
+      simulation,
+      logBook,
+      options,
+      resolved,
+      renderPlugin,
+      overlayRef,
+      wiring.prewarm,
+      wiring.hotScripts,
+    ),
   );
+}
+
+/** Fills the internal `gameLink` Resource with the new handle (M16 §2.2) and returns it. */
+function linkGame<G extends HeadlessGame | BrowserGame>(game: G): G {
+  game.world.resource("gameLink").game = game;
+  return game;
 }
 
 /**

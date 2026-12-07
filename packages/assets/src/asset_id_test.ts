@@ -89,3 +89,16 @@ Deno.test("midi Assets (M15 §8.1): prefix midi, .mid and .midi sources", () => 
   assertEquals(assetIdFromFile("waltz.MIDI"), "midi.waltz");
   assertEquals(asset("midi.waltz"), "midi.waltz");
 });
+
+Deno.test("dialogue and worldTransformation Assets (M16 §13.1, §15.1): prefixes and sources", () => {
+  assert(ASSET_TYPES.includes("dialogue"));
+  assert(ASSET_TYPES.includes("worldTransformation"));
+  assertEquals(ASSET_ID_PREFIX.dialogue, "dialogue");
+  assertEquals(ASSET_ID_PREFIX.worldTransformation, "transformation");
+  assertEquals(ASSET_EXTENSIONS.dialogue, [".dialogue.json"]);
+  assertEquals(ASSET_EXTENSIONS.worldTransformation, [".transformation.json"]);
+  assertEquals(assetTypeOf("dialogue.gardener"), "dialogue");
+  assertEquals(assetTypeOf("transformation.spring"), "worldTransformation");
+  assert(!isAssetId("worldTransformation.spring"));
+  assertEquals(asset("transformation.spring"), "transformation.spring");
+});

@@ -20,6 +20,7 @@
 
 import {
   criticalData,
+  entityMessage,
   enumType,
   gameAction,
   gameEvent,
@@ -39,8 +40,12 @@ import {
  * Version 5 (M20) adds guest seats for Local Players: `AddLocalPlayer`, `LocalPlayerAdded`,
  * `LocalPlayerRefused`, `RemoveLocalPlayer`, `Welcome.localPlayers` and a `playerId` on
  * `RequestOwnership`, `ReleaseOwnership`, `GameAction` and `EntityMessage`.
+ * Version 6 (M16) adds the Gameplay Kit: the built-in Game Actions `PickUp`, `ChooseDialogue`,
+ * `BuildPlace`, `BuildRemove` and `Defeat`, the Game events `FlagsChanged`,
+ * `WorldTransformationStarted`, `ItemPickedUp` and `Defeated`, the engine Entity message `Damage`
+ * and the Critical Data payload `WalkableData`.
  */
-export const protocolVersion = 5;
+export const protocolVersion = 6;
 
 // ---- Enums -----------------------------------------------------------------
 
@@ -969,4 +974,194 @@ export const PlacementData = criticalData(
   "PlacementData",
   "Spawn points, resources, loot and gameplay objects (PROC-24, PROC-30).",
   { objects: t.array(GameplayObject, 1024) },
+);
+
+// ---- M16 Gameplay Kit (protocol v6, M16 §18.1) ---------------------------------------------
+
+/** Where a Flag lives (ADR 0104). */
+export const FlagScope = enumType("FlagScope", "Where a Flag lives (ADR 0104).", [
+  "world",
+  "player",
+]);
+
+/** One Flag and its value. */
+export const FlagValue = struct("FlagValue", "One Flag and its value.", {
+  name: t.string(64),
+  value: "int32",
+});
+
+/** Pick up a collectible on a networked Entity (M16 §5, §18.3). */
+export const PickUp = gameAction(
+  114,
+  "PickUp",
+  "Pick up a collectible on a networked Entity; the server grants its content's item.",
+  {
+    request: { netId: t.uint32({ min: 1 }) },
+    result: { itemId: t.string(64), count: "int32" },
+    errors: {
+      gone: { code: "TAE8966", key: "engine.kit.gone" },
+      notCollectible: { code: "TAE8968", key: "engine.kit.notCollectible" },
+      tooFar: { code: "TAE8967", key: "engine.kit.tooFar" },
+      inventoryFull: { code: "TAE8935", key: "engine.inventory.full" },
+    },
+  },
+);
+
+/** Choose a dialogue answer with conditions or effects on Flags (M16 §13.2, §18.3). */
+export const ChooseDialogue = gameAction(
+  115,
+  "ChooseDialogue",
+  "Choose a dialogue answer; the server checks it, applies its effects and answers the next node.",
+  {
+    request: {
+      dialogue: t.string(128),
+      node: t.string(64),
+      choice: t.string(64),
+      /** The speaker's net id; 0 = none. */
+      speakerNetId: "uint32",
+    },
+    result: {
+      /** The next node; "" = the dialogue ends. */
+      next: t.string(64),
+    },
+    errors: {
+      unknownDialogue: { code: "TAE8969", key: "engine.kit.unknownDialogue" },
+      unknownChoice: { code: "TAE8970", key: "engine.kit.unknownChoice" },
+      tooFar: { code: "TAE8967", key: "engine.kit.tooFar" },
+      conditionsFailed: { code: "TAE8971", key: "engine.kit.conditionsFailed" },
+    },
+  },
+);
+
+/** Place a buildable Prefab (M16 §14, §18.3). */
+export const BuildPlace = gameAction(
+  116,
+  "BuildPlace",
+  "Place a Prefab the Game registered as buildable, with its cost.",
+  {
+    request: {
+      prefab: t.string(128),
+      xMm: "int32",
+      yMm: "int32",
+      zMm: "int32",
+      yawMdeg: "int32",
+    },
+    result: { stableId: t.string(512) },
+    errors: {
+      notBuildable: { code: "TAE8972", key: "engine.kit.notBuildable" },
+      editNotAllowed: { code: "TAE8951", key: "engine.errors.editNotAllowed" },
+      tooFar: { code: "TAE8967", key: "engine.kit.tooFar" },
+      editRateLimited: { code: "TAE8952", key: "engine.errors.editRateLimited" },
+    },
+  },
+);
+
+/** Remove a Prefab placed by Build Mode (M16 §14, §18.3). */
+export const BuildRemove = gameAction(
+  117,
+  "BuildRemove",
+  "Remove a Prefab placed by Build Mode, with its refund.",
+  {
+    request: { stableId: t.string(512) },
+    result: {},
+    errors: {
+      notRemovable: { code: "TAE8973", key: "engine.kit.notRemovable" },
+      editNotAllowed: { code: "TAE8951", key: "engine.errors.editNotAllowed" },
+      tooFar: { code: "TAE8967", key: "engine.kit.tooFar" },
+    },
+  },
+);
+
+/** The Owner of a defeated Entity despawns it (M16 §8, §18.3). */
+export const Defeat = gameAction(
+  118,
+  "Defeat",
+  "The Owner reports a defeated Entity; the server despawns it and frees its Spawner slot.",
+  {
+    request: { netId: t.uint32({ min: 1 }) },
+    result: {},
+    errors: {
+      gone: { code: "TAE8966", key: "engine.kit.gone" },
+      notOwner: { code: "TAE8974", key: "engine.kit.notOwner" },
+    },
+  },
+);
+
+/** Flags of one scope changed (M16 §3.4, §18.2). */
+export const FlagsChanged = gameEvent(
+  152,
+  "FlagsChanged",
+  "Flags of one scope changed (full: the whole scope).",
+  {
+    scope: FlagScope,
+    /** True: replace the whole scope; false: only the listed Flags changed. */
+    full: "bool",
+    flags: t.array(FlagValue, 256),
+  },
+);
+
+/** A World Transformation Event started on the server clock (M16 §15.2, §18.2). */
+export const WorldTransformationStarted = gameEvent(
+  153,
+  "WorldTransformationStarted",
+  "A World Transformation Event started on the server clock.",
+  {
+    id: t.string(128),
+    serverTick: "uint32",
+    /** Server clock time of the start (ms). */
+    startTimeMs: "int64",
+  },
+);
+
+/** A collectible was picked up (M16 §5, §18.2). */
+export const ItemPickedUp = gameEvent(
+  154,
+  "ItemPickedUp",
+  "A collectible was picked up by a Player.",
+  {
+    netId: "uint32",
+    playerId: "int32",
+    itemId: t.string(64),
+    count: "int32",
+  },
+);
+
+/** A spawned or networked Entity was defeated and despawned (M16 §8, §18.2). */
+export const Defeated = gameEvent(
+  155,
+  "Defeated",
+  "An Entity was defeated and despawned.",
+  { netId: "uint32", byPlayerId: "int32" },
+);
+
+/** Damage to an Entity, routed to its Owner (M16 §8; engine Entity message tags 100–199). */
+export const Damage = entityMessage(
+  160,
+  "Damage",
+  "Damage to an Entity, routed to its Owner.",
+  {
+    amount: "float32",
+    kind: t.string(32),
+    /** Knockback velocity (m/s). */
+    kx: "float32",
+    ky: "float32",
+    kz: "float32",
+    stunS: "float32",
+    /** The source's Stable ID; "" = none. */
+    source: t.string(512),
+  },
+);
+
+/** The walkable grid of one Chunk (PROC-23, M16 §10.1). */
+export const WalkableData = criticalData(
+  203,
+  "WalkableData",
+  "The walkable grid of one Chunk (PROC-23).",
+  {
+    cellSizeMm: t.int32({ min: 250, max: 2000 }),
+    width: t.int32({ min: 1, max: 256 }),
+    depth: t.int32({ min: 1, max: 256 }),
+    /** width · depth, row-major (z rows, x columns); 0 blocked, 1 walkable, 2–255 reserved for costs. */
+    cells: t.bytes(65536),
+  },
 );

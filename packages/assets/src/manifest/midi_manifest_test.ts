@@ -45,7 +45,7 @@ function problemPaths(assets: Record<string, unknown>): string[] {
 
 Deno.test("a midi entry loads in a v3 manifest", () => {
   const loaded = readManifestDocument(manifest({ "midi.music-box-waltz": WALTZ }), "m.json");
-  assertEquals(loaded.formatVersion, 3);
+  assertEquals(loaded.formatVersion, 4);
   assertEquals(loaded.assets["midi.music-box-waltz"].type, "midi");
 });
 
@@ -85,7 +85,7 @@ Deno.test("a midi sidecar holds an ID and aliases; import settings and other typ
   assertEquals(error.problems.map((problem) => problem.path), ["aliases[0]", "import"]);
 });
 
-Deno.test("the v2 fixture migrates to v3 with no dropped leaves and an unchanged body", async () => {
+Deno.test("the v2 fixture migrates to v4 with no dropped leaves and an unchanged body", async () => {
   const v2 = JSON.parse(
     await Deno.readTextFile(
       new URL("../../testdata/asset-manifest-v2.assets.manifest.json", import.meta.url),
@@ -98,8 +98,8 @@ Deno.test("the v2 fixture migrates to v3 with no dropped leaves and an unchanged
   assertEquals(problems, []);
   const result = migrateDocument(assetManifestFormat, v2, { checkLeaves: true });
   assertEquals(result.fromVersion, 2);
-  assertEquals(result.body, { ...v2, formatVersion: 3 });
+  assertEquals(result.body, { ...v2, formatVersion: 4 });
   const loaded = readManifestDocument(v2, "v2.json");
-  assertEquals(loaded.formatVersion, 3);
+  assertEquals(loaded.formatVersion, 4);
   assertEquals(loaded.assets["audio.garden-bed"].alternates?.length, 1);
 });

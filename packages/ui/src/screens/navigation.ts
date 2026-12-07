@@ -13,6 +13,7 @@ import type { ActionName, Input } from "@toyart/input";
 import type { UiBaseElement, UiDocument, UiElement } from "../dom/ui_dom.ts";
 import type { MenuDirection, ScreenFocusGroup } from "./focus_group.ts";
 import type { ScreenEntry } from "./screen_entry.ts";
+import { valueControlStep } from "./value_controls.ts";
 
 /** Seconds a direction is held before it repeats (TUNED). */
 export const NAV_REPEAT_DELAY_S = 0.4;
@@ -128,12 +129,18 @@ function stepRange(element: UiElement, delta: 1 | -1): void {
 }
 
 /**
- * A horizontal step on a value control: a range input changes by its step, a Choice Stepper
+ * A horizontal step on a value control: a registered value control (the slider control,
+ * `value_controls.ts`) steps itself, a range input changes by its step, a Choice Stepper
  * (a `[data-toy-focusable]` slider whose `.toy-stepper` holds `.toy-stepper__next`/`__previous`)
  * clicks its arrow button (a no-op when disabled). True when `item` is a value control (focus does
  * not move then).
  */
 export function stepValueControl(item: UiElement, delta: 1 | -1): boolean {
+  const registered = valueControlStep(item);
+  if (registered !== undefined) {
+    registered(delta);
+    return true;
+  }
   if (item.tagName.toUpperCase() === "INPUT" && item.getAttribute("type") === "range") {
     stepRange(item, delta);
     return true;

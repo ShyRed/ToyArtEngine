@@ -56,7 +56,7 @@ public sealed class CriticalGoldenTests : IDisposable
     {
         var (_, entries) = GoldenFile.Parse(File.ReadAllText(GoldenPath));
 
-        foreach (var generator in new[] { "terrain", "layout", "placements" })
+        foreach (var generator in new[] { "terrain", "layout", "placements", "walkable" })
         {
             var own = entries.Where(entry => entry.Generator == generator).ToList();
             Assert.True(own.Count >= MinimumEntries, $"{generator} has {own.Count} golden entries, fewer than {MinimumEntries}");
@@ -70,6 +70,11 @@ public sealed class CriticalGoldenTests : IDisposable
 
         Assert.Contains(entries, entry => entry.Generator == "placements"
             && entry.Earlier.Select(index => entries[index].Generator).Order().SequenceEqual(["layout", "terrain"]));
+        foreach (var chain in new[] { new[] { "terrain" }, ["layout"], ["layout", "placements", "terrain"] })
+        {
+            Assert.Contains(entries, entry => entry.Generator == "walkable"
+                && entry.Earlier.Select(index => entries[index].Generator).Order().SequenceEqual(chain));
+        }
     }
 
     [Fact]

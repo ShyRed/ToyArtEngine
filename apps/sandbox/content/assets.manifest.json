@@ -1,7 +1,7 @@
 {
   "$schema": "../../../schemas/asset-manifest.schema.json",
   "type": "assetManifest",
-  "formatVersion": 3,
+  "formatVersion": 4,
   "assets": {
     "anim.windup-toy": {
       "type": "animationGraph",

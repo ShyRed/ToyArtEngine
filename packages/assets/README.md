@@ -34,8 +34,13 @@ progress, budgets and hot reload, HTTP and file sources, and the Vite content pl
   `assetSidecarFormat` (`<file>.asset.json`: a binary source's Asset ID, aliases, import settings).
   Both are created by `deno task assets:import`. Never edit the manifest by hand; in a sidecar, write
   `aliases` (a deliberate rename) and `import` (import settings) by hand, but never change `asset`.
-  The manifest is at format version 3 (M15, adds the `midi` type): version 1 and 2 manifests
-  migrate unchanged (`assetManifestV1ToV2`, `assetManifestV2ToV3`, fixtures in `testdata/`).
+  The manifest is at format version 4 (M16, adds the `dialogue` and `worldTransformation` types):
+  version 1 to 3 manifests migrate unchanged (`assetManifestV1ToV2`, `assetManifestV2ToV3`,
+  `assetManifestV3ToV4`, fixtures in `testdata/`).
+- **Gameplay Kit documents (M16 §13.1, §15.1).** Types `dialogue` (`*.dialogue.json`) and
+  `worldTransformation` (`*.transformation.json`) are Data Documents read by the document loader;
+  their formats and validation live in `@toyart/engine/kit`, and the server reads the same files
+  ([docs/gameplay-kit.md](../../docs/gameplay-kit.md)).
 - **Audio Assets (M14 §4.2, ADR 0094).** Type `audio`, sources `.ogg`, `.mp3` and `.wav`. Files
   with the same folder and stem are one Asset: the first by preference (OGG, MP3, WAV) is `file`,
   the others are `alternates` (`AudioAlternate`: file, hash, size, mime). `meta` is `AudioMeta`

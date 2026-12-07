@@ -1,0 +1,19 @@
+{
+  "type": "table",
+  "formatVersion": 1,
+  "id": "table.items",
+  "doc": "The items Players can carry (protocol/schema.ts, data table items): the server's item catalog and the client's names.",
+  "rows": [
+    {
+      "id": "flower",
+      "maxStack": 99,
+      "nameKey": "items.flower"
+    },
+    {
+      "id": "key",
+      "maxStack": 1,
+      "nameKey": "items.key"
+    }
+  ],
+  "table": "items"
+}

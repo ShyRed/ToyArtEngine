@@ -12,14 +12,23 @@ import {
   findProjects,
   loadProjectModule,
   projectArgument,
+  projectLabel,
   REPOSITORY_ROOT,
 } from "./projects.ts";
 
-Deno.test("findProjects returns the apps' and the template's Projects sorted by name", async () => {
+Deno.test("findProjects returns the apps' and the templates' Projects sorted by name", async () => {
   const projects = await findProjects();
-  assertEquals(projects.map((p) => p.definition.name), ["demo", "sandbox", "toygame"]);
+  assertEquals(projects.map((p) => p.definition.name), [
+    "demo",
+    "examples",
+    "sandbox",
+    "toygame",
+    "toygame",
+    "toygame",
+    "toygame",
+  ]);
   assertEquals(
-    projects[1].contentRoot.href,
+    projects[2].contentRoot.href,
     new URL("apps/sandbox/content/", REPOSITORY_ROOT).href,
   );
 });
@@ -68,4 +77,16 @@ Deno.test("a folder without a project module, or with zero or two definitions, i
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+Deno.test("every template client is a Project named toygame, labelled by its template folder", async () => {
+  const templates = (await findProjects()).filter((p) => p.definition.name === "toygame");
+  assertEquals(templates.map(projectLabel), [
+    "toygame (toyart-game)",
+    "toygame (toyart-openworld)",
+    "toygame (toyart-sidescroller)",
+    "toygame (toyart-topdown)",
+  ]);
+  const [sandbox] = (await findProjects()).filter((p) => p.definition.name === "sandbox");
+  assertEquals(projectLabel(sandbox), "sandbox");
 });

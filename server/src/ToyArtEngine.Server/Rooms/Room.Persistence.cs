@@ -53,6 +53,8 @@ internal sealed partial class Room
         _queuedEntityTicks.Clear();
         _unsavedRemovals.Clear();
         ForgetDepartures(worldId); // Failed saves of departed Players (_retrySaves) carry their World and stay.
+        AttachWorldFlags(worldId, world?.Flags); // M16 §18.4: the same Game World keeps its Flags in memory.
+        ResetKitForWorld();
         if (world is not null)
         {
             EditLayerData.Load(world.EditOps);
@@ -197,6 +199,7 @@ internal sealed partial class Room
         member.PlayerData.Load(command.Save?.Data);
         member.SavedInventory = command.Save?.Inventory ?? [];
         member.QueuedSave = CurrentSaveFingerprint(member);
+        SendFullPlayerFlags(member); // Its Player Flags come with the save (M16 §18.4).
     }
 
     partial void ApplyPersistenceCommitted(PersistenceCommittedCommand command, long nowMs)

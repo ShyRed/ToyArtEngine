@@ -4,14 +4,29 @@
     {
       "name": "sandbox",
       "runtimeExecutable": "deno",
-      "runtimeArgs": ["task", "dev"],
+      "runtimeArgs": [
+        "task",
+        "dev"
+      ],
       "port": 5080
     },
     {
       "name": "demo",
       "runtimeExecutable": "deno",
-      "runtimeArgs": ["task", "dev:demo"],
+      "runtimeArgs": [
+        "task",
+        "dev:demo"
+      ],
       "port": 5174
+    },
+    {
+      "name": "examples",
+      "runtimeExecutable": "deno",
+      "runtimeArgs": [
+        "task",
+        "dev:examples"
+      ],
+      "port": 5175
     }
   ]
 }

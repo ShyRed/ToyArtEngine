@@ -1,0 +1,40 @@
+{
+  "protocolVersion": 1,
+  "schemaHash": "5e79e4194c4da086",
+  "messages": [],
+  "structs": [
+    {
+      "name": "ItemDef",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "nameKey",
+          "type": "string"
+        },
+        {
+          "name": "maxStack",
+          "type": "int32"
+        }
+      ]
+    }
+  ],
+  "enums": [],
+  "gameActions": [
+    {
+      "tag": 10001,
+      "name": "RingBell",
+      "request": [],
+      "result": [
+        {
+          "name": "started",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "gameEvents": [],
+  "entityMessages": []
+}

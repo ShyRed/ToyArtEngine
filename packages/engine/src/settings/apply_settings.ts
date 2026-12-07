@@ -20,6 +20,7 @@ import { type UiRuntime, type UiRuntimeInternal, uiRuntimeInternal } from "@toya
 import { engineErrors } from "../engine_errors.ts";
 import { REDUCE_MOTION_LAYER } from "../glue/reduce_motion.ts";
 import { audioFieldAppliers, type AudioSettingsTargets } from "./apply_audio_settings.ts";
+import { graphicsFieldAppliers } from "./apply_graphics_settings.ts";
 import type { FieldApplier } from "./settings_field_applier.ts";
 import { DEFAULT_SETTINGS, type SettingsDocument } from "./settings_format.ts";
 import type { SettingsPatch } from "./settings_store.ts";
@@ -44,8 +45,14 @@ export interface SettingsTarget extends AudioSettingsTargets {
   readonly input: Input;
   readonly haptics: Haptics;
   readonly style: StyleState;
-  /** Browser Games: Quality Preset and camera shake. Headless Games pass none. */
-  readonly renderer?: Pick<Renderer, "quality" | "autoQuality" | "setQuality" | "shakeScale">;
+  /**
+   * Browser Games: Quality Preset, camera shake and (M16 §17.4) resolution scale. Headless Games
+   * pass none.
+   */
+  readonly renderer?: Pick<
+    Renderer,
+    "quality" | "autoQuality" | "setQuality" | "shakeScale" | "resolutionScale"
+  >;
   /** True when the page URL carried `?quality=`: at attach the stored choice is not applied (URL > stored). */
   readonly qualityFromUrl?: boolean;
   /** Default: `matchMedia("(prefers-reduced-motion: reduce)")` when it exists; null = never reduced. */
@@ -249,6 +256,7 @@ export function createSettingsApplier(
       reset: { accessibility: { cameraShake: DEFAULT_SETTINGS.accessibility.cameraShake } },
     },
     ...audioFieldAppliers(target),
+    ...graphicsFieldAppliers(renderer),
   ];
 
   /** Applies one field; on failure logs TAE9020, applies the default and returns the correction. */

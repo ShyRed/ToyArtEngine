@@ -1,0 +1,16 @@
+{
+  "type": "stringTable",
+  "formatVersion": 1,
+  "id": "data.strings-en",
+  "doc": "English texts of the Game. Add a <locale>.strings.json next to it for another language.",
+  "locale": "en",
+  "strings": {
+    "game.title": "Meadow Run",
+    "hud.coins": "{count, plural, one {# coin} other {# coins}}",
+    "hud.levelComplete": "{level} complete!",
+    "items.coin": "Coin",
+    "levels.meadow1": "Meadow 1",
+    "levels.meadow2": "Meadow 2",
+    "levels.meadow3": "Meadow 3"
+  }
+}

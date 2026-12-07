@@ -1,0 +1,43 @@
+{
+  "protocolVersion": 1,
+  "schemaHash": "7e3c6665ce387759",
+  "messages": [],
+  "structs": [
+    {
+      "name": "ItemDef",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "nameKey",
+          "type": "string"
+        },
+        {
+          "name": "maxStack",
+          "type": "int32"
+        }
+      ]
+    }
+  ],
+  "enums": [],
+  "gameActions": [],
+  "gameEvents": [
+    {
+      "tag": 10200,
+      "name": "LevelComplete",
+      "fields": [
+        {
+          "name": "completed",
+          "type": "string"
+        },
+        {
+          "name": "next",
+          "type": "string"
+        }
+      ]
+    }
+  ],
+  "entityMessages": []
+}

@@ -1,0 +1,46 @@
+{
+  "type": "dialogue",
+  "formatVersion": 1,
+  "id": "dialogue.gardener",
+  "nodes": [
+    {
+      "id": "hello",
+      "choices": [
+        {
+          "id": "help",
+          "conditions": [
+            {
+              "flag": "metGardener",
+              "op": "eq",
+              "scope": "world",
+              "value": 0
+            }
+          ],
+          "effects": [
+            {
+              "flag": "metGardener",
+              "op": "set",
+              "scope": "world",
+              "value": 1
+            }
+          ],
+          "next": "thanks",
+          "textKey": "examples.dialogue.help"
+        },
+        {
+          "id": "bye",
+          "next": null,
+          "textKey": "examples.dialogue.bye"
+        }
+      ],
+      "speakerKey": "examples.dialogue.gardener",
+      "textKey": "examples.dialogue.hello"
+    },
+    {
+      "id": "thanks",
+      "next": null,
+      "textKey": "examples.dialogue.thanks"
+    }
+  ],
+  "start": "hello"
+}

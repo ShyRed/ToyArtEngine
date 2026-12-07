@@ -37,7 +37,7 @@ public sealed class OpenWorldEditWiringTests
     public async Task ABrushGoesToSubscribersOnlyAndSurvivesEviction()
     {
         // Development turns on the Room thread checks (TAE8923) the DevHost runs with.
-        await using var kit = new OpenWorldKit(services: (services, owner) => services
+        await using var kit = new OpenWorldKit(configure: WithoutBuildRange, services: (services, owner) => services
             .AddSingleton<IPersistenceWriter>(_ => new MemoryWriter(owner.Authority.Worlds))
             .AddSingleton<IHostEnvironment>(new DevelopmentEnvironment()));
         var subscriber = kit.Authority.Join(OpenWorldKit.World);

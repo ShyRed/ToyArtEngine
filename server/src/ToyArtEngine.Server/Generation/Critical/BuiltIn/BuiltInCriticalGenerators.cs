@@ -3,8 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ToyArtEngine.Server.Generation.Critical.BuiltIn;
 
 /// <summary>
-/// The engine's built-in Critical Generators (M12 contract §8): <c>terrain@1</c>, <c>layout@1</c>
-/// and <c>placements@1</c>. <c>AddToyArtEngine</c> registers them.
+/// The engine's built-in Critical Generators (M12 contract §8, M16 §10.1): <c>terrain@1</c>, <c>layout@1</c>,
+/// <c>placements@1</c> and <c>walkable@1</c>. <c>AddToyArtEngine</c> registers them.
 /// </summary>
 internal static class BuiltInCriticalGenerators
 {
@@ -15,10 +15,11 @@ internal static class BuiltInCriticalGenerators
         services.AddCriticalGenerator<TerrainGenerator>();
         services.AddCriticalGenerator<LayoutGenerator>();
         services.AddCriticalGenerator<PlacementsGenerator>();
+        services.AddCriticalGenerator<WalkableGenerator>();
     }
 
     /// <summary>New instances of the built-in Generators, sorted by name (tests, the catalog file).</summary>
-    /// <returns>layout, placements, terrain.</returns>
+    /// <returns>layout, placements, terrain, walkable.</returns>
     public static IReadOnlyList<ICriticalGenerator> Create() =>
-        [new LayoutGenerator(), new PlacementsGenerator(), new TerrainGenerator()];
+        [new LayoutGenerator(), new PlacementsGenerator(), new TerrainGenerator(), new WalkableGenerator()];
 }

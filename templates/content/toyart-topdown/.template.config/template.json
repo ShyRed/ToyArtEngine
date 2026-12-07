@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Pascal Richter",
+  "classifications": ["Game", "Web", "ToyArtEngine", "TopDown"],
+  "identity": "ToyArtEngine.Templates.Topdown",
+  "name": "ToyArtEngine Top-Down Game",
+  "description": "A ToyArtEngine top-down starter: C# server (Server/) and Deno + Vite client (client/) with a generated Level, a gardener NPC that finds its own paths, a dialogue that sets a world Flag, items to pick up and a gate opened by a Rule Handler.",
+  "shortName": "toyart-topdown",
+  "sourceName": "ToyGame",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "EngineVersion": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "Version of the ToyArtEngine NuGet packages to reference.",
+      "replaces": "TOYART_ENGINE_VERSION",
+      "defaultValue": "0.1.0"
+    },
+    "EngineSource": {
+      "type": "parameter",
+      "datatype": "text",
+      "description": "A local folder (or feed URL) with the ToyArtEngine packages. When set, the Game gets a nuget.config that lists it before nuget.org.",
+      "replaces": "TOYART_ENGINE_SOURCE",
+      "defaultValue": ""
+    },
+    "HasEngineSource": {
+      "type": "computed",
+      "value": "(EngineSource != \"\")"
+    }
+  },
+  "sources": [
+    {
+      "exclude": [".template.config/**/*", "**/*.filelist", "**/*.user"],
+      "modifiers": [
+        {
+          "exclude": [
+            "**/bin/**",
+            "**/obj/**",
+            "**/.toyart/**",
+            "**/node_modules/**",
+            "client/dist/**",
+            "**/deno.lock"
+          ]
+        },
+        {
+          "condition": "(!HasEngineSource)",
+          "exclude": ["nuget.config"]
+        }
+      ]
+    }
+  ],
+  "primaryOutputs": [
+    { "path": "Server/ToyGame.Server.csproj" }
+  ]
+}

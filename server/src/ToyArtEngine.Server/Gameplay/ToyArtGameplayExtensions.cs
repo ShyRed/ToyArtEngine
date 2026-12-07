@@ -5,8 +5,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace ToyArtEngine.Server.Gameplay;
 
 /// <summary>
-/// Registers a Game's protocol, Rule Handlers, Entity message handlers, data tables, item catalog
-/// and Room hooks (M10 contract §8.2). Registrations are stored in the engine's gameplay registry;
+/// Registers a Game's protocol, Rule Handlers, Entity message handlers, data tables, item catalog,
+/// Room hooks (M10 contract §8.2) and buildable Prefabs and build rules (M16 §18.4). Registrations are stored in the engine's gameplay registry;
 /// <c>MapToyArtEngine</c> validates them at startup (TAE8925).
 /// </summary>
 public static class ToyArtGameplayExtensions
@@ -87,6 +87,46 @@ public static class ToyArtGameplayExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.Replace(ServiceDescriptor.Singleton<IItemCatalog, TCatalog>());
+        return builder;
+    }
+
+    /// <summary>
+    /// Registers a Prefab Players may build with the built-in <c>BuildPlace</c> (M16 §18.3), and its
+    /// cost: checked, charged on placing and refunded on removal by the default build rules.
+    /// Registering a Prefab again replaces its cost.
+    /// </summary>
+    /// <param name="builder">The engine builder.</param>
+    /// <param name="prefab">The Prefab's Asset ID (<c>prefab.&lt;name&gt;</c>).</param>
+    /// <param name="cost">Items and counts (each count ≥ 1); none = free.</param>
+    /// <returns>The builder, for chaining.</returns>
+    public static ToyArtEngineBuilder AddBuildable(this ToyArtEngineBuilder builder, string prefab, params (string ItemId, int Count)[] cost)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrEmpty(prefab);
+        ArgumentNullException.ThrowIfNull(cost);
+        foreach (var (itemId, count) in cost)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(itemId, nameof(cost));
+            ArgumentOutOfRangeException.ThrowIfLessThan(count, 1, nameof(cost));
+        }
+
+        GameplayRegistry.Of(builder).Buildables[prefab] = [.. cost];
+        return builder;
+    }
+
+    /// <summary>
+    /// Replaces the default build rules (the <c>AddBuildable</c> costs) with the Game's own
+    /// (a DI singleton): cost checks, charges and refunds of <c>BuildPlace</c>, <c>BuildRemove</c>,
+    /// <c>EditKitPiece</c> and <c>EditTerrain</c> (M16 §18.4).
+    /// </summary>
+    /// <typeparam name="TRules">The rules type.</typeparam>
+    /// <param name="builder">The engine builder.</param>
+    /// <returns>The builder, for chaining.</returns>
+    public static ToyArtEngineBuilder AddBuildRules<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TRules>(this ToyArtEngineBuilder builder)
+        where TRules : class, IBuildRules
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.Services.Replace(ServiceDescriptor.Singleton<IBuildRules, TRules>());
         return builder;
     }
 

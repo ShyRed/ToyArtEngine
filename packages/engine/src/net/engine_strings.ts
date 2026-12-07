@@ -2,7 +2,7 @@
  * The engine's String Table keys for Game errors and the M10 Screens, with their English fallbacks
  * (M10 contract §13.2, §15.2). `game.actions.localize` uses a fallback when the Game's String
  * Tables do not have the key: engine keys (`engine.errors.*`, `engine.inventory.*`,
- * `engine.net.waitingForPlayers.*`) fall back to the text here, every other key to the error's code.
+ * `engine.net.waitingForPlayers.*`, M16's `engine.kit.*` errors) fall back to the text here, every other key to the error's code.
  *
  * Game error parameters are strings and fill `{name}` placeholders. A Game error with a `reason`
  * parameter first looks for `<key>.<reason>` (`engine.errors.levelChangeRefused.notHost`: notInRoom,
@@ -41,6 +41,16 @@ export const ENGINE_STRINGS: Readonly<Record<string, string>> = Object.freeze({
   "engine.inventory.full": "The inventory is full.",
   "engine.net.waitingForPlayers.title": "Loading the next Level",
   "engine.net.waitingForPlayers.body": "Waiting for other players…",
+  // M16 §18.3: the Gameplay Kit's built-in Game Action errors.
+  "engine.kit.gone": "That is no longer there.",
+  "engine.kit.tooFar": "Too far away; move closer.",
+  "engine.kit.notCollectible": "That cannot be picked up.",
+  "engine.kit.unknownDialogue": "This conversation is not available.",
+  "engine.kit.unknownChoice": "That answer is not available.",
+  "engine.kit.conditionsFailed": "That answer is not possible right now.",
+  "engine.kit.notBuildable": "That cannot be built here.",
+  "engine.kit.notRemovable": "That cannot be removed.",
+  "engine.kit.notOwner": "Someone else controls that right now.",
 });
 
 /** The lookup `localizeGameError` needs: the ui localization's `has` and `t`. */

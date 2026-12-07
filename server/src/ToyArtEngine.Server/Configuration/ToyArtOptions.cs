@@ -72,4 +72,7 @@ public sealed class ToyArtOptions
 
     /// <summary>Open World Rooms: Chunk slots, request limits, edit permission and quota (M13).</summary>
     public OpenWorldOptions OpenWorld { get; set; } = new();
+
+    /// <summary>The Gameplay Kit's server checks: pickup tolerance, dialogue and build range (M16).</summary>
+    public GameplayKitOptions Gameplay { get; set; } = new();
 }

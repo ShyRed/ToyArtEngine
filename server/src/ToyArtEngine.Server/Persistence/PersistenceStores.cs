@@ -19,6 +19,9 @@ internal sealed record PersistedEntity(
 /// <param name="Entities">Every persisted Entity state.</param>
 internal sealed record GameWorldData(string WorldId, IReadOnlyList<EditOperation> EditOps, IReadOnlyList<PersistedEntity> Entities)
 {
+    /// <summary>The world-scope Flags (<c>world_flags</c>, M16 §18.4) by name; empty when none are stored.</summary>
+    public IReadOnlyDictionary<string, int> Flags { get; init; } = new Dictionary<string, int>(StringComparer.Ordinal);
+
     /// <summary>A Game World with nothing saved yet.</summary>
     /// <param name="worldId">The Game World id.</param>
     /// <returns>The empty World.</returns>
@@ -72,6 +75,16 @@ internal interface IWorldStore
         ArgumentNullException.ThrowIfNull(options);
         return OpenWorld.Internal.ChunkStoreData.FromWorld(await LoadAsync(worldId, cancellationToken).ConfigureAwait(false), chunk, options.StableIds);
     }
+
+    /// <summary>
+    /// Loads only the world-scope Flags of <paramref name="worldId"/> (an Open World Room, which loads
+    /// its Chunks one by one, M16 §18.4); throws on a storage failure. The default reads <see cref="LoadAsync"/>.
+    /// </summary>
+    /// <param name="worldId">The Game World id.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The Flags by name.</returns>
+    async Task<IReadOnlyDictionary<string, int>> LoadFlagsAsync(string worldId, CancellationToken cancellationToken) =>
+        (await LoadAsync(worldId, cancellationToken).ConfigureAwait(false)).Flags;
 }
 
 /// <summary>Loads Player saves (M10 §10.3); off the Room thread.</summary>

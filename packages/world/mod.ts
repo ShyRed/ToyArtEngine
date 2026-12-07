@@ -156,3 +156,11 @@ export {
   toLocalPosition,
   toWorldPosition,
 } from "./src/origin/floating_origin.ts";
+
+// M16 §10.2 (WLD-16): walkable grids, Nav Maps and pathfinding (pure; tree-shaken unless imported).
+export type { WalkableGrid, WalkableGridOptions } from "./src/nav/walkable_grid.ts";
+export { createWalkableGrid, walkableGridFromCritical } from "./src/nav/walkable_grid.ts";
+export type { NavMap } from "./src/nav/nav_map.ts";
+export { createNavMap } from "./src/nav/nav_map.ts";
+export type { FindPathOptions, PathStatus } from "./src/nav/find_path.ts";
+export { findPath, NAV_DEFAULTS } from "./src/nav/find_path.ts";

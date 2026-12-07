@@ -1,0 +1,36 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.key",
+  "componentVersions": {
+    "collectible": 1,
+    "mesh": 1,
+    "networked": 1,
+    "transform": 1
+  },
+  "doc": "The gate key: a Gameplay Kit collectible (item key). Offline touching it counts it locally; in a Room the kit asks the server (built-in Game Action PickUp), which checks the distance and the inventory and removes it for everyone. Networked with simulation server, so the server knows where it lies. Instances set transform.position.",
+  "entities": [
+    {
+      "id": "root",
+      "collectible": {
+        "item": "key",
+        "magnetRadiusM": 1.5
+      },
+      "mesh": {
+        "color": "sunflower",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.5,
+          "y": 0.15,
+          "z": 0.25
+        }
+      },
+      "networked": {
+        "simulation": "server"
+      },
+      "transform": {}
+    }
+  ]
+}

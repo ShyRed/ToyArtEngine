@@ -45,6 +45,12 @@ internal sealed class GameRoomView(Room room, IGameTables tables) : IGameRoom
     public IGameTables Tables => tables;
 
     /// <inheritdoc/>
+    public IWorldFlags Flags => room.WorldFlags;
+
+    /// <inheritdoc/>
+    public IWorldTransformations Transformations => room.Transformations;
+
+    /// <inheritdoc/>
     public void SendEvent<T>(GameEventDescriptor<T> gameEvent, T payload, IRoomPlayer? to = null)
     {
         room.SyncContext.CheckOnRoomThread();

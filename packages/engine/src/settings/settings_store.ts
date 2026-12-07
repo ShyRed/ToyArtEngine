@@ -76,8 +76,9 @@ export interface SettingsStore {
 export interface SettingsStoreInternal extends SettingsStore {
   /**
    * Connects the store to the Game it applies to and applies every field (createGame, after the
-   * Plugins exist). Attaching the same `ui` and `input` again is a no-op; another target replaces
-   * the previous one.
+   * Plugins exist). Attaching a target with the same objects in every member again is a no-op;
+   * any other target (another renderer, audio or captions target too, M16 §17.4) replaces the
+   * previous one and is applied in full.
    */
   attach(game: SettingsTarget): void;
   /**
@@ -120,11 +121,22 @@ function merge(base: Readonly<SettingsDocument>, patch: SettingsPatch): Record<s
           ? { ...base.audio.volumes, ...volumes }
           : (volumes ?? base.audio.volumes),
       };
-    } else if ((key === "input" || key === "accessibility") && isObject(value)) {
+    } else if (
+      (key === "input" || key === "accessibility" || key === "graphics") && isObject(value)
+    ) {
       next[key] = { ...(base[key] as object), ...(value as object) };
     } else next[key] = value;
   }
   return next;
+}
+
+/** True when both targets hold the same objects in every member (`attach` is then a no-op). */
+function sameTarget(a: SettingsTarget, b: SettingsTarget): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (a[key as keyof SettingsTarget] !== b[key as keyof SettingsTarget]) return false;
+  }
+  return true;
 }
 
 function isObject(value: unknown): value is object {
@@ -242,11 +254,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       return () => void listeners.delete(listener);
     },
     attach(game) {
-      if (
-        applier !== null && applier.target.ui === game.ui && applier.target.input === game.input
-      ) {
-        return;
-      }
+      if (applier !== null && sameTarget(applier.target, game)) return;
       applier?.dispose();
       applier = createSettingsApplier(game, {
         value: () => value,

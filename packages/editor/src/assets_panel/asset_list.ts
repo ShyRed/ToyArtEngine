@@ -24,6 +24,8 @@ export const ASSET_GROUP_ORDER: readonly AssetType[] = [
   "recipe",
   "audio",
   "midi",
+  "dialogue",
+  "worldTransformation",
 ];
 
 /** One row of the asset browser. */
