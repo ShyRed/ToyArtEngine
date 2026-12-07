@@ -3,7 +3,9 @@
  * (`backend/decal_hook.ts`). One mesh per `transform` + `decal` Entity:
  *
  * 1. The texture Asset is acquired; a failed load logs TAE2017 once per Asset (the decal is not
- *    drawn but still ages and despawns).
+ *    drawn but still ages and despawns). An empty `texture` (the default, as the editor's Add
+ *    Component creates it) is no Asset: nothing is acquired or logged and nothing is drawn until a
+ *    texture is set.
  * 2. Once it is ready, the mesh is built **once** with the decal-geometry method
  *    (`decal_geometry.ts`) against the static and terrain meshes the box overlaps
  *    (`decal_targets.ts`), in box space, with the toon decal material (`decal_material.ts`). A box
@@ -66,7 +68,8 @@ export interface DecalRendererOptions {
   readonly assets?: Pick<AssetRegistry, "acquire">;
 }
 
-type SlotState = "loading" | "build" | "built" | "empty" | "failed";
+/** `none`: no texture set; `empty`: the box found no surface yet. */
+type SlotState = "none" | "loading" | "build" | "built" | "empty" | "failed";
 
 /** Derived render state of one decal. */
 interface DecalSlot {
@@ -208,7 +211,7 @@ export class DecalRenderer {
       slot.sizeZ = decal.size.z;
       slot.builds = 0;
       if (decal.texture !== slot.texture) this.#acquire(slot);
-      else if (slot.state !== "failed") slot.state = "loading";
+      else if (slot.state !== "failed" && slot.state !== "none") slot.state = "loading";
     } else if (slot.mesh !== null && this.#options.materialClass() !== slot.materialClass) {
       // A Quality switch: the toon lighting model is fixed per material, so build again.
       this.#dropMesh(slot);
@@ -235,6 +238,10 @@ export class DecalRenderer {
     if (slot.handle !== null && slot.handle.status !== "released") slot.handle.release();
     slot.handle = null;
     slot.texture = slot.entity.decal.texture;
+    if (slot.texture === "") {
+      slot.state = "none";
+      return;
+    }
     slot.state = "loading";
     const assets = this.#registry();
     if (assets === null) {
