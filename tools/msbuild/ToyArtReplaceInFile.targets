@@ -1,0 +1,39 @@
+<Project>
+
+  <!--
+    ToyArtReplaceInFile: copies Source to Destination with every OldValue replaced by NewValue, byte
+    for byte otherwise, and fails when Source does not contain OldValue. The pack-time rewrites of
+    the Client and Templates packages use it instead of WriteLinesToFile: on Linux and macOS,
+    MSBuild turns every backslash of an item spec into a slash, so WriteLinesToFile changed "\""
+    in template.json and Replace('\', '/') in the Client targets when CI packed on Linux.
+    Destination is written only when its text differs (incremental packs keep timestamps).
+  -->
+  <UsingTask TaskName="ToyArtReplaceInFile"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+      <OldValue ParameterType="System.String" Required="true" />
+      <NewValue ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var text = System.IO.File.ReadAllText(Source);
+        if (!text.Contains(OldValue))
+        {
+            Log.LogError("{0}: the text '{1}' to replace is missing.", Source, OldValue);
+            return false;
+        }
+
+        var updated = text.Replace(OldValue, NewValue);
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Destination)));
+        if (!System.IO.File.Exists(Destination) || System.IO.File.ReadAllText(Destination) != updated)
+        {
+            System.IO.File.WriteAllText(Destination, updated);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+</Project>

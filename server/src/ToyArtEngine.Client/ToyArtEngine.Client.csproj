@@ -54,13 +54,11 @@
     source file keeps the placeholder: the engine repo imports it from source with Client Sync off.
   -->
   <Target Name="_ToyArtWriteVersionedTargets" BeforeTargets="_GetPackageFiles;GenerateNuspec">
-    <PropertyGroup>
-      <_ToyArtTargetsText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)buildTransitive/ToyArtEngine.Client.targets'))</_ToyArtTargetsText>
-      <_ToyArtTargetsText>$(_ToyArtTargetsText.Replace('&lt;ToyArtEnginePackageVersion&gt;0.0.0-source&lt;/ToyArtEnginePackageVersion&gt;', '&lt;ToyArtEnginePackageVersion&gt;$(Version)&lt;/ToyArtEnginePackageVersion&gt;'))</_ToyArtTargetsText>
-    </PropertyGroup>
-    <Error Condition="!$(_ToyArtTargetsText.Contains('&lt;ToyArtEnginePackageVersion&gt;$(Version)&lt;/ToyArtEnginePackageVersion&gt;'))" Text="buildTransitive/ToyArtEngine.Client.targets: the &lt;ToyArtEnginePackageVersion&gt;0.0.0-source&lt;/ToyArtEnginePackageVersion&gt; placeholder is missing." />
-    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
-    <WriteLinesToFile File="$(_ToyArtVersionedTargets)" Lines="$([MSBuild]::Escape($(_ToyArtTargetsText)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <!-- Not WriteLinesToFile: on Linux it turns the backslash in Replace('\', '/') into a slash. -->
+    <ToyArtReplaceInFile Source="$(MSBuildThisFileDirectory)buildTransitive/ToyArtEngine.Client.targets"
+                         Destination="$(_ToyArtVersionedTargets)"
+                         OldValue="&lt;ToyArtEnginePackageVersion&gt;0.0.0-source&lt;/ToyArtEnginePackageVersion&gt;"
+                         NewValue="&lt;ToyArtEnginePackageVersion&gt;$(Version)&lt;/ToyArtEnginePackageVersion&gt;" />
     <ItemGroup>
       <None Include="$(_ToyArtVersionedTargets)" Pack="true" PackagePath="buildTransitive/" />
     </ItemGroup>
@@ -78,14 +76,12 @@
       <_ToyArtEngineVersionSource>$([System.IO.Path]::GetFullPath('$(EngineSourceRoot)engine/src/engine_version.g.ts'))</_ToyArtEngineVersionSource>
       <_ToyArtEngineVersionLine>ENGINE_VERSION = &quot;$(VersionPrefix)&quot;</_ToyArtEngineVersionLine>
       <_ToyArtVersionedEngineVersion>$(BaseIntermediateOutputPath)engine_version.g.ts</_ToyArtVersionedEngineVersion>
-      <_ToyArtEngineVersionText>$([System.IO.File]::ReadAllText('$(_ToyArtEngineVersionSource)'))</_ToyArtEngineVersionText>
     </PropertyGroup>
-    <Error Condition="!$(_ToyArtEngineVersionText.Contains('$(_ToyArtEngineVersionLine)'))" Text="packages/engine/src/engine_version.g.ts: $(_ToyArtEngineVersionLine) is missing; run deno task codegen." />
-    <PropertyGroup>
-      <_ToyArtEngineVersionText>$(_ToyArtEngineVersionText.Replace('$(_ToyArtEngineVersionLine)', 'ENGINE_VERSION = &quot;$(Version)&quot;').TrimEnd())</_ToyArtEngineVersionText>
-    </PropertyGroup>
-    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
-    <WriteLinesToFile File="$(_ToyArtVersionedEngineVersion)" Lines="$([MSBuild]::Escape($(_ToyArtEngineVersionText)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <!-- Fails when the line is missing (run deno task codegen). -->
+    <ToyArtReplaceInFile Source="$(_ToyArtEngineVersionSource)"
+                         Destination="$(_ToyArtVersionedEngineVersion)"
+                         OldValue="$(_ToyArtEngineVersionLine)"
+                         NewValue="ENGINE_VERSION = &quot;$(Version)&quot;" />
     <ItemGroup>
       <_ToyArtEngineVersionSourceItem Include="@(None)" Condition="'%(None.FullPath)' == '$(_ToyArtEngineVersionSource)'" />
       <None Remove="@(_ToyArtEngineVersionSourceItem)" />
@@ -93,5 +89,7 @@
     </ItemGroup>
     <Error Condition="'@(_ToyArtEngineVersionSourceItem)' == ''" Text="ToyArtEngine.Client.csproj: packages/engine/src/engine_version.g.ts is not among the packed engine files." />
   </Target>
+
+  <Import Project="../../../tools/msbuild/ToyArtReplaceInFile.targets" />
 
 </Project>

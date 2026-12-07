@@ -127,14 +127,13 @@
   <Target Name="_ToyArtWriteOneVersionedTemplateConfig"
           DependsOnTargets="_ToyArtListVersionedTemplateConfigs"
           Outputs="%(_VersionedTemplateConfig.Identity)">
-    <PropertyGroup>
-      <_VersionedTemplateText>$([System.IO.File]::ReadAllText('%(_VersionedTemplateConfig.FullPath)'))</_VersionedTemplateText>
-      <_VersionedTemplateText>$(_VersionedTemplateText.Replace('&quot;defaultValue&quot;: &quot;$(VersionPrefix)&quot;', '&quot;defaultValue&quot;: &quot;$(Version)&quot;').TrimEnd())</_VersionedTemplateText>
-    </PropertyGroup>
-    <MakeDir Directories="$(BaseIntermediateOutputPath)versioned-templates/%(_VersionedTemplateConfig.TemplateName)" />
-    <WriteLinesToFile File="%(_VersionedTemplateConfig.VersionedPath)"
-                      Lines="$([MSBuild]::Escape($(_VersionedTemplateText)))"
-                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <!-- Not WriteLinesToFile: on Linux it turns the "\"" escapes of template.json into "/"". -->
+    <ToyArtReplaceInFile Source="%(_VersionedTemplateConfig.FullPath)"
+                         Destination="%(_VersionedTemplateConfig.VersionedPath)"
+                         OldValue="&quot;defaultValue&quot;: &quot;$(VersionPrefix)&quot;"
+                         NewValue="&quot;defaultValue&quot;: &quot;$(Version)&quot;" />
   </Target>
+
+  <Import Project="../tools/msbuild/ToyArtReplaceInFile.targets" />
 
 </Project>
