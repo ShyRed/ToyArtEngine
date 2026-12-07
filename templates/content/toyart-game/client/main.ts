@@ -3,8 +3,9 @@
  * it. The engine comes from `@toyart/engine` (`./.toyart/engine/`, see `deno.json`), which the
  * ToyArtEngine.Client package copies there on `dotnet build`.
  *
- * Controls: WASD / arrows / left stick move, E grabs or puts down a toy box, Q throws it, R drops a
- * marble (in a Room), Escape / Start pauses. F3 toggles the debug overlay in dev builds.
+ * Every Game made from a ToyArtEngine template shares this page; the Game's own Plugin, Levels and
+ * controls come from `toyart.project.ts` and `src/`, and the Game's `README.md` lists its controls.
+ * F1 opens the in-game editor and F3 toggles the debug overlay in dev builds.
  *
  * @module
  */
@@ -14,7 +15,7 @@ import { gameProject } from "./toyart.project.ts";
 import { gameUiPlugin } from "./src/ui/game_ui_plugin.ts";
 import { connectOnline } from "./src/online.ts";
 
-// `?level=level.yard` starts another Level of content/levels/ (default: the Project's start Level).
+// `?level=level.<name>` starts content/levels/<name>.level.json (default: the Project's start Level).
 const level = new URLSearchParams(location.search).get("level") ?? undefined;
 const game = createGame({
   container: "#game",

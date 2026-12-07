@@ -10,8 +10,14 @@
  *
  * The clients run in parallel; each one's output is printed when it is done, in folder order.
  *
- * `TOYART_SKIP_TEMPLATE_CLIENT_TESTS=1` makes `test` print a note and pass: the CI `deno` job sets
- * it because the `template-clients` job runs these tests on its own runner.
+ * A starter has no `client/main.ts` of its own: the pack copies the base template's page into it
+ * (ADR 0106). So `check` also type-checks the base `client/main.ts` once per starter, in the same
+ * program as that starter's client, through a copy whose `./` imports point at the starter
+ * (`sharedMainShim`): a starter whose `src/` or `toyart.project.ts` no longer fits the shared page
+ * fails here, not only in its CI `template` job.
+ *
+ * `TOYART_SKIP_TEMPLATE_CLIENT_TESTS=1` makes `test` print a note and pass: the CI `unit-tests` job
+ * sets it because the `template-clients` job runs these tests on its own runner.
  *
  * @module
  */
@@ -25,7 +31,7 @@ export const TEMPLATE_CHECK_CONFIG = "templates/check.deno.json";
 /** Where the templates live (relative to the repo root). */
 export const TEMPLATES_CONTENT = "templates/content/";
 
-/** The environment variable that skips `test` (set by the CI `deno` job). */
+/** The environment variable that skips `test` (set by the CI `unit-tests` job). */
 export const SKIP_TESTS_VARIABLE = "TOYART_SKIP_TEMPLATE_CLIENT_TESTS";
 
 const USAGE = "usage: deno run tools/template/template_clients.ts check|test";
@@ -38,14 +44,34 @@ export function parseTemplateClientCommand(args: readonly string[]): TemplateCli
   return args[0];
 }
 
+/** The base template's folder name: its `client/main.ts` is the page of every starter too. */
+export const BASE_TEMPLATE_FOLDER = "toyart-game";
+
 /**
  * The `deno` arguments for one template client folder (such as
- * `templates/content/toyart-game/client/`).
+ * `templates/content/toyart-game/client/`). `extraRoots` are more files checked in the same
+ * program (a starter's `sharedMainShim`); `test` ignores them.
  */
-export function templateClientArgs(command: TemplateClientCommand, client: string): string[] {
+export function templateClientArgs(
+  command: TemplateClientCommand,
+  client: string,
+  extraRoots: readonly string[] = [],
+): string[] {
   return command === "check"
-    ? ["check", "--config", TEMPLATE_CHECK_CONFIG, client]
+    ? ["check", "--config", TEMPLATE_CHECK_CONFIG, client, ...extraRoots]
     : ["test", "--allow-read", "--config", TEMPLATE_CHECK_CONFIG, client];
+}
+
+/**
+ * The base template's `client/main.ts` source with every relative import (`from "./src/..."`,
+ * `import("./...")`) pointed at `clientFolder`, a starter's client folder (a `file:` URL ending in
+ * "/"). Type-checking the result checks the shared page against that starter.
+ */
+export function sharedMainShim(mainSource: string, clientFolder: URL): string {
+  return mainSource.replace(
+    /(\bfrom\s+|\bimport\s*\(\s*)"\.\/([^"]+)"/g,
+    (_match, lead: string, path: string) => `${lead}"${new URL(path, clientFolder).href}"`,
+  );
 }
 
 /**
@@ -93,10 +119,11 @@ async function main(args: readonly string[]): Promise<number> {
   }
   const root = new URL("../../", import.meta.url);
   const clients = templateClientFolders(readTemplates(root));
+  const shims = command === "check" ? await writeSharedMainShims(root, clients) : undefined;
   // The clients run at the same time (each is its own program); outputs print in order when done.
   const runs = clients.map((client) =>
     new Deno.Command(Deno.execPath(), {
-      args: templateClientArgs(command, client),
+      args: templateClientArgs(command, client, shims?.roots.get(client)),
       cwd: root,
       stdin: "null",
       stdout: "piped",
@@ -116,8 +143,31 @@ async function main(args: readonly string[]): Promise<number> {
       if (output.stderr.length === 0) console.error(decoder.decode(output.stdout).slice(-2000));
     }
   }
+  if (shims !== undefined) await Deno.remove(shims.folder, { recursive: true });
   if (failed > 0) return 1;
   return 0;
+}
+
+/**
+ * Writes one `sharedMainShim` per starter client into a temp folder; returns the folder and, per
+ * starter client folder, the shim to check in its program.
+ */
+async function writeSharedMainShims(
+  root: URL,
+  clients: readonly string[],
+): Promise<{ folder: string; roots: Map<string, string[]> }> {
+  const base = `${TEMPLATES_CONTENT}${BASE_TEMPLATE_FOLDER}/client/`;
+  const main = await Deno.readTextFile(new URL(`${base}main.ts`, root));
+  const folder = await Deno.makeTempDir({ prefix: "toyart-template-main-" });
+  const roots = new Map<string, string[]>();
+  for (const client of clients) {
+    if (client === base) continue;
+    const name = client.slice(TEMPLATES_CONTENT.length).split("/")[0];
+    const shim = `${folder}/${name}.main.ts`;
+    await Deno.writeTextFile(shim, sharedMainShim(main, new URL(client, root)));
+    roots.set(client, [shim]);
+  }
+  return { folder, roots };
 }
 
 if (import.meta.main) Deno.exit(await main(Deno.args));

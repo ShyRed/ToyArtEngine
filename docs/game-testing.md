@@ -93,7 +93,7 @@ Each `setTimeout` turn costs a few milliseconds. Long simulations with nothing t
 
 ```csharp
 await using var fixture = await RoomFixture.StartAsync(
-    new RoomFixtureOptions { ContentRoot = "../client/content", Level = "level.yard" },
+    new RoomFixtureOptions { ContentRoot = GameContent.Root, Level = "level.garden" },
     engine => engine
         .AddGameProtocol(GameProtocol.Instance)
         .AddGameActionHandler<OpenGateRequest, OpenGateResult, OpenGateHandler>(GameProtocol.OpenGate));
@@ -103,6 +103,13 @@ var outcome = await fixture.CallAsync(ada, GameProtocol.OpenGate, new OpenGateRe
 Assert.False(outcome.Ok); // the gate needs the key item
 Assert.NotNull(outcome.Error);
 ```
+
+`ContentRoot` must be an absolute path. A relative one resolves against the process working
+directory, which under `dotnet test` is the test binary folder (`Server.Tests/bin/<config>/<tfm>/`),
+so `"../client/content"` finds no Level and every fixture fails at start. The templates' test
+project writes the absolute path of `client/content/` into its assembly at build time
+(`AssemblyMetadata` `ToyGame.ContentRoot` in `Server.Tests/ToyGame.Server.Tests.csproj`), and
+`GameContent.Root` (`Server.Tests/GameContent.cs`) reads it.
 
 `RoomFixture.StartAsync(options, addGame)` composes the engine and the Game's own registrations as
 the Game server does (the same calls as `Program.cs`), reads content from the Game's Content Folder
@@ -148,8 +155,11 @@ sides:
   Templates use `createTestWorld` for their own rules.
 - `Server.Tests/`: an xUnit v3 project that references the Server project and
   `ToyArtEngine.Testing`, with `RoomFixture` tests of the Game's Rule Handlers. Run it with
-  `dotnet test`. The solution lists it, and the template's `Directory.Packages.props` pins the test
-  packages.
+  `dotnet test`. The solution lists it. The test packages (`xunit.v3`, `Microsoft.NET.Test.Sdk`,
+  `xunit.runner.visualstudio`) are pinned in their `PackageReference`s in
+  `Server.Tests/ToyGame.Server.Tests.csproj`, at the versions the engine tests itself with; the
+  Game's `Directory.Packages.props` only turns central package management off. To update one,
+  change its `Version` in that project file.
 
 `deno task template:smoke` builds and tests a generated Game of each template in CI.
 

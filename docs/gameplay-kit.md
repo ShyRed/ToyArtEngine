@@ -35,7 +35,23 @@ export default defineProject({
 `respawn` (fade timings) and `interaction.maxPrompts`. A bad option throws TAE9031.
 
 Importing `@toyart/engine/kit` (even `import type {} from "@toyart/engine/kit"`) also adds the kit
-Components, events and Resources to the engine's types.
+Components, events and Resources to the engine's types. The kit adds them to the type maps of
+`@toyart/core`, so a Game that uses the kit declares its own Components, Resources and events on
+`"@toyart/core"` too. Augmenting `ComponentTypes`, `ResourceTypes` or `EventTypes` on
+`"@toyart/engine"` hides the kit's entries, and `deno task check` then fails with errors such as
+`entity.collectible` not existing:
+
+```ts
+declare module "@toyart/core" {
+  interface ComponentTypes {
+    gardenGate: GardenGate;
+  }
+}
+```
+
+`InputActions` stays on `"@toyart/engine"`. The starters and `apps/examples/` follow this rule. A
+Game that started without the kit (the demo, the base template) and augments `"@toyart/engine"`
+moves those declarations to `"@toyart/core"` when it adds the kit; the interfaces are the same.
 
 Kit texts (prompts, the dialogue Screen, menus and settings) come from the engine's opt-in String
 Tables. A Game's own String Table overrides any of their keys.
@@ -211,8 +227,13 @@ spawner: { prefab: "prefab.beetle", area: { x: 3, y: 0, z: 2 }, waves: [{ count:
 
 A Spawner keeps up to `maxAlive` spawned Entities, with an optional `total`, and spawns again
 `respawnS` after one is gone. With `waves`, each Wave starts after every Entity of the one before
-is gone. `signal` makes it wait for a Signal. Spawned roots carry `spawnedBy`; events are
-`spawned` and `waveStarted`. Online the server runs the same schedule.
+is gone. `signal` makes an offline Spawner wait for a Signal. Spawned roots carry `spawnedBy`;
+events are `spawned` and `waveStarted`. Online the server runs the same schedule, but it has no
+Signals in M16 and ignores `signal`: a Spawner in a Room starts when the Level starts. To gate an
+encounter online, gate the way to it instead of the Spawner: the top-down starter's gate is a Game
+Action whose Rule Handler (`OpenGateHandler`) sets the world Flag `gateOpen`, and that Flag drives
+the gate's Signal on every client. Put the Spawner behind such a gate and let `maxAlive` limit what
+waits there.
 
 ## Platformer enemies
 
@@ -362,7 +383,21 @@ Every piece can be replaced without forking the engine:
   The Components are plain data, so your Systems can drive the same `collectible` or `health`.
 - **One System.** Install the single feature Plugins (`kitPlugins.combat()` and so on) and add
   your System next to them, ordered by the kit's System names (`kitCombat.hitStop`,
-  `kitInteraction.focus`, `kitSignals.evaluate`, ...).
+  `kitInteraction.focus`, `kitSignals.evaluate`, ...). A single feature Plugin adds neither its
+  dependencies (`enemies` needs `combat`, `npc` needs `nav`) nor the two base Plugins every
+  `createKitPlugin` brings: `kitFlags` (the `flags` Resource and `flagChanged`) and `kitItems`
+  (the local item tally). Without them dialogue effects change no Flag, offline pickups are not
+  counted and `world.resource("flags")` throws. Add them with `createKitPlugin({ features: [] })`,
+  which installs only the base Plugins:
+
+  ```ts
+  plugins: [
+    createKitPlugin({ features: [] }),
+    kitPlugins.dialogue(),
+    kitPlugins.pickups(),
+    myPlugin,
+  ];
+  ```
 - **A Screen.** `installDefaultScreens(game, { replace: { "engine.menu.pause": myPause } })`.
   The replacement's name must be the key (TAE9044).
 - **Text.** Put an `engine.kit.*`, `engine.menu.*` or `engine.settings.*` key in the Game's String
