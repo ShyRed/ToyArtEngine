@@ -859,6 +859,23 @@ Every job `timeout-minutes: 10`; `smoke-local` and `verify-staging` run one temp
   without `--version` is an argument error.
 - `--mode docker` (§14.3). `all` stays `run` + `aot` (docker is opt-in: it needs a Docker engine).
 
+Implementation note (D): a pre-release pack (`-p:VersionSuffix=…`) failed in
+`ToyArtEngine.Templates.csproj`, whose lockstep guard compared each template's `EngineVersion`
+default with `$(Version)`. The guard now compares with `$(VersionPrefix)`, and a pre-release pack
+packs every `template.json` with that default replaced by the full `$(Version)` (target
+`_ToyArtWriteVersionedTemplateConfigs`, copies under `obj/`), so a Game generated from a
+pre-release template package references the packages packed with it; a pack without a suffix is
+unchanged. `check_packages.ts` reads the `.nupkg` files with a small zip reader of its own
+(`tools/release/zip_reader.ts`, stored and deflate entries; no new dependency). The release
+workflow builds the dry-run tag from `Directory.Build.props` in a shell step, so
+`release_version.ts` has only `--tag`. Template smoke: the options are parsed into a
+`PackageSource` (`pack` | `folder` | `feed`); `--packages` with `--feed`/`--version`, `--version`
+without `--feed`, and `--mode docker` with `--feed` (the image build reads the packages from its
+build context) are argument errors. The feed's temporary `nuget.config` is written directly (the
+same XML `dotnet nuget add source … --store-password-in-clear-text` writes) and names the feed
+`toyart-local`, the name the Game's own `nuget.config` gives its engine source, so NuGet finds the
+credentials by name and by URL.
+
 ---
 
 ## 13. Changelog and upgrade pages (DIST-11)
@@ -921,6 +938,17 @@ The block shows the binding shape; stream D may adjust commands (not the stages,
 paths, user, port or environment) and records each change as an Implementation note.
 `ToyGame` is the template's `sourceName`, replaced on generation. Debug symbols (`*.dbg`, `*.pdb`)
 are not copied into the runtime stage.
+
+Implementation note (D): `UBUNTU=resolute` (Ubuntu 26.04). On 2026-12-07 the MCR tag lists had
+`sdk:11.0-resolute` and `runtime-deps:11.0-resolute-chiseled` (both with `-amd64` and `-arm64v8`
+variants); .NET 11 publishes no `noble` images. `denoland/deno:bin-2.9.5` exists for amd64 and
+arm64. The CI job `template-docker` checks the three images for both architectures with
+`docker buildx imagetools inspect` before the build. Command changes: the publish step also
+removes `*.dbg` and `*.pdb` from `/app` (the "no debug symbols" rule); the runtime stage sets
+`URLS=http://+:8080` besides `ASPNETCORE_URLS`, because the template's `Server/appsettings.json`
+sets `Urls` to `http://localhost:5000`, which wins over the `ASPNETCORE_`-prefixed variable but
+not over a plain environment variable (without it the container listens on its own loopback
+only).
 
 ### 14.2 `.dockerignore`
 

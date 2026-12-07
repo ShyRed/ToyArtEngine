@@ -1,6 +1,7 @@
 /**
- * `template_smoke_arguments.ts`: `--template`, `--mode`, `--dry-run` and `--keep`, the generated
- * Game name per template and the steps of each mode (M07 §10.2, M16 §20.3).
+ * `template_smoke_arguments.ts`: `--template`, `--mode`, `--packages`, `--feed`, `--version`,
+ * `--dry-run` and `--keep`, the generated Game name per template and the steps of each mode
+ * (M07 §10.2, M16 §20.3, M17 §12.4, §14.3).
  *
  * @module
  */
@@ -8,6 +9,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
   checksBaseLevels,
+  type PackageSource,
   parseTemplateSmokeArguments,
   smokeGameName,
   stepsForMode,
@@ -18,6 +20,7 @@ Deno.test("parseTemplateSmokeArguments defaults to all and the base template", (
   assertEquals(parseTemplateSmokeArguments([]), {
     mode: "all",
     template: "toyart-game",
+    source: { kind: "pack" },
     dryRun: false,
     keep: false,
   });
@@ -27,6 +30,7 @@ Deno.test("parseTemplateSmokeArguments defaults to all and the base template", (
   assertEquals(parseTemplateSmokeArguments(["--dry-run", "--keep"]), {
     mode: "all",
     template: "toyart-game",
+    source: { kind: "pack" },
     dryRun: true,
     keep: true,
   });
@@ -39,7 +43,13 @@ Deno.test("parseTemplateSmokeArguments reads --template for every short name", (
   }
   assertEquals(
     parseTemplateSmokeArguments(["--template", "toyart-topdown", "--mode", "run"]),
-    { mode: "run", template: "toyart-topdown", dryRun: false, keep: false },
+    {
+      mode: "run",
+      template: "toyart-topdown",
+      source: { kind: "pack" },
+      dryRun: false,
+      keep: false,
+    },
   );
 });
 
@@ -109,4 +119,85 @@ Deno.test("stepsForMode names the template and Game; only the base checks its ow
   assert(title("toyart-game", "browser").includes("yard"));
   assert(!title("toyart-openworld", "browser").includes("yard"));
   assertEquals(TEMPLATE_SHORT_NAMES.filter(checksBaseLevels), ["toyart-game"]);
+});
+
+const FEED = "https://nuget.pkg.github.com/owner/index.json";
+
+Deno.test("parseTemplateSmokeArguments reads the package source options", () => {
+  assertEquals(parseTemplateSmokeArguments(["--packages", "artifacts/packages"]).source, {
+    kind: "folder",
+    dir: "artifacts/packages",
+  });
+  assertEquals(parseTemplateSmokeArguments(["--packages=out"]).source, {
+    kind: "folder",
+    dir: "out",
+  });
+  assertEquals(
+    parseTemplateSmokeArguments(["--feed", FEED, "--version", "0.1.0-preview.1", "--mode", "run"])
+      .source,
+    { kind: "feed", url: FEED, version: "0.1.0-preview.1" },
+  );
+  assertEquals(parseTemplateSmokeArguments(["--version=1.0.0", `--feed=${FEED}`]).source, {
+    kind: "feed",
+    url: FEED,
+    version: "1.0.0",
+  });
+});
+
+Deno.test("parseTemplateSmokeArguments rejects incomplete or mixed package sources", () => {
+  const parse = parseTemplateSmokeArguments;
+  assertThrows(() => parse(["--feed", FEED]), Error, "--feed needs --version");
+  assertThrows(() => parse(["--version", "1.0.0"]), Error, "--version needs --feed");
+  assertThrows(
+    () => parse(["--packages", "out", "--feed", FEED, "--version", "1.0.0"]),
+    Error,
+    "cannot be combined",
+  );
+  assertThrows(() => parse(["--packages"]), Error, "--packages needs a value");
+  assertThrows(() => parse(["--packages", "--keep"]), Error, "--packages needs a value");
+  assertThrows(() => parse(["--feed="]), Error, "--feed needs a value");
+  assertThrows(
+    () => parse(["--mode", "docker", "--feed", FEED, "--version", "1.0.0"]),
+    Error,
+    "cannot use --feed",
+  );
+});
+
+Deno.test("parseTemplateSmokeArguments accepts --mode docker with packing or --packages", () => {
+  assertEquals(parseTemplateSmokeArguments(["--mode", "docker"]).mode, "docker");
+  assertEquals(parseTemplateSmokeArguments(["--mode=docker", "--packages", "out"]).source, {
+    kind: "folder",
+    dir: "out",
+  });
+});
+
+Deno.test("stepsForMode: docker builds and runs the image; all stays run + aot", () => {
+  assertEquals(stepsForMode("docker").map((step) => step.id), [
+    "pack",
+    "install",
+    "new",
+    "docker-build",
+    "docker-run",
+    "docker-restart",
+  ]);
+  assert(!stepsForMode("all").some((step) => step.id.startsWith("docker")));
+  assertEquals(
+    stepsForMode("docker").find((step) => step.id === "new")?.title,
+    "dotnet new toyart-game -n SmokeGame --engine-source engine-feed; " +
+      "copy the packages into SmokeGame/engine-feed/",
+  );
+});
+
+Deno.test("stepsForMode names the package source in the pack, install and new steps", () => {
+  const titles = (source: PackageSource) =>
+    stepsForMode("run", "toyart-game", source).slice(0, 3).map((step) => step.title);
+  assertEquals(
+    titles({ kind: "folder", dir: "artifacts/packages" })[0],
+    "use the packed files in artifacts/packages (no pack)",
+  );
+  assertEquals(titles({ kind: "feed", url: FEED, version: "0.1.0-preview.1" }), [
+    `no pack: the packages come from ${FEED} at 0.1.0-preview.1`,
+    `dotnet new install ToyArtEngine.Templates::0.1.0-preview.1 --add-source ${FEED} (custom hive)`,
+    `dotnet new toyart-game -n SmokeGame --engine-source ${FEED}`,
+  ]);
 });

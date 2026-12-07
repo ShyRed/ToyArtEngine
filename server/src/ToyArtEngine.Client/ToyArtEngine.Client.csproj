@@ -66,4 +66,32 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    Packs engine/engine/src/engine_version.g.ts with the version literal "$(VersionPrefix)" (what
+    `deno task codegen` writes) replaced by "$(Version)", so a pre-release package's client sends
+    its full version in Hello.engineVersion and matches the server (M17 contract section 4.1,
+    ADR 0111). The source file keeps VersionPrefix; the packed copy is written under obj/ and
+    replaces the source item, so the package holds exactly one engine_version.g.ts.
+  -->
+  <Target Name="_ToyArtWriteVersionedEngineVersion" BeforeTargets="_GetPackageFiles;GenerateNuspec">
+    <PropertyGroup>
+      <_ToyArtEngineVersionSource>$([System.IO.Path]::GetFullPath('$(EngineSourceRoot)engine/src/engine_version.g.ts'))</_ToyArtEngineVersionSource>
+      <_ToyArtEngineVersionLine>ENGINE_VERSION = &quot;$(VersionPrefix)&quot;</_ToyArtEngineVersionLine>
+      <_ToyArtVersionedEngineVersion>$(BaseIntermediateOutputPath)engine_version.g.ts</_ToyArtVersionedEngineVersion>
+      <_ToyArtEngineVersionText>$([System.IO.File]::ReadAllText('$(_ToyArtEngineVersionSource)'))</_ToyArtEngineVersionText>
+    </PropertyGroup>
+    <Error Condition="!$(_ToyArtEngineVersionText.Contains('$(_ToyArtEngineVersionLine)'))" Text="packages/engine/src/engine_version.g.ts: $(_ToyArtEngineVersionLine) is missing; run deno task codegen." />
+    <PropertyGroup>
+      <_ToyArtEngineVersionText>$(_ToyArtEngineVersionText.Replace('$(_ToyArtEngineVersionLine)', 'ENGINE_VERSION = &quot;$(Version)&quot;').TrimEnd())</_ToyArtEngineVersionText>
+    </PropertyGroup>
+    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
+    <WriteLinesToFile File="$(_ToyArtVersionedEngineVersion)" Lines="$([MSBuild]::Escape($(_ToyArtEngineVersionText)))" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <_ToyArtEngineVersionSourceItem Include="@(None)" Condition="'%(None.FullPath)' == '$(_ToyArtEngineVersionSource)'" />
+      <None Remove="@(_ToyArtEngineVersionSourceItem)" />
+      <None Include="$(_ToyArtVersionedEngineVersion)" Pack="true" PackagePath="engine/engine/src/" Visible="false" />
+    </ItemGroup>
+    <Error Condition="'@(_ToyArtEngineVersionSourceItem)' == ''" Text="ToyArtEngine.Client.csproj: packages/engine/src/engine_version.g.ts is not among the packed engine files." />
+  </Target>
+
 </Project>

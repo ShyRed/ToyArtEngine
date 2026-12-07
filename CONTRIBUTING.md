@@ -45,6 +45,29 @@ needs the platform's C++ toolchain (on Windows the Visual Studio C++ workload); 
 - Describe the look of anything visual in the neutral terms of [docs/art-style/](docs/art-style/README.md).
   Do not name commercial games, franchises, publishers or characters as references.
 
+## Releases
+
+- **Every pull request with a user-visible change edits [CHANGELOG.md](CHANGELOG.md)** under
+  `## [Unreleased]`, in the matching list (`Added`, `Changed`, `Fixed`, `Removed`, `Security`,
+  `Breaking`). A breaking change also gets an Upgrade Page `docs/upgrading/X.Y.Z.md` (the template
+  is in [docs/upgrading/](docs/upgrading/README.md)) linked from its `Breaking` entry.
+  `deno task release:check` (part of `ci:static`) checks the file.
+- **To release a version:**
+  1. Move the `[Unreleased]` entries under a new heading `## [X.Y.Z] - YYYY-MM-DD` (or
+     `## [X.Y.Z-pre] - YYYY-MM-DD` for a pre-release) and leave `## [Unreleased]` empty above it.
+  2. If `X.Y.Z` is new, bump `VersionPrefix` in `Directory.Build.props` and the `EngineVersion`
+     `defaultValue` in every `templates/content/*/.template.config/template.json`, then run
+     `deno task codegen` (it regenerates `ENGINE_VERSION`).
+  3. Merge that pull request, then tag the merge commit `vX.Y.Z` or `vX.Y.Z-pre` (for example
+     `v0.1.0-preview.1`) and push the tag: `git tag v0.1.0-preview.1 && git push origin v0.1.0-preview.1`.
+- **The tag starts `.github/workflows/release.yml`** (ADR 0110): it checks the tag against
+  `VersionPrefix` (TAE9711), builds, tests and packs once, smoke-tests a generated Game from the
+  packed files, publishes to the staging feed (GitHub Packages), installs from there into a clean
+  folder and smoke-tests again, pushes a stable version to nuget.org (secret `NUGET_API_KEY`, in
+  the `release` environment) and creates the GitHub release with the changelog section as notes.
+  A pull request that changes the workflow or `tools/release/` runs the first three jobs as a dry
+  run.
+
 ## Changing persisted data
 
 Levels, Prefabs, Animation Graphs and manifests are Data Documents that people and tools have
