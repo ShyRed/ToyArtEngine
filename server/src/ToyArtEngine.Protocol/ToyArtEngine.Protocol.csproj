@@ -30,6 +30,8 @@
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
+    <!-- Native AOT warning settings for MessagePack, imported by every Game server (see the file). -->
+    <None Include="buildTransitive/ToyArtEngine.Protocol.targets" Pack="true" PackagePath="buildTransitive/" />
   </ItemGroup>
 
 </Project>

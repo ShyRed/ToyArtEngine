@@ -2,7 +2,8 @@
  * `deno run --allow-read tools/release/check_packages.ts <dir> [--version <v>]` (DIST-04, DIST-07,
  * M17 contract §12.1): checks that a folder of packed `.nupkg` files is one lockstep release:
  * exactly the five ToyArtEngine packages, each once, all with one version (equal to `--version`
- * when given), each with a README and the MIT license expression in its nuspec. Anything else is
+ * when given), each with a README and the MIT license expression in its nuspec, and the build files
+ * every Game imports (`RELEASE_BUILD_FILES`). Anything else is
  * TAE9714 listing every problem. Runs in the CI `dotnet` job after `dotnet pack` and in the release
  * workflow. Symbol packages (`.snupkg`) are ignored.
  *
@@ -20,6 +21,15 @@ export const RELEASE_PACKAGE_IDS = [
   "ToyArtEngine.Templates",
   "ToyArtEngine.Testing",
 ] as const;
+
+/**
+ * The MSBuild files a package must carry, by package id: NuGet imports them into every project
+ * that references the package, directly or through another package (`buildTransitive/`).
+ */
+export const RELEASE_BUILD_FILES: Readonly<Record<string, readonly string[]>> = {
+  "ToyArtEngine.Protocol": ["buildTransitive/ToyArtEngine.Protocol.targets"],
+  "ToyArtEngine.Client": ["buildTransitive/ToyArtEngine.Client.targets"],
+};
 
 /** The license expression every package carries. */
 export const RELEASE_LICENSE = "MIT";
@@ -95,6 +105,11 @@ export function packageSetProblems(
       problems.push(`${label}: the nuspec names no readme`);
     } else if (!info.entries.includes(info.readme.replaceAll("\\", "/"))) {
       problems.push(`${label}: the readme ${info.readme} is not in the package`);
+    }
+    for (const buildFile of RELEASE_BUILD_FILES[info.id] ?? []) {
+      if (!info.entries.includes(buildFile)) {
+        problems.push(`${label}: ${buildFile} is not in the package`);
+      }
     }
   }
   const versions = [
