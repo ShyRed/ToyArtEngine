@@ -238,7 +238,8 @@
     {
       "bindings": [
         "Escape",
-        "Gamepad.Start"
+        "Gamepad.Start",
+        "Touch.Menu"
       ],
       "kind": "button",
       "name": "pause"
@@ -5136,11 +5137,22 @@
       "plugin": "engine"
     },
     {
+      "after": [
+        "engine.playerIntent"
+      ],
+      "before": [],
+      "doc": "Target Assist auto-face: on an autoFace Action pressed without move input, turns the Player Character toward the nearest Assist Target for that Tick.",
+      "name": "engine.targetAssistFace",
+      "order": 3,
+      "phase": "tick",
+      "plugin": "engine"
+    },
+    {
       "after": [],
       "before": [],
       "doc": "Compares physics Components with the Rapier bodies built from them (rebuilds, teleports, velocity writes, Axis Locks) and advances platform paths.",
       "name": "physics.sync",
-      "order": 3,
+      "order": 4,
       "phase": "tick",
       "plugin": "physics"
     },
@@ -5151,7 +5163,7 @@
       "before": [],
       "doc": "Steps every Character Controller from its intent (jump, coyote, buffer, wall, dash, stun) through the Rapier character controller.",
       "name": "physics.controllers",
-      "order": 4,
+      "order": 5,
       "phase": "tick",
       "plugin": "physics"
     },
@@ -5162,7 +5174,7 @@
       "before": [],
       "doc": "Steps Rapier once (with the event queue and the hooks object) and emits this Tick's trigger and contact events, sorted and capped.",
       "name": "physics.step",
-      "order": 5,
+      "order": 6,
       "phase": "tick",
       "plugin": "physics"
     },
@@ -5355,6 +5367,17 @@
       "doc": "Forwards physics contactImpact events to the audio runtime for impactSound Entities and warns TAE9028 for impactSound colliders without impact events.",
       "name": "engine.audioImpacts",
       "order": 16,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [
+        "core.hierarchy"
+      ],
+      "before": [],
+      "doc": "Target Assist sticky aim: slows slot 0's look Axis while an Assist Target sits near the canvas centre.",
+      "name": "engine.targetAssistAim",
+      "order": 17,
       "phase": "postTick",
       "plugin": "engine"
     },

@@ -41,6 +41,7 @@ import { type ConnectionScreens, installConnectionScreens } from "./net/connecti
 import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
 import { FrameRateController } from "./frame_rate/frame_rate_controller.ts";
+import { installTouchGlue, type TouchGlue } from "./touch/touch_lazy.ts";
 
 const engineLog = getLogger("engine");
 
@@ -74,6 +75,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   /** The container's window: keyboard target and home of window.__toyart. */
   #view: Window | null = null;
   #detachDevices: (() => void) | null = null;
+  /** The lazy touch controls (M18 §12.3). */
+  #touchGlue: TouchGlue | null = null;
   #frameRequest: number | null = null;
   #lastFrameTime: number | null = null;
   #stopWatchingVisibility: (() => void) | null = null;
@@ -202,9 +205,27 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         : undefined,
     });
 
+    // M18 §12.3: touch controls load lazily once they become visible; §12.6: sticky aim projects
+    // Assist Targets through the renderer.
+    this.#touchGlue = installTouchGlue({
+      world: this.world,
+      canvas: canvas as unknown as HTMLElement,
+      layer: ui.layer("touch") as unknown as HTMLElement,
+      settings: this.settings,
+      ui: this.ui,
+      renderer: this.renderer,
+      haptics: this.haptics,
+      isTouchDevice: isTouchDevice(),
+    });
+    const projector = createUiProjector(this.renderer);
+    this.targetAssist.view = {
+      projectEntity: (entity, offset, out) => projector.projectEntity(entity, offset, out),
+      viewportWidth: () => overlayRoot.clientWidth,
+      viewportHeight: () => overlayRoot.clientHeight,
+    };
+
     // M20 §12.1: the co-op runtime (max > 1) attaches the extra Local Players' devices before the
     // first Frame; the view feeds the Tick framing's aspect and the off-screen arrows.
-    const projector = createUiProjector(this.renderer);
     this.localCoop.setView({
       aspect: () => (canvas.height > 0 ? canvas.width / canvas.height : 16 / 9),
       projector,
@@ -325,6 +346,9 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#hot = null;
     this.#devKeys?.dispose();
     this.#devKeys = null;
+    this.#touchGlue?.dispose();
+    this.#touchGlue = null;
+    this.targetAssist.view = null;
     this.#detachDevices?.();
     this.#detachDevices = null;
     this.#disconnectContent?.();

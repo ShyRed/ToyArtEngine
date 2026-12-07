@@ -27,6 +27,7 @@ import { type CameraPhysicsSeam, createCameraPhysicsSeam } from "./glue/camera_p
 import { CameraZone, createCameraZonesSystem } from "./glue/camera_zones.ts";
 import { AssistTarget } from "./touch/assist_target_component.ts";
 import { TouchTapped } from "./touch/touch_tapped_event.ts";
+import { targetAssistAimSystem, targetAssistFaceSystem } from "./touch/target_assist_systems.ts";
 import { PageVisibilityChanged } from "./platform/page_visibility_event.ts";
 import { StreamedChunk } from "./open_world/streamed_chunk.ts";
 import { createOpenWorldSystems } from "./open_world/open_world_systems.ts";
@@ -207,6 +208,8 @@ export function createEnginePlugin(
     systems: {
       cameraControl: cameraControlSystem,
       playerIntent: playerIntentSystem,
+      // M18 §12.6: Target Assist auto-face (tick); sticky aim is registered last.
+      targetAssistFace: targetAssistFaceSystem,
       cameraZones: createCameraZonesSystem(),
       levelPortals: createLevelPortalsSystem(wiring.levels),
       feelTriggers: feelTriggersSystem,
@@ -220,6 +223,8 @@ export function createEnginePlugin(
       // M20 §12.3: local co-op (only with localPlayers.max > 1).
       ...wiring.localCoop.systems(),
       ...extraSystems,
+      // After every other postTick System so the earlier systems keep their order (M18 §12.6).
+      targetAssistAim: targetAssistAimSystem,
       settingsSave: settingsSaveSystem,
     },
     setup(world) {
