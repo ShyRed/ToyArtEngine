@@ -49,8 +49,6 @@ import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
 import { FrameRateController } from "./frame_rate/frame_rate_controller.ts";
 import { DisplayRateEstimator } from "./frame_rate/display_rate_estimator.ts";
-import type { GpuEnvironment, GpuProbe } from "./platform/capabilities.ts";
-import { correctedStartQuality } from "./quality/start_quality.ts";
 
 const engineLog = getLogger("engine");
 
@@ -173,6 +171,11 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     return this.#editor.control;
   }
 
+  protected override automationActivity(): void {
+    // Undefined while the base constructor runs.
+    (this.frameRate as FrameRateController | undefined)?.noteActivity();
+  }
+
   protected override firstPlayableMs(): number | null {
     return this.#firstPlayableMs;
   }
@@ -193,7 +196,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // The page side of platform services loads and the WebGPU adapter query of the Capability
     // Report runs alongside (M18 §2.3, §6; the probe never rejects).
     const platformPage = import("./platform/browser_platform.ts");
-    const gpuProbe = platformPage.then((page) => page.probeGpu(view as unknown as GpuEnvironment));
+    const gpuProbe = platformPage.then((page) => page.probePageGpu(view));
     const [rendered, loaded] = await Promise.allSettled([
       start(this.world, container),
       this.simulation.load(),
@@ -202,7 +205,13 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     if (loaded.status === "rejected") throw loaded.reason;
     if (this.isStopped) return;
     const page = await platformPage;
-    await this.#completeCapabilities(page.completeCapabilities, await gpuProbe, view);
+    await page.completeStartCapabilities({
+      platform: this.platform,
+      renderer: this.renderer,
+      probe: await gpuProbe,
+      view,
+      predictedQuality: this.#resolved.quality,
+    });
     if (this.isStopped) return;
     if (!this.#loadersRegistered) {
       registerRenderAssetLoaders(this.assets, this.renderer); // mesh and texture (M04 §12.2)
@@ -346,34 +355,6 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
     await this.#prewarm.idle();
     this.#awaitingFirstPlayable = this.#firstPlayableMs === null;
-  }
-
-  /**
-   * M18 §6, §8.3: merges the GPU probe and the renderer's backend into the Capability Report (logged
-   * at debug), then lowers the start Quality when the backend the renderer got calls for less than
-   * createGame predicted (only while nothing else chose the level).
-   */
-  async #completeCapabilities(
-    complete: typeof import("./platform/capabilities.ts").completeCapabilities,
-    probe: GpuProbe,
-    view: Window,
-  ): Promise<void> {
-    const renderer = this.renderer;
-    const capabilities = complete(
-      this.platform.capabilities,
-      probe,
-      renderer.backend,
-      view as unknown as GpuEnvironment,
-    );
-    this.platform.completeCapabilities(capabilities);
-    engineLog.debug("Capability Report", capabilities);
-    const corrected = correctedStartQuality(
-      capabilities,
-      renderer.quality,
-      this.#resolved.quality,
-      renderer.autoQuality,
-    );
-    if (corrected !== null) await renderer.setQuality(corrected);
   }
 
   /** Undo what start() attached, the renderer and its canvas included; a retry recreates them. */

@@ -173,6 +173,7 @@ export abstract class GameHandle implements GameBase {
       assertUsable: (method) => this.assertUsable(method),
       logBook,
       firstPlayableMs: () => this.firstPlayableMs(),
+      activity: () => this.automationActivity(),
     };
     this.automation = createAutomation(host);
   }
@@ -279,6 +280,9 @@ export abstract class GameHandle implements GameBase {
     this.assertUsable("setSystemEnabled()");
     this.simulation.setSystemEnabled(name, enabled);
   }
+
+  /** An automation call happened (M18 §7: browser Games leave idle Edit Mode). */
+  protected automationActivity(): void {}
 
   /** ms from navigation start to the first playable Frame (M18 §5.2); browser Games measure it. */
   protected firstPlayableMs(): number | null {

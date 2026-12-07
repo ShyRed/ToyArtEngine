@@ -5,7 +5,7 @@
  *
  * The browser Frame loop asks {@link FrameRateController.shouldWork} on every animation frame and
  * does Frame work only when `now − lastWork ≥ 1000 / targetFps − FRAME_CAP_TOLERANCE_MS`; skipped
- * callbacks do nothing else. The target is the lowest applicable rate:
+ * callbacks do nothing else. Uncapped (reason `display`), every animation frame works. The target is the lowest applicable rate:
  *
  * - the setting: `"60"` / `"30"`, `"display"` = the display rate, `"auto"` = 30 on `low` Quality
  *   with a coarse pointer, else the display rate (never above the display rate);
@@ -143,7 +143,9 @@ export class FrameRateController implements FrameRateControl {
     this.#resolve(idle);
     const last = times[0];
     let work: boolean;
-    if (Number.isNaN(last)) work = true;
+    // Uncapped (the target is the display rate): every animation frame works, so rAF jitter
+    // around the estimated rate never drops a Frame.
+    if (Number.isNaN(last) || this.#reason === DISPLAY) work = true;
     else if (idle) {
       work = this.#demand || now - last >= IDLE_FRAME_INTERVAL_MS - FRAME_CAP_TOLERANCE_MS;
     } else work = now - last >= 1000 / times[2] - FRAME_CAP_TOLERANCE_MS;

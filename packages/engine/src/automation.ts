@@ -241,6 +241,8 @@ export interface AutomationHost {
   readonly editor?: () => EditorControlInternal | null;
   /** ms from navigation start to the first playable Frame (M18 §5.2); null until measured. */
   readonly firstPlayableMs?: () => number | null;
+  /** An automation call counts as activity: an idle Edit Mode renders again (M18 §7). */
+  readonly activity?: () => void;
 }
 
 const LEVEL_RANK: Readonly<Record<LogLevel, number>> = {
@@ -262,6 +264,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
   const guard = <T>(method: string, fn: () => T): T => {
     try {
       host.assertUsable(`__toyart.${method}()`);
+      host.activity?.();
       return fn();
     } catch (error) {
       if (isToyArtError(error)) logBook.recordThrown(error);

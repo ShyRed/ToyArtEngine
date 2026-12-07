@@ -95,6 +95,10 @@ Deno.test("worked Frames follow the target with the tolerance on a 60 Hz display
   assert(jitter.shouldWork(0));
   assert(jitter.shouldWork(1000 / 30 - FRAME_CAP_TOLERANCE_MS + 0.1));
   assert(!jitter.shouldWork(1000 / 30 + 20));
+  // Uncapped, every animation frame works, even an early one.
+  const uncapped = new FrameRateController("display", hostState().host);
+  assert(uncapped.shouldWork(0));
+  assert(uncapped.shouldWork(5));
 });
 
 Deno.test("idle Edit Mode renders on activity and once per second", () => {

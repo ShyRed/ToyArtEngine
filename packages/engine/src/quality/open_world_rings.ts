@@ -13,7 +13,7 @@
 import type { World } from "@toyart/core";
 import { type QualityLevel, qualitySettings } from "@toyart/render";
 import type { ChunkTransition, StreamingRingRadii } from "@toyart/world";
-import { linkedGame } from "../game_link.ts";
+import type { GameLink } from "../game_link.ts";
 
 /** The server's ring limits (`RoomJoined.openWorld`). */
 export interface ServerRingLimits {
@@ -22,10 +22,20 @@ export interface ServerRingLimits {
   readonly lowDetailRadius: number;
 }
 
-/** The renderer's current Quality, or null in Games without a renderer (headless). */
+/**
+ * The renderer's current Quality, or null in Games without a renderer (headless) or without the
+ * `gameLink` Resource. A plain loop like `linkedGame` (no allocation per Frame); not imported from
+ * `game_link.ts` so this lazy chunk does not split that eager module out of its chunk (M18 §2.3).
+ */
 export function renderQualityOf(world: World): QualityLevel | null {
-  const game = linkedGame(world) as { readonly renderer?: { readonly quality: QualityLevel } };
-  return game?.renderer?.quality ?? null;
+  const resources = world.registry.resources();
+  for (let i = 0; i < resources.length; i++) {
+    if (resources[i].name !== "gameLink") continue;
+    const link = world.resource("gameLink" as never) as GameLink;
+    const game = link.game as { readonly renderer?: { readonly quality: QualityLevel } } | null;
+    return game?.renderer?.quality ?? null;
+  }
+  return null;
 }
 
 /** The rings to request: the Level's, clamped by the server and by the Quality (when known). */

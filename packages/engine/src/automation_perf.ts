@@ -13,7 +13,6 @@
 
 import type { ProfileReport } from "@toyart/core";
 import type { GameProfiler } from "./profiling/game_profiler.ts";
-import { performanceHeapBytes } from "./platform/memory_budget.ts";
 import type { FlashStats, QualityLevel, RenderStats } from "@toyart/render";
 import type { AutomationHost } from "./automation.ts";
 import type { BrowserGame } from "./game.ts";
@@ -81,6 +80,12 @@ const NO_STATS: RenderStats = {
 
 const MIB = 1024 * 1024;
 
+/** The JS heap in bytes where `performance.memory` exists (Chromium), else null. */
+function heapBytes(): number | null {
+  const used = (performance as { memory?: { usedJSHeapSize?: number } }).memory?.usedJSHeapSize;
+  return typeof used === "number" ? used : null;
+}
+
 /** The renderer's device loss simulation (render §9.4); absent on renderers without one. */
 interface DeviceLossHook {
   simulateDeviceLoss?(): Promise<{ restored: boolean; ms: number }>;
@@ -111,7 +116,7 @@ export function createPerfAutomation(host: AutomationHost): PerfAutomationMember
       if (!game.profiler.enabled) void game.profiler.enable();
       const frameRate = (game as Partial<BrowserGame>).frameRate?.state ??
         { cap: "auto", targetFps: game.platform.displayHz, reason: "display" };
-      const heap = performanceHeapBytes();
+      const heap = heapBytes();
       const snapshot: PerfSnapshot = {
         report: game.profiler.report(),
         stats: renderer?.stats ?? NO_STATS,

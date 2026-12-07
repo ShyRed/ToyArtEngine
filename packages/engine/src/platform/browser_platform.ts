@@ -22,7 +22,53 @@ import type { PlatformControls, PlatformServiceState } from "./platform_service.
 import { createFullscreenControl, type FullscreenDom } from "./fullscreen.ts";
 import { createOrientationControl } from "./orientation.ts";
 
-export { completeCapabilities, type GpuEnvironment, probeGpu } from "./capabilities.ts";
+import {
+  completeCapabilities,
+  type GpuEnvironment,
+  type GpuProbe,
+  probeGpu,
+} from "./capabilities.ts";
+import type { QualityLevel, Renderer } from "@toyart/render";
+import { correctedStartQuality } from "../quality/start_quality.ts";
+
+/** Requests a WebGPU adapter for the Capability Report (never rejects; `capabilities.ts`). */
+export function probePageGpu(view: Window): Promise<GpuProbe> {
+  return probeGpu(view as unknown as GpuEnvironment);
+}
+
+/** What {@link completeStartCapabilities} reads. */
+export interface StartCapabilitiesInput {
+  readonly platform: PlatformServiceState;
+  readonly renderer: Renderer;
+  readonly probe: GpuProbe;
+  readonly view: Window;
+  /** The level createGame picked for `quality: "auto"` (§8.3). */
+  readonly predictedQuality: QualityLevel;
+}
+
+/**
+ * M18 §6, §8.3: merges the GPU probe and the renderer's backend into the Capability Report (logged
+ * at debug), then lowers the start Quality when the backend the renderer got calls for less than
+ * createGame predicted (only while nothing else chose the level).
+ */
+export async function completeStartCapabilities(input: StartCapabilitiesInput): Promise<void> {
+  const { platform, renderer } = input;
+  const capabilities = completeCapabilities(
+    platform.capabilities,
+    input.probe,
+    renderer.backend,
+    input.view as unknown as GpuEnvironment,
+  );
+  platform.completeCapabilities(capabilities);
+  getLogger("engine").debug("Capability Report", capabilities);
+  const corrected = correctedStartQuality(
+    capabilities,
+    renderer.quality,
+    input.predictedQuality,
+    renderer.autoQuality,
+  );
+  if (corrected !== null) await renderer.setQuality(corrected);
+}
 
 /** What the page side needs of the Game. */
 export interface BrowserPlatformHost {
