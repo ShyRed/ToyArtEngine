@@ -31,6 +31,16 @@ export function forceWebgl2(value: string | undefined): boolean {
   return value === "1";
 }
 
+/**
+ * Whether `TOYART_E2E_ALLOW_NO_WEBGL` (`value`, comma-separated browser names) lets `name` show
+ * TAE2001 instead of running the cross-browser cases (M18 §0.1). Never for Chromium, whose
+ * SwiftShader always offers WebGL2; without the variable a browser without WebGL2 fails the run.
+ */
+export function noWebglAllowed(name: E2eBrowserName, value: string | undefined): boolean {
+  if (name === "chromium") return false;
+  return (value ?? "").split(",").map((entry) => entry.trim()).includes(name);
+}
+
 /** Launch options of `name`: the SwiftShader flags on Chromium only, plus `args`. */
 export function launchOptionsFor(
   name: E2eBrowserName,

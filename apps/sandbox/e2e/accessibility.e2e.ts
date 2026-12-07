@@ -2,8 +2,9 @@
  * A11Y e2e (M18 contract §13, §17) on the sandbox with its pause Screen, every setting changed
  * through `__toyart.updateSettings` like the settings Screen does:
  *
- * 1. A11Y-03: at text size 200 % the open pause Screen reflows without clipped text at a desktop
- *    and a phone viewport, and `--toy-text-scale` is 2;
+ * 1. A11Y-03: at text size 200 % no text is cut off or leaves its panel (HUD, a toast, the pause
+ *    Screen, every tab of the default settings Screen and, on the phone, the touch layout Screen)
+ *    at a desktop (1280x720) and a phone (390x844) viewport, and `--toy-text-scale` is 2;
  * 2. A11Y-08: with high contrast every text of the pause Screen has a contrast ratio ≥ 7:1 against
  *    its background (computed styles);
  * 3. A11Y-02: a colour vision mode pushes its Style Layer `colorVision.<mode>`;
@@ -40,6 +41,39 @@ async function openPause(page: Page): Promise<void> {
   await waitFrames(page, 4);
 }
 
+/** The desktop viewport of the 200 % reflow exit criterion (M18 §13.3). */
+const DESKTOP_CONTEXT = { viewport: { width: 1280, height: 720 } };
+
+/** The tabs of the default settings Screen (M16 §17.1). */
+const SETTINGS_TABS = ["graphics", "audio", "controls", "accessibility", "language"] as const;
+
+/** Opens a default Screen over the open ones through the sandbox's `openDefaultScreen` (main.ts). */
+async function openDefaultScreen(page: Page, name: string): Promise<void> {
+  await page.evaluate(
+    (screen) =>
+      (globalThis as unknown as { openDefaultScreen(name: string): Promise<void> })
+        .openDefaultScreen(screen),
+    name,
+  );
+  await page.waitForFunction((screen) =>
+    // deno-lint-ignore no-window
+    window.__toyart!.ui().screens.at(-1) === screen, name);
+  await waitFrames(page, 4);
+}
+
+/** Shows a long warning toast (the toast slot is part of the 200 % reflow check). */
+async function showToast(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    (globalThis as unknown as {
+      game: { ui: { toasts: { show(toast: { text: string; kind: string }): void } } };
+    }).game.ui.toasts.show({
+      text: "The connection to the Game server was lost. Your progress is kept on this device.",
+      kind: "warning",
+    })
+  );
+  await waitFrames(page, 2);
+}
+
 async function capture(page: Page): Promise<RgbaImage> {
   const raw = await page.evaluate(() =>
     // deno-lint-ignore no-window
@@ -55,14 +89,29 @@ Deno.test({
   async fn(t) {
     const browser = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
     try {
-      for (const [name, context] of [["desktop", {}], ["phone", PHONE_CONTEXT]] as const) {
+      for (
+        const [name, context] of [["desktop", DESKTOP_CONTEXT], ["phone", PHONE_CONTEXT]] as const
+      ) {
         await t.step(`A11Y-03: 200 % text reflows on the ${name} viewport`, async () => {
           const opened = await openAutomationPage(browser, `${SANDBOX_URL}/?${QUERY}`, { context });
           try {
-            await updateSettings(opened.page, { accessibility: { textScale: 2 } });
-            assertEquals(await textScaleVariable(opened.page), 2);
-            await openPause(opened.page);
-            assertEquals(await clippedTexts(opened.page), []);
+            const page = opened.page;
+            await updateSettings(page, { accessibility: { textScale: 2 } });
+            assertEquals(await textScaleVariable(page), 2);
+            await showToast(page);
+            await openPause(page);
+            assertEquals(await clippedTexts(page), [], "pause Screen, HUD and toast");
+            await openDefaultScreen(page, "engine.menu.settings");
+            for (const tab of SETTINGS_TABS) {
+              await page.click(`button[role='tab'][data-toy-tab='${tab}']`);
+              await page.waitForSelector(`[role='tabpanel'][data-toy-tab='${tab}']`);
+              await waitFrames(page, 4);
+              assertEquals(await clippedTexts(page), [], `settings tab ${tab}`);
+            }
+            if (name === "phone") {
+              await openDefaultScreen(page, "engine.menu.touchLayout");
+              assertEquals(await clippedTexts(page), [], "touch layout Screen");
+            }
             assertEquals(opened.consoleErrors, []);
           } finally {
             await opened.close();

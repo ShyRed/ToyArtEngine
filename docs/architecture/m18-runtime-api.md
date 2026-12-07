@@ -110,8 +110,10 @@ How to read the signatures (same rules as M06–M17):
 
 - Implementation note (q): §0.1. Firefox, WebKit, forced WebGL2 and the CDP throttling could not
   be run on the development machine; the CI shards confirm them. When Firefox or WebKit cannot
-  create a WebGL2 context on the runner, `crossbrowser.e2e.ts` asserts TAE2001 and logs an open
-  issue instead of failing.
+  create a WebGL2 context on the runner, `crossbrowser.e2e.ts` fails, unless the shard sets
+  `TOYART_E2E_ALLOW_NO_WEBGL=<browser>` (the recorded decision that goes with the open issue on the
+  milestone page): then it asserts TAE2001, logs the open issue and reports its five cases as
+  ignored steps, so a green shard never hides a browser without WebGL2.
 - Implementation note (r): §0.1. The three.js call names were confirmed against 0.187:
   `new WebGPURenderer({ trackTimestamp: true })`, `renderer.resolveTimestampsAsync("render")`
   (resolves to the last Frame's GPU ms) and `renderer.backend.trackTimestamp` to switch the queries
@@ -862,6 +864,9 @@ target `T = 1000 / targetFps`.
   started, `start()` picks again with the actual backend and lowers the level (for example `high` →
   `medium` after a fallback to WebGL2) only while `renderer.autoQuality` is still on and the level
   is still the one createGame picked, so `?quality=`, a stored setting and a Game's fixed level win.
+  `start()` requests that switch without awaiting it: a Quality switch settles in the render
+  `quality` System of a Frame, and the Frame loop starts later in `start()`, so the first Frames
+  apply it (awaiting it hung `start()` on every browser without a WebGPU adapter).
 - Implementation note (r): §8.3. "Frame work" is render's own CPU time of the Frame: from the
   render `quality` System to the end of `draw`. Ticks and other frame Systems are outside it, so
   the step-up check is "GPU and render CPU at most 0.4 T".
@@ -1427,6 +1432,13 @@ readonly accessibility: RenderAccessibility; // values clamped where read; unifo
 - Implementation note (a): §13.3. Panels are `max-width: min(calc(32rem * var(--toy-text-scale)),
   40rem, 100%)` instead of `min(100%, 40rem)`: at Text Scale 1 the default Screens keep their M16
   width (no visual baseline moves), and they widen up to 40 rem as the text grows.
+- Implementation note (review): §13.3, §19. The sandbox runs the exit test (`accessibility.e2e.ts`,
+  `a11y_page.ts` `clippedTexts`): it keeps its own pause Screen, so automation pages get
+  `openDefaultScreen(name)` to push the default settings Screen (every tab) and, on the phone, the
+  touch layout Screen; a toast is shown and the HUD slots are checked too. A text counts as cut
+  off when its own box hides overflow, an ancestor that hides overflow cuts it, it leaves its
+  nearest `.toy-panel` or the viewport; an axis on which a panel or ancestor scrolls is reachable
+  and not checked.
 
 ### 13.4 Reduced motion (A11Y-04)
 
@@ -1519,7 +1531,7 @@ readonly flashStats: FlashStats;
 - Fixture: the sandbox code Level `flashTest` (automation builds) bursts a full-screen white
   particle emitter and calls `renderer.flash` 10 times per second; `flash_limiter.e2e.ts`
   asserts `outputOnsetsMaxPerSecond ≤ 3` and that pixel captures over 2 s show at most 3 onsets
-  per second.
+  per second (see the Implementation note below on when the capture check binds).
 
 - Implementation note (q): §13.7, §17. The `flashTest` code Level has no renderer handle (Level
   setup gets the World), so the 10 Hz `renderer.flash` requests come from `flash_limiter.e2e.ts`
@@ -1535,6 +1547,12 @@ readonly flashStats: FlashStats;
   because the next onset may arrive within the probe's latency; it ramps down over 250 ms.
 - Implementation note (seed): §13.7. `ScreenFlashOptions.color` is a `ColorRef` (Palette slot or
   hex), the type every other render colour option uses.
+- Implementation note (review): §13.7, §17. The pixel-capture onset check of
+  `flash_limiter.e2e.ts` cannot fail in CI: SwiftShader reads pixels back about once per second,
+  and captures that far apart never show more than one or two onsets in a second, even with the
+  limiter removed. The test asserts it only when the page manages at least 8 captures per second
+  (a real GPU) and otherwise logs it as not observable; in CI the guard's own counters
+  (`suppressed > 0`, `outputOnsetsMaxPerSecond ≤ 3`) decide.
 
 ---
 
