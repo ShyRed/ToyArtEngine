@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "exports": {
     ".": "./mod.ts",
-    "./local": "./local.ts"
+    "./local": "./local.ts",
+    "./touch": "./touch.ts"
   }
 }

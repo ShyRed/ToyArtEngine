@@ -74,8 +74,15 @@ export interface ActionSlot {
   readonly buttons: ButtonSlot[];
   /** The Action's Binding Context is active. */
   live: boolean;
-  /** Any owned, unsuppressed control is down right now (always false while not live). */
+  /**
+   * Any owned, unsuppressed control is down right now (always false while not live); for a
+   * toggled Action, flipped by each new press instead.
+   */
   deviceHeld: boolean;
+  /** Hold-to-toggle is on for this Action (`input.toggleActions` with `input.toggleMode`). */
+  toggle: boolean;
+  /** Whether the controls themselves were down at the last refresh (toggle edge detection). */
+  rawHeld: boolean;
   /** Monotonic counts of deviceHeld transitions. */
   downs: number;
   ups: number;
@@ -146,6 +153,11 @@ export interface AxisSlot {
   readonly injection: Injection;
   /** The injected value [x, y] (1D: [value, 0]). */
   readonly injected: Float64Array;
+  /**
+   * [0]: multiplies the device value of both views (default 1; Target Assist's sticky aim slows
+   * `look` through it, M18 §12.6). Injected values are never scaled.
+   */
+  readonly scale: Float64Array;
 }
 
 /** 1 / sqrt(2): key composites are normalized to length 1 on diagonals. */
@@ -197,6 +209,13 @@ export function refreshDeviceHeld(action: ActionSlot): void {
       break;
     }
   }
+  if (action.toggle) {
+    // Hold-to-toggle (M18 §13.6): each new press of the controls flips the held state.
+    if (held && !action.rawHeld) setDeviceHeld(action, !action.deviceHeld);
+    action.rawHeld = held;
+    return;
+  }
+  action.rawHeld = held;
   setDeviceHeld(action, held);
 }
 
@@ -209,6 +228,7 @@ export function setDeviceHeld(action: ActionSlot, held: boolean): void {
 }
 
 function deviceValue(action: ActionSlot): number {
+  if (action.toggle) return action.deviceHeld ? 1 : 0;
   let value = 0;
   for (let i = 0; i < action.buttons.length; i++) {
     const button = action.buttons[i];
@@ -301,8 +321,9 @@ export function updateAxisView(
       bestY = scratch[1];
     }
   }
-  view.x = bestX + 0;
-  view.y = axis.dimension === "1d" ? 0 : bestY + 0;
+  const scale = axis.scale[0];
+  view.x = bestX * scale + 0;
+  view.y = axis.dimension === "1d" ? 0 : bestY * scale + 0;
 }
 
 /** 1 when the key drives the composite: down, not suppressed, not claimed by a higher context. */
