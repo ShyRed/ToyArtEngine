@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ToyArtEngine.Server.Admin;
 using ToyArtEngine.Server.Audit;
 
 namespace ToyArtEngine.Server.Backups;
@@ -19,6 +20,7 @@ internal static class BackupServices
         services.TryAddSingleton<IAuditRecorder, NullAuditRecorder>();
         services.AddSingleton<BackupStore>();
         services.AddSingleton<BackupService>();
+        services.AddSingleton<IAdminBackupStatus, BackupAdminStatus>();
         services.AddHostedService<BackupScheduler>();
         return services;
     }

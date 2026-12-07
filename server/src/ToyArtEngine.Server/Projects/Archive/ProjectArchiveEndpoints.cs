@@ -52,7 +52,7 @@ internal static class ProjectArchiveEndpoints
         {
             var details = new JsonObject { ["documents"] = archive.Documents, ["blobs"] = archive.Blobs, ["bytes"] = archive.Bytes };
             await services.GetRequiredService<IAuditRecorder>()
-                .RecordAsync(context, "project.export", project.ProjectId, details, CancellationToken.None).ConfigureAwait(false);
+                .RecordAsync(context, AuditActions.ProjectExport, project.ProjectId, details, CancellationToken.None).ConfigureAwait(false);
             context.Response.ContentType = ProjectArchiveFormat.MediaType;
             context.Response.ContentLength = archive.Bytes;
             context.Response.Headers.ContentDisposition = $"attachment; filename=\"{archive.FileName}\"";
@@ -98,7 +98,7 @@ internal static class ProjectArchiveEndpoints
             var authorId = await AuthorIdAsync(context).ConfigureAwait(false);
             var result = await importer.ImportAsync(archive, mode, authorId, CancellationToken.None).ConfigureAwait(false);
             await services.GetRequiredService<IAuditRecorder>()
-                .RecordAsync(context, "project.import", project.ProjectId, AuditDetails(result, mode), CancellationToken.None).ConfigureAwait(false);
+                .RecordAsync(context, AuditActions.ProjectImport, project.ProjectId, AuditDetails(result, mode), CancellationToken.None).ConfigureAwait(false);
             await context.Response.WriteAsJsonAsync(result, ProjectArchiveJsonContext.Default.ImportResultDto, cancellationToken: context.RequestAborted)
                 .ConfigureAwait(false);
         }

@@ -175,6 +175,12 @@ calls it), `AdminOperationEndpoints.MapOperations`, `BackupEndpoints.Map` and
 The §3 rules are in `Configuration/OperationsOptionsValidation.cs`. Migration 0007 ships the QA-09
 database fixture `Fixtures/Database/after-0007.sql`.
 
+Implementation note (integration): the root `.gitignore` rules `Backup*/` and `[Rr]elease/` (from
+the Visual Studio template) matched `server/src/ToyArtEngine.Server/Backups/`,
+`server/tests/ToyArtEngine.Server.Tests/Backups/` and `tools/release/`, so the Seed commit lacked
+the `Backups/` stubs and did not build from a clean checkout. `.gitignore` now has an exception
+for each of the three folders.
+
 ---
 
 ## 3. Configuration
@@ -323,6 +329,10 @@ had to change: the xUnit `RealtimeTestClient` now sends `EngineVersion.Current`,
 `apps/sandbox/e2e/open_world_socket.ts` sends `""`. `tools/server/realtime_smoke.ts` (stream
 S2) still sends `"server-smoke"` and is refused with TAE8978 until it sends `""` or the
 server's version.
+
+Implementation note (integration): `tools/server/realtime_smoke.ts` now sends `""`, because the
+binary it smokes may come from a pre-release pack whose version differs from the repository's
+`ENGINE_VERSION`.
 
 ### 4.4 Client (`@toyart/net`, engine)
 
@@ -533,6 +543,10 @@ seat's Player id kicks its connection's primary Player (one connection). The kic
 TAE8504); the kick still applies when the Room ticks. A non-numeric `playerId` is 422 TAE8512.
 `Room.CreatedAt` is new (set by the Room manager from its `TimeProvider`).
 
+Implementation note (integration): `lastBackup` comes from `Backups/BackupAdminStatus.cs`, the
+`IAdminBackupStatus` that `AddToyArtBackups` registers; it maps the newest complete backup of the
+`BackupStore` (`BackupInfoDto`) to `AdminBackupInfoDto`, which has the same fields.
+
 ---
 
 ## 8. Metrics (SRV-18)
@@ -565,6 +579,12 @@ whole seconds. S3 records backups through `ToyArtMetrics.RecordBackup(success, t
 milliseconds)` (both instruments at once); `ToyArtMetrics.ObserveOperations` wires the three gauges
 to `RoomManager.CountByKind`, `RealtimeHub.CountPlayersOnline` (Welcomed connections plus their
 guest seats) and `RealtimeHub.Count`; `AdminStartup` (an `IHostedService`) calls it at start.
+
+Implementation note (integration): S1 and S3 both created `toyart.backups` and
+`toyart.backup.duration`. Only S1's copy in `ToyArtMetrics.Operations.cs` remains (created once in
+the constructor); S3's lazily created `ToyArtMetrics.Backups.cs` is gone and `BackupService` calls
+`RecordBackup(success, trigger, milliseconds)`. The duration histogram carries no tag, as listed
+above.
 
 ---
 
@@ -639,6 +659,14 @@ null for the scheduler, so the actor is `system`). Hooks pass `CancellationToken
 aborted request after a completed change is still audited. The actor name of an Account is its
 username, else its display name, else its id; `account.roles.bootstrap` is written only when the
 role update succeeded. `next` is the smallest id of the page when one more row exists.
+
+Implementation note (integration): S3 calls the audit log through `Audit/IAuditRecorder.cs`
+(`RecordAsync` with the signature of `AuditLog.RecordAsync`), so the backup and archive code does
+not depend on the repository. `AuditLog` implements `IAuditRecorder`, and `AddToyArtAudit`
+registers it as the recorder; `AddToyArtBackups` falls back to `NullAuditRecorder` only when no
+audit log is registered (`TryAddSingleton`). The S3 calls use the `AuditActions` constants.
+`AuditLogTests.BackupsAndProjectArchivesAreAuditedAndTheNewestBackupIsInTheStatus` covers
+`backup.create`, `project.export` and `project.import` through the real recorder.
 
 ---
 
@@ -875,6 +903,12 @@ build context) are argument errors. The feed's temporary `nuget.config` is writt
 same XML `dotnet nuget add source … --store-password-in-clear-text` writes) and names the feed
 `toyart-local`, the name the Game's own `nuget.config` gives its engine source, so NuGet finds the
 credentials by name and by URL.
+
+Implementation note (integration): `templates/ToyArtEngine.Templates.csproj` now packs content
+with `PackagePath="content/"` (and `content/<starter>/` for the Starter Templates) instead of a
+full file path per item. With a full path NuGet packed extensionless files such as `Dockerfile` at
+`…/Dockerfile/Dockerfile`; apart from the four Dockerfile entries, the package file list is the
+same as before.
 
 ---
 

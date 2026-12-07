@@ -81,7 +81,8 @@ export async function runRealtimeSmoke(
       data: {
         protocolVersion: PROTOCOL_VERSION,
         schemaHash: PROTOCOL_SCHEMA_HASH,
-        engineVersion: "server-smoke",
+        // Empty skips the engine version check (M17 §4.3): the binary may be a pre-release pack.
+        engineVersion: "",
         accessToken,
         resumeToken: "",
         clientTimeMs: Date.now(),

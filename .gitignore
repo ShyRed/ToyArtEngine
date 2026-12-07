@@ -22,6 +22,8 @@ mono_crash.*
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
+# ...except the release tools (M17 contract §12.2).
+!tools/release/
 
 [Dd]ebug/x64/
 [Dd]ebugPublic/x64/

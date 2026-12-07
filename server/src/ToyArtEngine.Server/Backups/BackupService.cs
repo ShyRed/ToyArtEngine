@@ -103,7 +103,7 @@ internal sealed partial class BackupService : IDisposable
         catch (Exception exception) when (exception is not ToyArtException)
         {
             DeleteFolder(folder);
-            _metrics.RecordBackup("failure", trigger, _time.GetElapsedTime(started).TotalMilliseconds);
+            _metrics.RecordBackup(success: false, trigger, _time.GetElapsedTime(started).TotalMilliseconds);
             if (exception is OperationCanceledException)
             {
                 throw;
@@ -116,21 +116,21 @@ internal sealed partial class BackupService : IDisposable
         catch (ToyArtException error)
         {
             DeleteFolder(folder);
-            _metrics.RecordBackup("failure", trigger, _time.GetElapsedTime(started).TotalMilliseconds);
+            _metrics.RecordBackup(success: false, trigger, _time.GetElapsedTime(started).TotalMilliseconds);
             LogBackupFailed(_logger, error.Code, error.What, null);
             throw;
         }
 
         PruneAfterBackup();
         var elapsed = _time.GetElapsedTime(started);
-        _metrics.RecordBackup("success", trigger, elapsed.TotalMilliseconds);
+        _metrics.RecordBackup(success: true, trigger, elapsed.TotalMilliseconds);
         var details = new JsonObject
         {
             ["trigger"] = trigger,
             ["databaseBytes"] = manifest.DatabaseBytes,
             ["blobsCopied"] = blobsCopied,
         };
-        await _audit.RecordAsync(context, "backup.create", name, details, CancellationToken.None).ConfigureAwait(false);
+        await _audit.RecordAsync(context, AuditActions.BackupCreate, name, details, CancellationToken.None).ConfigureAwait(false);
         LogBackupTaken(_logger, name, manifest.DatabaseBytes, manifest.Blobs.Count, blobsCopied, (long)elapsed.TotalMilliseconds);
         return manifest;
     }

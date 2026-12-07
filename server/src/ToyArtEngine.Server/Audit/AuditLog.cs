@@ -19,7 +19,7 @@ internal sealed partial class AuditLog(
     AccountRepository accounts,
     TimeProvider time,
     ToyArtMetrics metrics,
-    ILoggerFactory loggers)
+    ILoggerFactory loggers) : IAuditRecorder
 {
     /// <summary>The actor name of entries written without a request (scheduler, sign-in bootstrap).</summary>
     public const string SystemActor = "system";

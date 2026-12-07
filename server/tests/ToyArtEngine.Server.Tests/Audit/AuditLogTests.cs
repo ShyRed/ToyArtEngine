@@ -130,6 +130,34 @@ public sealed class AuditLogTests
     }
 
     [Fact]
+    public async Task BackupsAndProjectArchivesAreAuditedAndTheNewestBackupIsInTheStatus()
+    {
+        await using var app = await StartAsync();
+        using var key = WithKey(app);
+
+        using var backup = await PostAsync(key, "/api/admin/backups");
+        Assert.Equal(HttpStatusCode.Created, backup.StatusCode);
+        var backupName = (await JsonAsync(backup)).GetProperty("name").GetString();
+        using var status = await GetAsync(key, "/api/admin/status");
+        var lastBackup = (await JsonAsync(status)).GetProperty("lastBackup");
+        using var export = await GetAsync(key, "/api/admin/projects/test/export");
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        using var archive = new ByteArrayContent(await export.Content.ReadAsByteArrayAsync(Token));
+        archive.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        using var import = await key.PostAsync(Url("/api/admin/projects/test/import"), archive, Token);
+        Assert.Equal(HttpStatusCode.OK, import.StatusCode);
+
+        var entries = await EntriesAsync(key);
+
+        Assert.Equal(backupName, lastBackup.GetProperty("name").GetString());
+        Assert.Equal("admin", lastBackup.GetProperty("trigger").GetString());
+        Assert.Equal(["project.import", "project.export", "backup.create"], entries.Select(entry => entry.GetProperty("action").GetString()));
+        Assert.All(entries, entry => Assert.Equal("key:" + KeyName, entry.GetProperty("actorName").GetString()));
+        Assert.Equal(backupName, entries[2].GetProperty("target").GetString());
+        Assert.Equal("test", entries[1].GetProperty("target").GetString());
+    }
+
+    [Fact]
     public async Task EntriesOlderThanTheRetentionArePruned()
     {
         await using var app = await StartAsync(new Dictionary<string, string?> { ["ToyArt:Audit:RetentionDays"] = "30" });
