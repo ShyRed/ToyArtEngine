@@ -4,6 +4,11 @@
  * decode of incoming frames with `CLIENT_DECODE_LIMITS`, the traffic counters (before the
  * simulator) and the simulator's delay lines in both directions.
  *
+ * The message codec loads on demand (M18 §2.3, `protocol_codec_loader.ts`): until it is there the
+ * transport holds back `onOpen` (so `Hello` is sent once it can be encoded) and keeps received
+ * frames to decode them afterwards. When it fails to load, the transport closes like a failed
+ * socket (`onClose` with code 1006), and the client's reconnect path tries again.
+ *
  * A transport lives for one socket; the client makes a new one for every connection attempt.
  * `close()` detaches it: after that no hook is called. When the socket closes while the simulator
  * still holds received frames, they are delivered first and `onClose` follows the last one.
@@ -15,10 +20,6 @@
 
 import { isToyArtError, type ToyArtError } from "@toyart/core";
 import {
-  decodeMessage,
-  decodeMessageJson,
-  encodeMessage,
-  encodeMessageJson,
   messageDirection,
   type OwnedUpdate,
   type ProtocolMessage,
@@ -31,6 +32,11 @@ import type { NetStatsRecorder } from "./net_stats.ts";
 import { mergeOwnedUpdates } from "./owned_update_merge.ts";
 import type { NetworkSimulator, SimulatedDelay } from "./network_simulation.ts";
 import { realtimeErrors } from "./realtime_errors.ts";
+import {
+  loadedProtocolCodec,
+  loadProtocolCodec,
+  type ProtocolCodec,
+} from "./protocol_codec_loader.ts";
 import type { RealtimeEncoding, RealtimeTimers, WebSocketLike } from "./realtime_types.ts";
 
 /** Above this many unsent bytes in the socket, queued `OwnedUpdate`s are coalesced (TUNED 1 MB). */
@@ -116,6 +122,12 @@ export class RealtimeTransport {
   #inTimer: number | null = null;
   #closed = false;
   #opened = false;
+  /** The message codec, or null while it loads. */
+  #codec: ProtocolCodec | null = loadedProtocolCodec();
+  /** The socket opened while the codec was still loading: `onOpen` runs once it is there. */
+  #openPending = false;
+  /** Frames received while the codec was still loading, in arrival order. */
+  readonly #framesBeforeCodec: unknown[] = [];
   /** The socket closed while received frames still waited for their simulated delay. */
   #socketGone = false;
   /** The close event held back until those frames are delivered. */
@@ -129,6 +141,10 @@ export class RealtimeTransport {
     socket.onopen = () => {
       if (this.#closed) return;
       this.#opened = true;
+      if (this.#codec === null) {
+        this.#openPending = true;
+        return;
+      }
       this.#hooks.onOpen();
       this.#flushOutgoing();
     };
@@ -150,6 +166,12 @@ export class RealtimeTransport {
     socket.onerror = () => {
       // A close event always follows an error; the reconnect path runs from there.
     };
+    if (this.#codec === null) {
+      loadProtocolCodec().then(
+        (codec) => this.#codecLoaded(codec),
+        (error: unknown) => this.#codecFailed(error),
+      );
+    }
   }
 
   /** True once the socket opened (TAE8101's `stage` tells a missing `/ws` from a refusal). */
@@ -177,9 +199,14 @@ export class RealtimeTransport {
     if (message.type === "OwnedUpdate" && this.#socket.bufferedAmount > BACKPRESSURE_BYTES) {
       message = { type: "OwnedUpdate", data: this.#coalesceOwnedUpdates(message.data) };
     }
+    const codec = this.#codec;
+    if (codec === null) {
+      // onOpen waits for the codec, and every message is sent after it (Hello first).
+      throw new Error("RealtimeTransport.send() ran before the message codec loaded");
+    }
     const payload = this.#context.encoding === "json"
-      ? encodeMessageJson(message)
-      : encodeMessage(message, this.#writer).slice();
+      ? codec.encodeMessageJson(message)
+      : codec.encodeMessage(message, this.#writer).slice();
     const bytes = typeof payload === "string" ? utf8Length(payload) : payload.byteLength;
     this.#context.stats.record("out", message.type, bytes);
     const due = this.#simulate(this.#lastOutDue);
@@ -271,18 +298,49 @@ export class RealtimeTransport {
     }, delayMs);
   }
 
+  /** The codec arrived: the held-back `onOpen`, then the frames that waited for it. */
+  #codecLoaded(codec: ProtocolCodec): void {
+    if (this.#closed) return;
+    this.#codec = codec;
+    if (this.#openPending) {
+      this.#openPending = false;
+      this.#hooks.onOpen();
+      this.#flushOutgoing();
+    }
+    const frames = this.#framesBeforeCodec.splice(0);
+    for (const frame of frames) this.#receive(frame);
+  }
+
+  /** The codec did not load: the transport closes like a failed socket. */
+  #codecFailed(error: unknown): void {
+    if (this.#closed) return;
+    this.#detach();
+    try {
+      this.#socket.close();
+    } catch {
+      // Already closing; nothing left to do.
+    }
+    const reason = error instanceof Error ? error.message : String(error);
+    this.#hooks.onClose(1006, `the message codec did not load: ${reason}`);
+  }
+
   #receive(data: unknown): void {
     if (this.#closed || this.#socketGone) return;
+    const codec = this.#codec;
+    if (codec === null) {
+      this.#framesBeforeCodec.push(data);
+      return;
+    }
     let message: ProtocolMessage;
     let bytes: number;
     try {
       const binary = frameBytes(data);
       if (binary !== null) {
         bytes = binary.byteLength;
-        message = decodeMessage(binary, CLIENT_DECODE_LIMITS);
+        message = codec.decodeMessage(binary, CLIENT_DECODE_LIMITS);
       } else if (typeof data === "string") {
         bytes = utf8Length(data);
-        message = decodeMessageJson(data, CLIENT_DECODE_LIMITS);
+        message = codec.decodeMessageJson(data, CLIENT_DECODE_LIMITS);
       } else {
         throw realtimeErrors.invalidMessage({
           path: "",

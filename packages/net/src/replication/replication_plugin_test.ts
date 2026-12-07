@@ -9,7 +9,8 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { createSimulation, defineComponent, field, isToyArtError } from "@toyart/core";
-import { encodeMessage, encodeMessageJson, type OwnedUpdate } from "../generated/protocol.g.ts";
+import { type OwnedUpdate } from "../generated/protocol.g.ts";
+import { encodeMessage, encodeMessageJson } from "../generated/protocol_codec.g.ts";
 import { MessagePackReader } from "../wire/msgpack_reader.ts";
 import { decodeValue } from "../wire/value_codec.ts";
 import { CLIENT_DECODE_LIMITS } from "../wire/wire_limits.ts";

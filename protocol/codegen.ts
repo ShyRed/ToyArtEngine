@@ -1,6 +1,8 @@
 /**
  * Protocol code generator (M09 contract §3). Reads `protocol/schema.ts` and writes:
- * - `packages/net/src/generated/protocol.g.ts` (TS types, codec, JSON codec, validators)
+ * - `packages/net/src/generated/protocol.g.ts` (TS types, constants, built-in descriptors) and
+ *   `packages/net/src/generated/protocol_codec.g.ts` (the codec, JSON codec and validators, which
+ *   the realtime transport loads with `import()`, M18 §2.3)
  * - `server/src/ToyArtEngine.Protocol/Generated/Protocol.g.cs` (C# classes and codecs)
  * - `protocol/protocol.lock.json` (the shipped layout; TAE8201 on a breaking change)
  * - `schemas/fixtures/protocol/messages.json` (QA-06 fixtures)
@@ -32,13 +34,19 @@ import { lockOf, type ProtocolLock, resolveLock } from "../packages/protocol/src
 import { buildModel, ProtocolSchemaError, schemaHash } from "../packages/protocol/src/model.ts";
 import { generateGameCSharp } from "../packages/protocol/src/cs_game_codegen.ts";
 import { buildGameModel, renderGameProtocol } from "../packages/protocol/codegen.ts";
-import { GENERATED_NOTICE, generateTypeScript } from "./codegen/ts_codegen.ts";
+import {
+  GENERATED_NOTICE,
+  generateTypeScript,
+  generateTypeScriptCodec,
+} from "./codegen/ts_codegen.ts";
 
 const repoRoot = new URL("../", import.meta.url);
 
 /** Output files, relative to the repository root. */
 export const OUTPUTS = {
   ts: "packages/net/src/generated/protocol.g.ts",
+  /** The message codec the realtime transport loads on demand (M18 §2.3). */
+  tsCodec: "packages/net/src/generated/protocol_codec.g.ts",
   cs: "server/src/ToyArtEngine.Protocol/Generated/Protocol.g.cs",
   /** The built-in Game Action and event descriptors on the server (M10 §4.4). */
   engineActions: "server/src/ToyArtEngine.Server/Gameplay/EngineActions.g.cs",
@@ -126,6 +134,7 @@ export async function generateAll(
   );
   const outputs: [string, string][] = [
     [OUTPUTS.ts, await formatWithDeno(generateTypeScript(model, hash), "ts")],
+    [OUTPUTS.tsCodec, await formatWithDeno(generateTypeScriptCodec(model, hash), "ts")],
     [OUTPUTS.cs, generateCSharp(model, hash)],
     [OUTPUTS.engineActions, engineActions],
     [OUTPUTS.lock, await formatWithDeno(JSON.stringify(lock), "json")],

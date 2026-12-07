@@ -8,11 +8,10 @@
 
 import { assertEquals, assertRejects } from "@std/assert";
 import {
-  decodeMessage,
-  encodeMessage,
   type ProtocolMessage,
   type RoomInfo,
 } from "../../packages/net/src/generated/protocol.g.ts";
+import { decodeMessage, encodeMessage } from "../../packages/net/src/generated/protocol_codec.g.ts";
 import { realtimeUrl, runRealtimeSmoke, SMOKE_LEVEL, type SmokeSocket } from "./realtime_smoke.ts";
 
 const ROOM: RoomInfo = {

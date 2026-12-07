@@ -1,15 +1,27 @@
 /**
- * Writes `packages/net/src/generated/protocol.g.ts` (M09 contract §3.2): one interface per struct
- * and message, one string-literal union per enum, the binary codec on the in-repo MessagePack
- * writer and reader, the JSON debug codec, the validators, `PROTOCOL_VERSION`,
- * `PROTOCOL_SCHEMA_HASH` and `messageDirection`.
+ * Writes the engine's wire protocol as two modules (M09 contract §3.2, M18 §2.3):
+ *
+ * - `packages/net/src/generated/protocol.g.ts`: one interface per struct and message, one
+ *   string-literal union per enum, `PROTOCOL_VERSION`, `PROTOCOL_SCHEMA_HASH`, `MessageId`,
+ *   `messageDirection`, and the descriptors of the built-in Game items and Critical Data with the
+ *   payload codecs they need. Games use these before any Room, so they ship eagerly.
+ * - `packages/net/src/generated/protocol_codec.g.ts`: the message codec (`encodeMessage`,
+ *   `decodeMessage`, the JSON debug codec and the validators of every struct and message). Only a
+ *   connection needs it, so the realtime transport loads it with `import()`
+ *   (`realtime/protocol_codec_loader.ts`) and it stays out of the eager bundle.
  *
  * The output is unformatted; `codegen.ts` runs it through `deno fmt`.
  *
  * @module
  */
 
-import { payloadStructs, type ProtocolModel } from "../../packages/protocol/src/model.ts";
+import {
+  payloadStructs,
+  type ProtocolModel,
+  type ResolvedStruct,
+  type ResolvedType,
+  structOf,
+} from "../../packages/protocol/src/model.ts";
 import { enumTables, TsRecordCode } from "../../packages/protocol/src/ts_records.ts";
 import { tsDescriptorLines } from "../../packages/protocol/src/ts_game_codegen.ts";
 
@@ -20,85 +32,116 @@ export const GENERATED_NOTICE = [
   "Run `deno task codegen` to regenerate.",
 ];
 
-/** Generates the TS module for `model`. */
+/** Generates `protocol.g.ts` for `model`: types, constants, descriptors and their payload codecs. */
 export function generateTypeScript(model: ProtocolModel, hash: string): string {
   return new TsGenerator(model, hash).generate();
+}
+
+/** Generates `protocol_codec.g.ts` for `model`: the message codec a connection loads lazily. */
+export function generateTypeScriptCodec(model: ProtocolModel, hash: string): string {
+  return new TsGenerator(model, hash).generateCodec();
+}
+
+/** The value imports a generated module may use, by module; the unused ones are left out. */
+const RUNTIME_IMPORTS: readonly (readonly [string, readonly string[]])[] = [
+  ["../wire/base64.ts", ["encodeBase64"]],
+  ["../wire/msgpack_reader.ts", ["MessagePackReader"]],
+  ["../wire/msgpack_writer.ts", ["MessagePackWriter", "utf8Length"]],
+  ["../wire/wire_limits.ts", ["resolveWireLimits", "type WireLimits"]],
+  ["../wire/wire_path.ts", ["invalidMessage", "withPathSegment"]],
+  ["../wire/protocol_runtime.ts", [
+    "checkArray",
+    "checkBool",
+    "checkBytes",
+    "checkEnum",
+    "checkInt",
+    "checkNumber",
+    "checkObject",
+    "checkString",
+    "jsonArray",
+    "jsonBool",
+    "jsonBytes",
+    "jsonDepthWithin",
+    "jsonEnum",
+    "jsonField",
+    "jsonNumber",
+    "jsonObject",
+    "jsonString",
+    "readArrayLength",
+    "readEnum",
+    "requireStruct",
+    "takeNil",
+  ]],
+  ["../game/descriptors.ts", [
+    "type CriticalDataDescriptor",
+    "defineCriticalData",
+    "defineEntityMessage",
+    "defineGameAction",
+    "defineGameEvent",
+    "type EntityMessageDescriptor",
+    "type GameActionDescriptor",
+    "type GameErrorDef",
+    "type GameEventDescriptor",
+    "payloadCodec",
+  ]],
+];
+
+/** The import statements of {@link RUNTIME_IMPORTS} whose names `body` uses. */
+function runtimeImports(body: string): string[] {
+  const lines: string[] = [];
+  for (const [module, names] of RUNTIME_IMPORTS) {
+    const used = names.filter((name) =>
+      new RegExp(`\\b${name.replace(/^type /, "")}\\b`).test(body)
+    );
+    if (used.length === 0) continue;
+    lines.push("import {", ...used.map((name) => `  ${name},`), `} from "${module}";`);
+  }
+  return lines;
+}
+
+/**
+ * The structs whose codecs the descriptors of `protocol.g.ts` need: the Game item payloads, the
+ * Critical Data payloads and data table rows, and every struct they contain.
+ */
+function descriptorStructs(model: ProtocolModel): ResolvedStruct[] {
+  const byName = new Map(model.structs.map((struct) => [struct.name, struct]));
+  const seen = new Set<string>();
+  const found: ResolvedStruct[] = [];
+  const visitType = (type: ResolvedType): void => {
+    if (type.kind === "array") visitType(type.item);
+    else if (type.kind === "optional") visitType(type.value);
+    else if (type.kind === "struct") {
+      const struct = byName.get(type.name);
+      if (struct !== undefined) visit(struct);
+    }
+  };
+  const visit = (struct: ResolvedStruct): void => {
+    if (seen.has(struct.name)) return;
+    seen.add(struct.name);
+    found.push(struct);
+    for (const field of struct.fields) visitType(field.type);
+  };
+  for (const struct of payloadStructs(model)) visit(struct);
+  for (const critical of model.criticalData) visit(critical.payload);
+  for (const table of model.tables) visit(structOf(model, table.row));
+  return found;
 }
 
 class TsGenerator {
   readonly #model: ProtocolModel;
   readonly #hash: string;
-  readonly #records = new TsRecordCode("");
 
   constructor(model: ProtocolModel, hash: string) {
     this.#model = model;
     this.#hash = hash;
   }
 
+  /** `protocol.g.ts`. */
   generate(): string {
     const model = this.#model;
     const records = [...model.structs, ...model.messages];
     const payloads = payloadStructs(model);
-    const out: string[] = [];
-    out.push(...GENERATED_NOTICE.map((line) => `// ${line}`), "");
-    out.push(
-      "/**",
-      " * The realtime wire protocol: types, the MessagePack codec, the JSON debug codec and the",
-      " * validators, generated from `protocol/schema.ts` (M09 contract §3.2).",
-      " *",
-      " * Envelope: `[messageId, [field0, field1, …]]`; structs are arrays in field order; enums are",
-      " * their member index; an absent optional is `nil`. Decoders accept fewer fields (defaults) and",
-      " * more fields (ignored); every failure is a ToyArtError TAE8107 with the field path.",
-      " *",
-      " * Also the descriptors of the engine's built-in Game Actions and events (M10 contract §3, §12.1),",
-      " * whose payloads travel as bytes inside the `GameAction`, `GameActionResult` and `GameEvent`",
-      " * envelopes, and of the built-in Critical Data payloads (M12 contract §3.1), which travel as the",
-      " * `payload` bytes of `CriticalOutput`.",
-      " *",
-      " * @module",
-      " */",
-      "",
-      'import { encodeBase64 } from "../wire/base64.ts";',
-      'import { MessagePackReader } from "../wire/msgpack_reader.ts";',
-      'import { MessagePackWriter, utf8Length } from "../wire/msgpack_writer.ts";',
-      'import { resolveWireLimits, type WireLimits } from "../wire/wire_limits.ts";',
-      'import { invalidMessage, withPathSegment } from "../wire/wire_path.ts";',
-      "import {",
-      "  checkArray,",
-      "  checkBool,",
-      "  checkBytes,",
-      "  checkEnum,",
-      "  checkInt,",
-      "  checkNumber,",
-      "  checkObject,",
-      "  checkString,",
-      "  jsonArray,",
-      "  jsonBool,",
-      "  jsonBytes,",
-      "  jsonDepthWithin,",
-      "  jsonEnum,",
-      "  jsonField,",
-      "  jsonNumber,",
-      "  jsonObject,",
-      "  jsonString,",
-      "  readArrayLength,",
-      "  readEnum,",
-      "  requireStruct,",
-      "  takeNil,",
-      '} from "../wire/protocol_runtime.ts";',
-      "import {",
-      "  type CriticalDataDescriptor,",
-      "  defineCriticalData,",
-      "  defineEntityMessage,",
-      "  defineGameAction,",
-      "  defineGameEvent,",
-      "  type EntityMessageDescriptor,",
-      "  type GameActionDescriptor,",
-      "  type GameErrorDef,",
-      "  type GameEventDescriptor,",
-      "  payloadCodec,",
-      '} from "../game/descriptors.ts";',
-      "",
+    const body: string[] = [
       "/** The protocol version the handshake compares (`protocolVersion` in protocol/schema.ts). */",
       `export const PROTOCOL_VERSION = ${model.version};`,
       "",
@@ -110,10 +153,10 @@ class TsGenerator {
       ...model.messages.map((m) => `  ${m.name}: ${m.id},`),
       "} as const;",
       "",
-    );
+    ];
 
     for (const def of model.enums) {
-      out.push(
+      body.push(
         `/** ${def.doc} */`,
         `export type ${def.name} = ${def.values.map((v) => JSON.stringify(v)).join(" | ")};`,
         "",
@@ -121,9 +164,10 @@ class TsGenerator {
       );
     }
 
-    for (const record of [...records, ...payloads]) out.push(...this.#records.declaration(record));
+    const code = new TsRecordCode("");
+    for (const record of [...records, ...payloads]) body.push(...code.declaration(record));
 
-    out.push(
+    body.push(
       "/** Any protocol message, tagged by `type`. */",
       "export type ProtocolMessage =",
       ...model.messages.map((m) => `  | { type: "${m.name}"; data: ${m.name} }`),
@@ -138,14 +182,55 @@ class TsGenerator {
       ...model.messages.map((m) => `  ${m.name}: "${m.direction}",`),
       "};",
       "",
-      "const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([",
-      ...model.messages.map((m) => `  [${m.id}, "${m.name}"],`),
-      "]);",
-      "",
       "/** The message's direction from the schema. */",
       'export function messageDirection(type: ProtocolMessageType): "toServer" | "toClient" {',
       "  return messageDirections[type];",
       "}",
+      "",
+    );
+
+    const withJson = model.tables.length > 0;
+    for (const record of descriptorStructs(model)) {
+      body.push(...code.writer(record), ...code.reader(record), ...code.validator(record));
+      if (withJson) body.push(...code.fromJson(record));
+    }
+    body.push(...tsDescriptorLines(model, ""));
+    body.push(...code.helpers());
+    const text = body.join("\n");
+    return [
+      ...GENERATED_NOTICE.map((line) => `// ${line}`),
+      "",
+      "/**",
+      " * The realtime wire protocol's types, generated from `protocol/schema.ts` (M09 contract §3.2):",
+      " * every struct, message and enum, `PROTOCOL_VERSION`, `PROTOCOL_SCHEMA_HASH`, `MessageId` and",
+      " * `messageDirection`. The message codec (`encodeMessage`, `decodeMessage`, the JSON debug codec",
+      " * and the validators) is in `protocol_codec.g.ts`, which a connection loads on demand",
+      " * (M18 §2.3).",
+      " *",
+      " * Also the descriptors of the engine's built-in Game Actions and events (M10 contract §3, §12.1),",
+      " * whose payloads travel as bytes inside the `GameAction`, `GameActionResult` and `GameEvent`",
+      " * envelopes, and of the built-in Critical Data payloads (M12 contract §3.1), which travel as the",
+      " * `payload` bytes of `CriticalOutput`, with the payload codecs they need.",
+      " *",
+      " * @module",
+      " */",
+      "",
+      ...runtimeImports(text),
+      "",
+      text,
+    ].join("\n");
+  }
+
+  /** `protocol_codec.g.ts`. */
+  generateCodec(): string {
+    const model = this.#model;
+    const records = [...model.structs, ...model.messages];
+    const body: string[] = [];
+    for (const def of model.enums) body.push(...enumTables(def.name, def.values));
+    body.push(
+      "const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = /* @__PURE__ */ new Map([",
+      ...model.messages.map((m) => `  [${m.id}, "${m.name}"],`),
+      "]);",
       "",
       ...this.#encodeMessage(),
       ...this.#decodeMessage(),
@@ -153,18 +238,45 @@ class TsGenerator {
       ...this.#decodeMessageJson(),
       ...this.#checkMessage(),
     );
-
-    const code = this.#records;
+    const code = new TsRecordCode("");
     for (const record of records) {
-      out.push(...code.writer(record), ...code.reader(record), ...code.validator(record));
-      out.push(...code.toJson(record), ...code.fromJson(record));
+      body.push(...code.writer(record), ...code.reader(record), ...code.validator(record));
+      body.push(...code.toJson(record), ...code.fromJson(record));
     }
-    for (const record of payloads) {
-      out.push(...code.writer(record), ...code.reader(record), ...code.validator(record));
-    }
-    out.push(...tsDescriptorLines(model, ""));
-    out.push(...code.helpers());
-    return out.join("\n");
+    body.push(...code.helpers());
+    const text = body.join("\n");
+    const typeNames = [
+      ...model.enums.map((def) => def.name),
+      ...records.map((record) => record.name),
+      "ProtocolMessage",
+      "ProtocolMessageType",
+    ].filter((name) => new RegExp(`\\b${name}\\b`).test(text)).sort();
+    return [
+      ...GENERATED_NOTICE.map((line) => `// ${line}`),
+      "",
+      "/**",
+      " * The realtime wire protocol's message codec, generated from `protocol/schema.ts` (M09 contract",
+      " * §3.2): the MessagePack codec, the JSON debug codec and the validators of every struct and",
+      " * message. The types are in `protocol.g.ts`.",
+      " *",
+      " * Envelope: `[messageId, [field0, field1, …]]`; structs are arrays in field order; enums are",
+      " * their member index; an absent optional is `nil`. Decoders accept fewer fields (defaults) and",
+      " * more fields (ignored); every failure is a ToyArtError TAE8107 with the field path.",
+      " *",
+      " * Only a connection needs this module, so the realtime transport loads it with `import()`",
+      " * (M18 §2.3); `@toyart/net` still exports all of it.",
+      " *",
+      " * @module",
+      " */",
+      "",
+      ...runtimeImports(text),
+      'import { MessageId } from "./protocol.g.ts";',
+      "import type {",
+      ...typeNames.map((name) => `  ${name},`),
+      '} from "./protocol.g.ts";',
+      "",
+      text,
+    ].join("\n");
   }
 
   #directionUnion(direction: string, name: string, doc: string): string[] {
@@ -279,7 +391,7 @@ class TsGenerator {
       "  }",
       "  const root = jsonObject(parsed);",
       '  const type = jsonField(root, "type");',
-      '  if (typeof type !== "string" || !Object.hasOwn(messageDirections, type)) {',
+      '  if (typeof type !== "string" || !Object.hasOwn(MessageId, type)) {',
       '    throw invalidMessage("type", null, `unknown message type ${JSON.stringify(type)}`);',
       "  }",
       '  const data = jsonField(root, "data") ?? {};',

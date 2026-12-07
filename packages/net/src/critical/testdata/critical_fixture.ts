@@ -12,7 +12,7 @@
  */
 
 import { LAYOUT_CELL } from "@toyart/core";
-import { encodeMessage } from "../../generated/protocol.g.ts";
+import { encodeMessage } from "../../generated/protocol_codec.g.ts";
 import type { CriticalData } from "../../generated/protocol.g.ts";
 import {
   criticalOutput,

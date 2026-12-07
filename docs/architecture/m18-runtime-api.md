@@ -289,6 +289,24 @@ earlier milestones did. The bundle baselines of §15.3 are re-accepted once at t
   client, replication and the protocol codecs, which only a Room join needs, are about 240 kB
   minified of the eager chunks), so the cap stays at 80 kB and `check:bundle` fails until that
   refactor lands.
+- Implementation note (bundle): §2.3, §15.3. That refactor landed for its largest part, the
+  message codec, and `check:bundle` passes at the 80 kB cap: the eager chunks grew +77.9 kB gzip
+  since M05 for the sandbox and +75.5 kB for the demo (from +93.2 kB and +90.8 kB). The protocol
+  codegen writes the engine protocol as two modules: `protocol.g.ts` keeps the types, enums,
+  `PROTOCOL_VERSION`, `PROTOCOL_SCHEMA_HASH`, `MessageId`, `messageDirection` and the built-in
+  descriptors with the payload codecs they need (Games use these before any Room);
+  `protocol_codec.g.ts` holds `encodeMessage`, `decodeMessage`, the JSON debug codec and the
+  validators of every struct and message (about 126 kB minified that were eager). The realtime
+  transport loads it with `import()` (`realtime/protocol_codec_loader.ts`) when the first socket
+  is created: it holds back `onOpen`, so `Hello` waits for the codec, and decodes frames that
+  arrived before it afterwards; a failed load closes the attempt like a failed socket (TAE8101,
+  code 1006) and the reconnect path loads again. `@toyart/net` still exports the four codec
+  functions; `toyartVite()` gains the build-only plugin `toyart-lazy-codec`, which marks the
+  codec module free of side effects, because Rolldown otherwise places a module that an eager
+  module re-exports in the eager chunks even when no eager code uses it. Offline Games never
+  load the codec. The rest of the net client and replication stay eager: `createGame` builds the
+  replication Plugin before the Simulation exists, and moving it is no longer needed for the cap.
+  The M18 code that runs before the first Frame stays as measured above.
 
 ---
 

@@ -52,9 +52,17 @@ export type {
 } from "./src/projects/project_assets.ts";
 export { netErrors } from "./src/net_errors.ts";
 
-// Generated wire protocol (M09 §3.2): types, MessageId, encode/decode, the JSON debug codec,
-// PROTOCOL_VERSION, PROTOCOL_SCHEMA_HASH and messageDirection.
+// Generated wire protocol (M09 §3.2): types, MessageId, PROTOCOL_VERSION, PROTOCOL_SCHEMA_HASH,
+// messageDirection, and the binary and JSON debug codecs. The codecs are a module of their own
+// that the realtime transport loads with import() once a socket opens; toyartVite() keeps this
+// re-export from pulling it into a Game's eager chunks (M18 §2.3).
 export * from "./src/generated/protocol.g.ts";
+export {
+  decodeMessage,
+  decodeMessageJson,
+  encodeMessage,
+  encodeMessageJson,
+} from "./src/generated/protocol_codec.g.ts";
 
 // Wire codec (M09 §4.1).
 export { MessagePackWriter } from "./src/wire/msgpack_writer.ts";

@@ -1,12 +1,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { captureLogs, type ToyArtError } from "@toyart/core";
-import {
-  decodeMessage,
-  decodeMessageJson,
-  encodeMessage,
-  type OwnedEntityState,
-  type OwnedUpdate,
-} from "../generated/protocol.g.ts";
+import { type OwnedEntityState, type OwnedUpdate } from "../generated/protocol.g.ts";
+import { decodeMessage, decodeMessageJson, encodeMessage } from "../generated/protocol_codec.g.ts";
 import { createFakeRealtimeRig } from "../testing/fake_realtime_rig.ts";
 import { BACKPRESSURE_BYTES, utf8Length } from "./transport.ts";
 

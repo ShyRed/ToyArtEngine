@@ -9,14 +9,16 @@
 
 import {
   type ChunkWant,
-  decodeMessage,
-  encodeMessage,
   PROTOCOL_SCHEMA_HASH,
   PROTOCOL_VERSION,
   type ProtocolMessage,
   type ProtocolMessageType,
   type ToServerMessage,
 } from "../../../packages/net/src/generated/protocol.g.ts";
+import {
+  decodeMessage,
+  encodeMessage,
+} from "../../../packages/net/src/generated/protocol_codec.g.ts";
 import { realtimeUrl } from "../../../tools/server/realtime_smoke.ts";
 
 type DataOf<T extends ProtocolMessageType> = Extract<ProtocolMessage, { type: T }>["data"];

@@ -11,7 +11,7 @@ import type { Page } from "playwright";
 import {
   decodeMessage,
   decodeMessageJson,
-} from "../../../packages/net/src/generated/protocol.g.ts";
+} from "../../../packages/net/src/generated/protocol_codec.g.ts";
 
 /** A decoded protocol message of a realtime socket. */
 export type RealtimeMessage = ReturnType<typeof decodeMessage>;

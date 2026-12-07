@@ -31,7 +31,8 @@ export const DEFAULT_CONTENT_FOLDER = "content";
  * Every Vite plugin a Game needs, in order: Deno resolution (`@deno/vite-plugin`, with POSIX
  * paths on Windows), the content plugin (M04), the no-Game-server plugin (M06), the Project
  * Definition hot update (M08 §18, dev server only), the pre-bundle of lazy dependencies (dev server
- * only), the module worker bundling (M11) and, with `editor: true`, the editor build flag.
+ * only), the module worker bundling (M11), the lazy message codec (M18 §2.3, builds only) and, with
+ * `editor: true`, the editor build flag.
  *
  * A Game's `vite.config.ts` imports it from `@toyart/engine/vite` and passes the list as is:
  * `defineConfig({ plugins: toyartVite() })`.
@@ -50,6 +51,8 @@ export function toyartVite(options: ToyartViteOptions = {}): Plugin[] {
     toyartPrebundlePlugin(),
     // Module workers (the Generation Pool, M11 §7) are bundled with Deno resolution too.
     toyartWorkerPlugin(),
+    // Builds: the realtime message codec stays in its lazy chunk (M18 §2.3).
+    toyartLazyCodecPlugin(),
     ...(options.editor === true ? [toyartEditorBuildPlugin()] : []),
   ];
 }
@@ -103,6 +106,34 @@ export function toyartWorkerPlugin(): Plugin {
   return {
     name: "toyart-worker",
     config: () => ({ worker: { format: "es", plugins: () => withPosixPaths(deno()) } }),
+  };
+}
+
+/**
+ * Path ends of the modules {@link toyartLazyCodecPlugin} marks free of side effects: the generated
+ * realtime message codec of `@toyart/net`.
+ */
+export const SIDE_EFFECT_FREE_MODULES: readonly string[] = [
+  "/net/src/generated/protocol_codec.g.ts",
+];
+
+/**
+ * Builds only (M18 §2.3): marks {@link SIDE_EFFECT_FREE_MODULES} as free of side effects. The
+ * realtime transport loads the message codec with `import()` once a socket opens, and
+ * `@toyart/net`'s `mod.ts` re-exports it for Games and tools that encode messages themselves.
+ * Rolldown places a module that any eager module imports statically, even only to re-export it, in
+ * the eager chunks; a side-effect-free module whose exports no eager code uses is not, so the
+ * codec (about 28 kB gzip) stays in its own chunk until a Room is joined.
+ */
+export function toyartLazyCodecPlugin(): Plugin {
+  return {
+    name: "toyart-lazy-codec",
+    apply: "build",
+    transform(code, id) {
+      const path = id.replaceAll("\\", "/").split("?")[0];
+      if (!SIDE_EFFECT_FREE_MODULES.some((end) => path.endsWith(end))) return null;
+      return { code, map: null, moduleSideEffects: false };
+    },
   };
 }
 

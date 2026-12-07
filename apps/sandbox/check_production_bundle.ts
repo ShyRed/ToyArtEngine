@@ -328,6 +328,17 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * Screens moved behind `import()` (`connection_screen_views.ts`, loaded when the Room leaves
  * `offline`). The rest of the moves §2.3 lists (the automation members, net code used only after a
  * Room join) change synchronous APIs or `@toyart/net` itself and are left for a later milestone.
+ * M18 kept it at 80 kB (M18 contract §2.3), measured at 77.9 kB growth for the sandbox and 75.5 kB
+ * for the demo (93.2 kB and 90.8 kB after merging its streams). M18's eager part is about 10.5 kB
+ * gzip (settings v4 appliers, the `game.platform`, `game.frameRate`, `game.profiler` and
+ * `game.targetAssist` facades with their Systems, the touch glue, the theme's accessibility knobs,
+ * the Simulation profiler rings, the device loss coordinator and the flash limiter). It fits
+ * because the realtime message codec left the eager chunks: the codegen writes it into its own
+ * module (`protocol_codec.g.ts`: the binary and JSON debug codecs and validators of every message,
+ * about 16 kB gzip of eager growth), the transport loads it with `import()` when a socket opens,
+ * and `toyartVite()` marks it free of side effects so `@toyart/net`'s re-export does not make it
+ * eager. `protocol.g.ts` keeps the types, constants and the built-in descriptors with their payload
+ * codecs.
  */
 export const ENTRY_GROWTH_CAP_BYTES = 80_000;
 

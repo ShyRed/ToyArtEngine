@@ -8,15 +8,17 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError } from "@toyart/core";
 import { MessagePackWriter } from "../wire/msgpack_writer.ts";
 import {
-  decodeMessage,
-  decodeMessageJson,
-  encodeMessage,
-  encodeMessageJson,
   messageDirection,
   MessageId,
   PROTOCOL_VERSION,
   type ProtocolMessage,
 } from "./protocol.g.ts";
+import {
+  decodeMessage,
+  decodeMessageJson,
+  encodeMessage,
+  encodeMessageJson,
+} from "./protocol_codec.g.ts";
 
 interface FixtureCase {
   readonly name: string;
