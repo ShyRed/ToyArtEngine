@@ -8,7 +8,7 @@
     "mesh": 1,
     "transform": 1
   },
-  "doc": "A wooden barrel Players build in Build Mode (3 wood in a Room, Server/Rules/ToyGameRules.cs): a cylinder that collides as a cylinder of the same size. The root is the bottom centre (Build Mode puts it on the ground): mesh and collider sit 0.45 m above it.",
+  "doc": "A wooden barrel Players build in Build Mode (3 wood in a Room, set in the rules under Server/Rules/): a cylinder that collides as a cylinder of the same size. The root is the bottom centre (Build Mode puts it on the ground): mesh and collider sit 0.45 m above it.",
   "entities": [
     {
       "id": "root",

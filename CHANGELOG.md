@@ -57,3 +57,6 @@ practice tag is `v0.1.0-preview.1`.
 - **Docker and deployment (M17):** a `Dockerfile` and `.dockerignore` in every generated Game (ADR
   0114), and deployment guides in `docs/deploy/`.
 - **Changelog (M17):** this changelog and the upgrade pages in `docs/upgrading/`.
+- **Quiet Native AOT publish:** `ToyArtEngine.Protocol` silences MessagePack's two summary
+  trim and AOT warnings (IL2104, IL3053), which the protocol cannot reach, in every Game that
+  references it; every other library a Game adds still warns in detail.

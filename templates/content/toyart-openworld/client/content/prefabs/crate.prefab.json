@@ -8,7 +8,7 @@
     "mesh": 1,
     "transform": 1
   },
-  "doc": "A wooden crate Players build in Build Mode (2 wood in a Room, Server/Rules/ToyGameRules.cs): a rounded box that collides as a box of the same size. The root is the bottom centre (Build Mode puts it on the ground): mesh and collider sit 0.4 m above it.",
+  "doc": "A wooden crate Players build in Build Mode (2 wood in a Room, set in the rules under Server/Rules/): a rounded box that collides as a box of the same size. The root is the bottom centre (Build Mode puts it on the ground): mesh and collider sit 0.4 m above it.",
   "entities": [
     {
       "id": "root",

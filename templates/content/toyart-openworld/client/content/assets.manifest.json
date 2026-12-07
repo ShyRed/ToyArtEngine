@@ -24,8 +24,8 @@
       "type": "prefab",
       "deps": [],
       "file": "prefabs/barrel.prefab.json",
-      "hash": "sha256-67e197ab21b6ab0a0523ad76a5ee8ec7a5a30558c1fa3832e9b75bc98344aef9",
-      "size": 1165
+      "hash": "sha256-0e5d809b6c1a44ce1434cfc1c26d0eb40733550a4191950ededd961eb7881c26",
+      "size": 1173
     },
     "prefab.bell": {
       "type": "prefab",
@@ -38,8 +38,8 @@
       "type": "prefab",
       "deps": [],
       "file": "prefabs/crate.prefab.json",
-      "hash": "sha256-5bb0a1d69491c36411ea9aa7e89d422c63f6bd6c2feda26652b440cecff9198f",
-      "size": 1203
+      "hash": "sha256-f219627438888b65444cff71065de1d43b0bc924a0eb5bd7dc80fcf8393bef5c",
+      "size": 1211
     },
     "prefab.wood": {
       "type": "prefab",

@@ -27,6 +27,15 @@ C# side of the ToyArtEngine realtime wire protocol (M09 contract §3–§6, ADR 
 - Encoding is MessagePack-CSharp v3 with its source generator (`ProtocolResolver`), so the
   formatters exist at compile time and the assembly is Native AOT compatible
   (`IsAotCompatible=true`). The codec never uses the dynamic resolvers.
+- `buildTransitive/ToyArtEngine.Protocol.targets` goes into every project that references the
+  package, Game servers through `ToyArtEngine.Server`. On a Native AOT (or trimmed) publish it
+  silences MessagePack's summary warnings IL2104 and IL3053: the two findings behind them
+  (`MessagePackSerializerOptions.LoadType` for typeless data, `ObjectFallbackEqualityComparer`
+  for object-keyed maps) are never reached by the protocol. Only MessagePack keeps the summary
+  form; every other assembly switches to detailed warnings (`TrimmerSingleWarn` false unless it
+  chose otherwise), so a library a Game adds still reports each problem by its own code. The
+  DevHost imports the same file from source, and `template:smoke` publishes with IL2104 and
+  IL3053 as errors.
 - `Quantization.cs` (hand-written): positions as Chunk Key + millimetres, smallest-three rotations,
   velocities in mm/s, bit-identical to `packages/net/src/replication/quantize.ts`
   (shared vectors `schemas/fixtures/net-quantization.json`).

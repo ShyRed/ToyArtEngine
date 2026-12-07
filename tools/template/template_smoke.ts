@@ -547,6 +547,9 @@ async function publish(context: SmokeContext): Promise<void> {
     rid,
     "-o",
     context.publish,
+    // MessagePack's summary trim and AOT warnings are silenced by ToyArtEngine.Protocol's
+    // buildTransitive targets; if they come back, the publish fails here (%3B is MSBuild's ";").
+    "-p:WarningsAsErrors=IL2104%3BIL3053",
   ], { cwd: context.game, env: context.env });
 }
 

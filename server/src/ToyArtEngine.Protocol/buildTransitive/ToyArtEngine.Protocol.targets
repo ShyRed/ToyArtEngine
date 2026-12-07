@@ -1,0 +1,34 @@
+<Project>
+
+  <!--
+    Native AOT publish of a project that uses ToyArtEngine.Protocol (every Game server, through
+    ToyArtEngine.Server). Imported from this package's buildTransitive folder; the DevHost imports
+    the file directly.
+
+    MessagePack 3.1.12 reports its trim and AOT findings as one summary warning per assembly
+    (IL2104, IL3053). The generated codec calls its formatters directly with its own resolver
+    (M09 contract, implementation note in section 4), so the reflection-based resolvers are never
+    reached; the two findings left are inside MessagePack (MessagePackSerializerOptions.LoadType for
+    typeless data, ObjectFallbackEqualityComparer for object-keyed maps), and the protocol uses
+    neither.
+
+    Those summary codes are silenced, and only MessagePack keeps reporting in summary form: every
+    other assembly switches to detailed warnings, so a library a Game adds still warns about each
+    trim or AOT problem by its own code. An assembly that already chose TrimmerSingleWarn keeps its
+    choice.
+  -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);IL2104;IL3053</NoWarn>
+  </PropertyGroup>
+
+  <Target Name="_ToyArtSummaryWarningsOnlyForMessagePack"
+          AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(PublishAot)' == 'true' or '$(PublishTrimmed)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.Extension)' == '.dll' and '%(ResolvedFileToPublish.Filename)' != 'MessagePack' and '%(ResolvedFileToPublish.TrimmerSingleWarn)' == ''">
+        <TrimmerSingleWarn>false</TrimmerSingleWarn>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -10,16 +10,6 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- Not a NuGet package; stay quiet when `dotnet pack` runs on the whole solution. -->
     <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
-    <!--
-      Native AOT: MessagePack 3.1.12 reports its trim and AOT warnings as one summary per assembly
-      (IL2104, IL3053), which warnings-as-errors would fail. The generated codec calls its formatters
-      directly with its own resolver (M09 contract, implementation note in section 4), so the
-      reflection-based resolvers are unreachable; the two warnings left are inside MessagePack
-      (MessagePackSerializerOptions.LoadType for typeless data, ObjectFallbackEqualityComparer for
-      object-keyed maps) and the protocol reaches neither. Our own assemblies stay checked by the
-      trim and AOT analyzers at build time (IsAotCompatible).
-    -->
-    <NoWarn>$(NoWarn);IL2104;IL3053</NoWarn>
   </PropertyGroup>
 
   <!--
@@ -40,5 +30,11 @@
   </ItemGroup>
 
   <Import Project="../../src/ToyArtEngine.Client/buildTransitive/ToyArtEngine.Client.targets" />
+
+  <!--
+    Native AOT warnings of MessagePack, the same way every Game gets them from the ToyArtEngine.Protocol
+    package: only its summary is silenced, every other assembly warns in detail.
+  -->
+  <Import Project="../../src/ToyArtEngine.Protocol/buildTransitive/ToyArtEngine.Protocol.targets" />
 
 </Project>

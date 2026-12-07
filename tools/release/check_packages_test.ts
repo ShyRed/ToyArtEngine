@@ -14,6 +14,7 @@ import {
   packageInfoFromNuspec,
   packageSetProblems,
   parseCheckPackagesArguments,
+  RELEASE_BUILD_FILES,
   RELEASE_PACKAGE_IDS,
 } from "./check_packages.ts";
 import { buildTestZip } from "./zip_test_support.ts";
@@ -36,6 +37,7 @@ function info(id: string, version = "0.1.0", overrides: Partial<PackageInfo> = {
     ...packageInfoFromNuspec(`${id}.${version}.nupkg`, nuspec(id, version), [
       `${id}.nuspec`,
       "README.md",
+      ...(RELEASE_BUILD_FILES[id] ?? []),
     ]),
     ...overrides,
   };
@@ -98,6 +100,17 @@ Deno.test("packageSetProblems reports license, readme, file name and nuspec prob
   assertStringIncludes(check({ id: null }), "the nuspec has no id or version");
 });
 
+Deno.test("packageSetProblems reports a missing buildTransitive targets file", () => {
+  const packages = RELEASE.map((pkg) =>
+    pkg.id === "ToyArtEngine.Protocol"
+      ? { ...pkg, entries: pkg.entries.filter((entry) => !entry.startsWith("buildTransitive/")) }
+      : pkg
+  );
+  assertEquals(packageSetProblems(packages, null), [
+    "ToyArtEngine.Protocol.0.1.0.nupkg: buildTransitive/ToyArtEngine.Protocol.targets is not in the package",
+  ]);
+});
+
 Deno.test("checkPackages reads a folder of .nupkg files and throws TAE9714", async () => {
   const dir = await Deno.makeTempDir({ prefix: "toyart-check-packages-" });
   try {
@@ -105,6 +118,7 @@ Deno.test("checkPackages reads a folder of .nupkg files and throws TAE9714", asy
       const zip = await buildTestZip([
         { name: `${id}.nuspec`, text: nuspec(id, "0.2.0-preview.1"), deflate: true },
         { name: "README.md", text: `# ${id}` },
+        ...(RELEASE_BUILD_FILES[id] ?? []).map((name) => ({ name, text: "<Project />" })),
       ]);
       await Deno.writeFile(`${dir}/${id}.0.2.0-preview.1.nupkg`, zip);
     }
