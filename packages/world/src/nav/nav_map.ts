@@ -121,10 +121,17 @@ class GridNavMap implements NavMapInternal {
   }
 }
 
-/** Index of the cell under (x, z) in `grid`, or -1 outside it. Cells own their −x/−z edges. */
+/**
+ * Index of the cell under (x, z) in `grid`, or -1 outside it (or at or past its
+ * {@link WalkableGrid.extent}). Cells own their −x/−z edges.
+ */
 export function cellIndexIn(grid: WalkableGrid, x: number, z: number): number {
-  const column = Math.floor((x - grid.originX) / grid.cellSize);
-  const row = Math.floor((z - grid.originZ) / grid.cellSize);
+  const localX = x - grid.originX;
+  const localZ = z - grid.originZ;
+  const extent = grid.extent;
+  if (extent !== undefined && (localX >= extent || localZ >= extent)) return -1;
+  const column = Math.floor(localX / grid.cellSize);
+  const row = Math.floor(localZ / grid.cellSize);
   if (column < 0 || row < 0 || column >= grid.width || row >= grid.depth) return -1;
   return row * grid.width + column;
 }
@@ -134,11 +141,12 @@ function checkGrid(key: string, grid: WalkableGrid): void {
   const valid = Number.isFinite(grid.cellSize) && grid.cellSize > 0 &&
     Number.isInteger(grid.width) && grid.width >= 1 && Number.isInteger(grid.depth) &&
     grid.depth >= 1 && Number.isFinite(grid.originX) && Number.isFinite(grid.originZ) &&
-    grid.cells instanceof Uint8Array && grid.cells.length === grid.width * grid.depth;
+    grid.cells instanceof Uint8Array && grid.cells.length === grid.width * grid.depth &&
+    (grid.extent === undefined || (Number.isFinite(grid.extent) && grid.extent > 0));
   if (!valid) {
     throw navErrors.navGridMismatch({
       problem:
-        `grid "${key}" needs a positive cell size, a finite origin, integer width and depth and width × depth cells`,
+        `grid "${key}" needs a positive cell size, a finite origin, integer width and depth, width × depth cells and a positive extent when set`,
     });
   }
 }

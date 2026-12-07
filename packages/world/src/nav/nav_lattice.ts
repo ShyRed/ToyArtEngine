@@ -1,7 +1,10 @@
 /**
  * The cell lattice one path search runs on (M16 contract §10.2): integer cell coordinates anchored
  * at the grid under the start, so every grid of the map (they share one cell size) is read at the
- * same cell centres. Chunk grids sit on multiples of the cell size, so their cells line up exactly.
+ * same cell centres. When the cell size divides the Chunk size (64 m, e.g. the default 500 mm), Chunk
+ * grids line up exactly. Otherwise each Chunk grid answers only up to its `extent` (the Chunk edge),
+ * and a lattice centre in a neighbouring Chunk reads that Chunk's cell under it, up to one cell
+ * size off the neighbour's own centres.
  *
  * Internal to the nav code.
  *

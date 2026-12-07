@@ -8,7 +8,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError } from "@toyart/core";
 import { createNavMap } from "./nav_map.ts";
-import { createWalkableGrid } from "./walkable_grid.ts";
+import { createWalkableGrid, walkableGridFromCritical } from "./walkable_grid.ts";
 
 Deno.test("isWalkable reads the grid under a point and is false outside every grid", () => {
   const map = createNavMap();
@@ -83,4 +83,29 @@ Deno.test("grids of one map share a cell size (TAE7601); an emptied map takes a 
     cells: new Uint8Array(3),
   };
   assert(isToyArtError(assertThrows(() => map.add("d", broken)), "TAE7601"));
+});
+
+/**
+ * Walkable Data of a 300 mm Chunk grid (214 cells per side, 64.2 m): every cell walkable except the
+ * overhanging last column, which the server reads past the Chunk edge as blocked layout.
+ */
+function chunkData300(): { cellSizeMm: number; width: number; depth: number; cells: Uint8Array } {
+  const width = Math.ceil(64000 / 300);
+  const cells = new Uint8Array(width * width).fill(1);
+  for (let row = 0; row < width; row++) cells[row * width + width - 1] = 0;
+  return { cellSizeMm: 300, width, depth: width, cells };
+}
+
+Deno.test("an overhanging Chunk grid column never shadows the next Chunk's cells", () => {
+  const map = createNavMap();
+  map.add("0,0", walkableGridFromCritical(chunkData300(), { x: 0, z: 0 }));
+  map.add("1,0", walkableGridFromCritical(chunkData300(), { x: 1, z: 0 }));
+  map.add("0,1", walkableGridFromCritical(chunkData300(), { x: 0, z: 1 }));
+  // x in [64, 64.2) is inside Chunk (0,0)'s blocked overhang and Chunk (1,0)'s first cell.
+  assert(map.isWalkable(64.1, 10));
+  assert(map.isWalkable(10, 64.1));
+  // Chunk (0,0)'s own last full cell still answers.
+  assert(map.isWalkable(63.7, 10));
+  // Past every Chunk's extent: outside the map.
+  assertEquals(map.isWalkable(128.1, 10), false);
 });
