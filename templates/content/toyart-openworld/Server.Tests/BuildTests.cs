@@ -20,7 +20,7 @@ public sealed class BuildTests
         Meadow.WaitForTheCamp(fixture);
         await Meadow.GatherWoodAsync(fixture, ada, 2);
 
-        var built = await fixture.CallAsync(ada, EngineActions.BuildPlace, PlaceNextTo(ada, ToyGameRules.Crate.Prefab));
+        var built = await Meadow.BuildAsync(fixture, ada, PlaceNextTo(ada, ToyGameRules.Crate.Prefab));
 
         Assert.Equal(ToyArtErrorCodes.EditNotAllowed, built.Error?.Code);
         Assert.Equal(2, ada.Player.Inventory.Count(ToyGameRules.Wood));
@@ -34,8 +34,8 @@ public sealed class BuildTests
         Meadow.WaitForTheCamp(fixture);
         await Meadow.GatherWoodAsync(fixture, ada, 4);
 
-        var crate = await fixture.CallAsync(ada, EngineActions.BuildPlace, PlaceNextTo(ada, ToyGameRules.Crate.Prefab));
-        var barrel = await fixture.CallAsync(ada, EngineActions.BuildPlace, PlaceNextTo(ada, ToyGameRules.Barrel.Prefab));
+        var crate = await Meadow.BuildAsync(fixture, ada, PlaceNextTo(ada, ToyGameRules.Crate.Prefab));
+        var barrel = await Meadow.BuildAsync(fixture, ada, PlaceNextTo(ada, ToyGameRules.Barrel.Prefab));
 
         Assert.True(crate.Ok, crate.Error?.Code);
         Assert.NotEmpty(crate.Result!.StableId); // The crate's Edit Layer op, kept with the Game World.
