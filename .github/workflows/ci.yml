@@ -23,8 +23,7 @@
 #   bench   - QA-08, PERF-11 (M18 §15.1): deno task bench:check --artifact (TS benches with the
 #             calibration bench, the server benches through .NET); uploads bench-results, the
 #             artifact `deno task bench:accept` takes baselines from
-#   soak-smoke - QA-07 (M18 §16.4): 64 Soak Bots for 2 minutes against the DevHost; the 30-minute
-#             soak and memory sessions run in .github/workflows/nightly.yml
+#   soak-smoke - QA-07 (M18 §16.4): 64 Soak Bots for 2 minutes against the DevHost (ADR 0122)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
 #             and check that they are one lockstep set (tools/release/check_packages.ts, M17 §12.1)
 #             The e2e shards `server` (M06 §16.3), `editor-server` (M08 §21.3), `rooms` (M09 §15.3)

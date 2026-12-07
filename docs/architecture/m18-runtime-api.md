@@ -22,7 +22,7 @@ in Local Settings and loaded lazily (ADR 0120). Accessibility settings (text sca
 high contrast, reduced motion, reduced flashing, assists) drive ui, render, input and physics knobs
 directly; colour vision uses Style Layers because it changes palette colours (ADR 0121); every
 full-screen flash is limited to three per second (ADR 0123). Headless bots soak a 64-Player Open
-World; the 30-minute soak runs nightly (ADR 0122). E2E runs on Chromium, Firefox, WebKit, forced
+World for 2 minutes in CI (ADR 0122). E2E runs on Chromium, Firefox, WebKit, forced
 WebGL2 and mobile emulation.
 
 How to read the signatures (same rules as M06–M17):
@@ -84,7 +84,7 @@ How to read the signatures (same rules as M06–M17):
 | Reduced motion          | The existing layer plus renderer knobs: tilt-shift and stage blur × 0.5, camera follow lag × 0.5; shake 0, motion (squash, bob) × 0.5 as before.                                                                                                                                                                                             |
 | Flashes                 | `renderer.flash()` is the one way to flash the whole screen; a limiter allows at most **3 onsets per second**; a luminance guard in every post graph damps any other full-screen brightness onset beyond that rate (VFX included). `reduceFlashing` halves flash intensity and bloom. ADR 0123.                                              |
 | Assists                 | `holdToToggle` (for the Game's `input.toggleActions`), `gameSpeed` 50–100 % (offline only), `jumpAssist` (coyote time × 2, jump buffer × 1.5), `aimAssist` (target assist on every device).                                                                                                                                                  |
-| Soak                    | `deno task soak`: protocol-level headless bots (default 64) on one Open World with simulated latency and jitter; samples the server through the Admin API; checks tick time, downstream per client, memory growth, desync and disconnects. PR CI: 64 bots for 2 min; nightly workflow: 30 min. ADR 0122.                                     |
+| Soak                    | `deno task soak`: protocol-level headless bots (default 64) on one Open World with simulated latency and jitter; samples the server through the Admin API; checks tick time, downstream per client, memory growth, desync and disconnects. PR CI: 64 bots for 2 min. ADR 0122.                                                               |
 | Cross-browser           | New e2e shards `firefox`, `webkit` and `webgl2` run `crossbrowser.e2e.ts`; `mobile` runs `mobile.e2e.ts` with 390 × 844, touch and a 4× CPU throttle; `load_budget.e2e.ts` throttles to 20 Mbit/s; `frame_budget.e2e.ts` checks draw calls and triangles.                                                                                    |
 | Open World on `low`     | `QualitySettings.openWorldRings` `low` { render 2, lowDetail 4 } (TUNED); other levels keep M13's 3 / 6.                                                                                                                                                                                                                                     |
 | Eager bundle            | The eager growth cap stays **80 kB** if possible and may rise to at most **84 kB** after the lazy splits of §2.3, with the measured reason recorded in `check_production_bundle.ts`.                                                                                                                                                         |
@@ -129,8 +129,8 @@ How to read the signatures (same rules as M06–M17):
 - **Touch controls drawn in the canvas.** UI is HTML in Overlay Slots (AGENTS.md).
 - **Colour-vision filters over the whole frame (daltonization).** They shift every colour and
   fight the art style; only the signal colours change (ADR 0121).
-- **A 30-minute soak in pull-request CI.** It cannot fit the 10-minute job rule; PRs run 2
-  minutes, the nightly workflow runs 30 (ADR 0122).
+- **A 30-minute soak (nightly or in CI).** A CI job cannot fit the 10-minute job rule and a
+  nightly workflow reports only after the merge; PRs run 2 minutes (ADR 0122).
 - **Reloading the page after a device loss.** Loses unsaved state and the Room seat (ADR 0118).
 
 ---
@@ -152,11 +152,9 @@ How to read the signatures (same rules as M06–M17):
   ships has a second cue (shape, icon, pattern or text); `docs/accessibility.md` lists them and a
   test keeps the list in sync with the signal slots.
 - **I6 Budgets are checked, not hoped for.** Every PERF number in `docs/features.md` has a check:
-  CI (bundles, benchmarks, draw calls, triangles, load, short soak, short memory session), the
-  nightly workflow (30-minute soak and memory session) or the reference-machine probe whose
-  result is recorded on the milestone page.
-- **I7 Every job in `ci.yml` stays at 10 minutes or less.** The nightly workflow is the one
-  exception (ADR 0122): its jobs set `timeout-minutes: 45`.
+  CI (bundles, benchmarks, draw calls, triangles, load, the 2-minute soak, the 2-minute memory
+  sessions) or the reference-machine probe whose result is recorded on the milestone page.
+- **I7 Every job in `ci.yml` stays at 10 minutes or less.**
 - **I8 No reload for recoverable faults.** A device loss and a Quality switch keep the World,
   the Room connection and the UI.
 
@@ -242,7 +240,6 @@ apps/sandbox/e2e/           e2e_browser.ts (launch by TOYART_E2E_BROWSER), cross
 apps/sandbox/perf/          fps_probe.ts: --url, --mobile, --bots; sim/render/GPU columns
 apps/sandbox/src/levels/    flashTest (code Level, automation builds only)
 .github/workflows/ci.yml    new shards and the bench + soak-smoke jobs
-.github/workflows/nightly.yml  NEW: soak-30 and memory-30
 docs/performance.md, docs/mobile.md, docs/accessibility.md   NEW guides
 ```
 
@@ -508,10 +505,10 @@ export function readBudgets(path?: string): Promise<PerfBudgets>;
 | PERF-01 fps, simulation, render CPU      | `deno task probe:fps` on the reference machine (headed, real GPU): sandbox reference Levels and every Starter Template through `--url` (§4.4); recorded on the milestone page (VERIFIED) |
 | PERF-01 mobile 30 fps                    | `probe:fps --mobile` (390 × 844, 4× CPU throttle, `low`) as the CI-free proxy; the reference phone in the manual release checklist (`docs/performance.md`)                               |
 | PERF-01 draw calls, triangles            | `frame_budget.e2e.ts` (CI): every sandbox reference Level and the three starter-like sandbox Levels at `high` and `low` stay within the limits (`renderer.stats`)                        |
-| PERF-02 heap                             | `memory.e2e.ts` (CI, 3 min, desktop + mobile emulation) and the nightly `memory-30` job (30 min Open World with bots)                                                                    |
+| PERF-02 heap                             | `memory.e2e.ts` (CI shards `memory-*`, 3 min, desktop + mobile emulation, Open World with bots)                                                                                          |
 | PERF-03 core size                        | `perf:check` (CI, after `build`)                                                                                                                                                         |
 | PERF-03 first playable frame             | `load_budget.e2e.ts` (CI, demo production build, 20 Mbit/s)                                                                                                                              |
-| PERF-04 tick, downstream, Critical chunk | `bench:check` server benches (CI absolute limits), `soak` (CI 2 min, nightly 30 min)                                                                                                     |
+| PERF-04 tick, downstream, Critical chunk | `bench:check` server benches (CI absolute limits), `soak` (CI 2 min, `soak-smoke`)                                                                                                       |
 | PERF-11 regressions                      | `perf:check` (bundles) in `ci:static`; `bench:check` in the `bench` job                                                                                                                  |
 | PERF-12 remote Players                   | `probe:fps --url … --bots 63` on the reference machine (recorded); `frame_budget.e2e.ts` case with 15 Remote Copies at `low`                                                             |
 
@@ -1846,15 +1843,15 @@ failures exit 2 with TAE9721.
 ### 16.4 Where it runs
 
 - `ci.yml` job `soak-smoke` (ubuntu, ≤ 10 min): `deno task soak --bots 64 --minutes 2`.
-- `.github/workflows/nightly.yml` (`schedule: cron "0 3 * * *"` and `workflow_dispatch`; jobs
-  `timeout-minutes: 45`): `soak-30` (`--bots 64 --minutes 30 --browser desktop`) and `memory-30`
-  (`--bots 15 --minutes 30 --browser mobile`); both upload their reports.
-- The first full 30-minute run is done on the reference machine before the PR and recorded on
-  the milestone page (the nightly workflow runs from `main` only after the merge).
+- The e2e shards `memory-desktop` and `memory-mobile` run the 2-minute browser memory sessions
+  (§17).
 
-- Implementation note (q): §16.4, install action. `nightly.yml` runs `soak-30` and `memory-30` as
-  two jobs. The `install-playwright` action's cache key includes its new `browsers` input, so the
-  Firefox and WebKit shards do not restore a Chromium-only cache.
+- Implementation note (q): §16.4, install action. The `install-playwright` action's cache key
+  includes its new `browsers` input, so the Firefox and WebKit shards do not restore a
+  Chromium-only cache.
+- Implementation note (owner): §16.4. The owner dropped the 30-minute runs from M18: there is no
+  nightly workflow and no 30-minute soak or memory session. The 2-minute `soak-smoke` job and the
+  `memory-*` e2e shards are the whole soak (ADR 0122).
 
 ---
 
@@ -1965,17 +1962,17 @@ table and the sections it names) and its catalog entry (`coreErrors`, `renderErr
 
 ### 19.1 Exit criteria → tests
 
-| Exit criterion                                                                                                             | Test                                                                                                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Each starter holds 60 fps on desktop `high` (simulation ≤ 4 ms, render CPU ≤ 6 ms); 30 fps on the reference phone on `low` | `probe:fps --url` per Starter Template on the reference machine (recorded, VERIFIED); `probe:fps --mobile` proxy (recorded); the reference phone in the release checklist (manual, `docs/performance.md`); `frame_budget.e2e.ts` |
-| JS heap ≤ 512 MB / ≤ 256 MB in a 30 min Open World session; first playable frame ≤ 5 s at 20 Mbit/s                        | nightly `soak-30` and `memory-30` (first run recorded); `memory.e2e.ts` (CI, 2 min each); `load_budget.e2e.ts` (CI)                                                                                                              |
-| QA-07: 64 bots for 30 min with latency/loss: tick ≤ 10 ms, ≤ 16 KB/s per client, no memory growth or desync                | `soak` (CI 2 min `soak-smoke`, nightly 30 min; the first 30 min run recorded); `soak_report_test.ts`, `soak_sampler_test.ts`, `bot_paths_test.ts`; xUnit `Diagnostics/RoomTickProfilerTests.cs`                                  |
-| CI fails on a > 10 % regression of any benchmark or bundle size                                                            | `bench_check_test.ts` (calibration, confirmation rerun, absolute limits, missing baselines), `perf_check_test.ts`, `budgets_test.ts`; CI jobs `bench` and `ci:static`                                                            |
-| E2E passes on Chromium, Firefox, WebKit, forced WebGL2 and mobile emulation                                                | shards `firefox`, `webkit`, `webgl2`, `mobile` + the Chromium suite                                                                                                                                                              |
-| A simulated WebGPU device loss restores the scene without a reload                                                         | `device_loss.e2e.ts` (WebGL2 in CI; WebGPU with `TOYART_E2E_WEBGPU=1`, recorded); `renderer_recovery_test.ts` (fake backend: state machine, limits, TAE2018/2019)                                                                |
-| Reduced motion disables shake, lowers squash, tilt-shift and camera lag                                                    | `reduce_motion_test.ts` (engine, extended), `render_accessibility_test.ts` (DoF uniform, spring response), `accessibility.e2e.ts`                                                                                                |
-| Flash limiter caps full-screen flashes at 3/s with a flashing VFX fixture                                                  | `flash_limiter_test.ts`, `flash_guard_test.ts` (pure onset logic), `flash_limiter.e2e.ts` with `flashTest`                                                                                                                       |
-| Text at 200 % reflows without clipping                                                                                     | `accessibility.e2e.ts`, `mobile.e2e.ts`; `text_scale_test.ts` (variables)                                                                                                                                                        |
+| Exit criterion                                                                                                                             | Test                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Each starter holds 60 fps on desktop `high` (simulation ≤ 4 ms, render CPU ≤ 6 ms); 30 fps on the reference phone on `low`                 | `probe:fps --url` per Starter Template on the reference machine (recorded, VERIFIED); `probe:fps --mobile` proxy (recorded); the reference phone in the release checklist (manual, `docs/performance.md`); `frame_budget.e2e.ts` |
+| JS heap ≤ 512 MB / ≤ 256 MB in an Open World session (2-minute `memory-*` shards); first playable frame ≤ 5 s at 20 Mbit/s                 | `memory.e2e.ts` (CI shards `memory-desktop` and `memory-mobile`, 2 min each); `load_budget.e2e.ts` (CI)                                                                                                                          |
+| QA-07: 64 bots with latency/loss, checked by the 2-minute `soak-smoke` job: tick ≤ 10 ms, ≤ 16 KB/s per client, no memory growth or desync | `soak` (CI 2 min `soak-smoke`); `soak_report_test.ts`, `soak_sampler_test.ts`, `bot_paths_test.ts`; xUnit `Diagnostics/RoomTickProfilerTests.cs`                                                                                 |
+| CI fails on a > 10 % regression of any benchmark or bundle size                                                                            | `bench_check_test.ts` (calibration, confirmation rerun, absolute limits, missing baselines), `perf_check_test.ts`, `budgets_test.ts`; CI jobs `bench` and `ci:static`                                                            |
+| E2E passes on Chromium, Firefox, WebKit, forced WebGL2 and mobile emulation                                                                | shards `firefox`, `webkit`, `webgl2`, `mobile` + the Chromium suite                                                                                                                                                              |
+| A simulated WebGPU device loss restores the scene without a reload                                                                         | `device_loss.e2e.ts` (WebGL2 in CI; WebGPU with `TOYART_E2E_WEBGPU=1`, recorded); `renderer_recovery_test.ts` (fake backend: state machine, limits, TAE2018/2019)                                                                |
+| Reduced motion disables shake, lowers squash, tilt-shift and camera lag                                                                    | `reduce_motion_test.ts` (engine, extended), `render_accessibility_test.ts` (DoF uniform, spring response), `accessibility.e2e.ts`                                                                                                |
+| Flash limiter caps full-screen flashes at 3/s with a flashing VFX fixture                                                                  | `flash_limiter_test.ts`, `flash_guard_test.ts` (pure onset logic), `flash_limiter.e2e.ts` with `flashTest`                                                                                                                       |
+| Text at 200 % reflows without clipping                                                                                                     | `accessibility.e2e.ts`, `mobile.e2e.ts`; `text_scale_test.ts` (variables)                                                                                                                                                        |
 
 ### 19.2 Further tests
 
@@ -2012,7 +2009,6 @@ table and the sections it names) and its catalog entry (`coreErrors`, `renderErr
 - `ci.yml`: e2e shards of §17; job `bench` (`bench:check --artifact`, uploads `bench-results`);
   job `soak-smoke`; `perf:check` inside `ci:static`. Every job keeps `timeout-minutes: 10`; a
   new shard that runs over 8 minutes on its first CI run is split.
-- New `nightly.yml` (§16.4).
 
 ---
 
@@ -2029,7 +2025,7 @@ table and the sections it names) and its catalog entry (`coreErrors`, `renderErr
 | I      | `packages/input` (§12, hold-to-toggle), engine `touch/` (lazy glue, tap-to-interact, target assist), kit Interactables tap hook and enemy `assistTarget`, the touch layout Screen                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | A      | `packages/ui` (text scale, high contrast, touch CSS, toast icons), `packages/style` (colour vision), `packages/physics` (assists), engine `settings/` appliers (all of §3), settings Screen rows (§14), Player badge numbers check, `docs/accessibility.md`                                                                                                                                                                                                                                                                                                                                                                                                     |
 | S      | `server/` (§5.4, bench project, admin DTOs), `tools/soak/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Q      | `tools/perf/` (all but the Seed skeleton), `deno.json` tasks of M18 (`bench:check`, `bench:accept`, `bench:server`, `perf:check`, `perf:accept`, `soak`), `apps/sandbox/e2e/` new specs + `e2e_browser.ts`, the `flashTest` Level, `apps/sandbox/perf/`, `.github/` (ci.yml, nightly.yml, install-playwright), `docs/performance.md`                                                                                                                                                                                                                                                                                                                            |
+| Q      | `tools/perf/` (all but the Seed skeleton), `deno.json` tasks of M18 (`bench:check`, `bench:accept`, `bench:server`, `perf:check`, `perf:accept`, `soak`), `apps/sandbox/e2e/` new specs + `e2e_browser.ts`, the `flashTest` Level, `apps/sandbox/perf/`, `.github/` (ci.yml, install-playwright), `docs/performance.md`                                                                                                                                                                                                                                                                                                                                         |
 | E      | After integration: `docs/mobile.md`, package READMEs, `docs/architecture/overview.md`, `CONTEXT.md` (§20.3), `docs/features.md` notes, `docs/art-style/style-system.md` (quality, accessibility layers), `docs/local-coop.md` colour vision note, `templates/README.md` if templates change                                                                                                                                                                                                                                                                                                                                                                     |
 
 Order: Seed; then R ∥ V ∥ C ∥ I ∥ A ∥ S ∥ Q in worktrees on the disjoint folders above (the
@@ -2056,7 +2052,7 @@ changes.
 | 0119 | Adaptive quality: dynamic resolution first, Quality steps second, one step up per Game     |
 | 0120 | Touch Layouts are data per Perspective with Player overrides in Local Settings             |
 | 0121 | Accessibility settings drive engine knobs; colour vision overrides only the signal colours |
-| 0122 | Soak bots are protocol-level clients; the 30-minute soak runs nightly                      |
+| 0122 | Soak bots are protocol-level clients; CI runs a 2-minute soak                              |
 | 0123 | Full-screen flashes are limited by one flash API and a luminance guard                     |
 
 ### 20.3 Terms (`CONTEXT.md`)

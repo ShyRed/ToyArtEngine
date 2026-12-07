@@ -27,7 +27,7 @@ Every limit lives in one file, `tools/perf/budgets.json` (read by `readBudgets` 
 | fps, simulation, render CPU     | `deno task probe:fps` (sandbox cases, `--url` per Starter Template)      | reference machine (recorded)  |
 | mobile 30 fps                   | `probe:fps --mobile`; the reference phone (release checklist below)      | reference machine, manual     |
 | draw calls, triangles           | `frame_budget.e2e.ts`                                                    | CI shard `perf-e2e`           |
-| JS heap, textures               | `memory.e2e.ts` (2 min); nightly `memory-30` (30 min)                    | CI shards `memory-*`, nightly |
+| JS heap, textures               | `memory.e2e.ts` (2 min)                                                  | CI shards `memory-*`          |
 | `core` size, bundle regressions | `deno task perf:check` (after `deno task build`)                         | `ci:static`                   |
 | first playable Frame            | `load_budget.e2e.ts` (demo production build, 20 Mbit/s, 40 ms, no cache) | CI shard `perf-e2e`           |
 | tick, downstream, Critical      | `deno task bench:check` (server benches); `deno task soak`               | CI jobs `bench`, `soak-smoke` |
@@ -124,9 +124,6 @@ disconnects (**TAE9720** on a failed check, **TAE9721** on a failed setup).
 
 - PR CI: job `soak-smoke` (64 bots, 2 minutes) and the `memory-desktop` and `memory-mobile` e2e
   shards (one 2-minute browser session each).
-- Nightly (`.github/workflows/nightly.yml`, 03:00 UTC and on demand): `soak-30` (64 bots,
-  30 minutes, desktop browser) and `memory-30` (15 bots, 30 minutes, mobile browser). Their
-  reports are uploaded as artifacts.
 
 ## E2E coverage
 

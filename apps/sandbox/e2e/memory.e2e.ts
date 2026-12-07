@@ -4,7 +4,7 @@
  * emulation (390 × 844, touch, 4× CPU throttle, `quality=low`). `deno task soak` starts the DevHost
  * itself (so this file is self-served: no preview build) and checks the browser heap against the
  * device class budget and growth beyond 25 % × 1.10 + 16 MB (§16.3); this test runs it and reads
- * its report. The 30-minute sessions run in the nightly workflow (`memory-30`).
+ * its report.
  *
  * `TOYART_E2E_MEMORY_BROWSER=desktop|mobile` runs only that session: CI gives each its own shard
  * (`memory-desktop`, `memory-mobile`), since one soak with a DevHost start, a browser join and the

@@ -486,19 +486,6 @@ Deno.test("M18 §19.3: the bench job uploads bench-results; soak-smoke runs 64 b
   assert(/inputs:\s+browsers:[\s\S]*?default: chromium/.test(action), "browsers input, chromium");
 });
 
-Deno.test("M18 §16.4: the nightly workflow runs soak-30 and memory-30 with 45-minute timeouts", async () => {
-  const nightly = await readWorkflow("nightly.yml");
-  assert(nightly.includes('cron: "0 3 * * *"'), "nightly at 03:00");
-  assert(nightly.includes("workflow_dispatch:"), "on demand");
-  assert(nightly.includes("run: deno task soak --bots 64 --minutes 30 --browser desktop"));
-  assert(nightly.includes("run: deno task soak --bots 15 --minutes 30 --browser mobile"));
-  assert(/\n {2}soak-30:\n/.test(nightly) && /\n {2}memory-30:\n/.test(nightly), "both jobs");
-  const jobs = nightly.match(/^\s+runs-on:/gm)?.length ?? 0;
-  const timeouts = [...nightly.matchAll(/^\s+timeout-minutes: (\d+)$/gm)].map((m) => Number(m[1]));
-  assertEquals(timeouts, Array(jobs).fill(45));
-  assertEquals((nightly.match(/name: \S+-report/g) ?? []).length, 2, "both upload their reports");
-});
-
 Deno.test("M18 §15.3: ci:static runs perf:check right after build and check:bundle", async () => {
   const config = JSON.parse(
     await Deno.readTextFile(new URL("../../../deno.json", import.meta.url)),

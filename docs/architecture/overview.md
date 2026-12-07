@@ -863,8 +863,8 @@ flowchart LR
   more than 10 % ([ADR 0117](../adr/0117-performance-budgets-in-one-file-checked-by-ci.md)).
   `deno task soak` (`tools/soak/`) starts a DevHost, or targets a running server with an Admin API
   Key, and joins protocol-level Soak Bots to one Open World Room; it samples the admin Room detail
-  and status every 10 s. CI runs 2 minutes, `.github/workflows/nightly.yml` 30 minutes
-  ([ADR 0122](../adr/0122-soak-bots-are-protocol-clients-and-run-nightly.md)).
+  and status every 10 s. CI runs it for 2 minutes
+  ([ADR 0122](../adr/0122-soak-bots-are-protocol-clients.md)).
 - **Releases (M17):** pushing a tag `vX.Y.Z[-pre]` runs `.github/workflows/release.yml`: build,
   test and pack the five lockstep packages at that version, smoke-test a generated Game against
   them, publish to the Staging Feed (GitHub Packages), smoke-test again from the feed, then push
