@@ -280,6 +280,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         style: this.style,
         rebuilds: () => this.logBook.codeCount("TAE2013"),
         room: this.room,
+        profiler: this.profiler,
       },
       { visible: this.debug.overlay, bindDebugKeys: this.#resolved.debug },
     );
