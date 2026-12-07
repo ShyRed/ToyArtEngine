@@ -16,6 +16,8 @@ import type { GameBase } from "../../game.ts";
 export interface FakeCall {
   readonly action: string;
   readonly request: unknown;
+  /** The `player` call option (a Local Player slot), when one was given. */
+  readonly player?: number;
 }
 
 /** The fake Game's controls. */
@@ -79,8 +81,17 @@ export function installFakeOnlineGame(world: World, base: GameBase): FakeOnlineG
       },
     },
     call: {
-      value: (action: GameActionDescriptor<unknown, unknown>, request: unknown) => {
-        fake.calls.push({ action: action.name, request });
+      value: (
+        action: GameActionDescriptor<unknown, unknown>,
+        request: unknown,
+        options?: { readonly player?: number },
+      ) => {
+        const player = options?.player;
+        fake.calls.push(
+          player === undefined
+            ? { action: action.name, request }
+            : { action: action.name, request, player },
+        );
         const handler = answers.get(action.name);
         if (handler === undefined) return Promise.reject(new Error(`no answer for ${action.name}`));
         try {

@@ -168,10 +168,71 @@ Deno.test("online: BuildPlace carries millimetres and millidegrees; BuildRemove 
       {
         action: "BuildPlace",
         request: { prefab: "prefab.crate", xMm: 2000, yMm: 250, zMm: 0, yawMdeg: 90000 },
+        player: 0,
       },
-      { action: "BuildRemove", request: { stableId: "built-7" } },
+      { action: "BuildRemove", request: { stableId: "built-7" }, player: 0 },
     ]);
     assertEquals(built(game).length, 0, "online nothing is spawned locally");
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("online: a Build Mode of slot 1 calls for its seat; its terrain edits are refused", async () => {
+  const game = await buildGame();
+  try {
+    const fake = installFakeOnlineGame(game.world, game);
+    fake.setOnline(true);
+    fake.answer("BuildPlace", () => ({ stableId: "built-9" }));
+    fake.answer("BuildRemove", () => ({}));
+    const mode = createBuildMode(game, { slot: 1, palette: [CRATE] });
+    mode.aimAt({ x: 1, y: 0, z: 1 });
+    await mode.place();
+    game.world.spawn({ transform: { position: { x: 1, y: 0, z: 1 } }, uid: { value: "built-9" } });
+    game.world.flush();
+    await mode.remove();
+    assertEquals(fake.calls.map((call) => [call.action, call.player]), [
+      ["BuildPlace", 1],
+      ["BuildRemove", 1],
+    ]);
+    const terrain = createBuildMode(game, {
+      slot: 1,
+      palette: [{ kind: "terrain", mode: "raise", labelKey: "build.raise" }],
+    });
+    terrain.aimAt({ x: 1, y: 0, z: 1 });
+    const error = await assertRejects(() => terrain.place());
+    assertInstanceOf(error, GameActionError);
+    assertEquals(error.gameError.code, "TAE8972");
+    assertEquals(fake.calls.length, 2, "nothing sent for another seat");
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("online: remove targets the nearest build, not a nearer Level Entity or child", async () => {
+  const game = await buildGame();
+  try {
+    const fake = installFakeOnlineGame(game.world, game);
+    fake.setOnline(true);
+    fake.answer("BuildRemove", () => ({}));
+    const world = game.world;
+    world.spawn({ transform: { position: { x: 0, y: 0, z: 0 } }, uid: { value: "level-rock" } });
+    const build = world.spawn({
+      transform: { position: { x: 0.6, y: 0, z: 0 } },
+      uid: { value: "build-3" },
+      editPlaced: {},
+    });
+    world.spawn({
+      transform: { position: { x: 0.1, y: 0, z: 0 } },
+      uid: { value: "build-3/lid" },
+      parent: { entity: build.id },
+      editPlaced: {},
+    } as never);
+    world.flush();
+    const mode = createBuildMode(game, { palette: [CRATE] });
+    mode.aimAt({ x: 0, y: 0, z: 0 });
+    await mode.remove();
+    assertEquals(fake.calls.map((call) => call.request), [{ stableId: "build-3" }]);
   } finally {
     game.stop();
   }

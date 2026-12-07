@@ -151,7 +151,13 @@ export class BuildModeImpl implements BuildMode {
     this.palette = options.palette;
     this.rangeM = options.rangeM ?? BUILD_RANGE_M;
     this.gridM = options.gridM ?? BUILD_GRID_M;
-    this.#context = { game: () => linkedGame(game.world) ?? game, world: game.world, placed: [] };
+    this.#context = {
+      game: () => linkedGame(game.world) ?? game,
+      world: game.world,
+      slot: this.slot,
+      placed: [],
+      built: new Set(),
+    };
   }
 
   get active(): boolean {
