@@ -12,7 +12,7 @@
 
 import { assetTypeOf, isAssetId, type LevelDefinition, type LevelSource } from "@toyart/engine";
 import { helloLevel } from "../hello_level.ts";
-import { flashTestLevel } from "./flash_test.ts";
+import { flashTestLevel } from "./flash_test_level.ts";
 import { platformerCourse } from "./platformer_course.ts";
 import { platformerStorybook } from "./platformer_storybook.ts";
 import { referenceDiorama } from "./reference/reference_diorama.ts";

@@ -9,7 +9,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { captureLogs } from "@toyart/engine";
 import { startSandboxGame } from "../../recordings/make_recordings.ts";
-import { FLASH_TEST_HZ } from "./flash_test.ts";
+import { FLASH_TEST_HZ } from "./flash_test_level.ts";
 import { FLASH_TEST_IN_BUILD, sandboxLevels, sandboxLevelSource } from "./levels_by_name.ts";
 
 Deno.test("flashTest is a sandbox Level outside a plain production build", () => {

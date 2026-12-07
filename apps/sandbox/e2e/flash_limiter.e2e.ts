@@ -1,7 +1,7 @@
 /**
  * A11Y-09 Flash Limiter and Luminance Guard (M18 contract §13.7, §17, ADR 0123) with the sandbox
- * fixture Level `flashTest` (`src/levels/flash_test.ts`: a full-screen white board under a dark
- * cover that leaves the view 10 times per second, plus sparkle bursts). On top, the test calls
+ * fixture Level `flashTest` (`src/levels/flash_test_level.ts`: a full-screen white board under a
+ * dark cover that leaves the view 10 times per second, plus sparkle bursts). On top, the test calls
  * `game.renderer.flash()` 10 times per second from the page for the whole run.
  *
  * Checks over 2 s: the limiter refused flashes (`flashStats.suppressed > 0`) and the guarded output
