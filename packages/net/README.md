@@ -48,7 +48,7 @@ net.dispose();
 | `NetClient.projectAssets(projectId)`     | M08: `list()`, `upload(blob, fileName, assetId?)`, `delete(id)`, `manifest()`, `fetchFile(file)`.           |
 | `netErrors`                              | The error catalog TAE8001–TAE8006.                                                                          |
 | `netInfo`                                | Package info.                                                                                               |
-| generated protocol                       | Message types plus `encodeMessage`/`decodeMessage` (`src/generated/protocol.g.ts`).                         |
+| generated protocol                       | Types in `protocol.g.ts`; codecs in `protocol_codec.g.ts`, loaded by `import()` on connect (M18 §2.3).      |
 
 - **`createNetClient({ serverUrl?, fetch? })`**: `serverUrl` must be an absolute http(s) URL; it
   defaults to `location.origin` and is TAE8006 where there is none (Deno, workers). Nothing is sent
@@ -322,8 +322,9 @@ Realtime tests (M09) run without network permissions:
 
 ## Responsibilities (M09 onward)
 
-- WebSocket client and the generated protocol (`src/generated/protocol.g.ts`, MessagePack, JSON
-  debug mode).
+- WebSocket client and the generated protocol: message types in `src/generated/protocol.g.ts`,
+  the MessagePack and JSON debug codecs in `src/generated/protocol_codec.g.ts`, loaded on demand
+  when a socket opens (`src/realtime/protocol_codec_loader.ts`, M18 §2.3).
 - Replication of ECS component data; clients simulate the entities they own and the server
   sanity-checks.
 - Client-side prediction for owned entities, interpolation for remote ones (server tick 20 Hz).
