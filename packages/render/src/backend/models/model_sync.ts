@@ -224,7 +224,7 @@ export class ModelSync {
     if (state === "loading") return; // a drawn block or model stays until the new value
     if (state === "missing") {
       if (slot.state !== "placeholder") this.#showPlaceholder(slot);
-      if (!slot.reportedMissing) this.#reportMissing(slot);
+      if (!slot.reportedMissing && slot.assetId !== "") this.#reportMissing(slot);
       return;
     }
     const handle = slot.handle!;
@@ -244,7 +244,8 @@ export class ModelSync {
     slot.state = "loading";
     const assets = this.#registry();
     const entry = assets?.entry(assetId);
-    if (assets !== null && (entry === undefined || entry.type === "mesh")) {
+    // "" is the default of a fresh model (no mesh chosen yet): the placeholder shows, nothing loads.
+    if (assets !== null && assetId !== "" && (entry === undefined || entry.type === "mesh")) {
       slot.handle = assets.acquire(assetId);
     }
     const textureEntry = textureId === null ? undefined : assets?.entry(textureId);

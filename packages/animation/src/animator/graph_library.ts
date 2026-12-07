@@ -83,6 +83,8 @@ export class GraphLibrary implements AnimationGraphLibrary {
 
   /** The compiled graph with everything the animator needs (allocation-free once compiled). */
   compiled(id: string): CompiledAnimationGraph | undefined {
+    // "" is the default of a fresh animator (no graph chosen yet): nothing to load or report.
+    if (id === "") return undefined;
     const entry = this.#entries.get(id) ?? this.#start(id);
     const handle = entry.handle;
     if (handle !== null) {

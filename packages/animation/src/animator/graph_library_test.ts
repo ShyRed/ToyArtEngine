@@ -86,6 +86,20 @@ Deno.test("failures carry their cause; a compile error is TAE5009, logged once",
   assertEquals(library.status("anim.nothing"), "failed");
 });
 
+Deno.test("an empty graph id (a freshly added animator) requests and logs nothing", () => {
+  const { sim, assets } = animatorSimulation();
+  const logs = captureLogs();
+  try {
+    const library = sim.world.resource("animationGraphs");
+    assertEquals(library.get(""), undefined);
+    assertEquals(library.status(""), "unrequested");
+    assertEquals(assets.handles.has(""), false);
+    assertEquals(logs.records.map((record) => record.code), []);
+  } finally {
+    logs.dispose();
+  }
+});
+
 Deno.test("without an Asset registry every graph fails with that cause", () => {
   const sim = createSimulation({ plugins: [animationPlugin] });
   const library = graphLibraryOf(sim.world);

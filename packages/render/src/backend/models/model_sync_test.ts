@@ -42,6 +42,19 @@ Deno.test("a missing Asset draws the checker toy block and logs TAE7004 once ove
   }
 });
 
+Deno.test("an empty asset (a freshly added model) draws the block and logs nothing", async () => {
+  const { simulation, sync, run } = await modelSyncSetup();
+  const logs = captureLogs();
+  try {
+    const fresh = simulation.world.spawn({ transform: {}, model: { asset: "" } });
+    for (let i = 0; i < 3; i++) run();
+    assertEquals(sync.models.slotOf(fresh.id)!.state, "placeholder");
+    assertEquals(logs.records.map((record) => record.code), [], 'no TAE7001 or TAE7004 for ""');
+  } finally {
+    logs.dispose();
+  }
+});
+
 Deno.test("a loading Asset draws only its blob shadow from the manifest bounds, then the model", async () => {
   const setup = await modelSyncSetup();
   setup.source.delayMs = 30;
