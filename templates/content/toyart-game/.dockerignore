@@ -1,0 +1,14 @@
+# Kept out of the Docker build context (see Dockerfile): build output, synced engine copies,
+# local databases and data folders, editor and VCS folders, test results.
+**/bin/
+**/obj/
+client/node_modules/
+client/.toyart/
+client/dist/
+**/*.db*
+toyart-data/
+toyart-backups/
+.git/
+.vs/
+.vscode/
+**/TestResults/

@@ -234,12 +234,16 @@
       "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers, a guest sign-in and a quick join of a Room over /ws",
       "command": "deno run --allow-run --allow-net --allow-read --allow-env --allow-write tools/server/aot_smoke.ts"
     },
+    "release:check": {
+      "description": "DIST-11: check CHANGELOG.md ([Unreleased] first, dated versions newest first, every ### Breaking list links an existing docs/upgrading/X.Y.Z.md, TAE9713)",
+      "command": "deno run --allow-read tools/release/changelog.ts --check"
+    },
     "doctor": {
       "description": "DEV-21: check that Deno and the .NET SDK are installed and new enough (TAE9702, TAE9703)",
       "command": "deno run --allow-run --allow-env tools/toolchain/doctor.ts"
     },
     "template:smoke": {
-      "description": "QA-15: pack the engine, generate a Game with dotnet new <template>, build it twice, deno task check, run its tests (dotnet test, deno task test), run it to its first Frame in Chromium, build without Deno (TAE9701), publish it with Native AOT and smoke the binary; --template toyart-game|toyart-sidescroller|toyart-topdown|toyart-openworld (default toyart-game), --mode run|aot|all (default all), --dry-run, --keep",
+      "description": "QA-15: pack the engine, generate a Game with dotnet new <template>, build it twice, deno task check, run its tests (dotnet test, deno task test), run it to its first Frame in Chromium, build without Deno (TAE9701), publish it with Native AOT and smoke the binary; --template toyart-game|toyart-sidescroller|toyart-topdown|toyart-openworld (default toyart-game), --mode run|aot|all|docker (default all = run + aot; docker builds and runs the Game image, M17 §14.3), --packages <dir> (use packed files) or --feed <url> --version <v> (install from a feed; TOYART_FEED_TOKEN), --dry-run, --keep",
       "command": "deno run -A tools/template/template_smoke.ts"
     },
     "e2e:install": {
@@ -251,8 +255,8 @@
       "command": "deno task ci:static && deno task test && deno task e2e"
     },
     "ci:static": {
-      "description": "The TypeScript CI checks except the unit tests and e2e (the CI deno job; the unit-tests job runs deno task test): fmt, lint, type-check, allocation gates, codegen and asset checks, procgen previews, builds, bundle check",
-      "command": "deno task fmt:check && deno task lint && deno task check && deno task test:alloc && deno task codegen:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle"
+      "description": "The TypeScript CI checks except the unit tests and e2e (the CI deno job; the unit-tests job runs deno task test): fmt, lint, type-check, allocation gates, codegen, changelog and asset checks, procgen previews, builds, bundle check",
+      "command": "deno task fmt:check && deno task lint && deno task check && deno task test:alloc && deno task codegen:check && deno task release:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle"
     },
     "verify": {
       "description": "Full local verification: TS side (ci) plus C# format check, build and tests",
