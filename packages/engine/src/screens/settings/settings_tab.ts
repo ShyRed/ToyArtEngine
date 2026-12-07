@@ -18,8 +18,16 @@ import type { SettingsStore } from "../../settings/settings_store.ts";
 export interface SettingsTabHost {
   readonly ui: UiRuntime;
   readonly settings: SettingsStore;
-  /** Slot 0's Input (Bindings, rebinding capture, Binding Presets). */
+  /**
+   * The Menu Owner's Input (Bindings, rebinding capture, Binding Presets): slot 0's unless another
+   * Local Player opened the Screen, so the capture listens to that Player's devices.
+   */
   readonly input: Input;
+  /**
+   * True when `input` is slot 0's, whose Bindings the store writes back to the settings. Another
+   * Local Player's Binding changes last for the session (M20 §16 defers per-seat persistence).
+   */
+  readonly bindingsPersist: boolean;
   /** Browser Games: the Quality shown while the Player has not chosen one. */
   readonly renderer?: Pick<Renderer, "quality" | "autoQuality">;
 }

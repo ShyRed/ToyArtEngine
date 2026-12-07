@@ -124,6 +124,34 @@ Deno.test("pause: Leave Room shows only in a Room and leaves it", async () => {
   assertEquals([test.room.calls, test.game.ui.screens.names], [["leave"], []]);
 });
 
+Deno.test("settings opened by Local Player 2: the Controls tab rebinds that Player's Input", async () => {
+  const document = new FakeUiDocument();
+  const game = createGame({ headless: true, ui: { document }, localPlayers: { max: 2 } });
+  await game.start();
+  game.localPlayers.join({ kind: "none" });
+  using test = createScreensTest({ net: false, game: { game, document } });
+  const second = game.localPlayers.player(1)!.input;
+  const captures: string[] = [];
+  const capture = (slot: string) => () => {
+    captures.push(slot);
+    return Promise.resolve("KeyK" as never);
+  };
+  (second as { captureNext: unknown }).captureNext = capture("slot 1");
+  (game.input as { captureNext: unknown }).captureNext = capture("slot 0");
+  test.screens.open("engine.menu.settings", { player: 1 });
+  test.frame();
+  test.click("engine.menu.settings", '[role="tab"][data-toy-tab="controls"]');
+  test.frame();
+  test.click(
+    "engine.menu.settings",
+    '.toy-rebind[data-toy-target="jump"] button[data-toy-text="engine.settings.rebind"]',
+  );
+  await test.settle();
+  assertEquals(captures, ["slot 1"], "the capture listens to the Menu Owner's devices");
+  assertEquals(second.bindings.glyphControl("jump", "keyboardMouse"), "KeyK");
+  assert(game.input.bindings.glyphControl("jump", "keyboardMouse") !== "KeyK", "slot 0 untouched");
+});
+
 Deno.test("pause: Leave shows for a joined Menu Owner other than slot 0 and that Player leaves", async () => {
   const document = new FakeUiDocument();
   const game = createGame({ headless: true, ui: { document }, localPlayers: { max: 2 } });
