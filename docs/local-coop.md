@@ -192,6 +192,14 @@ teleport(world, entity.id, entity.fallRespawn.point);
 - **Player Colours**: `LOCAL_PLAYER_COLORS` (red, blue, green, violet), `localPlayerColor(slot)`
   and the CSS variables `--toy-player-1` … `--toy-player-4`. They are checked for contrast and the
   common colour-vision deficiencies; always show the number next to the colour.
+- **Colour vision (M18):** when the Player picks a Colour Vision Mode (`accessibility.colorVision`,
+  [accessibility.md](accessibility.md)), the UI Theme writes that mode's checked set of four
+  colours (at least OKLab ΔE 0.15 apart with the mode simulated) as `--toy-player-1..4` on the
+  Overlay root; "off" restores `LOCAL_PLAYER_COLORS`. Panels, chips,
+  badges and arrows follow because they read the variables. `localPlayerColor(slot)` always returns
+  the default set, so colour your own HUD and world markers with `var(--toy-player-N)` to follow
+  the setting. There is one settings document per device, so the mode applies to every Local
+  Player.
 - **Off-screen arrows**: a Player whose Character is outside the viewport gets an arrow at the
   edge (`.toy-offscreen-arrow[data-player]`, positioned through `--toy-arrow-x`, `--toy-arrow-y`
   and `--toy-arrow-angle`). `arrows: false` turns them off.
@@ -225,7 +233,8 @@ of your Level documents replays headless:
 ```ts
 const result = await replayRecording({ recording, level: "level.yard", project });
 ```
- In `expect.entities`,
+
+In `expect.entities`,
 `"slot:<n>"` names Local Player n's Character; `ReplayResult.entityPositions` lists their end
 positions.
 

@@ -9,6 +9,11 @@ values.
 Status: M03. Both shipped Style Presets, `"diorama"` (top-down toy world) and `"storybook"`
 (side-scrolling platformer), Preset Blends with overrides, Style Transitions, Style Layers, Style
 Zones, named palettes and the art-style checks (STY-02 to STY-05, STY-07, STY-09, STY-10).
+M18 adds the Colour Vision Layers over the Signal Slots and their check (A11Y-02,
+[m18-runtime-api.md §13.2](../../docs/architecture/m18-runtime-api.md#132-colour-vision-a11y-02),
+ADR 0121). The layer data is not registered eagerly: the engine's settings applier loads it and
+calls `registerColorVisionLayers` the first time a Player picks a mode; the built-in
+`reduceMotion` layer is registered in every registry as before.
 
 The binding API contract is [docs/architecture/m03-runtime-api.md §3–§4](../../docs/architecture/m03-runtime-api.md#3-toyartstyle-schema-additions-presets-as-json-palettes)
 ([M01 §4](../../docs/architecture/m01-runtime-api.md) where M03 does not change it). The art
@@ -102,13 +107,17 @@ game.world.spawn({
 | `STYLE_LAYOUT`, `styleChannel(path)`                 | The Style Vector layout and a channel by schema path.                                                     |
 | `hexToOklab`, `oklabToHex`, ...                      | OKLab conversions (pure, allocation-free variants for hot paths).                                         |
 | `checkStylePreset`, `oklchLightness`                 | Art-style checklist items 4–7 as data (pure; empty = passes), for the preset and every given palette.     |
-| `simulateColorVision`                                | Protanopia/deuteranopia simulation (Machado 2009) used by checklist item 6.                               |
+| `simulateColorVision`                                | Protanopia, deuteranopia and (since M18) tritanopia simulation (Machado 2009), used by checklist item 6.  |
 | `READABILITY_BACKGROUNDS`, `..._EXCEPTIONS`          | What is behind the player per preset, and the documented weak spots (storybook.md).                       |
 | `MATERIAL_FAMILIES`, `FAMILY_DETAIL_RECIPE`          | The 13 Material Families and each one's fixed Detail Recipe (ADR 0034).                                   |
 | `StyleZone`, `StyleAnchor`, `StyleOverrideComponent` | Components `styleZone`, `styleAnchor`, `styleOverride` (visual).                                          |
 | `StyleTransitionFinished`                            | Event emitted when a transition or a layer fade ends.                                                     |
 | `createStylePlugin`                                  | Plugin `"style"`: the `style` Resource and `style.evaluate`. The engine registers it for you.             |
 | `stylePresetDocumentFormat`                          | Since M08: the `stylePreset` Data Document (`data.style-<name>`, editor "Save as Style Preset"; §15.1).   |
+| `COLOR_VISION_MODES`, `ColorVisionMode`              | Since M18: `off`, `protanopia`, `deuteranopia`, `tritanopia` (the `accessibility.colorVision` setting).   |
+| `SIGNAL_SLOTS`, `SIGNAL_PALETTE_SLOTS`, ...          | Since M18: the Signal Slots (palette, UI and Player Colour groups) and `GROUND_SLOTS`.                    |
+| `registerColorVisionLayers`, `colorVisionLayerId`    | Since M18: registers the Style Layers `colorVision.<mode>` (priority `COLOR_VISION_LAYER_PRIORITY` 1000). |
+| `colorVisionProblems`, `assertColorVisionSafe`       | Since M18: the colour vision ΔE check of `checkStylePreset` on its own; TAE4014 (`colorVisionError`).     |
 
 ## Rules
 

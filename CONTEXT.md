@@ -1522,7 +1522,7 @@ _Avoid_: target device, test machine
 
 **Capability Report**:
 `game.platform.capabilities`: what the device and page offer (backend, WebGPU, timestamp queries,
-display rate, pointer, memory, fullscreen, orientation lock), filled once the renderer started.
+touch and pointer, memory, fullscreen, orientation lock), complete before the first Frame.
 _Avoid_: feature detection result, device info
 
 **Frame Rate Cap**:
@@ -1531,8 +1531,8 @@ power saving lowers it while paused, unfocused or idle in Edit Mode.
 _Avoid_: fps limit, vsync setting
 
 **Dynamic Resolution**:
-The renderer scaling its resolution between 0.5 and the Quality's ceiling to keep Frames inside the
-frame budget (`renderer.dynamicResolution`).
+The renderer scaling its resolution between 0.5 and the Player's `resolutionScale` to keep Frames
+inside the frame budget (`renderer.dynamicResolution`).
 _Avoid_: resolution scaling (the Player's fixed `resolutionScale` is a setting)
 
 **Adaptive Quality**:
@@ -1564,6 +1564,11 @@ The Touch Control region where a drag turns the camera, a pinch zooms and a tap 
 `touchTapped` (tap-to-interact).
 _Avoid_: camera area
 
+**Swipe Zone**:
+The Touch Control region where a quick swipe presses `Touch.SwipeUp`, `SwipeDown`, `SwipeLeft` or
+`SwipeRight` for one Frame.
+_Avoid_: gesture area
+
 **Target Assist**:
 `game.targetAssist`: auto-facing and sticky aim toward the nearest **Assist Target** (an Entity
 with `assistTarget`, or a Gameplay Kit enemy), on touch and wherever the Player turns Aim Assist on.
@@ -1593,6 +1598,11 @@ The accessibility settings that change how the Game plays for one Player: **Hold
 (Toggle Actions latch on a press), **Game Speed** (offline Time scale), **Jump Assist** (longer
 coyote time and jump buffer) and **Aim Assist** (Target Assist on every device).
 _Avoid_: cheats, easy mode
+
+**Toggle Action**:
+A button Action the Game lists in `input.toggleActions`; with Hold-to-Toggle on, one press holds it
+and the next releases it.
+_Avoid_: sticky key, latch action
 
 **Screen Flash**:
 A full-screen colour overlay through `renderer.flash()`, always subject to the Flash Limiter.

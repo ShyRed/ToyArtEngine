@@ -12,6 +12,12 @@ MessagePack, migrations, loading), Asset IDs and Asset Sidecars, the Asset Manif
 dependencies and usages, the registry Resource `assets` with ref-counted handles, preloads with
 progress, budgets and hot reload, HTTP and file sources, and the Vite content plugin.
 
+M18 (AST-18) bumps the Asset Manifest to format 5: audio `meta` and each audio alternate may carry
+`bitrateKbps` (written by `deno task assets:import` from the file size and duration), so the audio
+loader can play the lowest-bitrate playable file on the `low` Quality Preset.
+`assetManifestV4ToV5` is a pass-through migration (an absent bitrate means unknown)
+([m18-runtime-api.md §11](../../docs/architecture/m18-runtime-api.md#11-quality-aware-asset-variants-ast-18)).
+
 ## Responsibilities
 
 - **Asset IDs.** `<prefix>.<kebab-name>` with a prefix per type: `mesh.`, `texture.`, `level.`,
