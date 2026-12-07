@@ -99,7 +99,6 @@ export function createNpcBrainSystem() {
 
   return defineSystem({
     phase: "tick",
-    after: ["physicsWriteback"],
     doc: "Runs NPC state machines (npcBrain) and writes their steering (M16 §9).",
     queries: {
       npcs: { with: ["npcBrain", "transform"] },

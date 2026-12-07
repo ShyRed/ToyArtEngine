@@ -127,7 +127,6 @@ export function createTransformationsPlugin(_options: ResolvedKitOptions): Plugi
     systems: {
       play: defineSystem({
         phase: "tick",
-        after: ["physicsWriteback"],
         doc:
           "Plays World Transformation stages and applies final states after a late join (M16 §15.2).",
         run(world, ctx) {

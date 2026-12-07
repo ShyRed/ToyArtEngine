@@ -50,7 +50,6 @@ export function createSpawnerSystem() {
   const at = { x: 0, y: 0, z: 0 };
   return defineSystem({
     phase: "tick",
-    after: ["physicsWriteback"],
     doc:
       "Offline Spawners: spawns Prefabs at points or in an area by the shared schedule (M16 §11).",
     queries: { spawners: { with: ["spawner", "transform"] } },
