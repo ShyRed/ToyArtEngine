@@ -119,3 +119,25 @@ Deno.test("teleport unloads the old rings and loads the new ones", () => {
   assertEquals(streamer.center, { x: 312, z: -313 });
   assertEquals(streamer.stateOf({ x: 0, z: 0 }), "unloaded");
 });
+
+Deno.test("setRings (M18 §11) writes the changes around the same centre, then matches stateOf", () => {
+  const streamer = new ChunkStreamer({ rings: { simulate: 1, render: 3, lowDetail: 6 } });
+  const out: ChunkTransition[] = [];
+  assertEquals(new ChunkStreamer().setRings({ simulate: 1, render: 2, lowDetail: 4 }, out), 0);
+  streamer.update(at(32, 32), out);
+  const count = streamer.setRings({ simulate: 1, render: 2, lowDetail: 4 }, out);
+  const list = copy(out, count);
+  // render 3 → 2: the d = 3 square (24 Chunks) drops to lowDetail; lowDetail 6 → 4: d = 5 and 6
+  // (40 + 48 Chunks) unload.
+  assertEquals(list.filter((t) => t.from === "render" && t.to === "lowDetail").length, 24);
+  assertEquals(list.filter((t) => t.to === "unloaded").length, 88);
+  assertEquals(count, 24 + 88);
+  for (const t of list) assertEquals(streamer.stateOf({ x: t.x, z: t.z }), t.to);
+  assertEquals(streamer.rings, { simulate: 1, render: 2, lowDetail: 4 });
+  // Back up: upgrades only, nearest first.
+  const back = copy(out, streamer.setRings({ simulate: 1, render: 3, lowDetail: 6 }, out));
+  assertEquals(back.length, 24 + 88);
+  assertEquals(back.every((t) => RANK[t.to] > RANK[t.from]), true);
+  assertEquals(back[0].to, "render");
+  assertEquals(streamer.setRings({ simulate: 1, render: 3, lowDetail: 6 }, out), 0, "no change");
+});

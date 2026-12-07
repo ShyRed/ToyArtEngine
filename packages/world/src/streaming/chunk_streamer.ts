@@ -8,8 +8,12 @@
  *   ascending, then downgrades (to render, then lowDetail, then unloaded, each by distance from
  *   the old centre ascending); no allocation in the steady state.
  *
- * The desired state is a pure function of the ring centre and the bounds, so the streamer keeps no
- * per-Chunk table: a centre move compares the rings around the old and the new centre.
+ * - `setRings` (M18 §11: the Open World rings of the current Quality) changes the radii in place
+ *   and writes the transitions around the unchanged centre in the same order.
+ *
+ * The desired state is a pure function of the ring centre, the radii and the bounds, so the
+ * streamer keeps no per-Chunk table: a centre move compares the rings around the old and the new
+ * centre.
  *
  * @module
  */
@@ -57,7 +61,7 @@ interface MutableTransition {
 
 /** Desired Chunk states around a moving Player (WLD-09, WLD-18). */
 export class ChunkStreamer {
-  readonly #rings: StreamingRingRadii;
+  #rings: StreamingRingRadii;
   readonly #bounds: ChunkBounds | null;
   readonly #center: RingCenter;
   /** The centre the last written transitions were computed for. */
@@ -98,6 +102,39 @@ export class ChunkStreamer {
   /** The ring radii. */
   get rings(): StreamingRingRadii {
     return this.#rings;
+  }
+
+  /**
+   * Replaces the ring radii (M18 §11) and writes the state changes around the current centre into
+   * out (reused objects): upgrades first, then downgrades, each by distance ascending; returns the
+   * count. Before the first `update` or `teleport` it only stores the radii.
+   */
+  setRings(rings: StreamingRingRadii, out: ChunkTransition[]): number {
+    const old = this.#rings;
+    this.#rings = rings;
+    if (!this.#placed) return 0;
+    const cx = this.#cx;
+    const cz = this.#cz;
+    const radius = Math.max(old.lowDetail, rings.lowDetail);
+    let count = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      const upgrade = pass === 0;
+      for (let d = 0; d <= radius; d++) {
+        for (let i = -d; i <= d; i++) {
+          for (let j = -d; j <= d; j++) {
+            if (Math.max(Math.abs(i), Math.abs(j)) !== d) continue;
+            const x = cx + i;
+            const z = cz + j;
+            const before = this.#rankWith(old, x, z, cx, cz);
+            const after = this.#rankWith(rings, x, z, cx, cz);
+            if (upgrade ? after > before : after < before) {
+              count = write(out, count, x, z, before, after);
+            }
+          }
+        }
+      }
+    }
+    return count;
   }
 
   /** The bounds, or null when unbounded. */
@@ -207,13 +244,17 @@ export class ChunkStreamer {
 
   /** The rank of Chunk (x, z) around centre (cx, cz). */
   #rank(x: number, z: number, cx: number, cz: number): number {
+    return this.#rankWith(this.#rings, x, z, cx, cz);
+  }
+
+  /** The rank of Chunk (x, z) around centre (cx, cz) with these radii. */
+  #rankWith(rings: StreamingRingRadii, x: number, z: number, cx: number, cz: number): number {
     const bounds = this.#bounds;
     if (
       bounds !== null &&
       (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ)
     ) return 0;
     const d = Math.max(Math.abs(x - cx), Math.abs(z - cz));
-    const rings = this.#rings;
     if (d <= rings.simulate) return 3;
     if (d <= rings.render) return 2;
     if (d <= rings.lowDetail) return 1;

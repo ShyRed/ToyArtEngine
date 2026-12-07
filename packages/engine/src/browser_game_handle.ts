@@ -10,6 +10,13 @@
  * fade in the `fade` layer, end-of-Frame Asset disposal) and prewarms the renderer
  * after Level loads (M03 §11.4; start() resolves once the first Level is compiled).
  *
+ * M18: start() completes the Capability Report (§6) while the renderer starts, corrects the start
+ * Quality to the backend the renderer got (§8.3) and attaches the page side of platform services
+ * (fullscreen, auto-pause, idle activity, memory warnings). The loop runs on every animation frame
+ * but does Frame work only when the Frame Rate Cap says so (§7); every callback feeds the display
+ * rate estimate, and the target fps goes to the renderer. The first worked Frame after start()
+ * resolved is the first playable Frame (`__toyart.state().firstPlayableMs`).
+ *
  * Internal module.
  *
  * @module
@@ -41,6 +48,10 @@ import { type ConnectionScreens, installConnectionScreens } from "./net/connecti
 import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
 import { FrameRateController } from "./frame_rate/frame_rate_controller.ts";
+import { DisplayRateEstimator } from "./frame_rate/display_rate_estimator.ts";
+import { completeCapabilities, type GpuEnvironment, probeGpu } from "./platform/capabilities.ts";
+import { installBrowserPlatform } from "./platform/browser_platform.ts";
+import { correctedStartQuality } from "./quality/start_quality.ts";
 
 const engineLog = getLogger("engine");
 
@@ -76,6 +87,15 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #detachDevices: (() => void) | null = null;
   #frameRequest: number | null = null;
   #lastFrameTime: number | null = null;
+  /** The display rate from every animation frame (M18 §6). */
+  readonly #displayRate = new DisplayRateEstimator();
+  /** The target fps last handed to the renderer (M18 §7). */
+  #rendererTargetFps = 0;
+  /** Removes the page side of platform services (M18 §6). */
+  #detachPlatform: (() => void) | null = null;
+  /** The first worked Frame after start() is the first playable one (M18 §5.2). */
+  #awaitingFirstPlayable = false;
+  #firstPlayableMs: number | null = null;
   #stopWatchingVisibility: (() => void) | null = null;
   /** The in-game editor wiring (M08 §3). */
   readonly #editor: BrowserEditor;
@@ -117,7 +137,19 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#hotScripts = hotScripts;
     // M18 §6, §7: the options were checked by createGame (TAE9047).
     this.platform.autoPause = options.platform?.autoPause ?? true;
-    this.frameRate = new FrameRateController(options.frameRateCap, () => this.platform.displayHz);
+    this.platform.orientationOption = options.platform?.orientation ?? "any";
+    this.frameRate = new FrameRateController(options.frameRateCap, {
+      displayHz: () => this.platform.displayHz,
+      lowOnCoarsePointer: () =>
+        renderer.quality === "low" && this.platform.capabilities.coarsePointer,
+      paused: () => this.time.paused || this.time.holds.length > 0,
+      focused: () => this.#view?.document.hasFocus() ?? true,
+      editing: () => this.editor.mode === "edit",
+    });
+    // ?profile (M18 §5.2): the first Frames are measured too.
+    if (resolved.profile !== false) {
+      void this.profiler.enable({ marks: resolved.profile === "marks" });
+    }
     this.debug = createDebugHandle(
       overlayRef,
       resolved.debug,
@@ -142,6 +174,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     return this.#editor.control;
   }
 
+  protected override firstPlayableMs(): number | null {
+    return this.#firstPlayableMs;
+  }
+
   protected async startPlatform(): Promise<void> {
     const container = resolveContainer(this.#options.container);
     const view = container.ownerDocument.defaultView;
@@ -155,12 +191,16 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     if (start === undefined) throw new Error("render Plugin in browser mode has no start()");
     // The renderer and every Plugin's load (Rapier) start together (M02 contract §10.1). Both are
     // awaited before a failure is rethrown, so the rollback never races a start still running.
+    // The WebGPU adapter query of the Capability Report runs alongside (M18 §6; never rejects).
+    const gpuProbe = probeGpu(view as unknown as GpuEnvironment);
     const [rendered, loaded] = await Promise.allSettled([
       start(this.world, container),
       this.simulation.load(),
     ]);
     if (rendered.status === "rejected") throw rendered.reason;
     if (loaded.status === "rejected") throw loaded.reason;
+    if (this.isStopped) return;
+    await this.#completeCapabilities(await gpuProbe, view);
     if (this.isStopped) return;
     if (!this.#loadersRegistered) {
       registerRenderAssetLoaders(this.assets, this.renderer); // mesh and texture (M04 §12.2)
@@ -283,6 +323,16 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#editor.attach({ keyboard: view, container, editorLayer: () => ui.layer("editor") });
 
     if (this.#resolved.automation) installToyartGlobals(view, this.automation);
+    this.#detachPlatform = installBrowserPlatform({
+      view,
+      container,
+      platform: this.platform,
+      frameRate: this.frameRate,
+      time: this.time,
+      offline: () => this.room.status === "offline",
+      emitVisibility: (visible) => this.events.emit("pageVisibilityChanged", { visible }),
+      textureBytes: () => this.assets.stats().bytes.texture,
+    });
 
     const renderer = this.renderer;
     this.#prewarm.attach(() => renderer.prewarm());
@@ -293,6 +343,34 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#startLoop(view.document);
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
     await this.#prewarm.idle();
+    this.#awaitingFirstPlayable = this.#firstPlayableMs === null;
+  }
+
+  /**
+   * M18 §6, §8.3: merges the GPU probe and the renderer's backend into the Capability Report (logged
+   * at debug), then lowers the start Quality when the backend the renderer got calls for less than
+   * createGame predicted (only while nothing else chose the level).
+   */
+  async #completeCapabilities(
+    probe: Awaited<ReturnType<typeof probeGpu>>,
+    view: Window,
+  ): Promise<void> {
+    const renderer = this.renderer;
+    const capabilities = completeCapabilities(
+      this.platform.capabilities,
+      probe,
+      renderer.backend,
+      view as unknown as GpuEnvironment,
+    );
+    this.platform.completeCapabilities(capabilities);
+    engineLog.debug("Capability Report", capabilities);
+    const corrected = correctedStartQuality(
+      capabilities,
+      renderer.quality,
+      this.#resolved.quality,
+      renderer.autoQuality,
+    );
+    if (corrected !== null) await renderer.setQuality(corrected);
   }
 
   /** Undo what start() attached, the renderer and its canvas included; a retry recreates them. */
@@ -319,6 +397,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#frameRequest = null;
     this.#stopWatchingVisibility?.();
     this.#stopWatchingVisibility = null;
+    this.#detachPlatform?.();
+    this.#detachPlatform = null;
     this.#editor.detach();
     this.#removeHotGlobal?.();
     this.#removeHotGlobal = null;
@@ -346,14 +426,19 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   }
 
   /**
-   * requestAnimationFrame calls advance(rafDelta). The delta is capped at
+   * requestAnimationFrame calls advance(delta) on the callbacks the Frame Rate Cap lets work (M18
+   * §7); the delta is the time since the last worked Frame, capped at
    * {@link MAX_FRAME_DELTA_SECONDS}, and the first Frame after the page becomes visible again gets
    * delta 0, so returning to a background tab neither floods frame Systems with a huge `dt` nor
-   * logs TAE1105. The loop ends when the Game stopped, also when a System called stop().
+   * logs TAE1105. Every callback feeds the display rate estimate. The loop ends when the Game
+   * stopped, also when a System called stop().
    */
   #startLoop(pageDocument: Document): void {
     const onVisibilityChange = () => {
-      if (pageDocument.visibilityState === "visible") this.#lastFrameTime = null;
+      if (pageDocument.visibilityState !== "visible") return;
+      this.#lastFrameTime = null;
+      this.#displayRate.reset();
+      this.frameRate.resetClock();
     };
     pageDocument.addEventListener("visibilitychange", onVisibilityChange);
     this.#stopWatchingVisibility = () =>
@@ -361,6 +446,12 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
 
     const frame = (now: number) => {
       this.#frameRequest = null;
+      if (this.#displayRate.sample(now)) this.platform.setDisplayHz(this.#displayRate.hz);
+      if (!this.frameRate.shouldWork(now)) {
+        this.#frameRequest = requestAnimationFrame(frame);
+        return;
+      }
+      this.#sendTargetFps();
       const elapsed = this.#lastFrameTime === null ? 0 : (now - this.#lastFrameTime) / 1000;
       const delta = Math.min(elapsed, MAX_FRAME_DELTA_SECONDS);
       this.#lastFrameTime = now;
@@ -370,6 +461,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         this.assetSeams.endFrame(); // AST-10: after render.draw
         this.#fade?.update();
         this.#hot?.applyPending(); // M08 §18: at a Frame boundary, never inside a Tick
+        if (this.#awaitingFirstPlayable) {
+          this.#awaitingFirstPlayable = false;
+          this.#firstPlayableMs = performance.now();
+        }
       } catch (error) {
         // Only the "throw" policy gets here (the browser default is "pause"): stop looping.
         failed = true;
@@ -386,6 +481,22 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     };
     this.#frameRequest = requestAnimationFrame(frame);
   }
+
+  /**
+   * Hands a changed target fps to the renderer, which judges frame times against it (M18 §7, §8).
+   * The seam is optional so renderers without it (test doubles) keep working.
+   */
+  #sendTargetFps(): void {
+    const target = this.frameRate.targetFps;
+    if (target === this.#rendererTargetFps) return;
+    this.#rendererTargetFps = target;
+    (this.renderer as Partial<TargetFpsSeam>).setTargetFps?.(target);
+  }
+}
+
+/** The renderer's internal frame rate seam (M18 §7; render stream R). */
+interface TargetFpsSeam {
+  setTargetFps(fps: number): void;
 }
 
 /** The container element, or TAE9001. */

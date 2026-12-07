@@ -36,6 +36,8 @@ import { devToolsAllowed, isDevBuild, viteBaseUrl } from "./build_flags.ts";
 import { projectContentUrl } from "./project.ts";
 import type { BrowserGameOptions, GameOptionsBase } from "./game_options.ts";
 import { parseUrlOptions, type UrlOptions } from "./url_options.ts";
+import { detectCapabilities, type PlatformEnvironment } from "./platform/platform_service.ts";
+import { pickStartQuality, predictBackend } from "./quality/start_quality.ts";
 
 /** The Simulation-level options both kinds of Game resolve. */
 export interface ResolvedCommon {
@@ -280,6 +282,8 @@ export interface ResolvedBrowser {
   readonly style?: StyleSpec;
   readonly debug: boolean;
   readonly automation: boolean;
+  /** `?profile` (M18 §5.2): start with profiling on ("marks": with User Timing marks). */
+  readonly profile: boolean | "marks";
 }
 
 /** The build flags option resolution reads. Tests pass their own; Games use {@link viteBuildFlags}. */
@@ -326,12 +330,13 @@ export function resolveBrowserOptions(
       log: { "*": "info" },
     }, { seed: url.seed, log: url.log }),
     renderer: url.renderer ?? options.renderer ?? "auto",
-    quality: resolveQuality(quality),
+    quality: resolveQuality(quality, url.renderer ?? options.renderer ?? "auto"),
     autoQuality: quality === "auto",
     qualityFromUrl: url.quality !== undefined,
     ...(style === undefined ? {} : { style }),
     debug,
     automation: url.automation ?? options.automation ?? debug,
+    profile: url.profile ?? false,
   };
 }
 
@@ -356,10 +361,17 @@ function knownStyleIds(spec: StyleSpec, options: GameOptionsBase, raw: string): 
   return false;
 }
 
-/** "auto" -> "low" on touch devices (coarse pointer), otherwise "high". */
-function resolveQuality(quality: "auto" | QualityLevel): QualityLevel {
+/**
+ * "auto" -> the start pick of M18 §8.3 from the page's capabilities and the predicted backend
+ * (start() corrects it once the renderer's backend is known).
+ */
+function resolveQuality(
+  quality: "auto" | QualityLevel,
+  renderer: RendererPreference,
+): QualityLevel {
   if (quality !== "auto") return quality;
-  return isTouchDevice() ? "low" : "high";
+  const capabilities = detectCapabilities(globalThis as unknown as PlatformEnvironment);
+  return pickStartQuality({ ...capabilities, backend: predictBackend(renderer) });
 }
 
 /** True on devices whose primary pointer is coarse (phones, tablets). */

@@ -92,6 +92,12 @@ export class RendererFacade implements Renderer {
   } = { selection: [], view: null, hidden: [], locked: [] };
   readonly stats: MutableRenderStats = emptyStats();
   shakeScale: number;
+  /**
+   * Internal (M18 §7, §8): the frames per second the engine's Frame loop aims at, set through
+   * {@link setTargetFps}. Dynamic resolution and Adaptive Quality judge frame times against
+   * `1000 / targetFps`. Default 60.
+   */
+  targetFps = 60;
   readonly dynamicResolution: DynamicResolution;
   readonly deviceLosses = 0;
   readonly recovering = false;
@@ -144,6 +150,11 @@ export class RendererFacade implements Renderer {
         return scale();
       },
     };
+  }
+
+  /** Internal seam (M18 §7): the engine's Frame loop reports its target fps (ignores non-positive values). */
+  setTargetFps(fps: number): void {
+    if (Number.isFinite(fps) && fps > 0) this.targetFps = fps;
   }
 
   get flashStats(): FlashStats {
