@@ -159,15 +159,15 @@
       "command": "deno check packages/ protocol/ tools/ templates/overlay_test.ts && deno check apps/sandbox/ apps/demo/ && deno check apps/examples/ && deno task check:templates"
     },
     "check:templates": {
-      "description": "Type-check the client of every template (templates/content/*/client/) against the repo source with templates/check.deno.json, each as its own program",
-      "command": "deno run --allow-read --allow-run=deno --allow-env=TOYART_SKIP_TEMPLATE_CLIENT_TESTS tools/template/template_clients.ts check"
+      "description": "Type-check the client of every template (templates/content/*/client/) against the repo source with templates/check.deno.json, each as its own program; also type-checks the base client/main.ts against every starter (a temp copy whose ./ imports point at the starter)",
+      "command": "deno run --allow-read --allow-write --allow-run=deno --allow-env=TOYART_SKIP_TEMPLATE_CLIENT_TESTS tools/template/template_clients.ts check"
     },
     "test": {
       "description": "Run all Deno unit tests (type_maps_test and layering_test run deno subprocesses and write temp files) and the templates' overlay test; then every template client's tests, each as its own program (their Component augmentations would clash with each other and with the package tests')",
       "command": "deno test --allow-read --allow-write --allow-run=deno --allow-env packages/ apps/ protocol/ tools/ templates/overlay_test.ts && deno task test:templates"
     },
     "test:templates": {
-      "description": "Run the headless tests of every template client (templates/content/*/client/src/*_test.ts) in parallel, each as its own program; skipped when TOYART_SKIP_TEMPLATE_CLIENT_TESTS=1 (the CI deno job: the template-clients job runs them)",
+      "description": "Run the headless tests of every template client (templates/content/*/client/src/*_test.ts) in parallel, each as its own program; skipped when TOYART_SKIP_TEMPLATE_CLIENT_TESTS=1 (the CI unit-tests job: the template-clients job runs them)",
       "command": "deno run --allow-read --allow-run=deno --allow-env=TOYART_SKIP_TEMPLATE_CLIENT_TESTS tools/template/template_clients.ts test"
     },
     "test:alloc": {
