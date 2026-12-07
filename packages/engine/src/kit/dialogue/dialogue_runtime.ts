@@ -42,6 +42,11 @@ export interface DialogueStore {
   readonly sessions: Map<number, Promise<DialogueSessionImpl>>;
   readonly open: Map<number, DialogueSessionImpl>;
   readonly events: QueuedDialogueEvent[];
+  /**
+   * The Tick each slot's last dialogue ended on: the press that closes a dialogue also reaches
+   * `kitInteraction.focus` that Tick, and its `interacted` must not start the dialogue again.
+   */
+  readonly endedTick: Map<number, number>;
 }
 
 /** Default hold time of choice-less lines without a `dialogueSpeaker` (s). */
@@ -53,7 +58,7 @@ const stores = new WeakMap<World, DialogueStore>();
 export function dialogueStoreOf(world: World): DialogueStore {
   let store = stores.get(world);
   if (store === undefined) {
-    store = { sessions: new Map(), open: new Map(), events: [] };
+    store = { sessions: new Map(), open: new Map(), events: [], endedTick: new Map() };
     stores.set(world, store);
   }
   return store;
@@ -97,6 +102,7 @@ export function startDialogue(
       queue: (event) => store.events.push(event),
       ended: (done) => {
         if (store.open.get(slot) === done) store.open.delete(slot);
+        store.endedTick.set(slot, world.resource("time").tick);
         if (store.sessions.get(slot) === started) store.sessions.delete(slot);
       },
     });

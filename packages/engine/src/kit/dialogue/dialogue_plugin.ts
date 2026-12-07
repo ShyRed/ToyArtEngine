@@ -39,17 +39,28 @@ export function createDialoguePlugin(_options: ResolvedKitOptions): Plugin {
           "Starts dialogues of speakers on interacted, times choice-less lines and emits the dialogue events (M16 §13.2).",
         run(world, ctx) {
           const store = dialogueStoreOf(world);
-          const interacted = readerOf(world)?.read() ?? [];
-          for (const event of interacted) {
-            if (event.entity === null) continue;
-            const speaker = world.get(event.entity)?.dialogueSpeaker;
-            if (speaker === undefined || speaker.dialogue === "") continue;
-            if (store.sessions.has(event.slot)) continue;
-            startDialogue(world, speaker.dialogue as never, {
-              speaker: event.entity,
-              slot: event.slot,
-            }).catch((error) => ctx.log.error(error));
+          const reader = readerOf(world);
+          const tick = ctx.time.tick;
+          if (reader !== null) {
+            const interacted = reader.read();
+            for (let i = 0; i < interacted.length; i++) {
+              const event = interacted[i];
+              if (event.entity === null) continue;
+              const speaker = world.get(event.entity)?.dialogueSpeaker;
+              if (speaker === undefined || speaker.dialogue === "") continue;
+              if (store.sessions.has(event.slot)) continue;
+              // The press that closed this slot's dialogue (last Tick or this one) also emitted
+              // interacted: it must not start the dialogue again.
+              const ended = store.endedTick.get(event.slot);
+              if (ended !== undefined && tick - ended <= 1) continue;
+              startDialogue(world, speaker.dialogue as never, {
+                speaker: event.entity,
+                slot: event.slot,
+              }).catch((error) => ctx.log.error(error));
+            }
           }
+          // Idle (no dialogue open, nothing queued): no work and no allocation (PERF-05).
+          if (store.open.size === 0 && store.events.length === 0) return;
           const players = hasResource(world, "localPlayers")
             ? world.resource("localPlayers")
             : null;
@@ -59,6 +70,7 @@ export function createDialoguePlugin(_options: ResolvedKitOptions): Plugin {
               (input.pressed("interact") || input.pressed("menuConfirm"));
             session.tick(pressed);
           }
+          if (store.events.length === 0) return;
           const events = store.events.splice(0);
           for (const event of events) {
             if (event.kind === "dialogueStarted") {

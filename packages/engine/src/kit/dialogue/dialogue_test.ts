@@ -292,3 +292,52 @@ Deno.test("interacted with a dialogueSpeaker starts its dialogue for that slot",
     game.stop();
   }
 });
+
+Deno.test("the press that closes a speaker's last line does not start the dialogue again", async () => {
+  const oneLine = {
+    type: "dialogue",
+    formatVersion: 1,
+    id: "dialogue.hi",
+    start: "hi",
+    nodes: [{ id: "hi", textKey: "dialogue.hi", next: null }],
+  };
+  const content = await memoryContent([oneLine]);
+  const game = createGame({
+    headless: true,
+    assets: content.assets,
+    plugins: [
+      createFlagsPlugin(),
+      createInteractionPlugin(resolveKitOptions()),
+      createDialoguePlugin(resolveKitOptions()),
+    ],
+  });
+  await game.start();
+  try {
+    game.world.spawn({ transform: {}, playerInput: { slot: 0 } } as never);
+    game.world.spawn({
+      transform: { position: { x: 1, y: 0, z: 0 } },
+      interactable: {},
+      dialogueSpeaker: { dialogue: "dialogue.hi", bubbleS: 60 },
+    } as never);
+    game.world.flush();
+    const started = game.events.reader("dialogueStarted");
+    const ended = game.events.reader("dialogueEnded");
+    let starts = 0;
+    let ends = 0;
+    const count = () => {
+      starts += started.read().length;
+      ends += ended.read().length;
+    };
+    game.step(1); // focus the speaker
+    game.input.press("interact", { ticks: 1 });
+    await stepUntil(game, () => (count(), starts > 0), 20);
+    assertEquals(starts, 1, "the first press starts it");
+    await stepUntil(game, () => false, 3);
+    game.input.press("interact", { ticks: 1 });
+    await stepUntil(game, () => (count(), ends > 0), 20);
+    await stepUntil(game, () => (count(), false), 10);
+    assertEquals([starts, ends], [1, 1], "the closing press ends it and starts nothing");
+  } finally {
+    game.stop();
+  }
+});
