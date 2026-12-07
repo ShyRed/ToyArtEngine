@@ -7,7 +7,14 @@
  * @module
  */
 
-import { defineSystem, type EventReader, type Plugin, type World } from "@toyart/core";
+import {
+  defineSystem,
+  type EntityId,
+  type EventReader,
+  type Logger,
+  type Plugin,
+  type World,
+} from "@toyart/core";
 import { definePlugin } from "@toyart/core";
 import { DialogueSpeaker } from "../kit_components.ts";
 import { DialogueEnded, DialogueStarted } from "../kit_events.ts";
@@ -16,6 +23,20 @@ import { addOptInStringsTo } from "../../opt_in_strings.ts";
 import { hasResource } from "../npc/npc_world.ts";
 import { dialogueFormat } from "./dialogue_format.ts";
 import { dialogueStoreOf, startDialogue } from "./dialogue_runtime.ts";
+
+/**
+ * Starts a speaker's dialogue and logs a failure. Kept out of the System's run, so its closure
+ * does not make every run allocate a context (PERF-05).
+ */
+function startSpeakerDialogue(
+  world: World,
+  dialogue: string,
+  speaker: EntityId,
+  slot: number,
+  log: Logger,
+): void {
+  startDialogue(world, dialogue as never, { speaker, slot }).catch((error) => log.error(error));
+}
 
 /** Plugin "kitDialogue": Dialogue: speakers, speech bubbles, the choice Screen and ChooseDialogue online. */
 export function createDialoguePlugin(_options: ResolvedKitOptions): Plugin {
@@ -53,10 +74,7 @@ export function createDialoguePlugin(_options: ResolvedKitOptions): Plugin {
               // interacted: it must not start the dialogue again.
               const ended = store.endedTick.get(event.slot);
               if (ended !== undefined && tick - ended <= 1) continue;
-              startDialogue(world, speaker.dialogue as never, {
-                speaker: event.entity,
-                slot: event.slot,
-              }).catch((error) => ctx.log.error(error));
+              startSpeakerDialogue(world, speaker.dialogue, event.entity, event.slot, ctx.log);
             }
           }
           // Idle (no dialogue open, nothing queued): no work and no allocation (PERF-05).

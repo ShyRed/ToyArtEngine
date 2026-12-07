@@ -55,8 +55,11 @@ export interface FlagsControl extends FlagsResource {
     full: boolean,
     flags: readonly { readonly name: string; readonly value: number }[],
   ): void;
-  /** Takes the changes not yet emitted as events (oldest first). */
-  drainChanges(): FlagChange[];
+  /**
+   * Takes the changes not yet emitted as events (oldest first). The returned array is reused by
+   * the next drain (no allocation per Tick, PERF-05): read it before draining again.
+   */
+  drainChanges(): readonly FlagChange[];
 }
 
 /** Clamps a number to int32 (truncating fractions; NaN is 0). */
@@ -83,6 +86,8 @@ class Flags implements FlagsControl {
   #offline: Record<FlagScope, Map<string, number>> | null = null;
   readonly #listeners = new Set<(name: string, scope: FlagScope, value: number) => void>();
   #queue: FlagChange[] = [];
+  /** The array the last drain returned; becomes the queue at the next drain. */
+  #drained: FlagChange[] = [];
 
   constructor(emitNow: (change: FlagChange) => boolean) {
     this.#emitNow = emitNow;
@@ -147,9 +152,12 @@ class Flags implements FlagsControl {
     for (const flag of flags) this.#write(scope, flag.name, toInt32(flag.value));
   }
 
-  drainChanges(): FlagChange[] {
+  drainChanges(): readonly FlagChange[] {
+    if (this.#queue.length === 0) return this.#queue;
     const changes = this.#queue;
-    this.#queue = [];
+    this.#drained.length = 0;
+    this.#queue = this.#drained;
+    this.#drained = changes;
     return changes;
   }
 
