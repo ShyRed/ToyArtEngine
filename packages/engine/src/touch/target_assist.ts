@@ -91,6 +91,10 @@ export class TargetAssistState implements TargetAssist {
   options: ResolvedTargetAssistOptions;
   /** Sticky aim's projection (set by the browser Game handle), or null. */
   view: TargetAssistView | null = null;
+  /** The auto-face in progress: slot 0's Player Character while it still turns, or null. */
+  facePlayer: Entity | null = null;
+  /** [0] Ticks the auto-face may still last, [1] the facing (deg) after the last Tick it wrote. */
+  readonly faceState = new Float64Array([0, Number.NaN]);
   readonly #isTouch: () => boolean;
   readonly #world: World | null;
 

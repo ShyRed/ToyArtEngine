@@ -250,6 +250,7 @@ function attachGameServices(
     time: world.resource("time"),
     physics: world.resource("physics"),
     gameLink: world.resource("gameLink"),
+    localPlayers: world.resource("localPlayers"), // Hold to Toggle on slots 1–3 (M20)
     // M14 §15: Bus volumes and mono, subtitles and Sound Cue Indicators (when audio is available).
     ...wiring.audio.settingsTargets(world),
   });

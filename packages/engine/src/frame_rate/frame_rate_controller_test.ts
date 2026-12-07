@@ -8,11 +8,16 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError } from "@toyart/core";
-import { DisplayRateEstimator } from "./display_rate_estimator.ts";
+import {
+  DISPLAY_RATE_FALL_WINDOWS,
+  DISPLAY_RATE_SAMPLES,
+  DisplayRateEstimator,
+} from "./display_rate_estimator.ts";
 import {
   FRAME_CAP_TOLERANCE_MS,
   FrameRateController,
   type FrameRateHost,
+  holdsPause,
   IDLE_AFTER_MS,
 } from "./frame_rate_controller.ts";
 
@@ -101,6 +106,48 @@ Deno.test("worked Frames follow the target with the tolerance on a 60 Hz display
   assert(uncapped.shouldWork(5));
 });
 
+Deno.test("a cap the display period does not divide still averages the target", () => {
+  const cases: readonly [displayHz: number, cap: "60" | "30", target: number][] = [
+    [75, "60", 60],
+    [90, "60", 60],
+    [100, "60", 60],
+    [144, "60", 60],
+    [75, "30", 30],
+    [144, "30", 30],
+  ];
+  for (const [displayHz, cap, target] of cases) {
+    const { host } = hostState({ displayHz });
+    const controller = new FrameRateController(cap, host);
+    const worked = workedFrames(controller, displayHz, 10_000);
+    assert(Math.abs(worked - target * 10) <= 1, `${displayHz} Hz, cap ${cap}: ${worked} in 10 s`);
+    assertEquals(controller.state.targetFps, target);
+  }
+});
+
+Deno.test("paused at 75 Hz averages the 30 fps background rate", () => {
+  const { host } = hostState({ displayHz: 75, paused: true });
+  const controller = new FrameRateController("auto", host);
+  assert(Math.abs(workedFrames(controller, 75, 10_000) - 300) <= 1);
+});
+
+Deno.test("a capped schedule re-anchors after a stall instead of catching up", () => {
+  const { host } = hostState({ displayHz: 120 });
+  const controller = new FrameRateController("60", host);
+  assert(controller.shouldWork(0));
+  assert(controller.shouldWork(1000 / 60));
+  // A 200 ms stall: one Frame works, then the next is a whole period later, not a burst.
+  assert(controller.shouldWork(200));
+  assert(!controller.shouldWork(200 + 1000 / 120));
+  assert(controller.shouldWork(200 + 1000 / 60));
+});
+
+Deno.test("only pausing Tick holds count as paused; the kit hit-stop keeps the frame rate", () => {
+  assertEquals(holdsPause([]), false);
+  assertEquals(holdsPause(["kit.hitStop"]), false);
+  assertEquals(holdsPause(["kit.hitStop", "level:yard"]), true);
+  assertEquals(holdsPause(["editor"]), true);
+});
+
 Deno.test("idle Edit Mode renders on activity and once per second", () => {
   const { state, host } = hostState({ editing: true });
   const controller = new FrameRateController("auto", host);
@@ -127,9 +174,53 @@ Deno.test("an invalid cap is TAE9047 at construction and in the setter", () => {
   const controller = new FrameRateController(undefined, host);
   assert(isToyArtError(assertThrows(() => (controller.cap = "fast" as never)), "TAE9047"));
   assertEquals(controller.cap, "auto");
+  // The Game's option stays known for the setting's "auto" after the Player changed the cap.
+  const optioned = new FrameRateController("30", host);
+  optioned.cap = "60";
+  assertEquals([optioned.cap, optioned.optionCap], ["60", "30"]);
 });
 
-Deno.test("the display rate is the median of 60 animation-frame intervals", () => {
+/** Feeds `windows` windows of 60 intervals of `intervalMs`; returns the time after them. */
+function feed(estimator: DisplayRateEstimator, t: number, intervalMs: number, windows: number) {
+  for (let i = 0; i < windows * DISPLAY_RATE_SAMPLES; i++) estimator.sample(t += intervalMs);
+  return t;
+}
+
+/** An estimator that measured `hz` already; returns it and the time. */
+function measured(hz: number): { estimator: DisplayRateEstimator; t: number } {
+  const estimator = new DisplayRateEstimator();
+  estimator.sample(0);
+  const t = feed(estimator, 0, 1000 / hz, 1);
+  assertEquals(estimator.hz, hz);
+  return { estimator, t };
+}
+
+Deno.test("a Game that overruns its vsync does not lower the display rate at once", () => {
+  // 60 Hz display, the Game takes two vsyncs per Frame: the estimate holds 60 while Dynamic
+  // Resolution and Adaptive Quality judge 33 ms Frames against 16.7 ms.
+  const { estimator, t } = measured(60);
+  const after = feed(estimator, t, 1000 / 30, DISPLAY_RATE_FALL_WINDOWS - 1);
+  assertEquals(estimator.hz, 60);
+  // A Game that sometimes fits one vsync shows the display through its shortest intervals.
+  let time = after;
+  for (let i = 0; i < 5 * DISPLAY_RATE_SAMPLES; i++) {
+    estimator.sample(time += i % 6 === 0 ? 1000 / 60 : 1000 / 30);
+  }
+  assertEquals(estimator.hz, 60);
+  // Sustained for DISPLAY_RATE_FALL_WINDOWS windows: the display really runs at 30 Hz.
+  feed(estimator, time, 1000 / 30, DISPLAY_RATE_FALL_WINDOWS);
+  assertEquals(estimator.hz, 30);
+});
+
+Deno.test("a monitor change to a rate that is not a divisor is taken at once; faster at once", () => {
+  const { estimator, t } = measured(144);
+  const after = feed(estimator, t, 1000 / 60, 1);
+  assertEquals(estimator.hz, 60, "144 → 60 Hz is another display");
+  feed(estimator, after, 1000 / 120, 1);
+  assertEquals(estimator.hz, 120);
+});
+
+Deno.test("the display rate comes from the shortest animation-frame intervals", () => {
   const estimator = new DisplayRateEstimator();
   assertEquals(estimator.hz, 60);
   let t = 0;

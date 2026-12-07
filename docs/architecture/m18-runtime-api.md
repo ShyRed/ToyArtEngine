@@ -391,6 +391,15 @@ export const SETTINGS_GAME_SPEED_MIN = 0.5, SETTINGS_GAME_SPEED_STEP = 0.1;
   fills after building the handle (one edit in `create_game.ts`); a field applied before the link
   waits and is applied by the per-Frame `sync()` of the store on the first Frame after it. Once
   linked, the Game Speed applier re-applies on every Room status change (1 in a Room).
+- Implementation note (fix): §3, §7. `graphics.frameRateCap` is a required field whose default is
+  `"auto"`, so a stored `"auto"` cannot tell "never chose" from "chose auto". The applier treats
+  the setting `"auto"` as "the Game's cap": it applies `createGame({ frameRateCap })` (itself
+  default `"auto"`); `"display"`, `"60"` and `"30"` apply as they are. So a Game's option holds
+  until the Player picks another cap, and picking `auto` again returns to the Game's choice.
+- Implementation note (fix): §3, §13.6. `accessibility.holdToToggle` sets `toggleMode` on every
+  Local Player's Input, not only the `input` Resource of slot 0: on each change for the slots that
+  joined, and in the store's per-Frame `sync()` for slots that joined since (drop-in joins get it
+  on the next Frame). `SettingsTarget` gains the optional `localPlayers` Resource for this.
 - Implementation note (integration): §3. The settings store merges `input.touchLayout` field
   by field like `audio.volumes`, so `update({ input: { touchLayout: { mirrored: true } } })` keeps
   the other fields (`controls` is a record and replaces).
@@ -745,9 +754,18 @@ readonly platform?: {
   `orientation.lock()` resolves false and logs TAE9046 at info level, `orientation.current` is
   `"landscape"`. Fullscreen applies to the Game's container (canvas and Overlay). TAE9046 is
   logged at info with `{ code }` as data (the logger's `info` takes a string).
-- Implementation note (c): §6. The display rate is the median of the last 60 animation-frame
-  intervals, rounded to whole Hz, recomputed every 60 callbacks; intervals over 250 ms are ignored
-  and the estimate restarts its interval after the page becomes visible again.
+- Implementation note (c): §6. The display rate is estimated every 60 animation-frame
+  intervals, rounded to whole Hz; intervals over 250 ms are ignored and the estimate restarts its
+  interval after the page becomes visible again.
+- Implementation note (fix): §6, §8. The estimate is not the median interval: when an uncapped
+  Game overruns its vsync, rAF fires at the achieved rate, and a median would lower `displayHz`
+  (and the `display` target that Dynamic Resolution and Adaptive Quality judge against) to the
+  Game's own frame rate, so neither controller would ever step down. The candidate of each window
+  is the 6th shortest of the 60 intervals (≈ 10th percentile). The first window and any higher
+  candidate are taken at once; a lower candidate that is not a whole multiple of the display period
+  is another display and is taken at once; a lower candidate at 2×, 3×, … the period (what an
+  overrunning Game looks like) is taken only after 10 such windows in a row
+  (`DISPLAY_RATE_FALL_WINDOWS`), which gives the frame-budget controllers time to act first.
 - Implementation note (seed): §6. `PlatformOptions` (`createGame({ platform })`) is a named,
   exported type.
 
@@ -791,6 +809,16 @@ readonly frameRateCap?: FrameRateCap; // default "auto"; the setting wins once t
   every animation frame does Frame work; the `now − lastWork ≥ 1000 / targetFps − 2 ms` rule
   applies only below the display rate. Otherwise rAF jitter around the estimated display rate would
   drop Frames of an uncapped Game.
+- Implementation note (fix): §7. Below the display rate the rule runs on an accumulated schedule:
+  a Frame works when `now ≥ due − 2 ms`, and `due` then advances by one period from the previous
+  `due` (not from `now`); a loop a whole period behind (a stall, a target change) re-anchors on
+  `now` instead of catching up. With `lastWork = now` a display period that does not divide the
+  target's worked far below it (cap 60 on 75 Hz gave 37.5 fps, on 144 Hz 48 fps), and the
+  frame-budget controllers then stepped down on an idle GPU. Now the worked rate averages the
+  target (cap 60 on 75 Hz works 4 of 5 callbacks) and `targetFps` stays the nominal cap.
+- Implementation note (fix): §7. `paused` counts `time.paused` and every Tick hold except the
+  presentation freezes in `NON_PAUSING_HOLDS` (the Gameplay Kit's `kit.hitStop`): a hit-stop keeps
+  the full frame rate, and its real-time release is not quantized to 33 ms Frames.
 - Implementation note (c): §7. Idle activity: `pointerdown`, `pointermove`, `wheel`, `keydown`
   and `touchstart` on the window (capture, passive), `game.frameRate.requestFrame()`, and every
   guarded `__toyart` call (automation edits and camera moves) leave idle. Camera moves and edits
@@ -1313,6 +1341,17 @@ when the touch runtime mounts the `touch` layer. Reduced motion removes the pres
   of length `AUTO_FACE_MOVE` (0.001) toward the target in the intent's camera-relative move frame
   for the one Tick the Action is pressed without move input; the Character Controller turns toward
   it without visibly moving. Only slot 0's Player Character auto-faces.
+- Implementation note (fix): §12.6. "For that Tick only" left a Character with a turn speed
+  (platformer 1080°/s, others 720 or 540°/s: 9–18° per Tick) half-turned, and a platformer one
+  turned back to its old side on the next Tick. The press starts the auto-face; on the following
+  Ticks it writes the same tiny move again while `characterState.facingYawDeg` still changed
+  during the previous Tick, at most `AUTO_FACE_MAX_TICKS` (60) Ticks; move input, a lost target or
+  a Character without `characterState` end it. The loop takes the `playerInput` Character of slot
+  0 only (activity follows slot 0's device), as the note above says.
+- Implementation note (fix): §12.6. Sticky aim skips Entities with `playerInput` (the local
+  Player Characters): a Game that puts `assistTarget` on its shared Player Prefab for the other
+  Players would otherwise slow look almost constantly near the own Character. Remote Copies lose
+  `playerInput`, so other Players still count.
 - Implementation note (i): §12.6. Sticky aim multiplies the `look` Axis by `1 - slowdown` through
   a per-Axis scale cell of the input runtime (`axisScaleCell`), set in `postTick` and applied from
   the next latch on; slot 0 only, and only in a browser Game (it needs the renderer's projection;
@@ -1390,6 +1429,12 @@ readonly accessibility: RenderAccessibility; // values clamped where read; unifo
   (`registerColorVisionLayers`, idempotent). A Game can register them itself with the same call;
   the layer ids are in `ACCESSIBILITY_LAYERS` either way. `game.settings.settled()` (internal)
   resolves when the lazy layer is in place.
+- Implementation note (fix): §13.2. The Player Colours (`ui.theme.colorVision`) switch together
+  with the world palette: when the mode's layer is pushed (and at once for "off"). If the lazy
+  layer fails (a chunk load error, or TAE4013 because a Game registered a `colorVision.<mode>`
+  layer with other data), a warning is logged and both sides keep the mode applied before; the
+  stored setting is not reset (a transient load error should not undo the Player's choice), and
+  the next change of the setting tries again.
 - Implementation note (a): §13.2. The ΔE rule is applied in groups, not across all fourteen
   Signal Slots: palette signal slots pairwise and against the ground slots, UI colours pairwise
   only (they never sit on the ground), Player Colours pairwise per mode. A UI colour pair such as

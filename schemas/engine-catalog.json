@@ -5141,7 +5141,7 @@
         "engine.playerIntent"
       ],
       "before": [],
-      "doc": "Target Assist auto-face: on an autoFace Action pressed without move input, turns the Player Character toward the nearest Assist Target for that Tick.",
+      "doc": "Target Assist auto-face: on an autoFace Action pressed without move input, turns slot 0's Player Character toward the nearest Assist Target until it faces it.",
       "name": "engine.targetAssistFace",
       "order": 3,
       "phase": "tick",

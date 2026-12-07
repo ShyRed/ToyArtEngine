@@ -101,6 +101,7 @@ Deno.test("Accessibility: the M18 rows apply, persist and upload", async () => {
   assertEquals(textSize.querySelector("output")!.textContent, "125%");
 
   stepNext(test.control("engine.settings.colorVision"));
+  await test.store.settled(); // the Player Colours switch with the lazy layer
   settled(
     test,
     "colour vision",
