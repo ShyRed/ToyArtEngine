@@ -3,7 +3,7 @@ namespace ToyArtEngine.Server.Gameplay;
 /// <summary>
 /// Server-tracked int32 Flags of one scope (M16 contract §18.4, ADR 0104): the Game World's
 /// (<see cref="IGameRoom.Flags"/>, persisted with it) or one Player's (<see cref="IRoomPlayer.Flags"/>,
-/// in the Player Save; session-only for guest seats). Changes reach clients in <c>FlagsChanged</c> at
+/// in the Player Save; a guest seat shares its primary Player's). Changes reach clients in <c>FlagsChanged</c> at
 /// the end of the Tick. Room thread only.
 /// </summary>
 public interface IWorldFlags

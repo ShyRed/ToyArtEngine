@@ -1,5 +1,6 @@
 using ToyArtEngine.Protocol;
 using ToyArtEngine.Server.Gameplay;
+using ToyArtEngine.Server.Gameplay.Internal;
 using ToyArtEngine.Server.Gameplay.Internal.Kit;
 
 namespace ToyArtEngine.Server.Rooms;
@@ -35,6 +36,17 @@ internal sealed partial class Room
         WorldFlags.Load(worldId, stored);
         _worldFlagsReplaced = true;
     }
+
+    /// <summary>
+    /// The player-scope Flags of a member (<c>IRoomPlayer.Flags</c>): its own, or for a guest seat its
+    /// primary Player's. <c>FlagsChanged</c> carries no Local Player slot and the client keeps one
+    /// player scope per connection, so every Local Player of a device reads and writes that one scope;
+    /// separate guest Flags would never reach the client and would disagree with what it shows.
+    /// </summary>
+    /// <param name="player">The member's gameplay state.</param>
+    /// <returns>The Flags.</returns>
+    internal PlayerFlagStore PlayerFlagsOf(PlayerGameplay player) =>
+        player.Member.PrimaryMember is { } primary && GameplayOf(primary.Player.PlayerId) is { } owner ? owner.Flags : player.Flags;
 
     /// <summary>Sends both Flag scopes in full to <paramref name="member"/>.</summary>
     /// <param name="member">The member.</param>
