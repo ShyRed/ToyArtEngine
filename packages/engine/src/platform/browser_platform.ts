@@ -50,8 +50,12 @@ export interface StartCapabilitiesInput {
  * M18 §6, §8.3: merges the GPU probe and the renderer's backend into the Capability Report (logged
  * at debug), then lowers the start Quality when the backend the renderer got calls for less than
  * createGame predicted (only while nothing else chose the level).
+ *
+ * The correction is requested, not awaited: a Quality switch settles in the `render.quality`
+ * system of a Frame, and start() calls this before the Frame loop runs, so awaiting it would hang
+ * start() on every browser whose renderer falls back to WebGL2. The first Frames apply it.
  */
-export async function completeStartCapabilities(input: StartCapabilitiesInput): Promise<void> {
+export function completeStartCapabilities(input: StartCapabilitiesInput): void {
   const { platform, renderer } = input;
   const capabilities = completeCapabilities(
     platform.capabilities,
@@ -67,7 +71,10 @@ export async function completeStartCapabilities(input: StartCapabilitiesInput): 
     input.predictedQuality,
     renderer.autoQuality,
   );
-  if (corrected !== null) await renderer.setQuality(corrected);
+  if (corrected === null) return;
+  renderer.setQuality(corrected).catch((error) =>
+    getLogger("engine").warn(`start Quality correction to ${corrected}: ${String(error)}`)
+  );
 }
 
 /** What the page side needs of the Game. */
