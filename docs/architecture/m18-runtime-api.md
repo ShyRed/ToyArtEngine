@@ -1485,8 +1485,14 @@ readonly accessibility: RenderAccessibility; // values clamped where read; unifo
   Signal Slots: palette signal slots pairwise and against the ground slots, UI colours pairwise
   only (they never sit on the ground), Player Colours pairwise per mode. A UI colour pair such as
   `primary` and the `hero-primary` palette slot never meet on screen and are not compared. The
-  check runs over the preset's own palette (and, for a mode, the mode's layer applied over it).
-  Issues carry the item kind `"colorVision"` and messages `TAE4014 (<mode>): …`.
+  check runs over the preset's own palette and every extra palette passed in
+  `options.palettes` (for a mode, the mode's layer applied over each), so a Project palette whose
+  ground slots clash with a shipped layer fails; the UI colours are reported once, under the
+  preset id. Issues carry the item kind `"colorVision"` and messages `TAE4014 (<mode>): …`.
+  Player Colours are not part of `checkStylePreset`: they live in `@toyart/ui`
+  (`LOCAL_PLAYER_COLORS_BY_VISION`), which `@toyart/style` does not import, and
+  `local_player_colors_by_vision_test.ts` proves them pairwise per mode with the same simulation
+  and threshold.
 - Implementation note (a): §13.2, §13.3, §13.5. New public exports the contract did not list:
   from `@toyart/style` `SIGNAL_PALETTE_SLOTS`, `SIGNAL_UI_COLORS`, `SIGNAL_PLAYER_COLORS`,
   `SIGNAL_SLOTS`, `GROUND_SLOTS`, `COLOR_VISION_LAYERS`, `COLOR_VISION_LAYER_PRIORITY`,

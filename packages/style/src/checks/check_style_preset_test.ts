@@ -1,4 +1,5 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
+import { COLOR_VISION_LAYERS } from "../accessibility/color_vision_layers.ts";
 import { dioramaPreset } from "../presets/diorama.ts";
 import { SHIPPED_PALETTES } from "../presets/palettes.ts";
 import { storybookPreset } from "../presets/storybook.ts";
@@ -73,12 +74,13 @@ Deno.test("item 6: a felt-grass 0.10 L from the hero fails; outlined characters 
     }
   }
   const palettes = { "storybook/close": meadowWith({ "felt-grass": grass }) };
-  assertEquals(summary(checkStylePreset(storybookPreset, { palettes })), [
-    "6 storybook/close palette.slots.hero-primary",
-  ]);
+  // A gray ground also sits close to some Colour Vision Layer slots; this test is about item 6.
+  const item6 = (preset: StylePreset) =>
+    checkStylePreset(preset, { palettes }).filter((issue) => issue.item !== "colorVision");
+  assertEquals(summary(item6(storybookPreset)), ["6 storybook/close palette.slots.hero-primary"]);
   const outlined = editable(storybookPreset);
   outlined.outline.targets = ["characters", "collectibles", "hazards"];
-  assertEquals(checkStylePreset(outlined, { palettes }), []);
+  assertEquals(item6(outlined), []);
 });
 
 Deno.test("item 6: the twilight L2 hill is a documented exception; without it, it fails", () => {
@@ -130,4 +132,26 @@ Deno.test("a custom preset (§15.11) is checked and never throws", () => {
   });
   assert(Array.isArray(checkStylePreset(night)));
   assert(Array.isArray(checkStylePreset({} as StylePreset)));
+});
+
+Deno.test("colorVision: an extra palette whose ground clashes with a shipped layer fails (TAE4014)", () => {
+  const meadow = structuredClone(storybookPreset.palette) as StylePalette;
+  // A ground the colour of the deuteranopia layer's hazard stripe: the layer keeps the stripe.
+  const layerPalette = COLOR_VISION_LAYERS.deuteranopia.palette;
+  const stripe = typeof layerPalette === "object" ? layerPalette.slots?.["hazard-stripe"] : null;
+  assert(stripe !== undefined && stripe !== null);
+  meadow.slots.soil = stripe;
+  const issues = checkStylePreset(storybookPreset, { palettes: { meadow } })
+    .filter((issue) => issue.item === "colorVision");
+  assert(issues.length > 0);
+  assert(issues.every((issue) => issue.palette === "meadow"), summary(issues).join());
+  assert(
+    issues.some((issue) =>
+      issue.message.startsWith("TAE4014 (deuteranopia)") &&
+      issue.path === "colorVision.deuteranopia.palette.slots.hazard-stripe"
+    ),
+    summary(issues).join(),
+  );
+  // The UI colours belong to the preset and pass; an extra palette never repeats them.
+  assert(issues.every((issue) => !issue.path.includes(".ui.colors.")), summary(issues).join());
 });

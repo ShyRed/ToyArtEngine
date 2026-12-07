@@ -9,10 +9,10 @@
  * | 6 | ΔL hero/hazard >= 0.15, hazard/collectible >= 0.25, hero/collectible >= 0.12; hero vs each readability background >= 0.15 (unless characters are outlined or an exception names the pair); the three pairs keep OKLab ΔE >= 0.10 under protanopia and deuteranopia |
  * | 7 | `shading.gradient.top` in [0.04, 0.08], `bottom` in [-0.12, -0.08] |
  * | slots | REQUIRED_PALETTE_SLOTS present |
- * | colorVision | M18 §13.2: with each `colorVision.<mode>` layer on the preset's own palette, simulated: Signal Slots ΔE >= 0.10 apart, palette Signal Slots >= 0.08 from the ground slots (TAE4014, `color_vision_check.ts`) |
+ * | colorVision | M18 §13.2: with each `colorVision.<mode>` layer on the preset's palette and each extra palette, simulated: Signal Slots ΔE >= 0.10 apart, palette Signal Slots >= 0.08 from the ground slots (TAE4014, `color_vision_check.ts`) |
  *
- * Preset-level rules (item 5's lighting part, item 7, colorVision) are reported once, under the
- * preset id.
+ * Preset-level rules (item 5's lighting part, item 7, colorVision's UI colours) are reported once,
+ * under the preset id; colorVision's palette rules are reported per palette, like item 6.
  *
  * @module
  */
@@ -63,7 +63,7 @@ export function checkStylePreset(
       ...Object.entries(options?.palettes ?? {}),
     ];
     for (const [id, palette] of palettes) paletteRules(preset, id, palette, issues);
-    colorVisionRules(preset, issues);
+    for (const [id, palette] of palettes) colorVisionRules(preset, id, palette, issues);
   } catch (error) {
     issues.push({
       item: "slots",
@@ -80,13 +80,24 @@ export function oklchLightness(hex: Hex): number {
   return hexToOklab(hex)[0];
 }
 
-/** M18 §13.2: the shipped Colour Vision Layers over the preset's own palette (TAE4014). */
-function colorVisionRules(preset: StylePreset, issues: StyleCheckIssue[]): void {
+/**
+ * M18 §13.2: the shipped Colour Vision Layers over one palette, the preset's own or an extra one
+ * (TAE4014). The UI colours belong to the preset, so only its own palette reports them.
+ */
+function colorVisionRules(
+  preset: StylePreset,
+  paletteId: string,
+  palette: Readonly<StylePalette>,
+  issues: StyleCheckIssue[],
+): void {
+  const own = palette === preset.palette;
+  const layered = own ? preset : { ...preset, palette: palette as StylePalette };
   for (const mode of Object.keys(COLOR_VISION_LAYERS) as (keyof typeof COLOR_VISION_LAYERS)[]) {
-    for (const problem of colorVisionProblems(preset, mode)) {
+    for (const problem of colorVisionProblems(layered, mode)) {
+      if (!own && problem.path.includes(".ui.colors.")) continue;
       issues.push({
         item: "colorVision",
-        palette: preset.id,
+        palette: paletteId,
         path: problem.path,
         message: `TAE4014 (${mode}): ${problem.message}.`,
       });

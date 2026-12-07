@@ -3,8 +3,8 @@
  * `colorVision.<mode>` per Colour Vision Mode. Each overrides only the Signal Slots (the palette
  * slots of `signal_slots.ts` and the UI status and emphasis colours) with one fixed set chosen to
  * stay apart when the mode is simulated; the rest of the palette, and so the art style, is
- * unchanged. Both shipped presets share each set (TUNED; the colour vision check of
- * `checkStylePreset` proves them, TAE4014).
+ * unchanged. Both shipped presets and every shipped palette share each set (TUNED; the colour
+ * vision check of `checkStylePreset` proves them against each palette's ground slots, TAE4014).
  *
  * The labels on the overridden `primary` and `secondary` fills are set too (`on-primary`,
  * `on-secondary`), so button text keeps its contrast; the theme picks the labels of the status
@@ -42,11 +42,11 @@ export const COLOR_VISION_LAYERS: Readonly<Record<ActiveColorVisionMode, StyleOv
   protanopia: {
     palette: {
       slots: {
-        "hero-primary": "#0272B1",
+        "hero-primary": "#0F7BB4",
         "hero-accent": "#F2A593",
         "collectible": "#F0E442",
         "hazard": "#4E1A5C",
-        "hazard-stripe": "#E7D6FC",
+        "hazard-stripe": "#D5A8FC",
       },
     },
     ui: {
@@ -64,11 +64,11 @@ export const COLOR_VISION_LAYERS: Readonly<Record<ActiveColorVisionMode, StyleOv
   deuteranopia: {
     palette: {
       slots: {
-        "hero-primary": "#0172B2",
+        "hero-primary": "#0075E4",
         "hero-accent": "#FBB702",
         "collectible": "#FDEF59",
         "hazard": "#4E1A5C",
-        "hazard-stripe": "#C8E2FB",
+        "hazard-stripe": "#93C9FF",
       },
     },
     ui: {
@@ -86,7 +86,7 @@ export const COLOR_VISION_LAYERS: Readonly<Record<ActiveColorVisionMode, StyleOv
   tritanopia: {
     palette: {
       slots: {
-        "hero-primary": "#0172B2",
+        "hero-primary": "#0087C9",
         "hero-accent": "#C6B539",
         "collectible": "#BCE454",
         "hazard": "#4E1A5C",
