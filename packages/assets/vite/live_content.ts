@@ -40,7 +40,7 @@ export interface LiveContent {
 export function createLiveContent(rootDir: string): LiveContent {
   let current: AssetManifestDocument = {
     type: "assetManifest",
-    formatVersion: 4,
+    formatVersion: 5,
     importer: 0,
     assets: {},
   };

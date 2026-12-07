@@ -30,6 +30,11 @@ const META_KEYS: Readonly<Partial<Record<AssetType, readonly string[]>>> = {
   audio: ["mime", "durationS", "sampleRate", "channels"],
 };
 
+/** Meta keys an entry may leave out (Asset Manifest v5: an absent bitrate is unknown). */
+const OPTIONAL_META_KEYS: Readonly<Partial<Record<AssetType, readonly string[]>>> = {
+  audio: ["bitrateKbps"],
+};
+
 /** Asset types whose sources carry a sidecar. */
 const SIDECAR_TYPES: readonly AssetType[] = ["mesh", "texture", "audio", "midi"];
 
@@ -41,12 +46,13 @@ function keyProblems(
   path: string,
   what: string,
   problems: ValidationProblem[],
+  optional: readonly string[] = [],
 ): void {
   for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) {
+    if (!allowed.includes(key) && !optional.includes(key)) {
       problems.push({
         path: `${path}.${key}`,
-        message: `not a ${what} key (${allowed.join(", ")})`,
+        message: `not a ${what} key (${[...allowed, ...optional].join(", ")})`,
       });
     }
   }
@@ -182,7 +188,15 @@ function checkEntry(id: string, entry: EntryView, problems: ValidationProblem[])
     const keys = META_KEYS[type];
     if (keys === undefined) {
       problems.push({ path: `${path}.meta`, message: `${type} Assets have no meta` });
-    } else keyProblems(entry.meta, keys, true, `${path}.meta`, `${type} meta`, problems);
+    } else {keyProblems(
+        entry.meta,
+        keys,
+        true,
+        `${path}.meta`,
+        `${type} meta`,
+        problems,
+        OPTIONAL_META_KEYS[type],
+      );}
   }
 }
 

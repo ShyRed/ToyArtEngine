@@ -251,7 +251,7 @@ export function createAssetRegistry(options: AssetOptions = {}): AssetRegistry {
       checkSupportedFile(entry.file);
       asset(id);
       const base: AssetManifestDocument = store.view.document ??
-        { type: "assetManifest", formatVersion: 4, importer: 0, assets: {} };
+        { type: "assetManifest", formatVersion: 5, importer: 0, assets: {} };
       const next = { ...base, assets: { ...base.assets, [id]: entry } };
       void store.applyManifest(readManifestDocument(next, "registerEntry()"));
     },

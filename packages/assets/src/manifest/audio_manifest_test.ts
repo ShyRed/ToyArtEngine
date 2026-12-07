@@ -55,7 +55,7 @@ function problemPaths(assets: Record<string, unknown>): string[] {
 
 Deno.test("an audio entry with alternates, meta and import.audio loads", () => {
   const loaded = readManifestDocument(manifest({ "audio.squeak": SQUEAK }), "m.json");
-  assertEquals(loaded.formatVersion, 4);
+  assertEquals(loaded.formatVersion, 5);
   assertEquals(loaded.assets["audio.squeak"].alternates?.[0].mime, "audio/wav");
   assertEquals(loaded.assets["audio.squeak"].meta, SQUEAK.meta);
 });
@@ -135,6 +135,6 @@ Deno.test("the v1 fixture migrates to v4 with no dropped leaves and an unchanged
   assertEquals(problems, []);
   const result = migrateDocument(assetManifestFormat, v1, { checkLeaves: true });
   assertEquals(result.fromVersion, 1);
-  assertEquals(result.body, { ...v1, formatVersion: 4 });
-  assertEquals(readManifestDocument(v1, "v1.json").formatVersion, 4);
+  assertEquals(result.body, { ...v1, formatVersion: 5 });
+  assertEquals(readManifestDocument(v1, "v1.json").formatVersion, 5);
 });

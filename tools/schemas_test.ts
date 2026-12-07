@@ -215,7 +215,7 @@ Deno.test("the manifest schema rejects files outside the content root (R6)", asy
   const validate = ajv.compile(await committed("schemas/asset-manifest.schema.json"));
   const manifest = (file: string) => ({
     type: "assetManifest",
-    formatVersion: 4,
+    formatVersion: 5,
     importer: 1,
     assets: {
       "level.a": { type: "level", file, hash: `sha256-${"0".repeat(64)}`, size: 1, deps: [] },

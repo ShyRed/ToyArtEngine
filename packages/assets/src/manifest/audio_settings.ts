@@ -28,6 +28,8 @@ export interface AudioAlternate {
   readonly hash: string;
   readonly size: number;
   readonly mime: AudioMime;
+  /** round(size × 8 / durationS / 1000); absent = unknown (Asset Manifest v5, M18 §11). */
+  readonly bitrateKbps?: number;
 }
 
 /** Read from the file headers by the importer (the entry's `file`). */
@@ -36,6 +38,8 @@ export interface AudioMeta {
   readonly durationS: number;
   readonly sampleRate: number;
   readonly channels: 1 | 2;
+  /** round(size × 8 / durationS / 1000); absent = unknown (Asset Manifest v5, M18 §11). */
+  readonly bitrateKbps?: number;
 }
 
 /** The Buses an audio Asset may name in `import.audio.bus`. */
@@ -138,6 +142,9 @@ export function audioAlternateField() {
     hash: field.string({ maxLength: 71, doc: '"sha256-" + 64 lower-case hex of the file bytes.' }),
     size: field.integer({ min: 0, doc: "File size in bytes." }),
     mime: field.enum(AUDIO_MIMES as readonly [AudioMime, ...AudioMime[]]),
+    bitrateKbps: field.optional(
+      field.number({ min: 0, doc: "Bitrate in kbit/s (absent = unknown; Asset Manifest v5)." }),
+    ),
   }, { doc: "Another encoding of the same audio Asset." });
 }
 

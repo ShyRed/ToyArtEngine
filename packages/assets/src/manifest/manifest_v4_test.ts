@@ -36,14 +36,14 @@ Deno.test("dialogue and worldTransformation entries load in a v4 manifest as doc
       },
     },
   }, "m.json");
-  assertEquals(assetManifestFormat.formatVersion, 4);
+  assertEquals(assetManifestFormat.formatVersion, 5);
   assertEquals(loaded.assets["dialogue.gardener"].type, "dialogue");
   assertEquals(loaded.assets["transformation.spring"].type, "worldTransformation");
   assertEquals(isDocumentAssetType("dialogue"), true);
   assertEquals(isDocumentAssetType("worldTransformation"), true);
 });
 
-Deno.test("the v3 fixture migrates to v4 with no dropped leaves and an unchanged body", async () => {
+Deno.test("the v3 fixture migrates to v4 (and on to v5) with no dropped leaves and an unchanged body", async () => {
   const v3 = JSON.parse(
     await Deno.readTextFile(
       new URL("../../testdata/asset-manifest-v3.assets.manifest.json", import.meta.url),
@@ -56,8 +56,8 @@ Deno.test("the v3 fixture migrates to v4 with no dropped leaves and an unchanged
   assertEquals(problems, []);
   const result = migrateDocument(assetManifestFormat, v3, { checkLeaves: true });
   assertEquals(result.fromVersion, 3);
-  assertEquals(result.body, { ...v3, formatVersion: 4 });
+  assertEquals(result.body, { ...v3, formatVersion: 5 });
   const loaded = readManifestDocument(v3, "v3.json");
-  assertEquals(loaded.formatVersion, 4);
+  assertEquals(loaded.formatVersion, 5);
   assertEquals(loaded.assets["midi.music-box-waltz"].aliases, ["midi.waltz"]);
 });
