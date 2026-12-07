@@ -8,7 +8,7 @@
  */
 
 import type { GlyphDescription } from "./glyph_set_format.ts";
-import type { Direction, FacePosition, PadSide } from "./control_shapes.ts";
+import type { Direction, FacePosition, PadSide, TouchPart } from "./control_shapes.ts";
 
 /** A label drawn inside a generated shape (keycap letters of a cluster, touch button letters). */
 export interface GlyphText {
@@ -227,10 +227,11 @@ export function mouseShape(part: "left" | "right" | "middle" | "wheel" | "motion
   return shape(32, paths);
 }
 
-/** The touch controls: stick, drag, pinch and the two touch buttons labelled "A" and "B" (M01). */
-export function touchShape(
-  part: "stick" | "drag" | "pinch" | "buttonA" | "buttonB",
-): GeneratedShape {
+/**
+ * The touch controls: stick, drag, pinch, the touch buttons labelled "A"-"F" (A and B since M01),
+ * and since M18 (§12.1) the menu button, the four swipes (an arrow from a fingertip) and the tap.
+ */
+export function touchShape(part: TouchPart): GeneratedShape {
   switch (part) {
     case "stick":
       return shape(32, [
@@ -248,12 +249,41 @@ export function touchShape(
         path(circlePath(20.5, 11.5, 3.5), "accent"),
         path("M8 24l-4.5 4.5M3.5 24.5v4h4M24 8l4.5-4.5M24.5 3.5h4v4", "fg"),
       ]);
+    case "menu":
+      return shape(32, [
+        path(circlePath(16, 16, 13.5), "bg"),
+        path("M10 11h12M10 16h12M10 21h12", "fg"),
+      ]);
+    case "tap":
+      return shape(32, [
+        path(circlePath(16, 16, 10), "bg"),
+        path(circlePath(16, 16, 4.5), "accent"),
+      ]);
+    case "swipeUp":
+    case "swipeDown":
+    case "swipeLeft":
+    case "swipeRight": {
+      const direction = part.slice(5).toLowerCase() as Direction;
+      const [dx, dy] = SWIPE_OFFSETS[direction];
+      return shape(32, [
+        path(circlePath(16 - dx, 16 - dy, 4), "accent"),
+        path(trianglePath(16 + dx, 16 + dy, 9, direction), "fg"),
+      ]);
+    }
     default:
       return shape(32, [path(circlePath(16, 16, 13.5), "bg")], [
-        { x: 16, y: 21.5, label: part === "buttonA" ? "A" : "B", size: 15 },
+        { x: 16, y: 21.5, label: part.slice(6), size: 15 },
       ]);
   }
 }
+
+/** Where a swipe glyph's arrow sits relative to the centre (the fingertip sits opposite). */
+const SWIPE_OFFSETS: Readonly<Record<Direction, readonly [number, number]>> = {
+  up: [0, -7],
+  down: [0, 7],
+  left: [-7, 0],
+  right: [7, 0],
+};
 
 /** Four small keycaps (up on top, left/down/right below), labelled or with arrows. */
 export function clusterShape(

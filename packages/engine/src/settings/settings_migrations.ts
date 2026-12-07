@@ -4,7 +4,8 @@
  * v1 -> v2 adds the audio section (`audio.volumes` per Bus, `audio.mono`) and the caption
  * settings of `accessibility` (`subtitles`, `captions`, `subtitleSize`, `subtitleBackground`,
  * `soundCues`) with their defaults. v2 -> v3 (M16 contract §17.4) adds `graphics.resolutionScale`
- * (default 1). The defaults are written out here, not read from `DEFAULT_SETTINGS`, so a step never
+ * (default 1). v3 -> v4 (M18 contract §3) adds `input.touchLayout`, eight accessibility settings
+ * and `graphics.dynamicResolution` / `graphics.frameRateCap`. The defaults are written out here, not read from `DEFAULT_SETTINGS`, so a step never
  * changes when later versions retune the defaults.
  *
  * @module
@@ -52,6 +53,43 @@ export function settingsV2ToV3(body: Record<string, unknown>): Record<string, un
   return { ...body, graphics: { resolutionScale: 1, ...(body.graphics ?? {}) } };
 }
 
+/** The v4 defaults the v3 -> v4 step fills in (M18 §3). */
+const V4_TOUCH_LAYOUT = { mirrored: false, scale: 1, opacity: 0.7, controls: {} } as const;
+const V4_ACCESSIBILITY = {
+  textScale: 1,
+  colorVision: "off",
+  highContrast: false,
+  reduceFlashing: false,
+  holdToToggle: false,
+  gameSpeed: 1,
+  jumpAssist: false,
+  aimAssist: false,
+} as const;
+const V4_GRAPHICS = { dynamicResolution: true, frameRateCap: "auto" } as const;
+
+/** `{ ...defaults, ...value }` for an absent or object value; anything else is left for validation. */
+function withDefaults(value: unknown, defaults: Record<string, unknown>): unknown {
+  if (value === undefined) return structuredClone(defaults);
+  return isPlainObject(value) ? { ...structuredClone(defaults), ...value } : value;
+}
+
+/**
+ * The v3 -> v4 step: adds `input.touchLayout`, the text scale, colour vision, high contrast,
+ * reduced flashing and assist settings of `accessibility`, and `graphics.dynamicResolution` (true)
+ * and `graphics.frameRateCap` ("auto"). Values already present are kept; a non-object section is
+ * left for validation to report. Pure.
+ */
+export function settingsV3ToV4(body: Record<string, unknown>): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...body };
+  if (body.input === undefined || isPlainObject(body.input)) {
+    const input = body.input ?? {};
+    next.input = { ...input, touchLayout: withDefaults(input.touchLayout, V4_TOUCH_LAYOUT) };
+  }
+  next.accessibility = withDefaults(body.accessibility, V4_ACCESSIBILITY);
+  next.graphics = withDefaults(body.graphics, V4_GRAPHICS);
+  return next;
+}
+
 /** The `settings` migrations, in order. */
 export const SETTINGS_MIGRATIONS: readonly DocumentMigration[] = Object.freeze([
   {
@@ -64,5 +102,11 @@ export const SETTINGS_MIGRATIONS: readonly DocumentMigration[] = Object.freeze([
     from: 2,
     doc: "Adds graphics.resolutionScale (default 1).",
     migrate: settingsV2ToV3,
+  },
+  {
+    from: 3,
+    doc:
+      "Adds input.touchLayout, accessibility textScale, colorVision, highContrast, reduceFlashing, holdToToggle, gameSpeed, jumpAssist and aimAssist, and graphics dynamicResolution (true) and frameRateCap (auto).",
+    migrate: settingsV3ToV4,
   },
 ]);

@@ -14,12 +14,16 @@
       "const": "settings"
     },
     "formatVersion": {
-      "const": 3
+      "const": 4
     },
     "accessibility": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "aimAssist": {
+          "type": "boolean",
+          "description": "Target assist on every device."
+        },
         "cameraShake": {
           "type": "number",
           "description": "Camera shake scale 0..1.",
@@ -30,9 +34,40 @@
           "type": "boolean",
           "description": "Show sound captions."
         },
+        "colorVision": {
+          "description": "Colour Vision Mode of the signal colours.",
+          "enum": [
+            "off",
+            "protanopia",
+            "deuteranopia",
+            "tritanopia"
+          ]
+        },
+        "gameSpeed": {
+          "type": "number",
+          "description": "Game speed 0.5-1 in steps of 0.1, offline only.",
+          "maximum": 1,
+          "minimum": 0.5
+        },
+        "highContrast": {
+          "type": "boolean",
+          "description": "High-contrast UI Theme and gameplay outlines."
+        },
+        "holdToToggle": {
+          "type": "boolean",
+          "description": "A press toggles the Game's toggle Actions."
+        },
+        "jumpAssist": {
+          "type": "boolean",
+          "description": "Coyote time x 2 and jump buffer x 1.5."
+        },
         "readableFont": {
           "type": "boolean",
           "description": "Readable font, wider letter spacing, larger minimum text."
+        },
+        "reduceFlashing": {
+          "type": "boolean",
+          "description": "Halve flash intensity and bloom."
         },
         "reduceMotion": {
           "description": "\"system\" follows prefers-reduced-motion.",
@@ -63,17 +98,31 @@
         "subtitles": {
           "type": "boolean",
           "description": "Show speech lines (subtitles)."
+        },
+        "textScale": {
+          "type": "number",
+          "description": "UI text scale 1-2 in steps of 0.25.",
+          "maximum": 2,
+          "minimum": 1
         }
       },
       "required": [
+        "aimAssist",
         "cameraShake",
         "captions",
+        "colorVision",
+        "gameSpeed",
+        "highContrast",
+        "holdToToggle",
+        "jumpAssist",
         "readableFont",
+        "reduceFlashing",
         "reduceMotion",
         "soundCues",
         "subtitleBackground",
         "subtitleSize",
-        "subtitles"
+        "subtitles",
+        "textScale"
       ]
     },
     "audio": {
@@ -153,8 +202,21 @@
     "graphics": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Graphics (M16 §17.4).",
+      "description": "Graphics (M16 §17.4, M18 §3).",
       "properties": {
+        "dynamicResolution": {
+          "type": "boolean",
+          "description": "Dynamic resolution below resolutionScale."
+        },
+        "frameRateCap": {
+          "description": "Frame rate cap.",
+          "enum": [
+            "auto",
+            "display",
+            "60",
+            "30"
+          ]
+        },
         "resolutionScale": {
           "type": "number",
           "description": "Multiplier of the device pixel ratio after the Quality Preset's cap, 0.5-1 in steps of 0.05.",
@@ -163,6 +225,8 @@
         }
       },
       "required": [
+        "dynamicResolution",
+        "frameRateCap",
         "resolutionScale"
       ]
     },
@@ -199,13 +263,79 @@
           "type": "string",
           "description": "Last applied Binding Preset.",
           "maxLength": 64
+        },
+        "touchLayout": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The Player's Touch Layout customisation: mirroring, scale 0.75-1.5 and opacity 0.2-1 (steps of 0.05), per-control overrides.",
+          "properties": {
+            "controls": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "opacity": {
+                    "type": "number",
+                    "maximum": 1,
+                    "minimum": 0.2
+                  },
+                  "scale": {
+                    "type": "number",
+                    "maximum": 1.5,
+                    "minimum": 0.75
+                  },
+                  "x": {
+                    "type": "number",
+                    "description": "Centre, 0..1 from the left.",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  "y": {
+                    "type": "number",
+                    "description": "Centre, 0..1 from the top.",
+                    "maximum": 1,
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "opacity",
+                  "scale",
+                  "x",
+                  "y"
+                ]
+              },
+              "description": "Per-control overrides keyed \"<perspective>/<controlId>\"."
+            },
+            "mirrored": {
+              "type": "boolean",
+              "description": "Mirror the Touch Controls for left-handed use."
+            },
+            "opacity": {
+              "type": "number",
+              "maximum": 1,
+              "minimum": 0.2
+            },
+            "scale": {
+              "type": "number",
+              "maximum": 1.5,
+              "minimum": 0.75
+            }
+          },
+          "required": [
+            "controls",
+            "mirrored",
+            "opacity",
+            "scale"
+          ]
         }
       },
       "required": [
         "bindings",
         "gamepadGlyphs",
         "hapticsIntensity",
-        "preset"
+        "preset",
+        "touchLayout"
       ]
     },
     "locale": {

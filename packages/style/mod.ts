@@ -110,3 +110,5 @@ export { createStylePlugin } from "./src/style_plugin.ts";
 /** The style error catalog (TAE4xxx), for sibling engine packages and tools. */
 export { styleErrors } from "./src/style_errors.ts";
 export { styleInfo } from "./src/package_info.ts";
+export type { ColorVisionMode } from "./src/accessibility/color_vision_mode.ts";
+export { COLOR_VISION_MODES } from "./src/accessibility/color_vision_mode.ts";

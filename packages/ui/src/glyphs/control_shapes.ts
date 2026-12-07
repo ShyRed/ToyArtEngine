@@ -38,10 +38,17 @@ export type ControlShape =
   | { readonly kind: "center"; readonly side: PadSide }
   | { readonly kind: "stick"; readonly side: PadSide; readonly detail: Direction | "press" | "any" }
   | { readonly kind: "dpad"; readonly arm: Direction | "any" }
-  | {
-    readonly kind: "touch";
-    readonly part: "stick" | "drag" | "pinch" | "buttonA" | "buttonB";
-  };
+  | { readonly kind: "touch"; readonly part: TouchPart };
+
+/** The touch controls (M01; the buttons C-F, menu, swipes and tap since M18 §12.1). */
+export type TouchPart =
+  | "stick"
+  | "drag"
+  | "pinch"
+  | `button${"A" | "B" | "C" | "D" | "E" | "F"}`
+  | "menu"
+  | `swipe${"Up" | "Down" | "Left" | "Right"}`
+  | "tap";
 
 /** The abstract look of every non-composite control id. */
 export const CONTROL_SHAPES: Readonly<Record<ControlId, ControlShape>> = {
@@ -178,6 +185,16 @@ export const CONTROL_SHAPES: Readonly<Record<ControlId, ControlShape>> = {
   "Touch.Pinch": { kind: "touch", part: "pinch" },
   "Touch.ButtonA": { kind: "touch", part: "buttonA" },
   "Touch.ButtonB": { kind: "touch", part: "buttonB" },
+  "Touch.ButtonC": { kind: "touch", part: "buttonC" },
+  "Touch.ButtonD": { kind: "touch", part: "buttonD" },
+  "Touch.ButtonE": { kind: "touch", part: "buttonE" },
+  "Touch.ButtonF": { kind: "touch", part: "buttonF" },
+  "Touch.Menu": { kind: "touch", part: "menu" },
+  "Touch.SwipeUp": { kind: "touch", part: "swipeUp" },
+  "Touch.SwipeDown": { kind: "touch", part: "swipeDown" },
+  "Touch.SwipeLeft": { kind: "touch", part: "swipeLeft" },
+  "Touch.SwipeRight": { kind: "touch", part: "swipeRight" },
+  "Touch.Tap": { kind: "touch", part: "tap" },
 };
 
 /** Every non-composite control id, in the order of {@link CONTROL_SHAPES}. */
