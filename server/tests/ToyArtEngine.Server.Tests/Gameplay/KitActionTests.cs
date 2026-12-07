@@ -16,6 +16,7 @@ public sealed class KitActionTests
     private const string Dialogue = """
         {
           "type": "dialogue",
+          "start": "start",
           "nodes": [
             { "id": "start", "choices": [
               { "id": "help", "next": "thanks", "effects": [{ "flag": "quest.helped", "op": "set", "value": 1 }, { "flag": "talks", "scope": "player", "op": "add", "value": 1 }] },
@@ -24,6 +25,24 @@ public sealed class KitActionTests
             ] },
             { "id": "thanks", "next": "end", "conditions": [{ "flag": "quest.skipThanks", "op": "ne", "value": 1 }] },
             { "id": "end" }
+          ]
+        }
+        """;
+
+    private const string Shop = """
+        {
+          "type": "dialogue",
+          "start": "start",
+          "nodes": [
+            { "id": "start", "choices": [
+              { "id": "ask", "next": "reward", "conditions": [{ "flag": "quest.done", "op": "eq", "value": 1 }], "effects": [{ "flag": "quest.done", "op": "set", "value": 2 }] },
+              { "id": "chat", "next": "gossip" },
+              { "id": "bye" }
+            ] },
+            { "id": "gossip", "next": "tip" },
+            { "id": "tip", "choices": [{ "id": "thanks", "effects": [{ "flag": "tips", "op": "add", "value": 1 }] }] },
+            { "id": "reward", "choices": [{ "id": "take", "effects": [{ "flag": "gold", "op": "add", "value": 100 }] }] },
+            { "id": "locked", "conditions": [{ "flag": "quest.done", "op": "eq", "value": 9 }], "choices": [{ "id": "open", "effects": [{ "flag": "gold", "op": "add", "value": 5 }] }] }
           ]
         }
         """;
@@ -189,7 +208,7 @@ public sealed class KitActionTests
     {
         await using var kit = new KitTestKit();
         kit.Content.Documents["dialogue.miller"] = Dialogue;
-        kit.Content.Documents["dialogue.broken"] = """{ "type": "dialogue", "nodes": [] }""";
+        kit.Content.Documents["dialogue.broken"] = """{ "type": "dialogue", "start": "start", "nodes": [] }""";
         kit.Level([KitTestKit.Entity("miller", 2, 0), KitTestKit.Entity("far", 10, 0)]);
         var (player, client, room) = await kit.JoinAsync();
         var ok = new ChooseDialogueRequest { Dialogue = "dialogue.miller", Node = "start", Choice = "bye" };
@@ -217,5 +236,65 @@ public sealed class KitActionTests
         Assert.Equal(ToyArtErrorCodes.TooFar, KitTestKit.ErrorCode(client, 5));
         Assert.Equal(ToyArtErrorCodes.TooFar, KitTestKit.ErrorCode(client, 6));
         Assert.Equal("", KitTestKit.Result(client, EngineActions.ChooseDialogue, 7).Next);
+    }
+
+    [Fact]
+    public async Task OnlyChoicesOfANodeThePlayerCanBeAtRun()
+    {
+        await using var kit = new KitTestKit();
+        kit.Content.Documents["dialogue.shop"] = Shop;
+        var (player, client, room) = await kit.JoinAsync();
+        var take = new ChooseDialogueRequest { Dialogue = "dialogue.shop", Node = "reward", Choice = "take" };
+
+        kit.Call(room, player, client, EngineActions.ChooseDialogue, take, 1); // Loads the document.
+        await kit.AnswerAsync(room, client, 1);
+        kit.Call(room, player, client, EngineActions.ChooseDialogue, take with { Node = "locked", Choice = "open" }, 2);
+        kit.Call(room, player, client, EngineActions.ChooseDialogue, take with { Node = "tip", Choice = "thanks" }, 3);
+
+        Assert.Equal(ToyArtErrorCodes.DialogueConditionsFailed, KitTestKit.ErrorCode(client, 1)); // reward is only behind "ask".
+        Assert.Equal(ToyArtErrorCodes.DialogueConditionsFailed, KitTestKit.ErrorCode(client, 2)); // locked's conditions fail.
+        Assert.Equal("", KitTestKit.Result(client, EngineActions.ChooseDialogue, 3).Next); // chat → gossip → tip, all on the client.
+        using (room.EnterRoomThread())
+        {
+            Assert.Equal((0, 1), (room.GameRoom.Flags.Get("gold"), room.GameRoom.Flags.Get("tips")));
+            room.GameRoom.Flags.Set("quest.done", 1);
+        }
+
+        kit.Call(room, player, client, EngineActions.ChooseDialogue, take with { Node = "start", Choice = "ask" }, 4);
+        kit.Call(room, player, client, EngineActions.ChooseDialogue, take, 5); // ask closed itself (quest.done is 2), but the server answered reward.
+        kit.Call(room, player, client, EngineActions.ChooseDialogue, take, 6); // That conversation ended.
+
+        Assert.Equal("reward", KitTestKit.Result(client, EngineActions.ChooseDialogue, 4).Next);
+        Assert.Equal("", KitTestKit.Result(client, EngineActions.ChooseDialogue, 5).Next);
+        Assert.Equal(ToyArtErrorCodes.DialogueConditionsFailed, KitTestKit.ErrorCode(client, 6));
+        using (room.EnterRoomThread())
+        {
+            Assert.Equal((100, 2), (room.GameRoom.Flags.Get("gold"), room.GameRoom.Flags.Get("quest.done")));
+        }
+    }
+
+    [Fact]
+    public async Task DialogueIdsTheContentLacksAreNeitherCachedNorWarnedAbout()
+    {
+        await using var kit = new KitTestKit();
+        kit.Content.Documents["dialogue.broken"] = """{ "type": "dialogue", "start": "start", "nodes": [] }""";
+        var (player, client, room) = await kit.JoinAsync();
+        var request = new ChooseDialogueRequest { Node = "start", Choice = "bye" };
+
+        for (uint index = 1; index <= 5; index++)
+        {
+            GameplayTestKit.Call(player, client, EngineActions.ChooseDialogue, request with { Dialogue = $"dialogue.x{index}" }, index);
+            await kit.AnswerAsync(room, client, index);
+        }
+
+        GameplayTestKit.Call(player, client, EngineActions.ChooseDialogue, request with { Dialogue = "dialogue.broken" }, 6);
+        await kit.AnswerAsync(room, client, 6);
+        kit.Call(room, player, client, EngineActions.ChooseDialogue, request with { Dialogue = "dialogue.broken" }, 7);
+
+        Assert.All(Enumerable.Range(1, 7), index => Assert.Equal(ToyArtErrorCodes.UnknownDialogue, KitTestKit.ErrorCode(client, (uint)index)));
+        Assert.All(Enumerable.Range(1, 5), index => Assert.False(room.KitContent.TryGetCachedDialogue($"dialogue.x{index}", out _)));
+        Assert.Equal(6, kit.Content.Reads); // Each unknown id once, the broken one once (then cached).
+        var warnings = kit.Rooms.Logs.Lines.Where(line => line.Level >= Microsoft.Extensions.Logging.LogLevel.Warning && line.Message.Contains(ToyArtErrorCodes.UnknownDialogue, StringComparison.Ordinal)).ToList();
+        Assert.Contains("dialogue.broken", Assert.Single(warnings).Message, StringComparison.Ordinal);
     }
 }

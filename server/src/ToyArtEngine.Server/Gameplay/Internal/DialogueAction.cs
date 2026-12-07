@@ -10,8 +10,10 @@ namespace ToyArtEngine.Server.Gameplay.Internal;
 /// the Project content (TAE8969), the node and choice exist (TAE8970), the speaker (when not 0) is
 /// within <c>Gameplay:DialogueRange</c> of the Character (TAE8967) and the choice's conditions hold on
 /// the server's Flags (TAE8971); then its effects change the Flags and the answer is the next node
-/// whose conditions hold ("" ends the conversation). A document is read off the Room thread once
-/// and cached for the Room's life.
+/// whose conditions hold ("" ends the conversation). TAE8971 also answers a node the Player cannot
+/// be at: one not shown from the start or from the node the server answered last (following lines
+/// and choices the client advances alone, skipping nodes whose conditions fail). A document is read
+/// off the Room thread once and cached for the Room's life.
 /// </summary>
 internal static class DialogueAction
 {
@@ -49,6 +51,13 @@ internal static class DialogueAction
         }
 
         bool Holds(FlagRule rule) => ConditionHolds(FlagsOf(room, context, rule.Scope).Get(rule.Flag), rule);
+        var session = room.GameplayOf(context.Player.PlayerId)?.DialogueNodes;
+        var answered = session is not null && session.TryGetValue(dialogue.Id, out var last) ? last : null;
+        if (!dialogue.OpenNodes(answered, Holds).Contains(request.Node))
+        {
+            return KitActions.Refuse(room, context, "ChooseDialogue", EngineGameErrors.DialogueConditionsFailed, $"node {request.Node} is not open to the Player");
+        }
+
         if (!choice.Conditions.All(Holds))
         {
             return KitActions.Refuse(room, context, "ChooseDialogue", EngineGameErrors.DialogueConditionsFailed, "a condition does not hold");
@@ -66,7 +75,20 @@ internal static class DialogueAction
             return KitActions.Refuse(room, context, "ChooseDialogue", EngineGameErrors.Failed, exception.What);
         }
 
-        return new ChooseDialogueResult { Next = dialogue.Resolve(choice.Next, Holds) };
+        var next = dialogue.Resolve(choice.Next, Holds);
+        if (session is not null)
+        {
+            if (next.Length > 0)
+            {
+                session[dialogue.Id] = next;
+            }
+            else
+            {
+                session.Remove(dialogue.Id);
+            }
+        }
+
+        return new ChooseDialogueResult { Next = next };
     }
 
     /// <summary>True when a condition holds for <paramref name="value"/> (ops <c>eq</c>, <c>ne</c>, <c>gte</c>, <c>lte</c>).</summary>
