@@ -443,8 +443,9 @@ Implementation note (S2): the §0.1 check holds on .NET 11. Without `UseKestrelH
 a slim builder with a `Kestrel:Endpoints:*:Certificate` fails to start with
 `InvalidOperationException` ("Call UseKestrelHttpsConfiguration() ..."), and with the call it serves
 a PEM pair (`Hosting/HttpsEndpointTests.cs`, real Kestrel on loopback port 0). A local publish without
-Native AOT passed the new HTTPS run of `server:smoke`. The Native AOT confirmation is the CI `aot` job,
-because this Windows machine has no C++ toolchain for `PublishAot`.
+Native AOT passed the new HTTPS run of `server:smoke`. The CI `aot` job confirms it for Native AOT
+on three platforms, and so did a local win-x64 Native AOT publish of the DevHost once the C++ Build
+Tools were installed.
 
 Implementation note (S2): forwarded headers follow one rule, whichever switch turns them on. When
 the `ASPNETCORE_FORWARDEDHEADERS_ENABLED` rule turns them on, the trusted proxies are also loopback

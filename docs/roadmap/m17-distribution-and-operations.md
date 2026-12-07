@@ -103,12 +103,15 @@ Deferred parts follow contract §19.
 
 ## Verification record
 
-On the milestone branch, 2026-12-07, on Windows 11 without the C++ toolchain:
+On the milestone branch, 2026-12-07, on Windows 11:
 
 - `TOYART_E2E=1 deno task verify` passed: every TS check, the unit, template and allocation tests,
   all 34 e2e files and 1,595 C# tests.
 - `dotnet pack -c Release -o artifacts/packages` passed, and `deno task template:smoke --mode run`
   passed for `toyart-game`, `toyart-sidescroller`, `toyart-topdown` and `toyart-openworld`.
+- With the Visual Studio C++ Build Tools installed: the full `deno task template:smoke`, Native AOT
+  publish of the generated Game included, passed, and the DevHost's win-x64 Native AOT binary
+  passed `server:smoke`, its HTTPS and admin port run included.
 - CI passed on the pull request, including the release dry run (pack, local smoke and the packed
   files check), the Native AOT jobs on three platforms (publish and `server:smoke` with its HTTPS
   run), `template-aot` and `template-docker` (image size, `/healthz`, an Account kept across a
@@ -126,7 +129,6 @@ On the milestone branch, 2026-12-07, on Windows 11 without the C++ toolchain:
   guide with a second device; the Docker steps
   are covered by `template-docker` in CI. The Prometheus scrape config in `operations.md` has not
   been run against a real Prometheus.
-- HTTPS of a Native AOT binary is checked only in CI (no C++ toolchain on the Windows machine).
 - Production over plain-HTTP LAN drops the `Secure` refresh cookie, so a reload signs Players out
   (documented in `lan.md`; HTTPS is the fix).
 - Codemods for API changes (DIST-11) wait for the first incompatible change.
