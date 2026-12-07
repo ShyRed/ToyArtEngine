@@ -6,6 +6,7 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
+import { captureLogs } from "@toyart/core";
 import type { ScreenDefinition } from "@toyart/ui";
 import type { ConnectionState } from "./game_room.ts";
 import {
@@ -241,4 +242,32 @@ Deno.test("the engine Screens load once the Room leaves offline; a Screen due be
   await settle();
   assertEquals([loads, fake.open.length], [1, 0]);
   controller.dispose();
+});
+
+Deno.test("a failed load of the engine Screens is tried again for the next due Screen", async () => {
+  const logs = captureLogs();
+  try {
+    const fake = rig({ ...CONNECTED, status: "offline" });
+    let loads = 0;
+    const controller = installConnectionScreens(fake.ui, fake.room, undefined, {
+      clock: fake.clock,
+      loadScreens: () => {
+        loads += 1;
+        return loads === 1
+          ? Promise.reject(new Error("chunk fetch failed"))
+          : Promise.resolve(ENGINE_CONNECTION_SCREENS);
+      },
+    });
+    fake.set({ status: "closed", lastErrorCode: "TAE8102" });
+    for (let i = 0; i < 5; i++) await settle();
+    assertEquals([loads, fake.open.length], [1, 0], "the first load failed");
+    assert(logs.records.some((record) => record.message.includes("did not load")));
+    fake.set({ status: "closed", lastErrorCode: "TAE8106" });
+    for (let i = 0; i < 5; i++) await settle();
+    assertEquals(loads, 2, "loaded again");
+    assertEquals(fake.open.map((entry) => entry.name), ["engine.net.kicked"]);
+    controller.dispose();
+  } finally {
+    logs.dispose();
+  }
 });

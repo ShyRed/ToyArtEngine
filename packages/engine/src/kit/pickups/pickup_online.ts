@@ -3,19 +3,23 @@
  * System `kitPickups.news` (preTick), which applies what arrived in Frame code at the next Tick
  * (§3.3): a confirmed pickup emits `itemCollected { confirmed: true }` (the server despawns the
  * Entity); a rejection (TAE8966 gone, TAE8967 too far, TAE8935 full, TAE8968 not collectible)
- * shows the Entity again, emits `itemRejected` and shows the localized error as a toast. Another
+ * shows the Entity again back at its home position, emits `itemRejected`, shows the localized
+ * error as a toast and waits {@link PICKUP_RETRY_S} before the Entity can be collected again. Another
  * Player's `ItemPickedUp` plays the collectible's VFX and SFX here before replication despawns it.
  *
  * @module
  */
 
-import { defineSystem, type EntityId, isToyArtError, type World } from "@toyart/core";
+import { defineSystem, type EntityId, isToyArtError, timer, type World } from "@toyart/core";
 import { GameActionError, ItemPickedUp, PickUp } from "@toyart/net";
 import type { LocalPlayerSlot } from "@toyart/input";
 import type { GameBase } from "../../game.ts";
 import { playKitSfx, playKitVfx } from "../combat/kit_feedback.ts";
 import { showCollectible } from "./collectible_visibility.ts";
 import { type PickupsRuntime, pickupsRuntimeOf } from "./pickups_state.ts";
+
+/** After a refused pickup, the collectible is not collected again for this long (s, TUNED). */
+export const PICKUP_RETRY_S = 1;
 
 /** Calls `PickUp` for the Local Player driving `actor`; the answer arrives as news. */
 export function sendPickUp(
@@ -66,7 +70,9 @@ export const pickupNewsSystem = defineSystem({
     for (let i = 0; i < runtime.news.length; i++) {
       const news = runtime.news[i];
       if (news.kind === "pickedUpElsewhere") {
-        if (game === null || news.playerId !== game.room.playerId) playElsewhere(world, news.netId);
+        if (game === null || !isThisConnection(game, news.playerId)) {
+          playElsewhere(world, news.netId);
+        }
         continue;
       }
       const record = runtime.records.get(news.entity);
@@ -86,7 +92,18 @@ export const pickupNewsSystem = defineSystem({
         continue;
       }
       const entity = world.get(news.entity);
-      if (entity !== undefined && record !== undefined) showCollectible(world, entity, record);
+      if (entity !== undefined && record !== undefined) {
+        showCollectible(world, entity, record);
+        // The magnet may have moved it: back to where the server has it, and no new PickUp for
+        // a moment (a refusal repeated every round trip would toast every round trip).
+        const position = entity.transform?.position;
+        if (position !== undefined) {
+          position.x = record.home.x;
+          position.y = record.home.y;
+          position.z = record.home.z;
+        }
+        record.retryTick = timer.start(world.resource("time"), PICKUP_RETRY_S);
+      }
       world.events.emit("itemRejected", {
         entity: news.entity,
         actor: news.actor,
@@ -112,4 +129,14 @@ function playElsewhere(world: World, netId: number): void {
     playKitSfx(world, data.sfx, position);
     return;
   }
+}
+
+/**
+ * True when `playerId` is one of this connection's Players: the primary Player or a Local Player's
+ * guest seat (M20). Their pickups already played their effects optimistically in `collect`.
+ */
+function isThisConnection(game: GameBase, playerId: number): boolean {
+  if (playerId === game.room.playerId) return true;
+  for (const seat of game.room.localPlayers.values()) if (seat === playerId) return true;
+  return false;
 }

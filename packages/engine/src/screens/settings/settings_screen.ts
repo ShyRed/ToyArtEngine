@@ -51,10 +51,15 @@ export const SETTINGS_SCREEN: ScreenDefinition = defineScreen({
     const context = screensContextOf(host.world);
     const ui = host.ui;
     const tabs = context.settingsTabs;
+    // The Menu Owner's Input: a Local Player 2-4 rebinding presses its own devices (M20).
+    const ownerInput = host.player === 0
+      ? null
+      : context.host.localPlayers.player(host.player)?.input ?? null;
     const tabHost: SettingsTabHost = {
       ui,
       settings: context.host.settings,
-      input: context.host.input,
+      input: ownerInput ?? context.host.input,
+      bindingsPersist: ownerInput === null,
       renderer: context.host.renderer,
     };
     const panel = screenElement(ui, "div", "toy-settings__panel");

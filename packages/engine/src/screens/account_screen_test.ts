@@ -84,6 +84,31 @@ Deno.test("Account: sign in and create account send the typed credentials", asyn
   assertEquals(password.getAttribute("autocomplete"), "current-password");
 });
 
+/** The values of every user name and password input of the Screen (hidden sections included). */
+function typedValues(root: FakeUiElement): string[] {
+  return root.querySelectorAll("input").map((input) => input.getAttribute("value") ?? "");
+}
+
+Deno.test("Account: no typed password stays in the DOM after a request succeeds", async () => {
+  using test = createScreensTest();
+  test.screens.open(ACCOUNT);
+  test.frame();
+  const root = test.root(ACCOUNT);
+  typeCredentials(root, "maker", "secret-1");
+  await press(test, "engine.menu.account.signIn");
+  test.frame();
+  assertEquals(shownSection(root), ["registered"]);
+  assertEquals(typedValues(root).filter((value) => value !== ""), [], "cleared on sign-in");
+  await press(test, "engine.menu.account.signOut");
+  test.frame();
+  assertEquals(shownSection(root), ["signedOut"]);
+  assertEquals(typedValues(root).filter((value) => value !== ""), [], "nothing to show again");
+  test.auth.failing = true;
+  typeCredentials(root, "maker", "typo");
+  await press(test, "engine.menu.account.signIn");
+  assertEquals(typedValues(root).includes("typo"), true, "a failure keeps it to correct");
+});
+
 Deno.test("Account: a failed request shows a toast and keeps the section", async () => {
   using test = createScreensTest();
   test.screens.open(ACCOUNT);

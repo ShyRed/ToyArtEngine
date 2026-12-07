@@ -5,6 +5,11 @@
  * into the Kit Set's Kit Grid (one is spawned at the origin when none exists), Prefabs with
  * `spawnPrefab`. Every refusal is a `GameActionError` (its key is the toast text).
  *
+ * Server calls go out for the Build Mode's Local Player (`{ player: slot }`), so the server
+ * measures the range from that seat's Character and charges that seat's inventory. Kit Piece and
+ * terrain edits have no seat on the wire (`game.openWorld` edits are the connection's), so online
+ * they are refused for slots other than 0.
+ *
  * Internal to the kit.
  *
  * @module
@@ -19,6 +24,7 @@ import {
   GameActionError,
   type GameErrorDef,
 } from "@toyart/net";
+import type { LocalPlayerSlot } from "@toyart/input";
 import { spawnPrefab } from "@toyart/world";
 import type { GameBase } from "../../game.ts";
 import { isOnline } from "../kit_simulates_here.ts";
@@ -46,8 +52,12 @@ export interface BuildContext {
   /** The Game (through the `gameLink` handle when linked). */
   game(): GameBase;
   readonly world: World;
+  /** The Local Player who builds (server calls go out for this seat). */
+  readonly slot: number;
   /** Prefab roots placed offline by this Build Mode (remove finds them). */
   readonly placed: EntityId[];
+  /** Stable IDs `BuildPlace` answered online (remove may target them before they replicate). */
+  readonly built: Set<string>;
 }
 
 /** A refusal shaped like the server's. */
@@ -93,17 +103,19 @@ export async function placeEntry(
   switch (entry.kind) {
     case "kitPiece": {
       if (!online) return setLocalCell(world, entry.kit, point, entry.piece, turns, false);
+      requirePrimarySeat(context, "EditKitPiece");
       return editKitPiece(game, world, entry.kit, point, { piece: entry.piece, rotation: turns });
     }
     case "prefab": {
       if (online) {
-        await game.actions.call(BuildPlace, {
+        const answer = await game.actions.call(BuildPlace, {
           prefab: entry.prefab,
           xMm: toMillimetres(point.x),
           yMm: toMillimetres(point.y),
           zMm: toMillimetres(point.z),
           yawMdeg: quarterTurnsToMillidegrees(turns),
-        });
+        }, { player: context.slot as LocalPlayerSlot });
+        if (typeof answer?.stableId === "string") context.built.add(answer.stableId);
         return;
       }
       const root = spawnPrefab(world, entry.prefab, {
@@ -116,6 +128,7 @@ export async function placeEntry(
     }
     case "terrain": {
       if (!online) return;
+      requirePrimarySeat(context, "EditTerrain");
       if (!game.openWorld.active) throw buildRefusal("EditTerrain", BuildPlaceErrors.notBuildable);
       const outcome = await game.openWorld.editTerrain({
         mode: entry.mode,
@@ -142,6 +155,7 @@ export async function removeAt(
   switch (entry.kind) {
     case "kitPiece":
       if (!online) return setLocalCell(world, entry.kit, point, entry.piece, 0, true);
+      requirePrimarySeat(context, "EditKitPiece");
       return editKitPiece(game, world, entry.kit, point, { remove: true });
     case "prefab": {
       if (!online) {
@@ -151,14 +165,22 @@ export async function removeAt(
         world.despawn(world.get(root)!);
         return;
       }
-      const stableId = nearestStableId(world, point);
+      const stableId = nearestBuiltStableId(world, context.built, point);
       if (stableId === undefined) throw buildRefusal("BuildRemove", BuildRemoveErrors.notRemovable);
-      await game.actions.call(BuildRemove, { stableId });
+      await game.actions.call(BuildRemove, { stableId }, {
+        player: context.slot as LocalPlayerSlot,
+      });
+      context.built.delete(stableId);
       return;
     }
     case "terrain":
       return;
   }
+}
+
+/** Online Kit Piece and terrain edits carry no seat: only Local Player 1 (slot 0) may make them. */
+function requirePrimarySeat(context: BuildContext, action: string): void {
+  if (context.slot !== 0) throw buildRefusal(action, BuildPlaceErrors.notBuildable);
 }
 
 async function editKitPiece(
@@ -247,13 +269,28 @@ function nearestIndex(world: World, roots: EntityId[], point: Readonly<Vec3>): n
   return best;
 }
 
-/** The Stable ID of the Entity nearest to `point` within reach (online removal), or undefined. */
-function nearestStableId(world: World, point: Readonly<Vec3>): string | undefined {
+/**
+ * The Stable ID of the built Prefab root nearest to `point` within reach (3D), or undefined
+ * (online removal). Only builds count, as `BuildRemove` refuses anything else: root Entities
+ * (no `parent`) placed by an Edit Layer op (`editPlaced`), or whose Stable ID `BuildPlace`
+ * answered here. Level Entities and the children of a built Prefab are never targets.
+ */
+function nearestBuiltStableId(
+  world: World,
+  built: ReadonlySet<string>,
+  point: Readonly<Vec3>,
+): string | undefined {
   let best: string | undefined;
   let bestDistance = BUILD_REMOVE_REACH_M;
   for (const entity of world.query({ with: ["uid", "transform"] }).entities) {
+    if (entity.parent !== undefined) continue;
+    if (entity.editPlaced === undefined && !built.has(entity.uid.value)) continue;
     const position = entity.transform.position;
-    const distance = Math.hypot(position.x - point.x, position.z - point.z);
+    const distance = Math.hypot(
+      position.x - point.x,
+      position.y - point.y,
+      position.z - point.z,
+    );
     if (distance <= bestDistance) [best, bestDistance] = [entity.uid.value, distance];
   }
   return best;

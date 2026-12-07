@@ -7,7 +7,14 @@
  * @module
  */
 
-import { defineSystem, type EventReader, type Plugin, type World } from "@toyart/core";
+import {
+  defineSystem,
+  type EntityId,
+  type EventReader,
+  type Logger,
+  type Plugin,
+  type World,
+} from "@toyart/core";
 import { definePlugin } from "@toyart/core";
 import { DialogueSpeaker } from "../kit_components.ts";
 import { DialogueEnded, DialogueStarted } from "../kit_events.ts";
@@ -16,6 +23,20 @@ import { addOptInStringsTo } from "../../opt_in_strings.ts";
 import { hasResource } from "../npc/npc_world.ts";
 import { dialogueFormat } from "./dialogue_format.ts";
 import { dialogueStoreOf, startDialogue } from "./dialogue_runtime.ts";
+
+/**
+ * Starts a speaker's dialogue and logs a failure. Kept out of the System's run, so its closure
+ * does not make every run allocate a context (PERF-05).
+ */
+function startSpeakerDialogue(
+  world: World,
+  dialogue: string,
+  speaker: EntityId,
+  slot: number,
+  log: Logger,
+): void {
+  startDialogue(world, dialogue as never, { speaker, slot }).catch((error) => log.error(error));
+}
 
 /** Plugin "kitDialogue": Dialogue: speakers, speech bubbles, the choice Screen and ChooseDialogue online. */
 export function createDialoguePlugin(_options: ResolvedKitOptions): Plugin {
@@ -39,17 +60,25 @@ export function createDialoguePlugin(_options: ResolvedKitOptions): Plugin {
           "Starts dialogues of speakers on interacted, times choice-less lines and emits the dialogue events (M16 §13.2).",
         run(world, ctx) {
           const store = dialogueStoreOf(world);
-          const interacted = readerOf(world)?.read() ?? [];
-          for (const event of interacted) {
-            if (event.entity === null) continue;
-            const speaker = world.get(event.entity)?.dialogueSpeaker;
-            if (speaker === undefined || speaker.dialogue === "") continue;
-            if (store.sessions.has(event.slot)) continue;
-            startDialogue(world, speaker.dialogue as never, {
-              speaker: event.entity,
-              slot: event.slot,
-            }).catch((error) => ctx.log.error(error));
+          const reader = readerOf(world);
+          const tick = ctx.time.tick;
+          if (reader !== null) {
+            const interacted = reader.read();
+            for (let i = 0; i < interacted.length; i++) {
+              const event = interacted[i];
+              if (event.entity === null) continue;
+              const speaker = world.get(event.entity)?.dialogueSpeaker;
+              if (speaker === undefined || speaker.dialogue === "") continue;
+              if (store.sessions.has(event.slot)) continue;
+              // The press that closed this slot's dialogue (last Tick or this one) also emitted
+              // interacted: it must not start the dialogue again.
+              const ended = store.endedTick.get(event.slot);
+              if (ended !== undefined && tick - ended <= 1) continue;
+              startSpeakerDialogue(world, speaker.dialogue, event.entity, event.slot, ctx.log);
+            }
           }
+          // Idle (no dialogue open, nothing queued): no work and no allocation (PERF-05).
+          if (store.open.size === 0 && store.events.length === 0) return;
           const players = hasResource(world, "localPlayers")
             ? world.resource("localPlayers")
             : null;
@@ -59,6 +88,7 @@ export function createDialoguePlugin(_options: ResolvedKitOptions): Plugin {
               (input.pressed("interact") || input.pressed("menuConfirm"));
             session.tick(pressed);
           }
+          if (store.events.length === 0) return;
           const events = store.events.splice(0);
           for (const event of events) {
             if (event.kind === "dialogueStarted") {

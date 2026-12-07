@@ -2,7 +2,9 @@
  * The rebinding rows of the Controls tab (M16 contract §17.1, INP-07): one row per rebindable
  * Action (gameplay Actions whose default Bindings are all buttons), showing its current control per
  * device kind (keyboard and mouse, gamepad) and a Rebind button. Rebind captures the next control
- * (`input.captureNext`, Escape or gamepad Start cancels) and applies it with
+ * (`input.captureNext`, Escape or gamepad Start cancels; a mouse button is captured by clicking the
+ * row's keyboard-and-mouse cell, marked `data-toy-capturing` while it waits, and a click anywhere
+ * else cancels) and applies it with
  * `input.bindings.rebind` (which replaces the Action's control of that device kind); a conflict
  * changes nothing and is shown in the status line. Binding changes reach the settings through the
  * store's write-back (M05 §13.2), so the device storage and the Account copy follow.
@@ -18,6 +20,7 @@ import {
   type BindingConflict,
   bindingDimension,
   type BindingTarget,
+  type EventTargetLike,
   type Input,
 } from "@toyart/input";
 import type { UiElement, UiRuntime } from "@toyart/ui";
@@ -71,12 +74,19 @@ export function rebindRows(ui: UiRuntime, input: Input): SettingsTabContent {
   let capturing = false;
   // Closing the Screen (or switching tabs) cancels a pending capture.
   const stop = new AbortController();
-  const rebind = async (target: BindingTarget) => {
+  const rebind = async (target: BindingTarget, mouseCell: UiElement) => {
     if (capturing) return;
     capturing = true;
     status.textContent = ui.localization.t("engine.rebind.waiting");
+    mouseCell.setAttribute("data-toy-capturing", "");
     try {
-      const binding = await input.captureNext({ devices: REBIND_DEVICES, signal: stop.signal });
+      const binding = await input.captureNext({
+        devices: REBIND_DEVICES,
+        signal: stop.signal,
+        // A mouse button binds only by a pointer down here (the Rebind button's own click
+        // started the capture and must not end it).
+        pointerTarget: mouseCell as unknown as EventTargetLike,
+      });
       status.replaceChildren();
       if (binding === null || stop.signal.aborted) return;
       const result = input.bindings.rebind(target, binding);
@@ -86,6 +96,7 @@ export function rebindRows(ui: UiRuntime, input: Input): SettingsTabContent {
       // A control the Action cannot take (TAE3016) changes nothing; anything else is logged.
       if (!isToyArtError(error, "TAE3016")) getLogger("engine").warn(String(error));
     } finally {
+      mouseCell.removeAttribute("data-toy-capturing");
       capturing = false;
     }
   };
@@ -101,7 +112,11 @@ export function rebindRows(ui: UiRuntime, input: Input): SettingsTabContent {
       cell.setAttribute("data-toy-device", device);
       return cell;
     });
-    const button = screenButton(ui, "engine.settings.rebind", () => void rebind(target));
+    const button = screenButton(
+      ui,
+      "engine.settings.rebind",
+      () => void rebind(target, controls[0]),
+    );
     button.setAttribute("aria-describedby", name.id);
     row.append(name, ...controls, button);
     rows.push({ target, name, controls });

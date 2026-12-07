@@ -36,6 +36,8 @@ export interface CollectibleRecord {
   stashedCollider: ComponentTypes["collider"] | null;
   /** The Tick it respawns (offline with respawnS > 0), or -1. */
   respawnTick: number;
+  /** After the server refused a pickup: not collected again before this Tick (-1 = no wait). */
+  retryTick: number;
   /** The item and count of the pickup in flight (for itemCollected/itemRejected). */
   item: string;
   count: number;
@@ -52,6 +54,8 @@ export interface PickupsRuntime {
   readonly awaitingDespawn: EntityId[];
   /** The `ItemPickedUp` subscription of the linked Game. */
   readonly subscriptions: LinkedSubscriptions;
+  /** The Tick `records` was last swept of despawned Entities. */
+  prunedTick: number;
 }
 
 const runtimes = new WeakMap<World, PickupsRuntime>();
@@ -66,6 +70,7 @@ export function pickupsRuntimeOf(world: World): PickupsRuntime {
       respawning: [],
       awaitingDespawn: [],
       subscriptions: new LinkedSubscriptions(),
+      prunedTick: 0,
     };
     runtimes.set(world, runtime);
   }
@@ -86,6 +91,7 @@ export function recordOf(
       inactive: false,
       stashedCollider: null,
       respawnTick: -1,
+      retryTick: -1,
       item: "",
       count: 0,
     };

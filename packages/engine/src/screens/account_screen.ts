@@ -8,8 +8,10 @@
  *   out;
  * - a registered Account: Sign out.
  *
- * Password fields are plain `<input type="password">` with `autocomplete` hints. A failed request
- * shows a localized toast. Without a net client only the status line shows.
+ * Password fields are plain `<input type="password">` with `autocomplete` hints. Typed user names
+ * and passwords are cleared after each request that succeeds and whenever the shown section
+ * changes, so no password stays in the DOM. A failed request shows a localized toast and keeps
+ * what was typed. Without a net client only the status line shows.
  *
  * @module
  */
@@ -43,6 +45,13 @@ function section(ui: UiRuntime, name: AccountSection, children: UiElement[]): Ui
   return element;
 }
 
+/** Empties an input: its live value (a browser input) and its `value` attribute. */
+function clearInput(input: UiElement): void {
+  const live = input as unknown as { value?: unknown };
+  if (typeof live.value === "string") live.value = "";
+  input.removeAttribute("value");
+}
+
 /** The three sections and how they reach `auth`. */
 function buildSections(
   ui: UiRuntime,
@@ -62,7 +71,12 @@ function buildSections(
     password: labelledInput(ui, "engine.menu.account.password", "password", "new-password"),
   };
   const signOut = () => run(() => auth.logout());
+  const inputs = [signIn.name.input, signIn.password.input, keep.name.input, keep.password.input];
   return {
+    /** Empties every user name and password field. */
+    clearInputs() {
+      for (const input of inputs) clearInput(input);
+    },
     signedOut: section(ui, "signedOut", [
       screenButton(ui, "engine.menu.account.guest", () => run(() => auth.guest())),
       signIn.name.label,
@@ -113,15 +127,19 @@ export const ACCOUNT_SCREEN: ScreenDefinition = defineScreen({
     const auth = net.auth;
     let open = true;
     const run = (request: () => Promise<unknown>) => {
-      request().catch(() => {
-        if (open) failureToast(ui, "engine.menu.failed");
-      });
+      request().then(
+        () => sections.clearInputs(),
+        () => {
+          if (open) failureToast(ui, "engine.menu.failed");
+        },
+      );
     };
     const sections = buildSections(ui, auth, run);
     body.append(sections.signedOut, sections.guest, sections.registered);
     host.focusGroup(body);
 
     let renderedLocale = -1;
+    let shownBefore: AccountSection | null = null;
     const render = () => {
       renderedLocale = ui.localization.version;
       const account = auth.account;
@@ -129,6 +147,8 @@ export const ACCOUNT_SCREEN: ScreenDefinition = defineScreen({
         ? ui.localization.t("engine.menu.account.notSignedIn")
         : ui.localization.t("engine.menu.account.signedInAs", { name: account.displayName });
       const shown = accountSection(account);
+      if (shown !== shownBefore) sections.clearInputs();
+      shownBefore = shown;
       for (const name of ["signedOut", "guest", "registered"] as const) {
         sections[name].toggleAttribute("hidden", name !== shown);
       }

@@ -171,3 +171,30 @@ Deno.test("the Owner applies a received Damage message at the next Tick", () => 
     game.stop();
   }
 });
+
+Deno.test("the Owner drops or clamps a received Damage message it cannot trust", () => {
+  const game = combatGame();
+  try {
+    const room = goOnline(game);
+    const owned = game.world.spawn({
+      transform: {},
+      health: { max: 3, current: 3, invulnerableS: 0 },
+      networked: {},
+      netEntity: { netId: 3, owner: 1 },
+    });
+    const died = capture(game, "died");
+    const hit = { kind: "contact", kx: 0, ky: 0, kz: 0, stunS: 0, source: "" };
+    game.step(1); // subscribes to Damage
+    for (const amount of [-5, NaN, Infinity, 0]) {
+      room.deliver("Damage", owned.id, { ...hit, amount });
+      game.step(1);
+      assertEquals(owned.health.current, 3, `amount ${amount} is dropped`);
+    }
+    assertEquals(died.poll(), [], "no defeat from a NaN amount");
+    room.deliver("Damage", owned.id, { ...hit, amount: 1, kx: NaN, ky: 1e9, stunS: Infinity });
+    game.step(1);
+    assertEquals(owned.health.current, 2, "a finite amount still lands");
+  } finally {
+    game.stop();
+  }
+});

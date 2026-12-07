@@ -8,7 +8,8 @@
  * @module
  */
 
-import type { Entity, EntityId, Query, Vec3, World } from "@toyart/core";
+import type { Entity, EntityId, EntityWith, Query, Vec3, World } from "@toyart/core";
+import { isRemotePlayerCharacter } from "../player_characters.ts";
 
 /** True when `world` registered a Resource named `name` (other kit features are optional). */
 export function hasResource(world: World, name: string): boolean {
@@ -42,30 +43,39 @@ export function createNearestPlayer(): NearestPlayer {
 }
 
 /**
- * Fills `out` with the Player Character (`playerInput` + `transform`, local or remote) nearest to
- * `from` on the XZ plane (ties: lower Entity id).
+ * Fills `out` with the Player Character nearest to `from` on the XZ plane (ties: lower Entity id),
+ * local (`players`: `playerInput` + `transform`) or remote (the members of `characters` that are
+ * {@link isRemotePlayerCharacter}: default Remote Copies lose `playerInput`).
  */
 export function findNearestPlayer(
   players: Query<"playerInput" | "transform">,
+  characters: Query<"characterState" | "transform">,
   from: Vec3,
   out: NearestPlayer,
 ): NearestPlayer {
   out.entity = null;
   out.distance = Infinity;
   const entities = players.entities;
-  for (let i = 0; i < entities.length; i++) {
-    const position = entities[i].transform.position;
-    const distance = Math.hypot(position.x - from.x, position.z - from.z);
-    if (
-      distance < out.distance ||
-      (distance === out.distance && out.entity !== null && entities[i].id < out.entity)
-    ) {
-      out.entity = entities[i].id;
-      out.distance = distance;
-      out.position.x = position.x;
-      out.position.y = position.y;
-      out.position.z = position.z;
-    }
+  for (let i = 0; i < entities.length; i++) consider(entities[i], from, out);
+  const remotes = characters.entities;
+  for (let i = 0; i < remotes.length; i++) {
+    if (isRemotePlayerCharacter(remotes[i])) consider(remotes[i], from, out);
   }
   return out;
+}
+
+/** Keeps `entity` in `out` when it is nearer (or as near with a lower id). */
+function consider(entity: EntityWith<"transform">, from: Vec3, out: NearestPlayer): void {
+  const position = entity.transform.position;
+  const distance = Math.hypot(position.x - from.x, position.z - from.z);
+  if (
+    distance < out.distance ||
+    (distance === out.distance && out.entity !== null && entity.id < out.entity)
+  ) {
+    out.entity = entity.id;
+    out.distance = distance;
+    out.position.x = position.x;
+    out.position.y = position.y;
+    out.position.z = position.z;
+  }
 }

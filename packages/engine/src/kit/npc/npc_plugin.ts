@@ -1,6 +1,7 @@
 /**
  * Plugin "kitNpc" (M16 contract §9): NPC state machines (`npcBrain`), steering and path following
- * over the `navMap` Resource (`kitNav`). System `kitNpc.brain` (tick, after physics).
+ * over the `navMap` Resource (`kitNav`). System `kitNpc.brain` (tick, before the physics step:
+ * it reads the positions of the last Tick's writeback).
  *
  * @module
  */

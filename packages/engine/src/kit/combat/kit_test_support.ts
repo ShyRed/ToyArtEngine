@@ -80,6 +80,8 @@ export interface FakeRoom {
   readonly calls: FakeCall[];
   readonly sent: { entity: EntityId; message: string; payload: unknown; player?: number }[];
   readonly ownershipRequests: { entity: EntityId; resolve(granted: boolean): void }[];
+  /** The seated Local Players as [slot, playerId] (`room.localPlayers`); slot 0 = playerId. */
+  readonly seats: [number, number][];
   /** Delivers an Entity message as if it came from another Player. */
   deliver(message: string, entity: EntityId, payload: unknown): void;
   /** Delivers a Game event. */
@@ -97,6 +99,7 @@ export function goOnline(game: HeadlessGame, playerId = 1): FakeRoom {
     calls: [],
     sent: [],
     ownershipRequests: [],
+    seats: [[0, playerId]],
     deliver(message, entity, payload) {
       entityHandlers.get(message)?.(game.world, entity, payload, 2);
     },
@@ -112,7 +115,11 @@ export function goOnline(game: HeadlessGame, playerId = 1): FakeRoom {
       return info;
     },
     playerId,
+    get localPlayers() {
+      return new Map<number, number>(fake.seats);
+    },
     status: "connected",
+    onChange: () => () => {},
     sendEntityMessage(
       entity: EntityId,
       message: { name: string },

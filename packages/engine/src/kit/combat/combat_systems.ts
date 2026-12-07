@@ -3,7 +3,11 @@
  *
  * - `kitCombat.damageInbox` (preTick): subscribes to `Damage` Entity messages of the linked Room
  *   (NET-26) and applies the ones received since the last Tick to Entities this client owns, so a
- *   hit from another client lands at a Tick boundary like a local one (§3.3).
+ *   hit from another client lands at a Tick boundary like a local one (§3.3). The Owner is the
+ *   only place that can check another client's hit (invariant 4): a payload whose amount is not
+ *   finite and above 0 is dropped, the amount is capped at {@link DAMAGE_MAX_AMOUNT}, a knockback
+ *   component that is not finite counts as 0 and is clamped to ±{@link DAMAGE_MAX_KNOCKBACK_MPS},
+ *   and the stun is clamped to 0..{@link DAMAGE_MAX_STUN_S}.
  * - `kitCombat.defeats` (postTick): `defeatDelayS` after `died`, a non-respawner is despawned with
  *   a `hitStars` burst (offline, or not networked), or its Owner calls the built-in `Defeat`
  *   (online, §18.3) and the server despawns it.
@@ -25,6 +29,12 @@ const log = getLogger("engine");
 export const DEFEAT_VFX = "hitStars";
 /** Reused knockback vector of queued messages. */
 const knockback = scratchVec3();
+/** The largest amount one received `Damage` message deals (hit points). */
+export const DAMAGE_MAX_AMOUNT = 1_000_000;
+/** The largest knockback component a received `Damage` message applies (m/s). */
+export const DAMAGE_MAX_KNOCKBACK_MPS = 50;
+/** The longest stun a received `Damage` message applies (s). */
+export const DAMAGE_MAX_STUN_S = 10;
 
 /** System `kitCombat.damageInbox`. */
 export const damageInboxSystem = defineSystem({
@@ -44,21 +54,31 @@ export const damageInboxSystem = defineSystem({
       const { entity: id, payload } = state.inbox[i];
       const entity = world.get(id);
       if (entity === undefined || !kitSimulatesHere(world, id)) continue;
-      knockback.x = payload.kx;
-      knockback.y = payload.ky;
-      knockback.z = payload.kz;
-      const pushes = payload.kx !== 0 || payload.ky !== 0 || payload.kz !== 0;
+      if (!Number.isFinite(payload.amount) || !(payload.amount > 0)) continue;
+      knockback.x = clampFinite(payload.kx, DAMAGE_MAX_KNOCKBACK_MPS);
+      knockback.y = clampFinite(payload.ky, DAMAGE_MAX_KNOCKBACK_MPS);
+      knockback.z = clampFinite(payload.kz, DAMAGE_MAX_KNOCKBACK_MPS);
+      const pushes = knockback.x !== 0 || knockback.y !== 0 || knockback.z !== 0;
+      const stunS = Number.isFinite(payload.stunS)
+        ? Math.min(Math.max(payload.stunS, 0), DAMAGE_MAX_STUN_S)
+        : 0;
       applyDamageHere(world, entity, {
-        amount: payload.amount,
+        amount: Math.min(payload.amount, DAMAGE_MAX_AMOUNT),
         kind: payload.kind,
         source: payload.source === "" ? null : stableIds.get(payload.source) ?? null,
         knockback: pushes ? knockback : null,
-        stunS: payload.stunS,
+        stunS,
       });
     }
     state.inbox.length = 0;
   },
 });
+
+/** `value` clamped to ±`limit`; 0 when it is not finite. */
+function clampFinite(value: number, limit: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return value > limit ? limit : value < -limit ? -limit : value;
+}
 
 /** System `kitCombat.defeats`. */
 export const defeatSystem = defineSystem({

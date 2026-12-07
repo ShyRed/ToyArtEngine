@@ -450,7 +450,8 @@ runnable Example per feature in [apps/examples/](../../apps/examples/).
 - `kitDialogue`: `run` (preTick) starts a speaker's `dialogue` on `interacted`, shows speech
   bubbles and the `engine.kit.dialogue` Screen; `startDialogue(world, id, options)` from code.
 - `kitBuilding`: `createBuildMode(game, options)` and its `update` System (preRender: aim,
-  ghost, palette strip, input).
+  ghost, palette strip, and the input of `options.actions` over `BUILD_MODE_ACTIONS`). Online,
+  Build Mode calls go out for its `slot`; Kit Piece and terrain edits work only for slot 0.
 - `kitTransformations`: the `transformations` Resource (`play` offline, TAE9041 online) and
   `play` (tick), which runs stages and applies end states after a late join.
 - `kitDecals`: `spawnDecal(world, options)`; the decal renderer in `@toyart/render` loads on

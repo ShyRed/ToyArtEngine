@@ -14,6 +14,7 @@ import { kitSimulatesHere } from "../kit_simulates_here.ts";
 import { signalsStateOf } from "./signals_resource.ts";
 import { signalsRuntimeOf } from "./signals_state.ts";
 import { warnIfSignalUndriven } from "./undriven_signal.ts";
+import { checkLevel } from "./signal_sources.ts";
 
 /** System `kitSignals.movers`. */
 export const signalMoverSystem = defineSystem({
@@ -22,10 +23,11 @@ export const signalMoverSystem = defineSystem({
   doc:
     "Moves each signalMover toward its open position (closed + offset) while its Signal xor invert is on, else back, at speedMps.",
   run(world, ctx) {
-    const movers = ctx.queries.movers.entities;
-    if (movers.length === 0) return;
     const signals = signalsStateOf(world);
     const runtime = signalsRuntimeOf(world);
+    checkLevel(world, signals, runtime); // before recording closed positions of a new Level
+    const movers = ctx.queries.movers.entities;
+    if (movers.length === 0) return;
     const dt = ctx.time.fixedDelta;
     for (let i = 0; i < movers.length; i++) {
       const entity = movers[i];

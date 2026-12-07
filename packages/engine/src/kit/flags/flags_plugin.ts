@@ -66,7 +66,7 @@ const drain = defineSystem({
   run(world, ctx) {
     attachment.ensure(world);
     const changes = flagsControlOf(world).drainChanges();
-    for (const change of changes) ctx.events.emit("flagChanged", change);
+    for (let i = 0; i < changes.length; i++) ctx.events.emit("flagChanged", changes[i]);
   },
 });
 

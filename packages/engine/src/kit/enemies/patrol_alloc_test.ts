@@ -40,7 +40,7 @@ Deno.test({
           patrol: { chaseRangeM: i < 8 ? 3 : 0 },
         }));
       }
-      const context = handContext(game, { patrollers, players });
+      const context = handContext(game, { patrollers, players, characters: patrollers });
       let step = 0;
       const run = () => {
         // Odd patrollers stand on home + pointB every other run, so they turn there.
