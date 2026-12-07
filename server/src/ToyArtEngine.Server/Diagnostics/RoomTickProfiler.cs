@@ -103,7 +103,7 @@ internal sealed class RoomTickProfiler
         }
 
         var now = _time.GetTimestamp();
-        _current[(int)_phase] += _time.GetElapsedTime(_phaseStarted, now).TotalMilliseconds;
+        _current[(int)_phase] += MillisecondsBetween(_phaseStarted, now);
         _phaseStarted = now;
         _phase = phase;
     }
@@ -117,9 +117,9 @@ internal sealed class RoomTickProfiler
         }
 
         var now = _time.GetTimestamp();
-        _current[(int)_phase] += _time.GetElapsedTime(_phaseStarted, now).TotalMilliseconds;
+        _current[(int)_phase] += MillisecondsBetween(_phaseStarted, now);
         _measuring = false;
-        _tickMs[_next] = _time.GetElapsedTime(_tickStarted, now).TotalMilliseconds;
+        _tickMs[_next] = MillisecondsBetween(_tickStarted, now);
         Array.Copy(_current, 0, _phaseMs, _next * PhaseCount, PhaseCount);
         _next = (_next + 1) % RingSize;
         _count = Math.Min(_count + 1, RingSize);
@@ -131,6 +131,13 @@ internal sealed class RoomTickProfiler
             }
         }
     }
+
+    /// <summary>
+    /// Milliseconds between two raw timestamps. Unlike <c>GetElapsedTime</c>, which truncates to whole
+    /// 100 ns TimeSpan ticks, this keeps the phases summing to the Tick total.
+    /// </summary>
+    private double MillisecondsBetween(long start, long end) =>
+        (end - start) * 1000.0 / _time.TimestampFrequency;
 
     /// <summary>Mean, p95 and max of the whole Tick and of each phase over the Ticks in the ring.</summary>
     /// <returns>The summary (all zero before the first Tick ended).</returns>
