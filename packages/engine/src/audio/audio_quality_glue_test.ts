@@ -46,6 +46,16 @@ Deno.test("Quality is forwarded once per change", () => {
   assertEquals(qualities, ["high", "low", "medium"]);
 });
 
+Deno.test("Quality also reaches the audio Asset loader once per change (M18 §11)", () => {
+  const { target } = recordingTarget();
+  const loader = recordingTarget();
+  const glue = new QualityGlue();
+  for (const level of ["high", "low", "low", "medium"] as const) {
+    glue.update(level, target, loader.target);
+  }
+  assertEquals(loader.qualities, ["high", "low", "medium"]);
+});
+
 /** A headless Simulation with the style Plugin and a `style` view that counts preset reads. */
 function styleSimulation() {
   const simulation = createSimulation({ validate: false, plugins: [createStylePlugin()] });

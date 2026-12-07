@@ -18,9 +18,9 @@ import {
 /**
  * Version of the import tool; a bump re-imports every Asset (manifest `importer`). 2: UVs without
  * a referencing glTF material are kept (`prune({ keepAttributes: true })`). 3: audio Assets and
- * manifest format 2 (M14 §4.3).
+ * manifest format 2 (M14 §4.3). 4: audio `bitrateKbps` in `meta` and `alternates` (M18 §11).
  */
-export const IMPORTER_VERSION = 3;
+export const IMPORTER_VERSION = 4;
 
 /** UTF-16 code-unit order (never locale order). */
 function byCodeUnits(a: string, b: string): number {

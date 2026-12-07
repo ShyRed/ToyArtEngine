@@ -2,7 +2,7 @@
  * The inverted-hull outline material (REN-09, M03 contract §7.1): `MeshBasicNodeMaterial`, back
  * faces, transparent, no depth write, extruded in clip space along the smoothed `outlineNormal`:
  *
- *   px   = max(widthPx · viewportHeight / 1080, 1)
+ *   px   = max(widthPx · widthScale · viewportHeight / 1080, 1)
  *   clip.xy += normalize(nClip.xy) · px · (2 / viewportHeight) · vec2(viewportHeight / viewportWidth, 1) · clip.w
  *
  * so the outline has a constant screen width, scaled from the 1080 p reference with a 1 px floor.
@@ -29,6 +29,11 @@ export interface HullMaterialHandle {
   /** Linear sRGB outline color. */
   readonly color: TslUniform<Color>;
   readonly opacity: TslUniform<number>;
+  /**
+   * Since M18 (§13.5): multiplies the shared width for this material's hulls
+   * (`renderer.accessibility.outlineScale` for gameplay roles, else 1).
+   */
+  readonly widthScale: TslUniform<number>;
 }
 
 /**
@@ -60,7 +65,7 @@ export function defineHullMaterialFactory(
     vec4,
   } = tsl;
 
-  const extrudedClip = (opacity: TslNode, skinned: boolean): TslNode => {
+  const extrudedClip = (opacity: TslNode, widthScale: TslNode, skinned: boolean): TslNode => {
     const clip = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(positionLocal, 1));
     const normal = skinned ? normalLocal : attribute(OUTLINE_NORMAL_ATTRIBUTE, "vec3");
     const worldNormal = modelNormalMatrix.mul(normal);
@@ -68,7 +73,7 @@ export function defineHullMaterialFactory(
     const clipNormal = cameraProjectionMatrix.mul(vec4(viewNormal.xyz, 0)).xy;
     const direction = clipNormal.div(max(length(clipNormal), 1e-6));
     const height = screenSize.y;
-    const px = max(widthPx.mul(height).div(OUTLINE_REFERENCE_HEIGHT), 1);
+    const px = max(widthPx.mul(widthScale).mul(height).div(OUTLINE_REFERENCE_HEIGHT), 1);
     const offset = direction
       .mul(vec2(height.div(screenSize.x), 1))
       .mul(px.mul(2).div(height))
@@ -81,6 +86,7 @@ export function defineHullMaterialFactory(
     const material = new toy.MeshBasicNodeMaterial();
     const color = tsl.uniform(new three.Color("#3b3552"));
     const opacity = tsl.uniform(0);
+    const widthScale = tsl.uniform(1);
     material.side = toy.BackSide;
     material.transparent = true;
     material.depthWrite = false;
@@ -88,7 +94,7 @@ export function defineHullMaterialFactory(
     material.fog = true;
     material.colorNode = color;
     material.opacityNode = opacity;
-    material.vertexNode = extrudedClip(opacity, skinned);
-    return { material, color, opacity };
+    material.vertexNode = extrudedClip(opacity, widthScale, skinned);
+    return { material, color, opacity, widthScale };
   };
 }

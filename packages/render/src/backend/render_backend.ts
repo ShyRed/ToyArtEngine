@@ -12,6 +12,8 @@
 import type { EntityId, Vec3, World } from "@toyart/core";
 import type { StylePreset } from "@toyart/style";
 import { type QualityLevel, qualitySettings } from "../quality.ts";
+import type { AnimationLodSettings } from "../animation_lod.ts";
+import type { RenderAccessibility } from "../accessibility.ts";
 import type {
   CapturedPixels,
   CaptureOptions,
@@ -55,6 +57,13 @@ export interface RenderBackendOptions {
   readonly cameraPhysics?: CameraRigOptions["cameraPhysics"];
   /** The Renderer handle whose shakeScale the camera reads every Frame. Default: shake scale 1. */
   readonly shake?: CameraRigOptions["shake"];
+  /** Since M18 (§10): `renderer.animationLod`, read every Frame. Default: the defaults. */
+  readonly animationLod?: AnimationLodSettings;
+  /**
+   * Since M18 (§13.1): `renderer.accessibility`, read every Frame (gameplay outline width and
+   * opacity floor, §13.5). Default: every knob at its default.
+   */
+  readonly accessibility?: RenderAccessibility;
   /**
    * The materialized Style Preset, read only while debug drawing is on (debug colors resolve
    * Palette Slots by name; dev builds only, §11.5). Hot paths never read `style.preset` (§16.6).
