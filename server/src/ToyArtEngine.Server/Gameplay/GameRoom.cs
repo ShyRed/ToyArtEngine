@@ -98,7 +98,8 @@ public interface IRoomPlayer
 
     /// <summary>
     /// The Player's Flags (M16 §18.4): stored in <see cref="Data"/> under <c>flag.&lt;name&gt;</c> and
-    /// saved with the Player Save; session-only for a guest seat.
+    /// saved with the Player Save. A guest seat shares its primary Player's Flags: clients keep one
+    /// player scope per connection.
     /// </summary>
     IWorldFlags Flags => throw new NotSupportedException("This IRoomPlayer has no Flags.");
 }

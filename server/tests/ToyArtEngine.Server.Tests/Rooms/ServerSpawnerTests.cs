@@ -62,6 +62,27 @@ public sealed class ServerSpawnerTests
     }
 
     [Fact]
+    public async Task ALongSpawnerIdKeepsSpawningOnceTheRoomsCounterPassesSixDigits()
+    {
+        await using var kit = new KitTestKit();
+        var schedule = new SpawnScheduleConfig([], new Vector3d(2, 0, 2), 1, 0, 0, 1, [], 7); // The first spawn after 1 s.
+        var longId = new string('s', 33); // "<id>-999999" fits in 40 characters; "<id>-1000000" does not.
+        var shortId = new string('p', 29); // Fits with any uint.
+        kit.Level([], spawners:
+        [
+            new SpawnerInfo(longId, "prefab.frog", default, QuaternionD.Identity, schedule, true, ""),
+            new SpawnerInfo(shortId, "prefab.frog", default, QuaternionD.Identity, schedule, true, ""),
+        ]);
+        var (_, _, room) = await kit.JoinAsync();
+        room.NextTransientId = 1_000_000;
+        kit.Tick(room, 30);
+
+        var spawned = room.Entities.Values.Where(entity => entity.SpawnedBy is not null).ToDictionary(entity => entity.SpawnedBy!, entity => entity.StableId);
+        Assert.Equal("t-1000000", spawned[longId]);
+        Assert.Equal(shortId + "-1000001", spawned[shortId]);
+    }
+
+    [Fact]
     public async Task ADisabledSpawnerSpawnsNothing()
     {
         await using var kit = new KitTestKit();

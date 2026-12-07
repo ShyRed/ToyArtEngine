@@ -266,6 +266,20 @@ public sealed class RoomFixture : IAsyncDisposable
     /// <summary>The Chunk size the positions are quantized with.</summary>
     internal double ChunkSizeMeters => _host.Options.ChunkSizeMeters;
 
+    /// <summary>
+    /// The longest move one owned update may make in one Tick and still pass the speed check
+    /// (<c>Validation:MaxSpeed</c> × Tick time × tolerance + slack), with a 10 % margin.
+    /// </summary>
+    internal double MoveStepMeters
+    {
+        get
+        {
+            var checks = _host.Rooms.Settings.Checks;
+            var stepMs = Math.Clamp(1000L / _options.TickRateHz, SanityChecks.MinStepMs, SanityChecks.MaxStepMs);
+            return 0.9 * ((checks.MaxSpeed * (stepMs / 1000.0) * checks.SpeedTolerance) + checks.SpeedSlack);
+        }
+    }
+
     private static GameError ToGameError(ToyArtEngine.Protocol.GameError? error) =>
         error is null
             ? new GameError("", "")

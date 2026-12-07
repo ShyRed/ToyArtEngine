@@ -29,8 +29,9 @@ internal sealed record DialogueNode(string Id, IReadOnlyList<DialogueChoice> Cho
 /// conditions and the effects; String Table keys are the client's business and are not kept.
 /// </summary>
 /// <param name="Id">The Asset ID.</param>
+/// <param name="Start">The id of the first node.</param>
 /// <param name="Nodes">The nodes by id.</param>
-internal sealed record DialogueDocument(string Id, IReadOnlyDictionary<string, DialogueNode> Nodes)
+internal sealed record DialogueDocument(string Id, string Start, IReadOnlyDictionary<string, DialogueNode> Nodes)
 {
     /// <summary>The most nodes.</summary>
     public const int MaxNodes = 64;
@@ -79,12 +80,15 @@ internal sealed record DialogueDocument(string Id, IReadOnlyDictionary<string, D
             }
         }
 
-        return new DialogueDocument(assetId, nodes);
+        var start = KitJson.String(root, "start");
+        KitJson.Require(start is not null && nodes.ContainsKey(start), $"start node {start} does not exist");
+        return new DialogueDocument(assetId, start!, nodes);
     }
 
     /// <summary>
     /// The node a choice leads to after skipping nodes whose conditions fail (§13.1): the id, or ""
-    /// for the end.
+    /// for the end. A skipped node with choices ends the dialogue (it has no <c>next</c> to follow),
+    /// as on the client.
     /// </summary>
     /// <param name="next">The choice's next node (null = end).</param>
     /// <param name="holds">Whether a condition holds.</param>
@@ -100,10 +104,58 @@ internal sealed record DialogueDocument(string Id, IReadOnlyDictionary<string, D
                 return node.Id;
             }
 
-            next = node.Next;
+            next = node.Choices.Count == 0 ? node.Next : null;
         }
 
         return "";
+    }
+
+    /// <summary>
+    /// The nodes a Player may choose in now (invariant 5): the node shown at <see cref="Start"/> and,
+    /// when given, at <paramref name="answered"/> (the <c>next</c> the server answered last), plus
+    /// every node the client reaches from them without the server: a line's <c>next</c> and the
+    /// <c>next</c> of a choice with neither conditions nor effects (§13.2). Nodes whose conditions
+    /// fail are skipped as in <see cref="Resolve"/>, so the conditions of every returned node hold.
+    /// </summary>
+    /// <param name="answered">The node the server answered last in this dialogue, or null.</param>
+    /// <param name="holds">Whether a condition holds.</param>
+    /// <returns>The node ids.</returns>
+    public IReadOnlySet<string> OpenNodes(string? answered, Func<FlagRule, bool> holds)
+    {
+        ArgumentNullException.ThrowIfNull(holds);
+        var open = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Queue<string>();
+        void Show(string? next)
+        {
+            var id = Resolve(next, holds);
+            if (id.Length > 0 && open.Add(id))
+            {
+                pending.Enqueue(id);
+            }
+        }
+
+        Show(Start);
+        if (answered is not null && Nodes.ContainsKey(answered))
+        {
+            Show(answered);
+        }
+
+        while (pending.TryDequeue(out var id))
+        {
+            var node = Nodes[id];
+            if (node.Choices.Count == 0)
+            {
+                Show(node.Next);
+                continue;
+            }
+
+            foreach (var choice in node.Choices.Where(choice => choice.Conditions.Count == 0 && choice.Effects.Count == 0))
+            {
+                Show(choice.Next);
+            }
+        }
+
+        return open;
     }
 
     private static List<FlagRule> Rules(JsonElement owner, string name, string node)

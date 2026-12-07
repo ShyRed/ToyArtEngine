@@ -45,6 +45,13 @@ internal sealed class PlayerGameplay
     /// <summary>The Game Actions started and not answered yet.</summary>
     public List<PendingGameAction> Pending { get; } = [];
 
+    /// <summary>
+    /// The node <c>ChooseDialogue</c> answered last, by dialogue Asset ID (M16 §18.3): where the
+    /// Player's conversation in that dialogue goes on. One entry per usable dialogue at most;
+    /// dropped when the answer ends the dialogue.
+    /// </summary>
+    public Dictionary<string, string> DialogueNodes { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The inventory revision last sent in <c>InventoryChanged</c>; null before the first.</summary>
     public uint? SentInventoryRevision { get; set; }
 }

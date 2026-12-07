@@ -118,6 +118,40 @@ public sealed class FlagsTests
     }
 
     [Fact]
+    public async Task AGuestSeatSharesItsPrimarysPlayerFlagsWhichReachTheConnection()
+    {
+        await using var kit = new KitTestKit();
+        kit.Content.Documents["dialogue.gate"] = """
+            { "type": "dialogue", "start": "ask", "nodes": [
+              { "id": "ask", "choices": [{ "id": "greet", "conditions": [{ "flag": "met", "scope": "player", "op": "eq", "value": 1 }], "effects": [{ "flag": "greeted", "scope": "player", "op": "add", "value": 1 }] }] }
+            ] }
+            """;
+        var (player, client, room) = await kit.JoinAsync();
+        kit.Rooms.AddLocalPlayer(player, client, slot: 1);
+        kit.Tick(room);
+        var guest = player.GuestAt(1)!;
+        using (room.EnterRoomThread())
+        {
+            room.GameRoom.Players.Single(member => member.PlayerId == player.PlayerId).Flags.Set("met", 1);
+        }
+
+        var before = KitTestKit.Events(client, EngineActions.FlagsChanged).Count;
+        GameplayTestKit.Call(guest, client, EngineActions.ChooseDialogue, new ChooseDialogueRequest { Dialogue = "dialogue.gate", Node = "ask", Choice = "greet" }, 1);
+        await kit.AnswerAsync(room, client, 1);
+
+        Assert.Equal("", KitTestKit.Result(client, EngineActions.ChooseDialogue, 1).Next); // The guest saw met = 1, as its client does.
+        using (room.EnterRoomThread())
+        {
+            var guestView = room.GameRoom.Players.Single(member => member.PlayerId == guest.PlayerId);
+            Assert.Same(guestView.Primary!.Flags, guestView.Flags);
+            Assert.Equal(1, guestView.Flags.Get("greeted"));
+        }
+
+        var changes = KitTestKit.Events(client, EngineActions.FlagsChanged).Skip(before).Where(change => change.Scope == FlagScope.Player).ToList();
+        Assert.Contains(changes, change => change.Flags.Any(flag => flag.Name == "greeted" && flag.Value == 1)); // The connection hears it.
+    }
+
+    [Fact]
     public async Task WorldFlagsFlushWithTheGameWorldAndLoadWithIt()
     {
         var stored = GameWorldData.Empty(KitTestKit.Yard) with { Flags = new Dictionary<string, int> { ["gate.open"] = 1 } };

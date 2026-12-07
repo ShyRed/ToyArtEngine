@@ -2,8 +2,10 @@ namespace ToyArtEngine.Server.Gameplay.Internal.Kit;
 
 /// <summary>
 /// The default <see cref="IBuildRules"/> (M16 contract §18.4): the cost a Prefab was registered with
-/// (<c>AddBuildable</c>) is checked against the inventory (TAE8934), removed after a build and added
-/// back after a removal. Kit Pieces and terrain cost nothing unless a Game's rules say otherwise.
+/// (<c>AddBuildable</c>) is checked against the inventory (TAE8934) and removed after a build; a
+/// removal needs nothing and adds back exactly the cost recorded when the build was charged
+/// (<see cref="BuildContext.Charged"/>). Kit Pieces and terrain cost nothing unless a Game prices
+/// their <c>kitPiece:</c> or <c>terrain:</c> keys.
 /// </summary>
 /// <param name="registry">The Game's registrations (the buildable Prefabs and their costs).</param>
 internal sealed class CostBuildRules(GameplayRegistry registry) : IBuildRules
@@ -12,6 +14,11 @@ internal sealed class CostBuildRules(GameplayRegistry registry) : IBuildRules
     public ValueTask<GameError?> CheckAsync(BuildContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        if (context.Removing)
+        {
+            return ValueTask.FromResult<GameError?>(null); // A removal costs nothing.
+        }
+
         foreach (var (itemId, count) in CostOf(context))
         {
             if (context.Player.Inventory.Count(itemId) < count)
@@ -37,7 +44,7 @@ internal sealed class CostBuildRules(GameplayRegistry registry) : IBuildRules
     public void Refund(BuildContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        foreach (var (itemId, count) in CostOf(context))
+        foreach (var (itemId, count) in context.Charged ?? [])
         {
             context.Player.Inventory.Add(itemId, count);
         }

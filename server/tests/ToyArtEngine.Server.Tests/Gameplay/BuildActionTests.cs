@@ -161,6 +161,81 @@ public sealed class BuildActionTests
     }
 
     [Fact]
+    public async Task AKitPieceRemovalRefundsWhatThePieceInTheCellWasChargedNotWhatTheClientNames()
+    {
+        await using var kit = new GameplayTestKit();
+        kit.Registry.Buildables["kitPiece:kit.hedge/floor"] = [("wood", 1)];
+        kit.Registry.Buildables["kitPiece:kit.hedge/roof"] = [("wood", 20)];
+        var (player, client, room) = kit.Join(); // The Character stands at (1, 0, 1).
+        room.OpenWorldChunks = new OpenWorld.Edits.FakeOpenWorldChunks().Activate(default);
+        Give(room, "wood", 1);
+        EditKitPieceRequest Edit(int x, string piece, bool remove = false) => new() { Edit = OpenWorld.Edits.KitPieceEditTests.Edit(x: x, z: 0, piece: piece, remove: remove) };
+
+        GameplayTestKit.Call(player, client, EngineActions.EditKitPiece, Edit(0, "floor"), 1);
+        room.Tick(1100);
+        Assert.Equal(0, Count(room, "wood"));
+        GameplayTestKit.Call(player, client, EngineActions.EditKitPiece, Edit(0, "roof", remove: true), 2);
+        GameplayTestKit.Call(player, client, EngineActions.EditKitPiece, Edit(0, "roof", remove: true), 3); // The cell is empty now.
+        room.Tick(1150);
+        Assert.Equal(1, Count(room, "wood")); // The floor's 1 wood, not the roof's 20.
+
+        GameplayTestKit.Call(player, client, EngineActions.EditKitPiece, Edit(0, "floor"), 4);
+        GameplayTestKit.Call(player, client, EngineActions.EditKitPiece, Edit(0, "auto", remove: true), 5); // How the client removes.
+        room.Tick(1200);
+        Assert.Equal(1, Count(room, "wood"));
+
+        Assert.All(Enumerable.Range(1, 5), id => Assert.Null(GameplayTestKit.ResultOf(client, (uint)id)!.Error));
+    }
+
+    [Fact]
+    public async Task RemovingABuildNobodyPaidForRefundsNothing()
+    {
+        await using var kit = new GameplayTestKit();
+        kit.Registry.Buildables["kitPiece:kit.hedge/wall"] = [("stone", 2)];
+        var (player, client, room) = kit.Join();
+        room.OpenWorldChunks = new OpenWorld.Edits.FakeOpenWorldChunks().Activate(default);
+        using (room.EnterRoomThread())
+        {
+            room.EditLayers.PlaceKitPiece(default, new KitPieceCell("kit.hedge", 2, 1, 0, 0, 0, "wall")); // A Rule Handler's free wall.
+        }
+
+        GameplayTestKit.Call(player, client, EngineActions.EditKitPiece, new EditKitPieceRequest { Edit = OpenWorld.Edits.KitPieceEditTests.Edit(x: 0, z: 0, remove: true) }, 1);
+        room.Tick(1100);
+
+        Assert.Null(GameplayTestKit.ResultOf(client, 1)!.Error);
+        Assert.Equal(0, Count(room, "stone"));
+    }
+
+    [Fact]
+    public async Task BuildRemoveRefundsTheCostChargedEvenAfterAPriceChange()
+    {
+        await using var kit = Kit();
+        var (player, client, room) = await kit.JoinAsync();
+        Give(room, "plank", 2);
+        kit.Call(room, player, client, EngineActions.BuildPlace, Place(1000, 0, 0), 1);
+        var stableId = KitTestKit.Result(client, EngineActions.BuildPlace, 1).StableId;
+        kit.Registry.Buildables[Fence] = [("plank", 50)]; // A new server build raised the price.
+
+        kit.Call(room, player, client, EngineActions.BuildRemove, new BuildRemoveRequest { StableId = stableId }, 2);
+
+        Assert.Null(GameplayTestKit.ResultOf(client, 2)!.Error);
+        Assert.Equal(2, Count(room, "plank"));
+    }
+
+    [Fact]
+    public void AChargeRecordRoundTripsAndRejectsOtherBytes()
+    {
+        var charge = new BuildCharge("kitPiece:kit.hedge/wall", [("stone", 2), ("wood", 1)]);
+
+        var decoded = BuildCharges.Decode(BuildCharges.Encode(charge));
+
+        Assert.Equal(charge.What, decoded!.What);
+        Assert.Equal(charge.Cost, decoded.Cost);
+        Assert.Null(BuildCharges.Decode(Encoding.UTF8.GetBytes("""{"what":"x","cost":[["stone",0]]}""")));
+        Assert.Null(BuildCharges.Decode(Encoding.UTF8.GetBytes("account")));
+    }
+
+    [Fact]
     public void TheBuildRangeMeasuresFromThePlacedCharacterAndTerrainIgnoresHeight()
     {
         var settings = new KitSettings(1.5, 4, 8);

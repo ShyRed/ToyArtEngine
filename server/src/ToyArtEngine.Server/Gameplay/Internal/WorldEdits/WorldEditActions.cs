@@ -124,7 +124,7 @@ internal static class WorldEditActions
         var chunk = new ChunkKey(request.ChunkX, request.ChunkZ);
         var edit = request.Edit ?? new KitPieceEdit();
         var position = KitPieceCentre(chunk, edit);
-        var build = new BuildContext(room.GameRoom, context.Player, BuildChecks.KitPiece(edit.Kit, edit.Piece), position, edit.Remove);
+        var build = KitPieceBuild(room, context, chunk, edit, position);
         if (await RefusalAsync(room, context, "EditKitPiece", build, horizontal: false).ConfigureAwait(true) is { } refused)
         {
             return refused;
@@ -132,11 +132,19 @@ internal static class WorldEditActions
 
         try
         {
-            var op = room.KitPieceEdit(chunk, edit, byPlayer: true);
+            build = KitPieceBuild(room, context, chunk, edit, position); // The cell may have changed while the checks ran.
+            var charge = edit.Remove ? null : BuildCharges.Entry(BuildCharges.For(room.Services.Gameplay, build.What));
+            var op = room.KitPieceEdit(chunk, edit, byPlayer: true, charge);
             room.RecordWorldEdit("kitPiece", "ok");
-            if (op is not null)
+            if (op is not null && !edit.Remove)
             {
-                Settle(room, build); // Removing an empty cell changes nothing: no refund.
+                room.BuildRules.Charge(build);
+            }
+            else if (op is not null && build.Charged is not null)
+            {
+                // Exactly what the piece was charged. A piece nobody paid for refunds nothing, and
+                // removing an empty cell (no op) changes nothing.
+                room.BuildRules.Refund(build);
             }
 
             var seq = op?.Seq ?? room.ChunkEditLayers.LastSeq(chunk);
@@ -163,7 +171,7 @@ internal static class WorldEditActions
         {
             var ops = room.TerrainEdit(stroke, byPlayer: true);
             room.RecordWorldEdit("terrain", "ok");
-            Settle(room, build);
+            room.BuildRules.Charge(build);
             return new EditTerrainResult { Ops = [.. ops.Select(op => new EditOpRef { ChunkX = op.Chunk.X, ChunkZ = op.Chunk.Z, Seq = op.Seq })] };
         }
         catch (ToyArtException exception) when (ToGameError(exception) is { } error)
@@ -172,6 +180,23 @@ internal static class WorldEditActions
             room.RecordWorldEdit("terrain", exception.Code);
             return error;
         }
+    }
+
+    /// <summary>
+    /// The build of a Kit Piece edit: a placement names the client's piece; a removal names the piece
+    /// in the cell, with the charge recorded when it was placed (none for a piece nobody paid).
+    /// </summary>
+    private static BuildContext KitPieceBuild(Room room, GameActionContext context, ChunkKey chunk, KitPieceEdit edit, Vector3d position)
+    {
+        if (!edit.Remove)
+        {
+            return new BuildContext(room.GameRoom, context.Player, BuildChecks.KitPiece(edit.Kit, edit.Piece), position, Removing: false);
+        }
+
+        var placed = room.KitPieceOpAt(chunk, edit);
+        var charge = placed is null ? null : BuildCharges.Of(placed);
+        var what = charge?.What ?? BuildChecks.KitPiece(edit.Kit, placed?.KitPiece?.Piece ?? edit.Piece);
+        return new BuildContext(room.GameRoom, context.Player, what, position, Removing: true) { Charged = charge?.Cost };
     }
 
     /// <summary>The permission, the build range, the quota, then the build rules; null when the edit may proceed.</summary>
@@ -193,19 +218,6 @@ internal static class WorldEditActions
         }
 
         return await room.BuildRules.CheckAsync(build).ConfigureAwait(true);
-    }
-
-    /// <summary>The build rules' charge of a build, or refund of a removal.</summary>
-    private static void Settle(Room room, BuildContext build)
-    {
-        if (build.Removing)
-        {
-            room.BuildRules.Refund(build);
-        }
-        else
-        {
-            room.BuildRules.Charge(build);
-        }
     }
 
     /// <summary>The centre of a Kit Piece cell in metres: the Chunk origin plus the cell's middle.</summary>

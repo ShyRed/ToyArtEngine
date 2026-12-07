@@ -81,7 +81,7 @@ internal sealed partial class Room
 
         foreach (var info in LevelInfo.Spawners)
         {
-            var prefix = EditLayerState.IsValidStableId(info.StableId + "-999999") ? info.StableId : DefaultTransientPrefix;
+            var prefix = EditLayerState.IsValidStableId(info.StableId + LongestTransientSuffix) ? info.StableId : DefaultTransientPrefix;
             _spawners.Add(new RunningSpawner(info, SpawnSchedule.CreateState(info.Schedule, _settings.TickRateHz), prefix));
         }
     }

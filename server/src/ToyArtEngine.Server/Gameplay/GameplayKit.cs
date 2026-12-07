@@ -3,7 +3,7 @@ namespace ToyArtEngine.Server.Gameplay;
 /// <summary>
 /// Server-tracked int32 Flags of one scope (M16 contract §18.4, ADR 0104): the Game World's
 /// (<see cref="IGameRoom.Flags"/>, persisted with it) or one Player's (<see cref="IRoomPlayer.Flags"/>,
-/// in the Player Save; session-only for guest seats). Changes reach clients in <c>FlagsChanged</c> at
+/// in the Player Save; a guest seat shares its primary Player's). Changes reach clients in <c>FlagsChanged</c> at
 /// the end of the Tick. Room thread only.
 /// </summary>
 public interface IWorldFlags
@@ -66,7 +66,17 @@ public sealed record SpawnOptions(bool Delegated = true, bool Transferable = fal
 /// </param>
 /// <param name="Position">Where, in metres.</param>
 /// <param name="Removing">True for a removal (refunds).</param>
-public sealed record BuildContext(IGameRoom Room, IRoomPlayer Player, string What, Vector3d Position, bool Removing);
+public sealed record BuildContext(IGameRoom Room, IRoomPlayer Player, string What, Vector3d Position, bool Removing)
+{
+    /// <summary>
+    /// A removal's recorded charge: the <c>AddBuildable</c> cost of <see cref="What"/> when the
+    /// removed build was charged (a removal's <see cref="What"/> is the one recorded then). The
+    /// default rules refund exactly this. Null on a build. The engine calls
+    /// <see cref="IBuildRules.Refund"/> only for builds a Player was charged for, never for Rule
+    /// Handler or editor placements.
+    /// </summary>
+    public IReadOnlyList<(string ItemId, int Count)>? Charged { get; init; }
+}
 
 /// <summary>
 /// The Game's build rules (M16 contract §18.4): cost checks, charges and refunds of Build Mode. The
