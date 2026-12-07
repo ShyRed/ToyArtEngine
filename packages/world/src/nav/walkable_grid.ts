@@ -22,6 +22,13 @@ export interface WalkableGrid {
   readonly depth: number;
   /** width × depth cells, row-major (x fastest); 0 blocked, ≥ 1 walkable (cost). */
   readonly cells: Uint8Array;
+  /**
+   * Metres along x and z from the origin that this grid answers for (omitted: the whole grid).
+   * Nav Map lookups ignore cells that start at or past it. Chunk grids set it to the Chunk size
+   * (64 m): with `ceil(64000 / cellSizeMm)` cells per side, a cell size that does not divide 64 m
+   * leaves an overhanging last column and row that belong to the neighbouring Chunk.
+   */
+  readonly extent?: number;
 }
 
 /** Options of {@link createWalkableGrid}. */
@@ -55,7 +62,9 @@ export function createWalkableGrid(options: WalkableGridOptions): WalkableGrid {
 
 /**
  * The grid of one Chunk's Walkable Data (`walkable@1`, Critical Data tag 203): the origin is the
- * Chunk's −x/−z corner, the cell size `cellSizeMm / 1000`. The cells are used as given (not copied).
+ * Chunk's −x/−z corner, the cell size `cellSizeMm / 1000`, the {@link WalkableGrid.extent} the Chunk
+ * size, so an overhanging last column and row never shadow the next Chunk's cells. The cells are
+ * used as given (not copied).
  * TAE7601 when `cells` does not hold width × depth values.
  */
 export function walkableGridFromCritical(
@@ -81,6 +90,7 @@ export function walkableGridFromCritical(
     width: data.width,
     depth: data.depth,
     cells: data.cells,
+    extent: CHUNK_SIZE_M,
   };
 }
 

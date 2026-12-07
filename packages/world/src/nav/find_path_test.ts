@@ -10,7 +10,11 @@ import { assert, assertEquals } from "@std/assert";
 import { SeededRandom, type Vec3 } from "@toyart/core";
 import { findPath, type FindPathOptions, type PathStatus } from "./find_path.ts";
 import { createNavMap, type NavMap } from "./nav_map.ts";
-import { createWalkableGrid, type WalkableGrid } from "./walkable_grid.ts";
+import {
+  createWalkableGrid,
+  type WalkableGrid,
+  walkableGridFromCritical,
+} from "./walkable_grid.ts";
 
 /** A 1 m grid at the origin from rows of "." (walkable) and "#" (blocked); row 0 is z = 0. */
 function asciiGrid(rows: readonly string[], originX = 0, originZ = 0): WalkableGrid {
@@ -228,4 +232,20 @@ Deno.test("findPath is deterministic: same answer twice and for any grid order",
     assertEquals(results[1], results[0], `seed ${seed}: repeat`);
     assertEquals(results[2], results[0], `seed ${seed}: grid order`);
   }
+});
+
+Deno.test("a path crosses Chunk grids whose 300 mm cells do not divide the Chunk size", () => {
+  const width = Math.ceil(64000 / 300);
+  const data = () => {
+    const cells = new Uint8Array(width * width).fill(1);
+    // The overhanging last column reads as blocked layout on the server.
+    for (let row = 0; row < width; row++) cells[row * width + width - 1] = 0;
+    return { cellSizeMm: 300, width, depth: width, cells };
+  };
+  const map = createNavMap();
+  map.add("0,0", walkableGridFromCritical(data(), { x: 0, z: 0 }));
+  map.add("1,0", walkableGridFromCritical(data(), { x: 1, z: 0 }));
+  const out: Vec3[] = [];
+  const status = findPath(map, { x: 60, y: 0, z: 10 }, { x: 70, y: 0, z: 10 }, out);
+  assertEquals(status, "found");
 });

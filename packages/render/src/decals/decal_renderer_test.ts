@@ -60,13 +60,15 @@ function fakeMaterials(): DecalToyMaterials & { references: number } {
   return toy;
 }
 
-function setup(): {
+function setup(materialClass: () => "lite" | "full" = () => "full"): {
   sim: Simulation;
   scene: Scene;
   renderer: DecalRenderer;
   materials: ReturnType<typeof fakeMaterials>;
   assets: ReturnType<typeof fakeAssets>;
   opacities: { value: number }[];
+  /** The material class of every decal material created, in order. */
+  classes: ("lite" | "full")[];
 } {
   const sim = createSimulation({ plugins: [createRenderPlugin({ mode: "headless" })] });
   const scene = new three.Scene();
@@ -92,15 +94,17 @@ function setup(): {
   const materials = fakeMaterials();
   const assets = fakeAssets();
   const opacities: { value: number }[] = [];
+  const classes: ("lite" | "full")[] = [];
   const renderer = new DecalRenderer({
     three,
     world: sim.world,
     scene,
     materials,
     assets,
-    materialClass: () => "full",
+    materialClass,
     buildGeometry: buildDecalGeometry,
-    createMaterial: () => {
+    createMaterial: (_texture, _uniforms, materialClass) => {
+      classes.push(materialClass);
       const material = new three.MeshStandardNodeMaterial();
       const opacity = { value: 1 };
       opacities.push(opacity);
@@ -108,7 +112,7 @@ function setup(): {
     },
   });
   renderer.start();
-  return { sim, scene, renderer, materials, assets, opacities };
+  return { sim, scene, renderer, materials, assets, opacities, classes };
 }
 
 /** The decal meshes in the scene. */
@@ -192,6 +196,26 @@ Deno.test("DecalRenderer: a box over nothing retries, then a changed size rebuil
   decal.decal!.size.x = 2;
   renderer.update({ x: 0, y: 0, z: 0 }, "high", 0);
   assert(renderer.meshOf(decal.id) !== null, "a changed size rebuilds at once");
+  renderer.dispose();
+});
+
+Deno.test("DecalRenderer: a Quality switch of the material class rebuilds the material", () => {
+  let materialClass: "lite" | "full" = "full";
+  const { sim, scene, renderer, materials, classes } = setup(() => materialClass);
+  const decal = sim.world.spawn({
+    transform: { position: { x: 2, y: 0, z: 0 } },
+    decal: { texture: "texture.ok" },
+  });
+  const origin = { x: 0, y: 0, z: 0 };
+  renderer.update(origin, "high", 0);
+  renderer.update(origin, "high", 0);
+  assertEquals(classes, ["full"], "built once while the class holds");
+  materialClass = "lite";
+  renderer.update(origin, "low", 0);
+  assertEquals(classes, ["full", "lite"]);
+  assert(renderer.meshOf(decal.id) !== null);
+  assertEquals(decalMeshes(scene).length, 1, "the old mesh is gone");
+  assertEquals(materials.references, 1, "the old toy material entry was released");
   renderer.dispose();
 });
 

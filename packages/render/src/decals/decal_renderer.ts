@@ -8,7 +8,7 @@
  *    (`decal_geometry.ts`) against the static and terrain meshes the box overlaps
  *    (`decal_targets.ts`), in box space, with the toon decal material (`decal_material.ts`). A box
  *    that finds no surface yet (content still streaming) retries a few times. A changed `texture`,
- *    `size` or `color` rebuilds it.
+ *    `size` or `color`, or a Quality switch of the toy material class (lite/full), rebuilds it.
  * 3. Every Frame (allocation-free while nothing changes): the lifecycle (`decal_lifecycle.ts`)
  *    ages decals and applies the Quality's {@link DECAL_LIMITS}; the mesh is placed at the
  *    Entity's World Position minus the Floating Origin with its rotation, its opacity uniform is
@@ -83,6 +83,8 @@ interface DecalSlot {
   sizeX: number;
   sizeY: number;
   sizeZ: number;
+  /** The toy material class the material was built with (a Quality switch rebuilds it). */
+  materialClass: "lite" | "full";
   builds: number;
   /** Frames to wait before the next build of an empty box. */
   wait: number;
@@ -171,6 +173,7 @@ export class DecalRenderer {
       sizeX: entity.decal.size.x,
       sizeY: entity.decal.size.y,
       sizeZ: entity.decal.size.z,
+      materialClass: this.#options.materialClass(),
       builds: 0,
       wait: 0,
     };
@@ -206,6 +209,11 @@ export class DecalRenderer {
       slot.builds = 0;
       if (decal.texture !== slot.texture) this.#acquire(slot);
       else if (slot.state !== "failed") slot.state = "loading";
+    } else if (slot.mesh !== null && this.#options.materialClass() !== slot.materialClass) {
+      // A Quality switch: the toon lighting model is fixed per material, so build again.
+      this.#dropMesh(slot);
+      slot.builds = 0;
+      slot.state = "build";
     }
     if (slot.state === "loading") this.#followHandle(slot);
     if (slot.state === "empty" && --slot.wait <= 0) slot.state = "build";
@@ -284,10 +292,11 @@ export class DecalRenderer {
       rimScale: 1,
       kind: "solid",
     });
+    slot.materialClass = this.#options.materialClass();
     const handle = this.#options.createMaterial(
       slot.handle!.value as Texture,
       entry.handle.uniforms,
-      this.#options.materialClass(),
+      slot.materialClass,
     );
     const mesh = new three.Mesh(geometryOf(three, data), handle.material);
     mesh.name = `toyart:decal:${slot.entity.id}`;
