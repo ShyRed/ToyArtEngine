@@ -78,7 +78,7 @@ internal sealed class DatabaseDocumentStore : IDocumentStore
 
     /// <inheritdoc/>
     public async ValueTask<SaveResult> SaveAsync(
-        string assetId, CanonicalDocument document, string? expectedRevision, string authorId, CancellationToken cancellationToken)
+        string assetId, CanonicalDocument document, string? expectedRevision, string? authorId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
         var state = await CurrentAsync(assetId, cancellationToken).ConfigureAwait(false);
@@ -107,7 +107,7 @@ internal sealed class DatabaseDocumentStore : IDocumentStore
     }
 
     /// <inheritdoc/>
-    public async ValueTask<SaveResult> DeleteAsync(string assetId, string expectedRevision, string authorId, CancellationToken cancellationToken)
+    public async ValueTask<SaveResult> DeleteAsync(string assetId, string expectedRevision, string? authorId, CancellationToken cancellationToken)
     {
         var state = await CurrentAsync(assetId, cancellationToken).ConfigureAwait(false);
         var precondition = SaveResult.CheckPrecondition(state.Document?.Revision, expectedRevision);

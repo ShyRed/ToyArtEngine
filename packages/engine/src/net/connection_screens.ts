@@ -8,7 +8,7 @@
  * | `connecting`      | the first connection takes more than 750 ms              | none                |
  * | `reconnecting`    | the connection dropped after a Welcome                   | Retry now           |
  * | `roomFull`        | the engine's own join was refused with `full`            | Try again, New Room |
- * | `versionMismatch` | TAE8102                                                  | Reload              |
+ * | `versionMismatch` | TAE8102, or TAE8123 (another engine release, M17 §4.4)   | Reload              |
  * | `kicked`          | TAE8106 (`kicked` or `replaced`)                         | Reconnect           |
  * | `waitingForPlayers` | M10: a Level change runs, until `LevelStart`           | none                |
  *
@@ -45,13 +45,29 @@ import type {
   ConnectionScreenActions,
   ConnectionScreenKind,
   ConnectionScreenProps,
+  EngineVersions,
   MultiplayerOptions,
 } from "./realtime_options.ts";
+import { ENGINE_VERSION } from "../engine_version.g.ts";
 
 const log = getLogger("engine");
 
 /** The `connecting` Screen waits this long before it shows (TUNED, §11.4). */
 export const CONNECTING_SCREEN_DELAY_MS = 750;
+
+/** TAE8102 (protocol) or TAE8123 (engine release, M17 §4.4): the `versionMismatch` Screen. */
+function isVersionMismatch(code: string | null): boolean {
+  return code === "TAE8102" || code === "TAE8123";
+}
+
+/**
+ * The client's and the server's engine versions the `versionMismatch` Screen shows after TAE8123
+ * (M17 §4.4); null for any other state.
+ */
+export function engineVersionsOf(state: ConnectionState): EngineVersions | null {
+  if (state.lastErrorCode !== "TAE8123" || state.serverEngineVersion === null) return null;
+  return { client: ENGINE_VERSION, server: state.serverEngineVersion };
+}
 
 /**
  * Which Screen a connection state needs (§11.4), or null for none. `connectingForMs` is how long
@@ -62,7 +78,7 @@ export function connectionScreenKind(
   connectingForMs: number,
 ): ConnectionScreenKind | null {
   if (state.status === "offline") return null;
-  if (state.status === "closed" && state.lastErrorCode === "TAE8102") return "versionMismatch";
+  if (state.status === "closed" && isVersionMismatch(state.lastErrorCode)) return "versionMismatch";
   if (state.status === "closed" && state.lastErrorCode === "TAE8106") return "kicked";
   if (state.roomFull && state.status === "connected") return "roomFull";
   if (state.status === "reconnecting" && state.everWelcomed) return "reconnecting";
@@ -166,10 +182,12 @@ export function installConnectionScreens(
     kind: ConnectionScreenKind,
     definition: ScreenDefinition<ConnectionScreenProps>,
   ) => {
+    const state = room.connectionState();
     handle = ui.screens.push(definition, {
       kind,
       room: propsRoom,
-      reason: room.connectionState().kickedReason,
+      reason: state.kickedReason,
+      engineVersions: engineVersionsOf(state),
       actions,
     });
   };

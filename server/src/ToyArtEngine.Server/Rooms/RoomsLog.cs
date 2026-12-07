@@ -29,6 +29,10 @@ internal static partial class RoomsLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Player {PlayerId} left Room {RoomId} ({Reason})")]
     public static partial void PlayerLeft(ILogger logger, int playerId, string roomId, string reason);
 
+    /// <summary>TAE8514: an admin kicked a Player (M17 §7.2).</summary>
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Code} Player {PlayerId} was kicked from Room {RoomId} by an admin")]
+    public static partial void PlayerKicked(ILogger logger, string code, int playerId, string roomId);
+
     /// <summary>A Player of the same Account replaced an older one.</summary>
     [LoggerMessage(Level = LogLevel.Information, Message = "{Code} Player {NewPlayerId} replaced Player {OldPlayerId} of the same Account in Room {RoomId}")]
     public static partial void PlayerReplaced(ILogger logger, string code, int newPlayerId, int oldPlayerId, string roomId);

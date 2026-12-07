@@ -12,7 +12,7 @@ dotnet run --project Server               # http://localhost:5000, starts Vite b
 
 | Short name            | Identity                              | Creates                                                                                                  |
 | --------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `toyart-game`         | `ToyArtEngine.Templates.Game`         | The base Game: `Server/` (C#), `Server.Tests/` (RoomFixture tests), `client/` (Deno + Vite), `AGENTS.md` |
+| `toyart-game`         | `ToyArtEngine.Templates.Game`         | The base Game: `Server/` (C#), `Server.Tests/` (RoomFixture tests), `client/` (Deno + Vite), `AGENTS.md`, `Dockerfile` |
 | `toyart-sidescroller` | `ToyArtEngine.Templates.Sidescroller` | The same layout with a side-scroller: Levels joined by portals, enemies to stomp, checkpoints, coins     |
 | `toyart-topdown`      | `ToyArtEngine.Templates.Topdown`      | The same layout with a top-down Game: a generated Level, an NPC with paths, a dialogue, a gated door     |
 | `toyart-openworld`    | `ToyArtEngine.Templates.Openworld`    | The same layout with an Open World: Build Mode with a Kit Piece palette and a World Transformation Event |
@@ -24,10 +24,10 @@ runs its headless `createTestWorld` tests (`@toyart/engine/testing`).
 | Parameter         | Default            | Effect                                                                                          |
 | ----------------- | ------------------ | ----------------------------------------------------------------------------------------------- |
 | `--EngineVersion` | the engine version | Version of the `ToyArtEngine.Server`, `ToyArtEngine.Client` and `ToyArtEngine.Testing` packages |
-| `--engine-source` | empty              | A folder with packed engine packages; the Game gets a `nuget.config` that uses it first         |
+| `--engine-source` | empty              | A folder with packed engine packages; its `nuget.config` takes `ToyArtEngine.*` from it only    |
 
-The packages are not on nuget.org yet (M17). Until then, pack them from the engine repo and point
-the template at the folder:
+Released versions are on nuget.org (`dotnet new install ToyArtEngine.Templates`). To try the
+engine's current code instead, pack it from the engine repo and point the template at the folder:
 
 ```sh
 dotnet pack -c Release -o artifacts/packages
@@ -41,6 +41,28 @@ settings and central package management).
 
 A repacked package with an unchanged version is not picked up while NuGet has the old one in its
 cache; `deno task template:smoke` avoids that with its own `NUGET_PACKAGES` folder.
+
+## Docker
+
+Every template creates a `Dockerfile` and a `.dockerignore` in the Game folder (ADR 0114; the
+Starter Templates take them from the base template). The image is a Native AOT build of `Server/`
+with the client embedded, on a chiseled Ubuntu base without a shell, run as the non-root user
+`app`, with every file the server writes in the volume `/data`:
+
+```sh
+cd MyGame
+docker build -t mygame .
+docker run -d -p 8080:8080 -v mygame-data:/data \
+  -e TOYART__AUTH__SIGNINGKEY=$(openssl rand -base64 32) mygame
+```
+
+The guide (reverse proxy with `compose.yaml`, forwarded headers, health probes, upgrades) is
+[docs/deploy/docker.md](../docs/deploy/docker.md); the other ways to deploy are in
+[docs/deploy/](../docs/deploy/README.md). `deno task template:smoke --mode docker` builds the base
+template's image, checks that it stays at or below 100,000,000 bytes, runs it on a volume and
+checks that an Account survives a container replacement; CI runs it as the `template-docker` job.
+The build context is the Game folder, so an `--engine-source` folder must be inside it for
+`docker build` to find the packages.
 
 ## Starter Templates are overlays
 
@@ -86,7 +108,11 @@ change to a shared file changes all four templates.
   current engine, so a new Game's first sync changes no import (tested).
 - `deno task template:smoke [--template <shortName>]` packs the engine, generates a Game from the
   packed template and builds, checks, tests, runs and publishes it (QA-15); CI runs it once per
-  template. Try the base template by hand without publishing:
+  template. `--mode run|aot|all|docker` picks the steps (`docker` builds and runs the Game's
+  image), `--packages <dir>` tests already packed files instead of packing, and
+  `--feed <url> --version <v>` installs the template and the engine from a feed (with
+  `TOYART_FEED_TOKEN` as the feed's password, as the release workflow does with the staging feed).
+  Try the base template by hand without publishing:
   `dotnet new install ./templates/content/toyart-game`, then `dotnet new uninstall` with the same
   path when done. A starter folder is not a complete template on its own: install it from the
   packed `ToyArtEngine.Templates` package.

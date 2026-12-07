@@ -2140,6 +2140,16 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Raised by: Edit Layer op application when an op of a Chunk arrives with `seq > lastSeq + 1`
 - Fix: none needed: the client resyncs from its last applied seq; frequent gaps point to a lost connection or a server bug.
 
+<a id="tae8123"></a>
+
+## TAE8123 Engine version mismatch
+
+- Level: error (the connection closes with status `closed` and is not retried)
+- Factory: `realtimeErrors.engineVersionMismatch` in `@toyart/net`
+- Raised by: a `Refused{ versionMismatch }` whose code is TAE8978: the client's `ENGINE_VERSION` differs from the server's engine version (M17 §4.4); the version Screen shows both versions
+- Why: client and server of a Game must come from the same engine release ([ADR 0111](adr/0111-the-handshake-requires-the-same-engine-version.md)).
+- Fix: reload the page to get the matching client; when it persists, deploy client and server from one build.
+
 <a id="tae8201"></a>
 
 ## TAE8201 Breaking protocol change without a version bump
@@ -2228,6 +2238,105 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Level: 502 page and a warning per outage
 - Factory: `ServerErrors.ViteUnreachable` in `ToyArtEngine.Server`
 - Raised by: the Development proxy cannot reach Vite at `Dev:ViteUrl`; start it with `deno task dev:vite` or set `Dev:ViteCommand`
+
+<a id="tae8510"></a>
+
+## TAE8510 Admin port not bound
+
+- Level: error (logged once after start; the server keeps running)
+- Factory: `ServerErrors.AdminPortNotBound` in `ToyArtEngine.Server`
+- Raised by: `ToyArt:Admin:Port` set to a port that no address in `Urls` binds, so no admin route can be reached (M17 §7.1)
+- Fix: add an address with that port to `Urls`, e.g. `http://127.0.0.1:5081`, or remove `Admin:Port`.
+
+<a id="tae8511"></a>
+
+## TAE8511 Admin API Key rejected
+
+- Level: 401 problem (counts toward `RateLimits:AuthPerIpPerMinute`)
+- Factory: `ServerErrors.AdminApiKeyRejected` in `ToyArtEngine.Server`
+- Raised by: a request to `/api/admin/*` whose `X-ToyArt-Admin-Key` header matches no key in `ToyArt:Admin:ApiKeys` (M17 §7.1)
+- Fix: send a configured key, or an admin Account's access token without the header.
+
+<a id="tae8512"></a>
+
+## TAE8512 Invalid admin request
+
+- Level: 422 problem with the field `path`
+- Factory: `ServerErrors.InvalidAdminRequest` in `ToyArtEngine.Server`
+- Raised by: an admin route whose body or query fails validation, such as a broadcast text outside 1-512 characters or a kick reason over 200 (M17 §7.2)
+- Fix: fix each listed field and send the request again.
+
+<a id="tae8513"></a>
+
+## TAE8513 Room or Player not found
+
+- Level: 404 problem
+- Factory: `ServerErrors.RoomOrPlayerNotFound` in `ToyArtEngine.Server`
+- Raised by: `/api/admin/rooms/{roomId}`, its kick route and a broadcast with a `roomId`, when the Room or the Player does not exist (M17 §7.2)
+- Fix: list the current Rooms with `GET /api/admin/rooms` and use an id from there.
+
+<a id="tae8514"></a>
+
+## TAE8514 Kicked by an admin
+
+- Level: `Disconnect.code` (reason `kicked`); the TS client reports it as TAE8106
+- Factory: `ServerErrors.KickedByAdmin` in `ToyArtEngine.Server`
+- Raised by: `POST /api/admin/rooms/{roomId}/players/{playerId}/kick`; the message is the admin's reason or "Removed by an admin." (M17 §7.2)
+- Fix: join again, or contact the server operator.
+
+<a id="tae8515"></a>
+
+## TAE8515 Backup failed
+
+- Level: 500 problem on `POST /api/admin/backups`, error log for a scheduled backup
+- Factory: `ServerErrors.BackupFailed` in `ToyArtEngine.Server`
+- Raised by: a backup that could not copy the database or its blobs; the incomplete folder is removed (M17 §10.2)
+- Fix: check free disk space and write permission on `Backups:Directory`, then request a backup again.
+
+<a id="tae8516"></a>
+
+## TAE8516 Backup already running
+
+- Level: 409 problem
+- Factory: `ServerErrors.BackupAlreadyRunning` in `ToyArtEngine.Server`
+- Raised by: `POST /api/admin/backups` while a scheduled or requested backup runs (M17 §10.2)
+- Fix: wait for it to finish (`GET /api/admin/backups` lists it), then request another one if needed.
+
+<a id="tae8517"></a>
+
+## TAE8517 Restore failed
+
+- Level: startup (the server does not start; no database file is left behind)
+- Factory: `ServerErrors.RestoreFailed` in `ToyArtEngine.Server`
+- Raised by: `ToyArt:Backups:RestoreFrom` naming a folder that is missing, incomplete or corrupt (M17 §10.3, [ADR 0113](adr/0113-backups-are-database-snapshots-plus-shared-blob-copies.md))
+- Fix: point `RestoreFrom` at a complete backup folder, or remove it to start with an empty database.
+
+<a id="tae8518"></a>
+
+## TAE8518 Restore skipped: the database exists
+
+- Level: warn (logged at startup; the server starts with the existing database)
+- Factory: `ServerErrors.RestoreSkipped` in `ToyArtEngine.Server`
+- Raised by: `ToyArt:Backups:RestoreFrom` set while the database file exists; a restore never overwrites a database (M17 §10.3)
+- Fix: remove `RestoreFrom` once the restore is done, or move the database file away to restore again.
+
+<a id="tae8519"></a>
+
+## TAE8519 Invalid Project Archive
+
+- Level: 422 problem with the archive entry `path`; nothing is imported
+- Factory: `ServerErrors.InvalidProjectArchive` in `ToyArtEngine.Server`
+- Raised by: `POST /api/admin/projects/{projectId}/import` with an archive that breaks a format rule, such as a missing or unknown `archive.json`, a path outside the archive, or a document or Asset that does not match its listing (M17 §11.3, [ADR 0115](adr/0115-project-archives-move-content-between-servers.md))
+- Fix: export the archive again from a ToyArtEngine server and import that file unchanged.
+
+<a id="tae8520"></a>
+
+## TAE8520 Project Archive too large
+
+- Level: 413 problem
+- Factory: `ServerErrors.ProjectArchiveTooLarge` in `ToyArtEngine.Server`
+- Raised by: an import body larger than `ToyArt:Admin:MaxImportBytes` (default 1 GiB, M17 §11.3)
+- Fix: raise `ToyArt:Admin:MaxImportBytes` on the importing server.
 
 <a id="tae8601"></a>
 
@@ -3256,6 +3365,16 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 - Raised by: a Level entry with a `spawner` Component the server cannot read (no Prefab, invalid limits; M16 §18.4)
 - Fix: Fix the `spawner` Component in the Level (`deno task assets:check`).
 
+<a id="tae8978"></a>
+
+## TAE8978 Engine version mismatch
+
+- Level: `Refused.code` (reason `versionMismatch`, close 1008) and an information log
+- Factory: `ServerErrors.EngineVersionMismatch` in `ToyArtEngine.Server`
+- Raised by: the realtime handshake when the client's `Hello.engineVersion` (build metadata after `+` removed) differs from the server's; `Refused.serverEngineVersion` carries the server's version, and a protocol mismatch (TAE8902) wins (M17 §4.3)
+- Why: client and server of a Game must come from the same engine release ([ADR 0111](adr/0111-the-handshake-requires-the-same-engine-version.md)); old tabs after a deploy are normal.
+- Fix: reload the page; deploy client and server together.
+
 <a id="tae9001"></a>
 
 ## TAE9001 Container not found
@@ -4075,6 +4194,54 @@ and text.
 - Level: error (`deno task template:smoke` exits 1)
 - Raised by: `deno task template:smoke --template X` when `X` is not `toyart-game`, `toyart-sidescroller`, `toyart-topdown` or `toyart-openworld` (M16 §20.3)
 - Fix: Pass one of the four short names (default `toyart-game`).
+
+<a id="tae9711"></a>
+
+## TAE9711 Release tag does not match VersionPrefix
+
+- Level: error (`tools/release/release_version.ts` exits 1)
+- Raised by: a release tag `vX.Y.Z[-pre]` whose `X.Y.Z` is not `<VersionPrefix>` in `Directory.Build.props`, or that is not SemVer 2.0 without build metadata (M17 §12.2)
+- Fix: tag `v<VersionPrefix>` (optionally with a pre-release suffix such as `-preview.1`), or bump `VersionPrefix` first and tag that commit.
+
+<a id="tae9712"></a>
+
+## TAE9712 No changelog section for the version
+
+- Level: error (`tools/release/changelog.ts --notes <v>` exits 1)
+- Raised by: a release whose version has no `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` (M17 §12.2, §13)
+- Fix: move the entries under `[Unreleased]` into a section for the version before tagging.
+
+<a id="tae9713"></a>
+
+## TAE9713 Breaking changes without an upgrade page
+
+- Level: error (`deno task release:check` exits 1)
+- Raised by: a `CHANGELOG.md` section with `### Breaking` that does not link `docs/upgrading/X.Y.Z.md`, or links a page that does not exist (M17 §12.2, §13)
+- Fix: write the upgrade page (template in `docs/upgrading/README.md`) and link it from the section.
+
+<a id="tae9714"></a>
+
+## TAE9714 Package set is not lockstep
+
+- Level: error (`tools/release/check_packages.ts` exits 1)
+- Raised by: a package folder that does not hold exactly `ToyArtEngine.Server`, `.Protocol`, `.Client`, `.Templates` and `.Testing`, each once, with one version (equal to `--version` when given), a README and the MIT license expression; every problem is listed (M17 §12.1)
+- Fix: pack every project from one commit with one version (`dotnet pack -c Release -o artifacts/packages`).
+
+<a id="tae9715"></a>
+
+## TAE9715 Docker image over the size limit
+
+- Level: error (`deno task template:smoke --mode docker` exits 1)
+- Raised by: a generated Game's Docker image larger than 100,000,000 bytes; the message has the measured size (M17 §14.3)
+- Fix: check the Dockerfile's runtime stage and `.dockerignore`: copy only the published server (no `*.dbg`, `*.pdb`, SDK or client sources).
+
+<a id="tae9716"></a>
+
+## TAE9716 Docker not found
+
+- Level: error (`deno task template:smoke --mode docker` exits 1)
+- Raised by: the docker mode without a `docker` command or a running Docker engine (M17 §14.3)
+- Fix: install Docker and start its engine, or run another mode such as `--mode run`.
 
 <a id="tae9801"></a>
 

@@ -1,6 +1,39 @@
 # M17 Distribution and Operations
 
-**Status:** planned · **Depends on:** [M09](m09-protocol-and-rooms.md) · **Features:** 12 · [Roadmap](README.md)
+**Status:** done · **Depends on:** [M09](m09-protocol-and-rooms.md) · **Features:** 12 · [Roadmap](README.md)
+
+## Delivered
+
+A tag `vX.Y.Z` or `vX.Y.Z-<pre>` starts `.github/workflows/release.yml`. It checks the tag against
+`VersionPrefix` and `CHANGELOG.md`, then builds, tests and packs the five lockstep packages once and
+smoke-tests them from the local folder. Next it pushes them to the GitHub Packages staging feed,
+installs them from that feed into a clean folder and smoke-tests again. Stable versions also go to
+nuget.org, and every release gets a GitHub release with its changelog section. On pull requests
+that touch the release path the same workflow runs as a dry run.
+
+The TS engine now knows its version (`ENGINE_VERSION`, stamped with the package version at pack
+time). A client whose version differs from the server's is refused at handshake and sees the
+version Screen with both versions.
+
+A Game server now has the following operations:
+
+- HTTPS through standard Kestrel configuration, or forwarded headers from configured proxies.
+- LAN URLs in the log.
+- An admin API (status, Prometheus metrics, Rooms, kick, broadcast as Server Notices that show as
+  toasts, backups, Project export and import, audit). It sits behind the admin role or an Admin
+  API Key, can be limited to a separate local port, and can be disabled.
+- An audit log of admin actions, role changes and Project saves.
+- Scheduled backups (every 6 h, keep 7) that restore into a fresh server with `RestoreFrom`.
+- Project Archives that move content between servers through the normal stores.
+
+The base template ships a multi-stage `Dockerfile`: a Native AOT binary on a chiseled base, data on
+`/data`, non-root. The CI job `template-docker` builds it for a fresh Game, checks its size and
+`/healthz`, and keeps an Account across a container replacement.
+
+Guides live in [docs/deploy/](../deploy/README.md), upgrade pages in
+[docs/upgrading/](../upgrading/README.md). The binding contract with every deviation is
+[m17-runtime-api.md](../architecture/m17-runtime-api.md); its exit criteria map to tests in §17.1,
+and ADRs 0110–0115 record the decisions.
 
 ## Goal
 
@@ -46,6 +79,61 @@ several pre-release versions to practice on.
 
 Tag `v0.9.0-preview.1`, watch CI publish packages, deploy the side-scroller starter with Docker behind a
 reverse proxy with HTTPS, take and restore a backup.
+
+## Feature status
+
+From the [M17 runtime API contract](../architecture/m17-runtime-api.md), confirmed against the
+code and tests on the milestone branch (deviations are Implementation notes in the contract).
+Deferred parts follow contract §19.
+
+| Feature | Status                                                                                                                                                                                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DIST-04 | Implemented (`ToyArtEngine.Protocol` with an explicit package id, checked with the other four by `tools/release/check_packages.ts` in CI and the release workflow)                                                                                            |
+| DIST-07 | Implemented (one `VersionPrefix`; `ENGINE_VERSION` stamped at pack time; the handshake refuses another engine version with TAE8978/TAE8123; `EngineVersionHandshakeTests.cs`, `realtime_client_test.ts`, `connection_screens_test.ts`, `rooms.e2e.ts`)        |
+| DIST-08 | Implemented (`release.yml`: tag check, build, test, pack, local smoke, staging feed, smoke from the feed, nuget.org for stable, GitHub release; `tools/release/*_test.ts`). The PR dry run passes in CI. Publishing runs on the first pushed tag (open issue) |
+| DIST-11 | Implemented (`CHANGELOG.md`, `docs/upgrading/`, `release:check` with TAE9712/TAE9713; data migrations run by themselves); codemods deferred until the first incompatible API change                                                                           |
+| SRV-23  | Implemented (base-template `Dockerfile` and `.dockerignore`; CI `template-docker`: size limit, `/healthz`, `/readyz`, an Account survives a container replacement on the volume)                                                                              |
+| SRV-26  | Implemented (`UseKestrelHttpsConfiguration`, `ToyArt:Hosting` forwarded headers with `KnownProxies`/`KnownNetworks`, optional HTTPS redirect; `ForwardedHeadersTests.cs`, `HttpsEndpointTests.cs`, the HTTPS run of `server:smoke`)                           |
+| DIST-13 | Implemented ([docs/deploy/](../deploy/README.md): single binary, Docker, LAN, backups, operations; LAN URLs in the log, `LanUrlLoggerTests.cs`); see the Verification record for which guides were followed                                                   |
+| SRV-18  | Implemented (`/api/admin` status, Prometheus metrics, Rooms, kick, broadcast as Server Notices with `GameRoom.onNotice` and toasts; `AdminRoomsTests.cs`, `AdminOpenWorldRoomsTests.cs`, `MetricsTextTests.cs`, `game_room_test.ts`)                          |
+| SRV-24  | Implemented (`VACUUM INTO` snapshots with shared blobs, every 6 h keep 7, `RestoreFrom` into a fresh server; `BackupRestoreTests.cs`, `BackupServiceTests.cs`, `BackupRestoreGuardTests.cs`)                                                                  |
+| SRV-33  | Implemented (Project Archives, merge or replace, validated before writing; `ProjectArchiveTests.cs`, `ProjectArchiveValidationTests.cs`, `ProjectArchiveImportGuardTests.cs`, the `editor-server` e2e case)                                                   |
+| SEC-14  | Implemented (admin role or Admin API Key, `Admin:Enabled`, `Admin:Port` by local port, unknown-looking 404s; `AdminProtectionTests.cs`, `AdminPortTests.cs`)                                                                                                  |
+| SEC-16  | Implemented (`audit_log`, migration 0007, `GET /api/admin/audit`, 90-day pruning; `AuditLogTests.cs`)                                                                                                                                                         |
+
+## Verification record
+
+On the milestone branch, 2026-12-07, on Windows 11:
+
+- `TOYART_E2E=1 deno task verify` passed: every TS check, the unit, template and allocation tests,
+  all 34 e2e files and 1,595 C# tests.
+- `dotnet pack -c Release -o artifacts/packages` passed, and `deno task template:smoke --mode run`
+  passed for `toyart-game`, `toyart-sidescroller`, `toyart-topdown` and `toyart-openworld`.
+- With the Visual Studio C++ Build Tools installed: the full `deno task template:smoke`, Native AOT
+  publish of the generated Game included, passed, and the DevHost's win-x64 Native AOT binary
+  passed `server:smoke`, its HTTPS and admin port run included.
+- CI passed on the pull request, including the release dry run (pack, local smoke and the packed
+  files check), the Native AOT jobs on three platforms (publish and `server:smoke` with its HTTPS
+  run), `template-aot` and `template-docker` (image size, `/healthz`, an Account kept across a
+  container replacement).
+- The sandbox through the DevHost and the demo on its dev server ran with no console errors.
+- The LAN guide was followed on this machine in Development (the `LAN URL` line, health checks on
+  the LAN address); the result and what was not tried are in [lan.md](../deploy/lan.md#tested).
+
+## Open issues
+
+- Nothing has been published yet. The first pushed tag (`v0.1.0-preview.1`) runs the staging part
+  of the exit criterion; nuget.org also needs the `release` environment with `NUGET_API_KEY` and
+  the `ToyArtEngine.*` prefix reserved.
+- The single-binary (VPS) and Docker guides have not been followed on a clean VM, nor the LAN
+  guide with a second device; the Docker steps
+  are covered by `template-docker` in CI. The Prometheus scrape config in `operations.md` has not
+  been run against a real Prometheus.
+- Production over plain-HTTP LAN drops the `Secure` refresh cookie, so a reload signs Players out
+  (documented in `lan.md`; HTTPS is the fix).
+- Codemods for API changes (DIST-11) wait for the first incompatible change.
+- Two e2e cases flaked once in CI and passed on rerun: the stems bar timing in `music` and "reduce
+  motion was on at the first Frame" in `server`.
 
 ## Dependencies
 

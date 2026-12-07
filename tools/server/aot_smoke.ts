@@ -11,13 +11,17 @@
  *    Token, `/ws` answers `Hello` with `Welcome`, and a `QuickJoin` with `RoomJoined` and one
  *    `Snapshot` (M09 §15.3, `realtime_smoke.ts`: the source-generated MessagePack formatters work
  *    under Native AOT). Then the process is stopped.
+ * 3. **HTTPS and admin port (M17 §17.2):** started with three Kestrel endpoints (HTTP, HTTPS from a
+ *    PEM pair that `openssl` generates, and an admin port) plus an Admin API Key, `/healthz` answers
+ *    200 over HTTPS and `/api/admin/status` answers 200 with the key on the admin port only
+ *    (`https_admin_smoke.ts`).
  *
  * The URL is also passed as `--urls`, because a `Urls` key in an `appsettings.json` next to the
  * binary outranks `ASPNETCORE_URLS` in ASP.NET Core's configuration order; the command line
- * outranks both. Both runs start in a fresh temp directory, so no database lands in the checkout.
+ * outranks both. Every run starts in a fresh temp directory, so no database lands in the checkout.
  *
  * Permissions: `--allow-run --allow-net --allow-read --allow-env --allow-write` (the temp working
- * directories).
+ * directories and `openssl`).
  *
  * @module
  */
@@ -36,58 +40,14 @@ import {
   waitForHttp,
 } from "./smoke_checks.ts";
 import { runRealtimeSmoke } from "./realtime_smoke.ts";
-
-/** A started server process with its output collected as text. */
-interface RunningServer {
-  readonly process: Deno.ChildProcess;
-  readonly stdout: string[];
-  readonly stderr: string[];
-  /** Resolves once both output streams ended. */
-  readonly drained: Promise<unknown>;
-}
-
-async function collect(stream: ReadableStream<Uint8Array>, into: string[]): Promise<void> {
-  const decoder = new TextDecoder();
-  for await (const chunk of stream) into.push(decoder.decode(chunk, { stream: true }));
-}
-
-/** Starts `binary` in `cwd` with exactly `env` (cleared parent environment) and `args`. */
-function startServer(
-  binary: string,
-  cwd: string,
-  env: Record<string, string>,
-  args: readonly string[],
-): RunningServer {
-  const process = new Deno.Command(binary, {
-    args: [...args],
-    cwd,
-    env,
-    clearEnv: true,
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-  }).spawn();
-  const stdout: string[] = [];
-  const stderr: string[] = [];
-  const drained = Promise.all([collect(process.stdout, stdout), collect(process.stderr, stderr)]);
-  return { process, stdout, stderr, drained };
-}
-
-/** Stops the process (if it still runs) and waits for it and its output. */
-async function stop(server: RunningServer): Promise<void> {
-  try {
-    server.process.kill("SIGTERM");
-  } catch {
-    // already exited
-  }
-  await server.process.status;
-  await server.drained.catch(() => {});
-}
-
-/** The collected output for an error message. */
-function outputOf(server: RunningServer): string {
-  return `\n--- stdout ---\n${server.stdout.join("")}\n--- stderr ---\n${server.stderr.join("")}`;
-}
+import { runHttpsAdminSmoke } from "./https_admin_smoke.ts";
+import {
+  exitedEarly,
+  outputOf,
+  startServer,
+  stopServer as stop,
+  withOutput,
+} from "./server_process.ts";
 
 /** The absolute path of `binary` (the runs use another working directory). */
 async function absoluteBinary(binary: string): Promise<string> {
@@ -139,10 +99,7 @@ export async function runPositiveSmoke(binary: string): Promise<void> {
   };
   const server = startServer(await absoluteBinary(binary), cwd, env, ["--urls", origin]);
   try {
-    const exited = server.process.status.then((status) => {
-      throw new Error(`the server exited early (code ${status.code})${outputOf(server)}`);
-    });
-    exited.catch(() => {}); // observed through the race below
+    const exited = exitedEarly(server);
     const ready = async () => {
       await waitForHttp(`${origin}/healthz`, async (response) => {
         await response.body?.cancel();
@@ -158,8 +115,7 @@ export async function runPositiveSmoke(binary: string): Promise<void> {
     const accessToken = await checkGuestSignIn(origin);
     await runRealtimeSmoke(origin, accessToken);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(message.includes("--- stdout ---") ? message : message + outputOf(server));
+    throw withOutput(error, server);
   } finally {
     await stop(server);
     await Deno.remove(cwd, { recursive: true }).catch(() => {});
@@ -209,6 +165,10 @@ async function main(args: readonly string[]): Promise<number> {
     await runPositiveSmoke(binary);
     console.log(
       "server:smoke: the positive run passed (health, readiness, index.html, guest, realtime Room)",
+    );
+    await runHttpsAdminSmoke(await absoluteBinary(binary));
+    console.log(
+      "server:smoke: the HTTPS and admin port run passed (/healthz over HTTPS, admin status)",
     );
     return 0;
   } catch (error) {

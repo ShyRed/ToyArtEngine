@@ -12,6 +12,12 @@
  * 4. Upload a small PNG by dropping it on the assets panel: it appears in the panel, and after a
  *    reload it is still there (the uploads manifest, §14.2).
  *
+ * A second case (M17 §11, §17.1): server A saves `level.e2e-server` with the crate moved, and its
+ * Project is exported through `GET /api/admin/projects/{id}/export` (an Admin API Key); a second
+ * DevHost on a fresh copy imports the archive through `POST /api/admin/projects/{id}/import`; the
+ * document list and the Level text match server A's, and the imported Level opens in the editor
+ * with the crate where server A saved it.
+ *
  * Needs the .NET SDK (`global.json`) besides Playwright's Chromium.
  *
  * @module
@@ -36,7 +42,17 @@ import {
 } from "./editor_page.ts";
 import { type NetTrace, traceNet } from "./net_trace.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
-import { createTempRoots, type DevHost, startDevHost, startVite } from "./server_harness.ts";
+import {
+  createTempRoots,
+  type DevHost,
+  guestToken,
+  SANDBOX_PROJECT_ID,
+  saveLevelThroughApi,
+  SERVER_LEVEL_ID,
+  serverLevel,
+  startDevHost,
+  startVite,
+} from "./server_harness.ts";
 
 const VIEWPORT = { width: 1280, height: 720 } as const;
 const LEVEL_ID = "level.assets-demo";
@@ -284,6 +300,156 @@ Deno.test({
       await host?.stop();
       await vite.close();
       await roots.remove();
+    }
+  },
+});
+
+/** A test-only Admin API Key for the archive case (M17 §7.1: at least 32 characters). */
+const ADMIN_KEY = "e2e-admin-key-0123456789abcdefghijklmnop";
+/** Configuration that gives both DevHosts of the archive case the test Admin API Key. */
+const ADMIN_KEY_ENV = {
+  TOYART__ADMIN__APIKEYS__0__NAME: "e2e",
+  TOYART__ADMIN__APIKEYS__0__KEY: ADMIN_KEY,
+} as const;
+/** Where server A saves `crate-a` before the export. */
+const EXPORTED_CRATE_X = 3;
+
+/** `GET` on a Project route with a bearer token; throws unless 200. */
+async function getProjectText(origin: string, token: string, path: string): Promise<string> {
+  const response = await fetch(`${origin}/api/projects/${SANDBOX_PROJECT_ID}/${path}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  const text = await response.text();
+  if (response.status !== 200) throw new Error(`GET ${path} answered ${response.status}: ${text}`);
+  return text;
+}
+
+/** The ids and types of the Project's documents, sorted (revisions differ between servers). */
+async function documentList(origin: string, token: string): Promise<string[]> {
+  const list = JSON.parse(await getProjectText(origin, token, "documents")) as {
+    documents: { id: string; type: string }[];
+  };
+  return list.documents.map((entry) => `${entry.id} (${entry.type})`).sort();
+}
+
+/** Server A: saves the moved crate, then exports the Project; returns the archive and what A serves. */
+async function exportFromServerA(host: DevHost) {
+  const token = await guestToken(host.origin);
+  await saveLevelThroughApi(host.origin, token, serverLevel(EXPORTED_CRATE_X));
+  const response = await fetch(`${host.origin}/api/admin/projects/${SANDBOX_PROJECT_ID}/export`, {
+    headers: { "x-toyart-admin-key": ADMIN_KEY },
+  });
+  if (response.status !== 200) {
+    throw new Error(`export answered ${response.status}: ${await response.text()}`);
+  }
+  return {
+    archive: new Uint8Array(await response.arrayBuffer()),
+    documents: await documentList(host.origin, token),
+    levelText: await getProjectText(host.origin, token, `documents/${SERVER_LEVEL_ID}`),
+  };
+}
+
+/** Server B: imports the archive (merge); returns the import result. */
+async function importIntoServerB(host: DevHost, archive: Uint8Array<ArrayBuffer>) {
+  const response = await fetch(
+    `${host.origin}/api/admin/projects/${SANDBOX_PROJECT_ID}/import?mode=merge`,
+    {
+      method: "POST",
+      headers: { "x-toyart-admin-key": ADMIN_KEY, "content-type": "application/zip" },
+      body: archive,
+    },
+  );
+  const text = await response.text();
+  if (response.status !== 200) throw new Error(`import answered ${response.status}: ${text}`);
+  return JSON.parse(text) as {
+    documents: { created: number; updated: number; deleted: number; unchanged: number };
+  };
+}
+
+/** Opens the imported Level in the editor on server B: the crate is where server A saved it. */
+async function openImportedLevel(browser: Browser, host: DevHost): Promise<void> {
+  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  traces.push(traceNet(page, `page ${traces.length + 1}`));
+  page.setDefaultTimeout(120_000);
+  const consoleErrors: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error" && !EXPECTED_CONSOLE_ERROR.test(m.text())) {
+      consoleErrors.push(m.text());
+    }
+  });
+  page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
+  try {
+    await page.goto(
+      `${host.origin}/?level=${SERVER_LEVEL_ID}&quality=low&renderer=webgl2&automation=1&debug=1`,
+    );
+    await waitUntilReady(page, consoleErrors);
+    await page.evaluate(() =>
+      // deno-lint-ignore no-window
+      window.__toyart!.netAuth("guest")
+    );
+    await openEditor(page);
+    assertEquals((await editorState(page)).level, SERVER_LEVEL_ID);
+    assertEquals((await positionOf(page, "crate-a"))?.x, EXPORTED_CRATE_X);
+    assertEquals(consoleErrors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+Deno.test({
+  name: "M17: a Project exported from one DevHost and imported into another opens in the editor",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn() {
+    const rootsA = await createTempRoots();
+    const rootsB = await createTempRoots();
+    const vitePort = findFreePort();
+    // Vite serves server B's copy; server A only answers HTTP API calls and never proxies it.
+    const vite = await startVite(rootsB.content, vitePort);
+    const viteUrl = `http://localhost:${vitePort}`;
+    let hostA: DevHost | null = null;
+    let hostB: DevHost | null = null;
+    let browser: Browser | null = null;
+    try {
+      // One DevHost at a time: both run `dotnet run` on the same project.
+      hostA = await startDevHost(rootsA, viteUrl, ADMIN_KEY_ENV);
+      const exported = await exportFromServerA(hostA);
+      await hostA.stop();
+
+      hostB = await startDevHost(rootsB, viteUrl, ADMIN_KEY_ENV);
+      const result = await importIntoServerB(hostB, exported.archive);
+      assertEquals(result.documents.updated, 1, "only the moved Level differs");
+      assertEquals(result.documents.created, 0);
+      assertEquals(result.documents.deleted, 0);
+      const token = await guestToken(hostB.origin);
+      assertEquals(await documentList(hostB.origin, token), exported.documents);
+      assertEquals(
+        await getProjectText(hostB.origin, token, `documents/${SERVER_LEVEL_ID}`),
+        exported.levelText,
+      );
+      assertEquals(
+        await Deno.readTextFile(rootsB.levelFile),
+        await Deno.readTextFile(rootsA.levelFile),
+      );
+
+      browser = await launchSwiftShader();
+      await openImportedLevel(browser, hostB);
+    } catch (error) {
+      const reason = error instanceof Error ? error.stack ?? error.message : String(error);
+      const trace = traces.map((entry) => entry.summary()).join("\n");
+      const logA = hostA?.log.join("") ?? "";
+      const logB = hostB?.log.join("") ?? "";
+      throw new Error(
+        `${reason}\n${trace}\n--- DevHost A ---\n${logA}\n--- DevHost B ---\n${logB}`,
+      );
+    } finally {
+      await browser?.close();
+      await hostA?.stop();
+      await hostB?.stop();
+      await vite.close();
+      await rootsA.remove();
+      await rootsB.remove();
     }
   },
 });

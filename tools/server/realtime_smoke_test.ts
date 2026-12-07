@@ -165,6 +165,7 @@ Deno.test("runRealtimeSmoke rejects with the code of a Refused", async () => {
               code: "TAE8903",
               serverProtocolVersion: 1,
               message: "no token",
+              serverEngineVersion: null,
             },
           }]),
       ),

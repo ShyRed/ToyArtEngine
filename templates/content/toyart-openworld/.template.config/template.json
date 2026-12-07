@@ -23,7 +23,7 @@
     "EngineSource": {
       "type": "parameter",
       "datatype": "text",
-      "description": "A local folder (or feed URL) with the ToyArtEngine packages. When set, the Game gets a nuget.config that lists it before nuget.org.",
+      "description": "A local folder (or feed URL) with the ToyArtEngine packages. When set, the Game gets a nuget.config that takes the ToyArtEngine packages only from it and everything else from nuget.org.",
       "replaces": "TOYART_ENGINE_SOURCE",
       "defaultValue": ""
     },

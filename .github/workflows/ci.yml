@@ -12,6 +12,7 @@
 #             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each);
 #             a failed large-coords shard uploads its idle captures (large-coords-captures)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
+#             and check that they are one lockstep set (tools/release/check_packages.ts, M17 §12.1)
 #             The e2e shards `server` (M06 §16.3), `editor-server` (M08 §21.3), `rooms` (M09 §15.3)
 #             `authority` (M10 §16.3), `critical` (M12 §15.3), `large-coords`, `streaming` and
 #             `world-edits` (M13 §17) also set up .NET: their e2e files run the DevHost.
@@ -27,6 +28,10 @@
 #             first Frame in Chromium, Deno-missing build), one job per template (the base and the
 #             three starters), or `--mode aot` (Native AOT publish of the base template's Game and
 #             the server:smoke checks on its binary)
+#   template-docker - SRV-23 (M17 §14.3): the base template's Dockerfile builds an image of at most
+#             100,000,000 bytes that answers /healthz and keeps its data on a volume across a
+#             container replacement (deno task template:smoke --mode docker)
+# Releases run in .github/workflows/release.yml (M17 §12.3).
 # Every job stays under 10 minutes (M04 §17.8); a job that nears it is split, not given more time.
 # Run the same commands locally: see AGENTS.md ("Commands").
 
@@ -243,6 +248,16 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: dotnet pack -c Release --no-build -o artifacts/packages
 
+      - uses: denoland/setup-deno@v2
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          deno-version: v2.9.5
+
+      # M17 §12.1: exactly the five packages, one version, a README and the MIT license each (TAE9714).
+      - name: Check the package set is lockstep
+        if: matrix.os == 'ubuntu-latest'
+        run: deno run --allow-read tools/release/check_packages.ts artifacts/packages
+
       - name: Upload NuGet packages
         if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v7
@@ -432,3 +447,49 @@ jobs:
       # client and embeds it), then the server:smoke checks on the Game binary.
       - name: deno task template:smoke --mode aot
         run: deno task template:smoke --mode aot
+
+  template-docker:
+    name: Game template (Docker image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # M17 §0.1, §14: the Dockerfile's base images exist for amd64 and arm64 (the build below
+      # pulls the amd64 ones).
+      - name: Check the Dockerfile's base images for amd64 and arm64
+        run: |
+          UBUNTU=$(sed -n 's/^ARG UBUNTU=//p' templates/content/toyart-game/Dockerfile)
+          for image in "mcr.microsoft.com/dotnet/sdk:11.0-$UBUNTU" "mcr.microsoft.com/dotnet/runtime-deps:11.0-$UBUNTU-chiseled" "denoland/deno:bin-2.9.5"; do
+            platforms=$(docker buildx imagetools inspect "$image" --format '{{range .Manifest.Manifests}}{{.Platform.Architecture}} {{end}}')
+            echo "$image: $platforms"
+            for arch in amd64 arm64; do
+              case " $platforms " in *" $arch "*) ;; *) echo "::error::$image has no $arch image"; exit 1 ;; esac
+            done
+          done
+
+      # SRV-23 (M17 §14.3): pack, dotnet new toyart-game with the packages in its build context,
+      # docker build (at most 100,000,000 bytes, TAE9715), docker run on a volume (/healthz,
+      # /readyz, register), replace the container on the same volume and sign in again.
+      - name: deno task template:smoke --mode docker
+        run: deno task template:smoke --mode docker

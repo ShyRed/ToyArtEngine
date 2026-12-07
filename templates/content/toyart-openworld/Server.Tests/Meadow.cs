@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using ToyArtEngine.Server;
+using ToyArtEngine.Server.Diagnostics;
 using ToyArtEngine.Server.Gameplay;
 using ToyArtEngine.Testing;
 using ToyGame.Server.Rules;
@@ -78,6 +79,39 @@ public static class Meadow
                 from.X + ((target.X - from.X) * t),
                 from.Y + ((target.Y - from.Y) * t),
                 from.Z + ((target.Z - from.Z) * t)));
+        }
+    }
+
+    /// <summary>
+    /// Sends a <c>BuildPlace</c>, and while the server answers that a touched Chunk is not loaded
+    /// yet (TAE8953, the Chunks next to a Player load off the Room thread), ticks and sends it
+    /// again, as Build Mode lets a Player try again.
+    /// </summary>
+    /// <param name="fixture">The fixture.</param>
+    /// <param name="player">The Player who builds.</param>
+    /// <param name="request">What to build where.</param>
+    /// <returns>The first answer that is not TAE8953.</returns>
+    /// <exception cref="TimeoutException">The Chunk did not load within 30 s of wall time.</exception>
+    public static async Task<GameActionOutcome<BuildPlaceResult>> BuildAsync(
+        RoomFixture fixture, FixturePlayer player, BuildPlaceRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(fixture);
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            var built = await fixture.CallAsync(player, EngineActions.BuildPlace, request);
+            if (built.Error?.Code != ToyArtErrorCodes.ChunkNotLoaded)
+            {
+                return built;
+            }
+
+            if (clock.Elapsed > TimeSpan.FromSeconds(30))
+            {
+                throw new TimeoutException("The Chunk to build in did not load.");
+            }
+
+            fixture.Tick();
+            Thread.Sleep(5);
         }
     }
 

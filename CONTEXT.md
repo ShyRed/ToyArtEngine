@@ -1431,6 +1431,78 @@ The file `client/.toyart/engine.stamp` holding the `ToyArtEngine.Client` package
 last successful Client Sync; written last, so a failed sync is retried on the next build.
 _Avoid_: Version file, sync marker
 
+## Releases and operations
+
+**Admin API**:
+The routes under `/api/admin/` of a Game server (status, metrics, Rooms, kicks, Server Notices,
+Backups, Project Archives, the Audit Log, roles), open to an Account with the `admin` role or an
+Admin API Key ([ADR 0112](docs/adr/0112-admin-surface-roles-keys-a-local-port-and-an-audit-log.md)).
+_Avoid_: Admin panel (there is none yet), management API, backend
+
+**Admin API Key**:
+A named secret in `ToyArt:Admin:ApiKeys` that a script or metrics scraper sends in the
+`X-ToyArt-Admin-Key` header to act as an admin; it appears in the Audit Log as `key:<name>`.
+_Avoid_: Token (that is an Access Token), password, API token
+
+**Admin Port**:
+The local port in `ToyArt:Admin:Port` that alone serves the Admin API; bound to loopback, it keeps
+admin routes unreachable from outside the machine.
+_Avoid_: Management port, internal port
+
+**Audit Log**:
+The `audit_log` table recording who did which admin action or content change, when and from which
+IP; read through `GET /api/admin/audit` and pruned after `ToyArt:Audit:RetentionDays`.
+_Avoid_: Access log, history (a Project Document's Revisions are its history), event log
+
+**Backup**:
+A complete copy of a Game server's state: a snapshot of the database plus a `backup.json` manifest,
+whose Asset bytes live in the shared, content-addressed `blobs/` folder that every Backup of the
+same directory uses ([ADR 0113](docs/adr/0113-backups-are-database-snapshots-plus-shared-blob-copies.md)).
+_Avoid_: Save (that is Player or Game World state), dump, snapshot (alone; a Snapshot is network state)
+
+**Engine Version**:
+The version of the ToyArtEngine release a client or server was built from (`ENGINE_VERSION` in
+TypeScript, `EngineVersion.Current` in C#, the package version); the handshake requires client and
+server to have the same one ([ADR 0111](docs/adr/0111-the-handshake-requires-the-same-engine-version.md)).
+_Avoid_: Protocol version (checked separately), build number, Engine Stamp (Client Sync's record)
+
+**LAN URL**:
+An `http://<LAN address>:<port>` address the server logs at start when it listens on all
+interfaces, for other devices on the same network to open.
+_Avoid_: Local URL (that is `localhost`), host address
+
+**Project Archive**:
+A `.toyart.zip` of one Project's content (Project Documents at their current Revision, Asset
+records, Asset bytes) that the Admin API exports from one server and imports into another
+([ADR 0115](docs/adr/0115-project-archives-move-content-between-servers.md)).
+_Avoid_: Backup (that is a whole server), export (alone), project dump
+
+**Release**:
+A tagged version of the five lockstep packages (`ToyArtEngine.Server`, `.Protocol`, `.Client`,
+`.Templates`, `.Testing`), built and published by the release workflow from a `vX.Y.Z[-pre]` tag
+([ADR 0110](docs/adr/0110-tag-triggered-releases-with-a-staging-feed.md)).
+_Avoid_: Build, drop, deploy (that is putting a Game on a server)
+
+**Restore**:
+Filling a fresh Game server from a Backup at start (`ToyArt:Backups:RestoreFrom`), before
+migrations; it never overwrites an existing database.
+_Avoid_: Rollback, recovery (alone), import (that is a Project Archive)
+
+**Server Notice**:
+A short text the server operator sends to every Player, or to one Room, through the Admin API; the
+engine shows it as a toast and Games can read it with `game.room.onNotice`.
+_Avoid_: Broadcast (the route's name, not the message), announcement, system message, chat
+
+**Staging Feed**:
+The GitHub Packages NuGet feed every Release is published to first and smoke-tested from, before a
+stable version goes to nuget.org.
+_Avoid_: Preview feed, nightly feed, test feed
+
+**Upgrade Page**:
+The page `docs/upgrading/X.Y.Z.md` that a Release with breaking changes must have, saying what a
+Game Developer changes to move to that version.
+_Avoid_: Migration guide (data migrations run by themselves), release notes (that is `CHANGELOG.md`)
+
 ## Flagged ambiguities (resolved)
 
 - **"World"** means the ECS container only. A place Players inhabit is a **Game World**.

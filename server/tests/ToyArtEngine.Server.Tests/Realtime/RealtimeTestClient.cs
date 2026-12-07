@@ -74,11 +74,11 @@ internal sealed class RealtimeTestClient : IAsyncDisposable
     }
 
     /// <summary>A Hello of the current protocol version.</summary>
-    public static Hello Hello(string accessToken, string resumeToken = "", int protocolVersion = ProtocolInfo.Version) => new()
+    public static Hello Hello(string accessToken, string resumeToken = "", int protocolVersion = ProtocolInfo.Version, string? engineVersion = null) => new()
     {
         ProtocolVersion = protocolVersion,
         SchemaHash = ProtocolInfo.SchemaHash,
-        EngineVersion = "test",
+        EngineVersion = engineVersion ?? ToyArtEngine.Server.EngineVersion.Current,
         AccessToken = accessToken,
         ResumeToken = resumeToken,
         ClientTimeMs = 1,

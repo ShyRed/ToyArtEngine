@@ -45,6 +45,7 @@ export type { BrowserGame, Game, GameState, HeadlessGame } from "./src/game.ts";
 export type { BrowserGameOptions, HeadlessGameOptions } from "./src/game_options.ts";
 export type { AutomationState, CaptureResult, ToyArtAutomation } from "./src/automation.ts";
 export { engineInfo } from "./src/package_info.ts";
+export { ENGINE_VERSION } from "./src/engine_version.g.ts";
 export { PlayerInput } from "./src/player_input.ts";
 export { CameraZone } from "./src/glue/camera_zones.ts";
 // local co-op (M20 §9, §12)
@@ -815,7 +816,7 @@ export type { NetAuthArgs, NetAuthMethod, NetAutomation } from "./src/automation
 export type { NetStatus } from "./src/net/net_glue.ts";
 
 // net, M09 §11: game.room, the multiplayer options, replication and the realtime client's types.
-export type { GameRoom } from "./src/net/game_room.ts";
+export type { GameRoom, ServerNotice } from "./src/net/game_room.ts";
 // M10 §13: the Room extras, Game Actions and data tables.
 export type {
   GameRoomExtras,
@@ -890,6 +891,7 @@ export type {
   ConnectionScreenKind,
   ConnectionScreenProps,
   ConnectionScreenRoom,
+  EngineVersions,
   MultiplayerOptions,
 } from "./src/net/realtime_options.ts";
 export type { RoomAutomation, RoomAutomationState } from "./src/automation_room.ts";

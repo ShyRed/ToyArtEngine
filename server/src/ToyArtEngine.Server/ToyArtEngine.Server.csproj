@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <RootNamespace>ToyArtEngine.Server</RootNamespace>
+    <PackageId>ToyArtEngine.Server</PackageId>
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
     <Description>ToyArtEngine server library for ASP.NET Core: hosting, WebSockets, rooms and worlds, persistence, auth, asset API and the critical-generator framework.</Description>

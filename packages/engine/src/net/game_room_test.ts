@@ -8,14 +8,16 @@
  */
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { isToyArtError } from "@toyart/core";
+import { captureLogs, isToyArtError } from "@toyart/core";
+import type { ToastOptions } from "@toyart/ui";
 import { defineLevel } from "@toyart/world";
 import { createFakeServer } from "../../../net/src/testing/fake_server.ts";
 import { createFakeRealtimeServer } from "../../../net/src/testing/fake_realtime_server.ts";
 import { createFakeRealtimeRig } from "../../../net/src/testing/fake_realtime_rig.ts";
 import { createGame } from "../create_game.ts";
 import { platformerPlayer } from "../testing/test_levels.ts";
-import { RealtimeGameRoom } from "./game_room.ts";
+import { offlineGameRoom, RealtimeGameRoom, type ServerNotice } from "./game_room.ts";
+import { installServerNoticeToasts } from "./server_notice_toasts.ts";
 import { levelKeyOf, resolveMultiplayer } from "./realtime_options.ts";
 import { parseNetFragment } from "./realtime_glue.ts";
 
@@ -373,5 +375,115 @@ Deno.test("a first socket that never opens (a server without /ws) makes the room
     assertEquals(game.room.realtime, null);
   } finally {
     game.stop();
+  }
+});
+
+Deno.test("onNotice: each Server Notice reaches every listener until it unsubscribes", async () => {
+  const rig = createFakeRealtimeRig();
+  const { client, room } = roomOver(rig);
+  const logs = captureLogs();
+  try {
+    void client.connect();
+    await rig.clock.advance(0);
+    const received: ServerNotice[] = [];
+    const texts: string[] = [];
+    room.onNotice(() => {
+      throw new Error("a broken listener");
+    });
+    const stop = room.onNotice((notice) => received.push(notice));
+    room.onNotice((notice) => texts.push(notice.text));
+    const before = performance.now();
+    rig.server.send(room.playerId!, { type: "ServerNotice", data: { text: "Restart at 22:00" } });
+    await rig.clock.advance(0);
+    assertEquals(received.map((notice) => notice.text), ["Restart at 22:00"]);
+    assert(received[0].receivedAtMs >= before, "receivedAtMs is performance.now()");
+    assertEquals(texts, ["Restart at 22:00"], "a throwing listener does not stop the others");
+    assert(logs.records.some((record) => record.message.includes("onNotice listener threw")));
+    stop();
+    rig.server.send(room.playerId!, { type: "ServerNotice", data: { text: "again" } });
+    await rig.clock.advance(0);
+    assertEquals(received.length, 1, "unsubscribed");
+    assertEquals(texts, ["Restart at 22:00", "again"]);
+  } finally {
+    logs.dispose();
+    room.dispose();
+  }
+});
+
+Deno.test("offlineGameRoom().onNotice returns a no-op unsubscribe", () => {
+  const room = offlineGameRoom();
+  const stop = room.onNotice(() => {
+    throw new Error("never called");
+  });
+  stop();
+  stop();
+});
+
+Deno.test("Server Notice toasts: 'toast' shows each notice's text, 'none' shows nothing", async () => {
+  const rig = createFakeRealtimeRig();
+  const { client, room } = roomOver(rig);
+  try {
+    void client.connect();
+    await rig.clock.advance(0);
+    const shown: ToastOptions[] = [];
+    const toasts = { show: (options: ToastOptions) => (shown.push(options), null as never) };
+    const stopToasts = installServerNoticeToasts(room, toasts, "toast");
+    const stopNone = installServerNoticeToasts(room, toasts, "none");
+    rig.server.send(room.playerId!, { type: "ServerNotice", data: { text: "Maintenance soon" } });
+    await rig.clock.advance(0);
+    assertEquals(shown, [{ text: "Maintenance soon" }], "one toast (kind info, polite)");
+    stopToasts();
+    stopNone();
+    rig.server.send(room.playerId!, { type: "ServerNotice", data: { text: "later" } });
+    await rig.clock.advance(0);
+    assertEquals(shown.length, 1, "stopped");
+  } finally {
+    room.dispose();
+  }
+});
+
+Deno.test("multiplayer.serverNotices: 'toast' by default, the Game's choice wins, headless never toasts", () => {
+  assertEquals(resolveMultiplayer(undefined, undefined, "browser").serverNotices, "toast");
+  assertEquals(
+    resolveMultiplayer({ serverNotices: "toast" }, { serverNotices: "none" }, "browser")
+      .serverNotices,
+    "none",
+  );
+  assertEquals(
+    resolveMultiplayer(undefined, { mode: "auto", serverNotices: "toast" }, "headless")
+      .serverNotices,
+    "none",
+  );
+});
+
+Deno.test("connectionState().serverEngineVersion comes from the Welcome or the TAE8123 refusal", async () => {
+  const welcomed = createFakeRealtimeRig({ engineVersion: "0.2.0" });
+  const { client, room } = roomOver(welcomed);
+  try {
+    assertEquals(room.connectionState().serverEngineVersion, null, "before a Welcome");
+    void client.connect();
+    await welcomed.clock.advance(0);
+    assertEquals(room.connectionState().serverEngineVersion, "0.2.0");
+  } finally {
+    room.dispose();
+  }
+
+  const refused = createFakeRealtimeRig({ engineVersion: "0.2.0" });
+  const old = new RealtimeGameRoom({
+    client: refused.client({ engineVersion: "0.1.0" }),
+    join: "manual",
+    joinCode: null,
+    currentLevel: () => "level.room",
+  });
+  const logs = captureLogs();
+  try {
+    void old.realtime!.connect().catch(() => {});
+    await refused.clock.advance(0);
+    const state = old.connectionState();
+    assertEquals([state.status, state.lastErrorCode], ["closed", "TAE8123"]);
+    assertEquals(state.serverEngineVersion, "0.2.0");
+  } finally {
+    logs.dispose();
+    old.dispose();
   }
 });

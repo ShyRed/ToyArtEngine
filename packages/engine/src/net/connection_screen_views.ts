@@ -26,11 +26,11 @@ interface ScreenButton {
 /** One engine Screen's content: title key, body (key or a live message) and buttons. */
 interface ScreenContent {
   readonly titleKey: string;
-  /** A body text: the key and, for a live message, its argument selectors. */
+  /** A body text: the key and, for a live message, its argument selectors; undefined for none. */
   readonly body?: (props: ConnectionScreenProps) => {
     readonly key: string;
     readonly args?: Record<string, () => number | string>;
-  };
+  } | undefined;
   readonly buttons: readonly ScreenButton[];
 }
 
@@ -76,6 +76,12 @@ const CONTENT: Readonly<Record<ConnectionScreenKind, ScreenContent>> = {
   },
   versionMismatch: {
     titleKey: "engine.net.versionMismatch.title",
+    // M17 §4.4: after TAE8123 both engine versions; a protocol mismatch (TAE8102) has no body.
+    body: ({ engineVersions }) =>
+      engineVersions === null ? undefined : {
+        key: "engine.net.versionMismatch.versions",
+        args: { client: () => engineVersions.client, server: () => engineVersions.server },
+      },
     buttons: [{
       id: "reload",
       labelKey: "engine.net.versionMismatch.reload",

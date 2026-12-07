@@ -1,0 +1,283 @@
+# Releases (DIST-04, DIST-07, DIST-08; M17 contract §12.3, ADR 0110). A tag vX.Y.Z[-pre] runs:
+#   prepare        - the tag must name VersionPrefix (TAE9711); the release notes are the tag's
+#                    CHANGELOG.md section (TAE9712)
+#   build          - build, test and pack the five lockstep packages once (VersionSuffix = the tag's
+#                    pre-release part) and check the set (TAE9714)
+#   smoke-local    - QA-15 against the packed files (template:smoke --mode run --packages)
+#   publish        - push to the staging feed (GitHub Packages of the repository owner)
+#   verify-staging - install from the staging feed into a clean folder and run QA-15 again
+#   publish-nuget  - stable versions only: push to nuget.org (secret NUGET_API_KEY)
+#   github-release - the GitHub release with the notes and the packages
+# A pull request that changes this file, tools/release/, tools/template/ or the csproj files with
+# the pre-release pack targets (the template package's versioned template.json files, the Client
+# package's versioned engine_version.g.ts) runs prepare, build and smoke-local as a dry run (tag
+# v<VersionPrefix>-dryrun.<run number>): only a suffixed pack runs those targets, and ci.yml packs
+# without a suffix. Every job stays at 10 minutes or less.
+# The jobs that publish run in the environment "release" (protect it with required reviewers).
+
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "tools/release/**"
+      - "tools/template/**"
+      - "templates/ToyArtEngine.Templates.csproj"
+      - "server/src/ToyArtEngine.Client/ToyArtEngine.Client.csproj"
+      - "Directory.Build.props"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  STAGING_FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+
+jobs:
+  prepare:
+    name: Version and release notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      suffix: ${{ steps.version.outputs.suffix }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+
+      - name: Release version from the tag (TAE9711)
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            PREFIX=$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props)
+            TAG="v$PREFIX-dryrun.$GITHUB_RUN_NUMBER"
+          fi
+          echo "Release tag: $TAG"
+          deno run --allow-read tools/release/release_version.ts --tag "$TAG" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Release notes from CHANGELOG.md (TAE9712)
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            deno run --allow-read tools/release/changelog.ts --notes "${{ steps.version.outputs.version }}" > release-notes.md
+          else
+            echo "Dry run of the release workflow; no notes." > release-notes.md
+          fi
+          cat release-notes.md
+
+      - name: Upload the release notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+
+  build:
+    name: Build, test and pack
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+
+      - name: Build
+        run: dotnet build -c Release -p:VersionSuffix=${{ needs.prepare.outputs.suffix }}
+
+      - name: Test
+        run: dotnet test -c Release --no-build
+
+      - name: Pack
+        run: >-
+          dotnet pack -c Release --no-build -o artifacts/packages
+          -p:VersionSuffix=${{ needs.prepare.outputs.suffix }}
+
+      - name: Check the package set (TAE9714)
+        run: >-
+          deno run --allow-read tools/release/check_packages.ts artifacts/packages
+          --version ${{ needs.prepare.outputs.version }}
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+
+  smoke-local:
+    name: Template smoke from the packed files
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Install the Playwright Chromium build (and its system libraries)
+        run: deno task e2e:install
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: artifacts/packages
+
+      - name: deno task template:smoke --mode run --packages artifacts/packages
+        run: deno task template:smoke --mode run --packages artifacts/packages
+
+  publish:
+    name: Publish to the staging feed
+    needs: [prepare, smoke-local]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+
+      - name: dotnet nuget push (GitHub Packages)
+        run: >-
+          dotnet nuget push "packages/*.nupkg" --source "$STAGING_FEED"
+          --api-key "${{ secrets.GITHUB_TOKEN }}" --skip-duplicate
+
+  verify-staging:
+    name: Template smoke from the staging feed
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Install the Playwright Chromium build (and its system libraries)
+        run: deno task e2e:install
+
+      # No NuGet cache: template:smoke restores the Game into its own empty NUGET_PACKAGES, so
+      # every package comes from the staging feed or nuget.org.
+      - name: deno task template:smoke --mode run --feed <staging> --version <version>
+        env:
+          TOYART_FEED_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          deno task template:smoke --mode run --feed "$STAGING_FEED"
+          --version ${{ needs.prepare.outputs.version }}
+
+  publish-nuget:
+    name: Publish to nuget.org
+    needs: [prepare, verify-staging]
+    if: github.ref_type == 'tag' && needs.prepare.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+
+      - name: dotnet nuget push (nuget.org)
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if [ -z "$NUGET_API_KEY" ]; then
+            echo "::error::The secret NUGET_API_KEY is not set: add a nuget.org API key for the ToyArtEngine.* packages to the release environment."
+            exit 1
+          fi
+          dotnet nuget push "packages/*.nupkg" --source https://api.nuget.org/v3/index.json \
+            --api-key "$NUGET_API_KEY" --skip-duplicate
+
+  github-release:
+    name: GitHub release
+    needs: [prepare, verify-staging, publish-nuget]
+    # A pre-release skips publish-nuget; a stable version needs it to have passed.
+    if: >-
+      always() && github.ref_type == 'tag' && needs.verify-staging.result == 'success' &&
+      (needs.publish-nuget.result == 'success' ||
+      (needs.prepare.outputs.prerelease == 'true' && needs.publish-nuget.result == 'skipped'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the release notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      - name: Download the packages
+        uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+
+      - name: gh release create
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          FLAGS=""
+          if [ "$PRERELEASE" = "true" ]; then FLAGS="--prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file release-notes.md $FLAGS packages/*.nupkg

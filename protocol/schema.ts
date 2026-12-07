@@ -43,7 +43,8 @@ import {
  * Version 6 (M16) adds the Gameplay Kit: the built-in Game Actions `PickUp`, `ChooseDialogue`,
  * `BuildPlace`, `BuildRemove` and `Defeat`, the Game events `FlagsChanged`,
  * `WorldTransformationStarted`, `ItemPickedUp` and `Defeated`, the engine Entity message `Damage`
- * and the Critical Data payload `WalkableData`.
+ * and the Critical Data payload `WalkableData`. M17 appends, within version 6, the optional
+ * `Refused.serverEngineVersion` and the message `ServerNotice` (tag 44).
  */
 export const protocolVersion = 6;
 
@@ -515,6 +516,8 @@ export const messages: readonly MessageDef[] = [
     code: t.string(16),
     serverProtocolVersion: "int32",
     message: t.string(512),
+    /** The server's engine version; set when the engine versions differ (TAE8978, M17 §4.3). */
+    serverEngineVersion: t.optional(t.string(64)),
   }),
   message(6, "ListRooms", "List open public Rooms.", "toServer", {
     requestId: "uint32",
@@ -828,6 +831,13 @@ export const messages: readonly MessageDef[] = [
   message(43, "RemoveLocalPlayer", "A Local Player left.", "toServer", {
     slot: t.int32({ min: 1, max: 3 }),
   }),
+  message(
+    44,
+    "ServerNotice",
+    "A message from the server operator to show to the Player.",
+    "toClient",
+    { text: t.string(512) },
+  ),
 ];
 
 // ---- Built-in Game Actions and events (engine tags 100–199, M10 §8.6, §9) ----------------

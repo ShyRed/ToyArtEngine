@@ -75,7 +75,7 @@ internal sealed class FileDocumentStore : IDocumentStore, IDisposable
 
     /// <inheritdoc/>
     public async ValueTask<SaveResult> SaveAsync(
-        string assetId, CanonicalDocument document, string? expectedRevision, string authorId, CancellationToken cancellationToken)
+        string assetId, CanonicalDocument document, string? expectedRevision, string? authorId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
         await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -112,7 +112,7 @@ internal sealed class FileDocumentStore : IDocumentStore, IDisposable
     }
 
     /// <inheritdoc/>
-    public async ValueTask<SaveResult> DeleteAsync(string assetId, string expectedRevision, string authorId, CancellationToken cancellationToken)
+    public async ValueTask<SaveResult> DeleteAsync(string assetId, string expectedRevision, string? authorId, CancellationToken cancellationToken)
     {
         await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

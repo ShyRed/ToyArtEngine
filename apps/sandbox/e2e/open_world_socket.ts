@@ -53,7 +53,7 @@ export class OpenWorldSocket {
       data: {
         protocolVersion: PROTOCOL_VERSION,
         schemaHash: PROTOCOL_SCHEMA_HASH,
-        engineVersion: "open-world-e2e",
+        engineVersion: "", // An empty engine version skips the engine check (M17 §4.3).
         accessToken,
         resumeToken: "",
         clientTimeMs: Date.now(),

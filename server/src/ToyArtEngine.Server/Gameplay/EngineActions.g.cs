@@ -331,7 +331,7 @@ public sealed class EngineActions : IGameProtocol
     public const int Version = 6;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description.</summary>
-    public const string Hash = "d95819f65626b859";
+    public const string Hash = "22433f8c830e9351";
 
     /// <inheritdoc/>
     public int ProtocolVersion => Version;

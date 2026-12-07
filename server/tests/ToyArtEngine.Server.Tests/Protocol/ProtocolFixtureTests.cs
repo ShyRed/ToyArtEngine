@@ -39,7 +39,7 @@ public sealed class ProtocolFixtureTests
     public void FixturesAreOfThisProtocolVersion()
     {
         Assert.Equal(ProtocolInfo.Version, Fixture.Value["protocolVersion"]!.GetValue<int>());
-        Assert.Equal(86, Fixture.Value["cases"]!.AsArray().Count);
+        Assert.Equal(88, Fixture.Value["cases"]!.AsArray().Count);
     }
 
     [Theory]

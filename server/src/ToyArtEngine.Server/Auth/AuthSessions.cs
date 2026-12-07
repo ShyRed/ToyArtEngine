@@ -1,6 +1,8 @@
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using ToyArtEngine.Server.Accounts;
+using ToyArtEngine.Server.Audit;
 using ToyArtEngine.Server.Storage;
 
 namespace ToyArtEngine.Server.Auth;
@@ -16,7 +18,8 @@ internal sealed class AuthSessions(
     AccessTokens accessTokens,
     RefreshTokens refreshTokens,
     IOptions<ToyArtOptions> options,
-    TimeProvider time)
+    TimeProvider time,
+    AuditLog audit)
 {
     /// <summary>
     /// Records a sign-in of an existing Account: resets the failure counter, updates
@@ -34,8 +37,13 @@ internal sealed class AuthSessions(
         if (account.Username is { } username && !account.Roles.Contains(AccountRules.AdminRole) &&
             admins.Exists(admin => string.Equals(admin, username, StringComparison.OrdinalIgnoreCase)))
         {
-            await accounts.SetRolesAsync(account.Id, AccountRules.WithPlayer(account.Roles.Append(AccountRules.AdminRole)), cancellationToken)
-                .ConfigureAwait(false);
+            var roles = AccountRules.WithPlayer(account.Roles.Append(AccountRules.AdminRole));
+            if (await accounts.SetRolesAsync(account.Id, roles, cancellationToken).ConfigureAwait(false))
+            {
+                // Granted by configuration, not by a person: the actor is the system (M17 §9.2).
+                var details = new JsonObject { ["roles"] = AuditDetails.Strings(roles) };
+                await audit.RecordAsync(null, AuditActions.AccountRolesBootstrap, account.Id, details, CancellationToken.None).ConfigureAwait(false);
+            }
         }
 
         return await accounts.FindByIdAsync(account.Id, cancellationToken).ConfigureAwait(false) ?? account;

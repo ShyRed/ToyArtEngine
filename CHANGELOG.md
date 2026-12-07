@@ -1,0 +1,59 @@
+# Changelog
+
+Every user-visible change of ToyArtEngine, newest first. The layout follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/) (before 1.0, a minor version may break the public API,
+always with an upgrade page). All five packages (`ToyArtEngine.Server`, `.Protocol`, `.Client`,
+`.Templates`, `.Testing`) share one version.
+
+Each version section uses the headings `Added`, `Changed`, `Fixed`, `Removed`, `Security` and
+`Breaking`. A `Breaking` list links its upgrade page `docs/upgrading/X.Y.Z.md` (see
+[docs/upgrading/](docs/upgrading/README.md)). `deno task release:check` checks this file in CI.
+
+## [Unreleased]
+
+The first version available as packages: milestones M00–M17 and M20 of the
+[roadmap](docs/roadmap/README.md). It gets its version heading when it is tagged; the first
+practice tag is `v0.1.0-preview.1`.
+
+### Added
+
+- **Engine core and rendering:** a data-first ECS, the Frame loop, a three.js WebGPU renderer
+  with toon materials, outlines and post effects, and the Diorama and Storybook Style Presets
+  with blending (M01, M03).
+- **Physics and controllers:** Rapier bodies, colliders and queries; platformer, top-down and
+  third-person Character Controllers with game-feel settings and cameras (M02).
+- **Content:** Asset IDs, glTF and texture import, Levels and Prefabs as Data Documents with
+  migrations, skeletal animation (M04).
+- **UI:** HTML/CSS Overlay Slots, Bound Values, Screens, Glyphs and String Tables (M05).
+- **Server:** the ASP.NET Core server with Accounts, SQLite storage, Project Documents and Asset
+  uploads, the dev proxy and Native AOT binaries (M06).
+- **Template:** `dotnet new toyart-game` builds and runs against the packed engine (M07).
+- **Editor:** the in-place F1 editor with gizmos, inspector, Prefabs, undo and saving to the
+  server (M08).
+- **Multiplayer:** the MessagePack protocol, Rooms with Join Codes, replication with ownership,
+  prediction and interpolation (M09); Ownership Transfer, Game Actions with C# Rule Handlers,
+  Edit Layers and Player saves (M10).
+- **Procedural generation:** Cosmetic Generators for toy meshes, Kit Pieces, buildings, plants and
+  scatter (M11); deterministic C# Critical Generators with a cache (M12); Open Worlds with
+  streaming, a Floating Origin and persistent edits (M13).
+- **Audio:** a mixer with Buses, spatial sound, music and procedural SFX (M14); procedural music
+  with adaptive layers, a Music Clock and MIDI (M15).
+- **Gameplay:** the Gameplay Kit, default Screens and the Starter Templates
+  `toyart-sidescroller`, `toyart-topdown` and `toyart-openworld` (M16); local co-op for two to
+  four Players with a Group Camera (M20).
+- **Releases (M17):** a `vX.Y.Z[-pre]` tag builds, tests and packs the five packages once,
+  smoke-tests a generated Game against them, publishes them to a staging feed and, for stable
+  versions, to nuget.org (ADR 0110).
+- **Engine version (M17):** the TypeScript engine knows its version (`ENGINE_VERSION` in
+  `@toyart/engine`), and the handshake refuses a client whose engine version differs from the
+  server's with an upgrade message (ADR 0111).
+- **Server operations (M17):** HTTPS through Kestrel configuration, forwarded headers behind a
+  proxy, LAN URLs in the log, an admin API (status, Prometheus metrics, Rooms, kick, broadcast)
+  behind the `admin` role or an Admin API Key, optionally on a separate local port, and an audit
+  log (ADR 0112).
+- **Backups and Project Archives (M17):** scheduled backups that restore into a fresh server (ADR
+  0113) and Project Archives that move content between servers (ADR 0115).
+- **Docker and deployment (M17):** a `Dockerfile` and `.dockerignore` in every generated Game (ADR
+  0114), and deployment guides in `docs/deploy/`.
+- **Changelog (M17):** this changelog and the upgrade pages in `docs/upgrading/`.

@@ -22,6 +22,8 @@ mono_crash.*
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
+# ...except the release tools (M17 contract §12.2).
+!tools/release/
 
 [Dd]ebug/x64/
 [Dd]ebugPublic/x64/
@@ -283,6 +285,9 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 Backup*/
+# ...except the engine's backup feature folders (M17 contract §10).
+!server/src/ToyArtEngine.Server/Backups/
+!server/tests/ToyArtEngine.Server.Tests/Backups/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/

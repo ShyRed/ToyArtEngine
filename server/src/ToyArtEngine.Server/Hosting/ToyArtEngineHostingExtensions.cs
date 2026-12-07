@@ -1,4 +1,5 @@
-using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -6,8 +7,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ToyArtEngine.Server;
 using ToyArtEngine.Server.Accounts;
+using ToyArtEngine.Server.Admin;
 using ToyArtEngine.Server.Assets;
+using ToyArtEngine.Server.Audit;
 using ToyArtEngine.Server.Auth;
+using ToyArtEngine.Server.Backups;
 using ToyArtEngine.Server.Client;
 using ToyArtEngine.Server.Configuration;
 using ToyArtEngine.Server.Dev;
@@ -18,6 +22,7 @@ using ToyArtEngine.Server.Health;
 using ToyArtEngine.Server.Hosting;
 using ToyArtEngine.Server.Persistence;
 using ToyArtEngine.Server.Projects;
+using ToyArtEngine.Server.Projects.Archive;
 using ToyArtEngine.Server.Realtime;
 using ToyArtEngine.Server.Security;
 using ToyArtEngine.Server.Storage;
@@ -70,15 +75,17 @@ public static partial class ToyArtEngineHostingExtensions
         });
         services.AddHsts(hsts => hsts.MaxAge = TimeSpan.FromDays(365));
         RateLimitSetup.Add(services);
-        if (IsForwardedHeadersEnabled(builder))
-        {
-            services.Configure<ForwardedHeadersOptions>(forwarded =>
-            {
-                forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-                forwarded.KnownIPNetworks.Clear();
-                forwarded.KnownProxies.Clear();
-            });
-        }
+
+        // M17 §6: the slim builder reads Kestrel:Endpoints:*:Certificate (HTTPS) only after this call;
+        // forwarded headers trust loopback plus ToyArt:Hosting:KnownProxies and KnownNetworks.
+        builder.WebHost.UseKestrelHttpsConfiguration();
+        ForwardedHeaderSetup.Add(services);
+        services.AddHostedService(provider => new LanUrlLogger(
+            provider.GetRequiredService<IServer>(),
+            provider.GetRequiredService<IHostApplicationLifetime>(),
+            provider.GetRequiredService<IHostEnvironment>(),
+            provider.GetRequiredService<IOptions<ToyArtOptions>>(),
+            provider.GetRequiredService<ILoggerFactory>()));
 
         services.AddSingleton<IReadinessCheck, DatabaseReadinessCheck>();
         if (builder.Environment.IsDevelopment())
@@ -101,6 +108,9 @@ public static partial class ToyArtEngineHostingExtensions
         PersistenceServices.Add(engine);
         CriticalGenerationServices.Add(engine);
         ToyArtEngine.Server.OpenWorld.Internal.OpenWorldServices.Add(services);
+        services.AddToyArtAdmin();
+        services.AddToyArtAudit();
+        services.AddToyArtBackups();
         return engine;
     }
 
@@ -130,16 +140,17 @@ public static partial class ToyArtEngineHostingExtensions
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(ToyArtLogCategories.Server);
 
         // 1. Migrations run synchronously; a failure stops startup (S6).
+        BackupRestore.RunBeforeMigrations(app.Services);
         app.Services.GetRequiredService<MigrationRunner>().Run();
 
         // 1b. The Game's handlers, tags and data tables (M10 §8.2); TAE8925 stops startup.
         GameplayServices.Validate(app.Services);
 
-        // 2. Forwarded headers, only when the standard switch is on.
-        if (IsForwardedHeadersEnabled(app.Configuration))
-        {
-            app.UseForwardedHeaders();
-        }
+        // 2. Forwarded headers (Hosting:ForwardedHeaders, else the standard switch), then the optional
+        // HTTPS redirect, which skips the probes and the admin port (M17 §6).
+        var hosting = options.Hosting ?? new HostingOptions();
+        ForwardedHeaderSetup.Use(app, hosting, logger);
+        HttpsRedirectSetup.Use(app, hosting, options.Admin.Port);
 
         // 3. Unhandled exceptions become TAE8504 problems; 4. security headers on every response.
         app.UseMiddleware<UnhandledExceptionMiddleware>();
@@ -180,6 +191,14 @@ public static partial class ToyArtEngineHostingExtensions
         CriticalCatalogEndpoint.Map(app);
         ToyArtEngine.Server.OpenWorld.Internal.OpenWorldEndpoints.Map(app);
         ToyArtEngine.Server.OpenWorld.Internal.OpenWorldUpgradeEndpoint.Map(app);
+        if (AdminRouteGroup.Create(app) is { } admin)
+        {
+            AdminEndpoints.Map(admin);
+            AdminOperationEndpoints.MapOperations(admin);
+            BackupEndpoints.Map(admin);
+            ProjectArchiveEndpoints.Map(admin);
+        }
+
         return app;
     }
 
@@ -223,13 +242,6 @@ public static partial class ToyArtEngineHostingExtensions
 
         return new ClientFilesMiddleware(provider);
     }
-
-    private static bool IsForwardedHeadersEnabled(WebApplicationBuilder builder) => IsForwardedHeadersEnabled(builder.Configuration);
-
-    /// <summary>ASP.NET's standard switch: <c>ASPNETCORE_FORWARDEDHEADERS_ENABLED=true</c>.</summary>
-    private static bool IsForwardedHeadersEnabled(IConfiguration configuration) =>
-        string.Equals(configuration["FORWARDEDHEADERS_ENABLED"], "true", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(configuration["ASPNETCORE_FORWARDEDHEADERS_ENABLED"], "true", StringComparison.OrdinalIgnoreCase);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "{Code} {What}")]
     private static partial void LogNoClientFiles(ILogger logger, string code, string what);

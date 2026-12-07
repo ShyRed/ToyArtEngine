@@ -100,8 +100,12 @@ realtime.simulation.set({ latencyMs: 75, lossPercent: 2 }); // development only
   does not decode logs TAE8107 and closes with 4002 (the reconnect path).
 - **Handshake**: `Hello` carries `PROTOCOL_VERSION`, the schema hash, `engineVersion`, the Access
   Token (never in the URL) and the latest Resume Token. `Refused`: `versionMismatch` → `closed`
-  with TAE8102; `unauthorized` → one retry without the Resume Token, then `closed` with TAE8103;
-  `jsonDebugDisabled` → MessagePack at once; others and no Welcome within 10 s → reconnect.
+  with TAE8102, or with TAE8123 when `code` is TAE8978 (another engine release, M17 §4.4; the
+  details carry both engine versions); `unauthorized` → one retry without the Resume Token, then
+  `closed` with TAE8103; `jsonDebugDisabled` → MessagePack at once; others and no Welcome within
+  10 s → reconnect.
+- **Server Notices** (M17 §5): `on("ServerNotice", ({ text }) => …)` receives each message a server
+  operator broadcast through the Admin API; the engine shows it as a toast (`game.room.onNotice`).
 - **Heartbeat and clock**: five Pings 200 ms apart, then one per `Welcome.heartbeatMs`. `clock`
   has the smoothed RTT and jitter and the offset (median of the three lowest-RTT of the last eight
   samples); `clock.serverNow()` never decreases. No message for `Welcome.timeoutMs` → close 4001

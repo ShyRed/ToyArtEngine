@@ -62,6 +62,34 @@ internal sealed class AssetRepository(SqliteDatabase database)
         }
     }
 
+    /// <summary>Stores an Asset row, replacing the row with the same Project and Asset ID (Project Archive imports, M17 §11.3).</summary>
+    public async Task UpsertAsync(AssetRecord asset, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        await using var connection = await database.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO assets (project_id, asset_id, kind, media_type, file_name, sha256, size, width, height, created_by, created_at)
+            VALUES ($projectId, $assetId, $kind, $mediaType, $fileName, $sha256, $size, $width, $height, $createdBy, $createdAt)
+            ON CONFLICT (project_id, asset_id) DO UPDATE SET
+              kind = excluded.kind, media_type = excluded.media_type, file_name = excluded.file_name, sha256 = excluded.sha256,
+              size = excluded.size, width = excluded.width, height = excluded.height, created_by = excluded.created_by,
+              created_at = excluded.created_at;
+            """;
+        SqliteValues.Add(command, "$projectId", asset.ProjectId);
+        SqliteValues.Add(command, "$assetId", asset.AssetId);
+        SqliteValues.Add(command, "$kind", asset.Kind);
+        SqliteValues.Add(command, "$mediaType", asset.MediaType);
+        SqliteValues.Add(command, "$fileName", asset.FileName);
+        SqliteValues.Add(command, "$sha256", asset.Sha256);
+        SqliteValues.Add(command, "$size", asset.Size);
+        SqliteValues.Add(command, "$width", asset.Width);
+        SqliteValues.Add(command, "$height", asset.Height);
+        SqliteValues.Add(command, "$createdBy", asset.CreatedBy);
+        SqliteValues.Add(command, "$createdAt", SqliteValues.FormatTime(asset.CreatedAt));
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>The Asset with this id in a Project, or null.</summary>
     public async Task<AssetRecord?> FindAsync(string projectId, string assetId, CancellationToken cancellationToken)
     {

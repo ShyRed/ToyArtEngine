@@ -1,7 +1,8 @@
 /**
  * The command line and the step list of `deno task template:smoke` (M07 contract §10.2, M16
- * §20.3): `--template <shortName>` picks the base template or a Starter Template, `--mode` the
- * steps, and each template gets its own generated Game name. Pure, so
+ * §20.3, M17 §12.4, §14.3): `--template <shortName>` picks the base template or a Starter
+ * Template, `--mode` the steps, `--packages` / `--feed` + `--version` where the engine packages
+ * come from, and each template gets its own generated Game name. Pure, so
  * `template_smoke_arguments_test.ts` tests it (`deno task test` runs no .NET).
  *
  * @module
@@ -9,8 +10,11 @@
 
 import { toolchainErrors } from "../toolchain/toolchain_errors.ts";
 
-/** What the smoke test runs: the `dotnet run` path, the Native AOT path, or both. */
-export type SmokeMode = "run" | "aot" | "all";
+/**
+ * What the smoke test runs: the `dotnet run` path, the Native AOT path, both (`all`), or the
+ * Docker image of the Game (`docker`, opt-in: it needs a Docker engine).
+ */
+export type SmokeMode = "run" | "aot" | "all" | "docker";
 
 /** The short names of the templates in the package (`dotnet new <shortName>`), base first. */
 export const TEMPLATE_SHORT_NAMES = [
@@ -26,21 +30,32 @@ export type TemplateShortName = typeof TEMPLATE_SHORT_NAMES[number];
 /** The base template, the default of `--template`. */
 export const BASE_TEMPLATE: TemplateShortName = "toyart-game";
 
+/**
+ * Where the engine packages come from: packed from this repository (default), the `.nupkg` files
+ * in a folder (`--packages <dir>`), or a remote NuGet feed (`--feed <url> --version <v>`).
+ */
+export type PackageSource =
+  | { readonly kind: "pack" }
+  | { readonly kind: "folder"; readonly dir: string }
+  | { readonly kind: "feed"; readonly url: string; readonly version: string };
+
 /** The parsed command line of `template_smoke.ts`. */
 export interface TemplateSmokeArguments {
   /** Which steps run (`--mode`, default `all`). */
   readonly mode: SmokeMode;
   /** Which template generates the Game (`--template`, default `toyart-game`). */
   readonly template: TemplateShortName;
+  /** Where the engine packages come from (`--packages`, `--feed` + `--version`). */
+  readonly source: PackageSource;
   /** `--dry-run`: print the steps of the mode and run nothing. */
   readonly dryRun: boolean;
-  /** `--keep`: leave the temp folder in place for debugging (its path is printed). */
+  /** `--keep`: leave the temp folder (and in docker mode the image and volume) in place. */
   readonly keep: boolean;
 }
 
-const MODES: readonly SmokeMode[] = ["run", "aot", "all"];
-const USAGE =
-  "usage: deno task template:smoke [--template <shortName>] [--mode run|aot|all] [--dry-run] [--keep]";
+const MODES: readonly SmokeMode[] = ["run", "aot", "all", "docker"];
+const USAGE = "usage: deno task template:smoke [--template <shortName>] " +
+  "[--mode run|aot|all|docker] [--packages <dir> | --feed <url> --version <v>] [--dry-run] [--keep]";
 
 function parseMode(value: string | undefined): SmokeMode {
   if (value === undefined || value === "") throw new Error(`--mode needs a value; ${USAGE}`);
@@ -59,26 +74,45 @@ function parseTemplate(value: string | undefined): TemplateShortName {
   return value as TemplateShortName;
 }
 
+/** The value of an option that needs one, or a usage error. */
+function optionValue(name: string, value: string | undefined): string {
+  if (value === undefined || value === "" || value.startsWith("--")) {
+    throw new Error(`${name} needs a value; ${USAGE}`);
+  }
+  return value;
+}
+
+/** The value options of the command line: `--name value` or `--name=value`. */
+const VALUE_OPTIONS = ["--mode", "--template", "--packages", "--feed", "--version"] as const;
+type ValueOption = typeof VALUE_OPTIONS[number];
+
 /**
- * Parses `[--template <shortName>] [--mode run|aot|all] [--dry-run] [--keep]` (`--mode=<m>` and
- * `--template=<t>` also work; the last one wins). Throws a usage error for an unknown flag, a bad
- * mode or a positional argument, and TAE9710 for an unknown template.
+ * Parses `[--template <shortName>] [--mode run|aot|all|docker] [--packages <dir> | --feed <url>
+ * --version <v>] [--dry-run] [--keep]` (`--<option>=<value>` also works; the last one wins).
+ * Throws a usage error for an unknown flag, a bad mode, a positional argument, `--packages` with
+ * `--feed`, `--feed` without `--version` (or the reverse) and `--mode docker` with `--feed` (the
+ * image build reads the packages from its build context); TAE9710 for an unknown template.
  */
 export function parseTemplateSmokeArguments(args: readonly string[]): TemplateSmokeArguments {
   let mode: SmokeMode = "all";
   let template: TemplateShortName = BASE_TEMPLATE;
+  let packages: string | null = null;
+  let feed: string | null = null;
+  let version: string | null = null;
   let dryRun = false;
   let keep = false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
-    if (arg === "--mode") {
-      mode = parseMode(args[++index]);
-    } else if (arg.startsWith("--mode=")) {
-      mode = parseMode(arg.slice("--mode=".length));
-    } else if (arg === "--template") {
-      template = parseTemplate(args[++index]);
-    } else if (arg.startsWith("--template=")) {
-      template = parseTemplate(arg.slice("--template=".length));
+    const equals = arg.indexOf("=");
+    const name = equals > 0 ? arg.slice(0, equals) : arg;
+    if ((VALUE_OPTIONS as readonly string[]).includes(name)) {
+      const value = equals > 0 ? arg.slice(equals + 1) : args[++index];
+      const option = name as ValueOption;
+      if (option === "--mode") mode = parseMode(value);
+      else if (option === "--template") template = parseTemplate(value);
+      else if (option === "--packages") packages = optionValue(option, value);
+      else if (option === "--feed") feed = optionValue(option, value);
+      else version = optionValue(option, value);
     } else if (arg === "--dry-run") {
       dryRun = true;
     } else if (arg === "--keep") {
@@ -89,7 +123,27 @@ export function parseTemplateSmokeArguments(args: readonly string[]): TemplateSm
       throw new Error(`unexpected argument ${JSON.stringify(arg)}; ${USAGE}`);
     }
   }
-  return { mode, template, dryRun, keep };
+  const source = packageSource(packages, feed, version);
+  if (mode === "docker" && source.kind === "feed") {
+    throw new Error(`--mode docker packs or reads --packages; it cannot use --feed; ${USAGE}`);
+  }
+  return { mode, template, source, dryRun, keep };
+}
+
+/** The package source of the three options, or a usage error for a combination that is not one. */
+function packageSource(
+  packages: string | null,
+  feed: string | null,
+  version: string | null,
+): PackageSource {
+  if (packages !== null && (feed !== null || version !== null)) {
+    throw new Error(`--packages cannot be combined with --feed or --version; ${USAGE}`);
+  }
+  if (packages !== null) return { kind: "folder", dir: packages };
+  if (feed !== null && version === null) throw new Error(`--feed needs --version; ${USAGE}`);
+  if (version !== null && feed === null) throw new Error(`--version needs --feed; ${USAGE}`);
+  if (feed !== null && version !== null) return { kind: "feed", url: feed, version };
+  return { kind: "pack" };
 }
 
 /**
@@ -122,7 +176,10 @@ export type SmokeStepId =
   | "browser"
   | "deno-missing"
   | "publish"
-  | "server-smoke";
+  | "server-smoke"
+  | "docker-build"
+  | "docker-run"
+  | "docker-restart";
 
 /** A step, what it proves, and the modes that run it. */
 export interface SmokeStep {
@@ -134,20 +191,24 @@ export interface SmokeStep {
 
 /** Every step in the order the script runs them. */
 export const SMOKE_STEPS: readonly SmokeStep[] = [
-  { id: "pack", title: "dotnet pack the engine into a local feed", modes: ["run", "aot"] },
+  {
+    id: "pack",
+    title: "dotnet pack the engine into a local feed",
+    modes: ["run", "aot", "docker"],
+  },
   {
     id: "install",
     title: "dotnet new install the template package (custom hive)",
-    modes: ["run", "aot"],
+    modes: ["run", "aot", "docker"],
   },
   {
     id: "new",
     title: "dotnet new {template} -n {game} --engine-source <feed>",
-    modes: ["run", "aot"],
+    modes: ["run", "aot", "docker"],
   },
   {
     id: "build",
-    title: "first dotnet build (Client Sync: stamp, engine copy, Managed Imports)",
+    title: "first dotnet build (Client Sync: stamp, engine copy and version, Managed Imports)",
     modes: ["run"],
   },
   { id: "rebuild", title: "second dotnet build changes no file under client/", modes: ["run"] },
@@ -183,19 +244,61 @@ export const SMOKE_STEPS: readonly SmokeStep[] = [
     title: "server:smoke checks on the published Game binary",
     modes: ["aot"],
   },
+  {
+    id: "docker-build",
+    title: "docker build the Game's image; at most 100,000,000 bytes (TAE9715)",
+    modes: ["docker"],
+  },
+  {
+    id: "docker-run",
+    title: "docker run on a new volume: /healthz, /readyz, register an Account",
+    modes: ["docker"],
+  },
+  {
+    id: "docker-restart",
+    title: "replace the container on the same volume: /healthz, sign in with the same Account",
+    modes: ["docker"],
+  },
 ];
 
+/** The title of the `pack`, `install` and `new` steps for a package source other than packing. */
+function sourceTitle(step: SmokeStep, source: PackageSource, mode: SmokeMode): string {
+  if (step.id === "pack" && source.kind === "folder") {
+    return `use the packed files in ${source.dir} (no pack)`;
+  }
+  if (step.id === "pack" && source.kind === "feed") {
+    return `no pack: the packages come from ${source.url} at ${source.version}`;
+  }
+  if (step.id === "install" && source.kind === "feed") {
+    return `dotnet new install ToyArtEngine.Templates::${source.version} --add-source ${source.url} (custom hive)`;
+  }
+  if (step.id === "new" && source.kind === "feed") {
+    return `dotnet new {template} -n {game} --engine-source ${source.url}`;
+  }
+  if (step.id === "new" && mode === "docker") {
+    return "dotnet new {template} -n {game} --engine-source engine-feed; copy the packages into {game}/engine-feed/";
+  }
+  return step.title;
+}
+
 /**
- * The steps `mode` runs for `template`, in order (`all` runs every step), with the template and
- * Game name filled into the titles; the base template's browser step names its Level checks.
+ * The steps `mode` runs for `template`, in order (`all` runs every `run` and `aot` step), with the
+ * template, Game name and package source filled into the titles; the base template's browser step
+ * names its Level checks.
  */
 export function stepsForMode(
   mode: SmokeMode,
   template: TemplateShortName = BASE_TEMPLATE,
+  source: PackageSource = { kind: "pack" },
 ): SmokeStep[] {
   const game = smokeGameName(template);
-  return SMOKE_STEPS.filter((step) => mode === "all" || step.modes.includes(mode)).map((step) => {
-    let title = step.title.replaceAll("{template}", template).replaceAll("{game}", game);
+  const included = (step: SmokeStep) =>
+    mode === "all"
+      ? step.modes.includes("run") || step.modes.includes("aot")
+      : step.modes.includes(mode);
+  return SMOKE_STEPS.filter(included).map((step) => {
+    let title = sourceTitle(step, source, mode).replaceAll("{template}", template)
+      .replaceAll("{game}", game);
     if (step.id === "browser" && checksBaseLevels(template)) {
       title += "; the generated yard and the Open World";
     }

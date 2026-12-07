@@ -46,11 +46,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- content/<template>/** is packed as content/<template>/** (the layout dotnet new expects). -->
+    <!--
+      content/<template>/** is packed as content/<template>/** (the layout dotnet new expects).
+      PackagePath names a folder, to which NuGet appends RecursiveDir and the file name: a full
+      file path would be read as a folder name for a file without an extension (Dockerfile).
+    -->
     <Content Include="content/**/*"
              Exclude="$(_TemplateBuildOutput)"
              Pack="true"
-             PackagePath="content/%(RecursiveDir)%(Filename)%(Extension)" />
+             PackagePath="content/" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
@@ -63,9 +67,7 @@
     </_StarterConfig>
     <!-- The base files every starter shares: everything outside the overlay paths. -->
     <_SharedBaseFile Include="content/toyart-game/**/*"
-                     Exclude="$(_TemplateBuildOutput);$(_StarterOverlayPaths)">
-      <RelativePath>%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
-    </_SharedBaseFile>
+                     Exclude="$(_TemplateBuildOutput);$(_StarterOverlayPaths)" />
   </ItemGroup>
 
   <!-- Adds the shared base files once per starter folder (a cross product of the two lists). -->
@@ -76,17 +78,62 @@
       </_StarterSharedFile>
       <Content Include="@(_StarterSharedFile)"
                Pack="true"
-               PackagePath="content/%(_StarterSharedFile.Starter)/%(_StarterSharedFile.RelativePath)" />
+               PackagePath="content/%(_StarterSharedFile.Starter)/" />
     </ItemGroup>
   </Target>
 
   <!--
     Lockstep versioning guard: every template's default engine package version must equal the
-    repo-wide $(Version) from Directory.Build.props.
+    repo-wide $(VersionPrefix) from Directory.Build.props.
   -->
   <Target Name="VerifyTemplateEngineVersion" BeforeTargets="Build;GenerateNuspec">
-    <Error Condition="!$([System.IO.File]::ReadAllText('%(_TemplateConfig.FullPath)').Contains('&quot;defaultValue&quot;: &quot;$(Version)&quot;'))"
-           Text="templates/%(_TemplateConfig.Identity): set the EngineVersion defaultValue to &quot;$(Version)&quot; (lockstep with Directory.Build.props)." />
+    <Error Condition="!$([System.IO.File]::ReadAllText('%(_TemplateConfig.FullPath)').Contains('&quot;defaultValue&quot;: &quot;$(VersionPrefix)&quot;'))"
+           Text="templates/%(_TemplateConfig.Identity): set the EngineVersion defaultValue to &quot;$(VersionPrefix)&quot; (lockstep with Directory.Build.props)." />
   </Target>
+
+  <!--
+    A pre-release pack (-p:VersionSuffix=preview.1, the release workflow, M17 contract section 12.3)
+    packs every template.json with the EngineVersion default "$(VersionPrefix)" replaced by the full
+    "$(Version)", so a Game generated from that package references the packages packed with it.
+    The copies are written under obj/ and replace the source items. Without a suffix nothing changes.
+  -->
+  <Target Name="_ToyArtWriteVersionedTemplateConfigs"
+          BeforeTargets="_GetPackageFiles"
+          AfterTargets="PackSharedBaseFilesIntoStarters"
+          DependsOnTargets="_ToyArtWriteOneVersionedTemplateConfig"
+          Condition="'$(Version)' != '$(VersionPrefix)'">
+    <ItemGroup>
+      <_TemplateConfigContent Include="@(Content)" Condition="'%(Content.Filename)%(Content.Extension)' == 'template.json' And $([System.String]::Copy('%(Content.FullPath)').Replace('\', '/').Contains('/.template.config/'))" />
+      <Content Remove="@(_TemplateConfigContent)" />
+      <Content Include="%(_VersionedTemplateConfig.VersionedPath)"
+               Pack="true"
+               PackagePath="content/%(_VersionedTemplateConfig.TemplateName)/.template.config/template.json" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_ToyArtListVersionedTemplateConfigs">
+    <ItemGroup>
+      <_VersionedTemplateConfig Include="@(_TemplateConfig)">
+        <!-- content/toyart-topdown/.template.config/template.json -> toyart-topdown -->
+        <TemplateName>$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))))</TemplateName>
+      </_VersionedTemplateConfig>
+      <_VersionedTemplateConfig>
+        <VersionedPath>$(BaseIntermediateOutputPath)versioned-templates/%(TemplateName)/template.json</VersionedPath>
+      </_VersionedTemplateConfig>
+    </ItemGroup>
+  </Target>
+
+  <!-- Runs once per template (target batching): reads, replaces and writes one template.json. -->
+  <Target Name="_ToyArtWriteOneVersionedTemplateConfig"
+          DependsOnTargets="_ToyArtListVersionedTemplateConfigs"
+          Outputs="%(_VersionedTemplateConfig.Identity)">
+    <!-- Not WriteLinesToFile: on Linux it turns the "\"" escapes of template.json into "/"". -->
+    <ToyArtReplaceInFile Source="%(_VersionedTemplateConfig.FullPath)"
+                         Destination="%(_VersionedTemplateConfig.VersionedPath)"
+                         OldValue="&quot;defaultValue&quot;: &quot;$(VersionPrefix)&quot;"
+                         NewValue="&quot;defaultValue&quot;: &quot;$(Version)&quot;" />
+  </Target>
+
+  <Import Project="../tools/msbuild/ToyArtReplaceInFile.targets" />
 
 </Project>

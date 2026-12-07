@@ -20,11 +20,11 @@ internal interface IDocumentStore
     /// <summary>The current text and Revision of a document, or null when there is none (or it is deleted).</summary>
     ValueTask<StoredDocument?> GetAsync(string assetId, CancellationToken cancellationToken);
 
-    /// <summary>Writes canonical text when expectedRevision matches (null = must not exist); else a conflict.</summary>
-    ValueTask<SaveResult> SaveAsync(string assetId, CanonicalDocument document, string? expectedRevision, string authorId, CancellationToken cancellationToken);
+    /// <summary>Writes canonical text when expectedRevision matches (null = must not exist); else a conflict. authorId is the saving Account, or null (an Admin API Key).</summary>
+    ValueTask<SaveResult> SaveAsync(string assetId, CanonicalDocument document, string? expectedRevision, string? authorId, CancellationToken cancellationToken);
 
     /// <summary>Deletes the document when <paramref name="expectedRevision"/> is its current Revision; else a conflict.</summary>
-    ValueTask<SaveResult> DeleteAsync(string assetId, string expectedRevision, string authorId, CancellationToken cancellationToken);
+    ValueTask<SaveResult> DeleteAsync(string assetId, string expectedRevision, string? authorId, CancellationToken cancellationToken);
 
     /// <summary>The stored Revisions of a document, newest first (always empty in files mode: git is the history).</summary>
     ValueTask<IReadOnlyList<RevisionInfo>> HistoryAsync(string assetId, CancellationToken cancellationToken);

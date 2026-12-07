@@ -7,6 +7,7 @@
 
   <PropertyGroup>
     <RootNamespace>ToyArtEngine.Protocol</RootNamespace>
+    <PackageId>ToyArtEngine.Protocol</PackageId>
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
     <Description>ToyArtEngine wire protocol: MessagePack message types, codecs and validators generated from the shared protocol schema, plus transform quantization.</Description>

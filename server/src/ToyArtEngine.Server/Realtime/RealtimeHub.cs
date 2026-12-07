@@ -106,6 +106,44 @@ internal sealed class RealtimeHub(
         }
     }
 
+    /// <summary>
+    /// Queues a <c>ServerNotice</c> (M17 §5.2) to every Welcomed connection through the normal send
+    /// path; connections that have not finished their handshake get none.
+    /// </summary>
+    /// <param name="text">The notice text (1–512 characters, checked by the caller).</param>
+    /// <returns>The connections it was queued to.</returns>
+    public int Broadcast(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var delivered = 0;
+        foreach (var connection in _open.Keys)
+        {
+            if (connection.Player is not null)
+            {
+                connection.Send(new ServerNotice { Text = text });
+                delivered++;
+            }
+        }
+
+        return delivered;
+    }
+
+    /// <summary>The Players with a live connection: one per Welcomed connection plus its guest seats (the <c>toyart.players.online</c> gauge).</summary>
+    /// <returns>The count.</returns>
+    public int CountPlayersOnline()
+    {
+        var players = 0;
+        foreach (var connection in _open.Keys)
+        {
+            if (connection.Player is { } player)
+            {
+                players += 1 + player.Guests.Count;
+            }
+        }
+
+        return players;
+    }
+
     /// <summary>Sends every connection <c>Disconnect{ serverShutdown }</c> and waits up to <paramref name="timeout"/> for them to close.</summary>
     /// <param name="timeout">The best-effort wait (2 s on host stop).</param>
     /// <returns>The wait.</returns>

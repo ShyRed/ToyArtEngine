@@ -22,6 +22,15 @@
  *    stopped; a build with Deno removed from PATH (stamp deleted) fails with TAE9701 (DEV-21).
  * 4. `aot`: `dotnet publish -c Release -r <runner rid>` and the `server:smoke` checks
  *    (`tools/server/aot_smoke.ts`) on the Game binary.
+ * 5. `docker` (opt-in, M17 §14.3; `all` stays `run` + `aot`): the Game is generated with
+ *    `--engine-source engine-feed` and the packages copied there, then `template_smoke_docker.ts`
+ *    builds its image (≤ 100,000,000 bytes, TAE9715), runs it on a volume and checks that an
+ *    Account survives a container replacement (TAE9716 without Docker).
+ *
+ * Package sources (M17 §12.4): `--packages <dir>` uses the `.nupkg` files there instead of
+ * packing; `--feed <url> --version <v>` installs the template and the engine from a remote feed
+ * (with `TOYART_FEED_TOKEN` as the feed's password in a temp `nuget.config`). The first build also
+ * checks that the synced `engine_version.g.ts` carries the package version (M17 §4.1).
  *
  * Every Game step runs with `NUGET_PACKAGES` and `DOTNET_CLI_HOME` inside the temp folder, so a
  * repacked 0.1.0 never comes from a stale cache. The feed, the hive and the Game live in the run's
@@ -41,10 +50,21 @@ import { findFreePort, waitForHttp } from "../server/smoke_checks.ts";
 import { createLinePrefixer, timeoutWithin } from "./smoke_output.ts";
 import { checkCriticalYard } from "./template_smoke_critical.ts";
 import { checkOpenWorld } from "./template_smoke_open_world.ts";
+import { toolchainErrors } from "../toolchain/toolchain_errors.ts";
+import { DockerSmoke } from "./template_smoke_docker.ts";
+import {
+  engineVersionProblem,
+  FEED_TOKEN_VARIABLE,
+  feedNuGetConfig,
+  packageFiles,
+  SYNCED_ENGINE_VERSION_PATH,
+} from "./template_smoke_packages.ts";
 import {
   checksBaseLevels,
+  type PackageSource,
   parseTemplateSmokeArguments,
   smokeGameName,
+  type SmokeMode,
   type SmokeStepId,
   stepsForMode,
   type TemplateShortName,
@@ -95,7 +115,11 @@ interface SmokeContext {
   readonly template: TemplateShortName;
   /** The generated Game's name (`dotnet new -n`). */
   readonly gameName: string;
+  readonly mode: SmokeMode;
+  /** Where the engine packages come from (`--packages`, `--feed`). */
+  readonly source: PackageSource;
   readonly temp: string;
+  /** The folder with the `.nupkg` files (`<temp>/feed`, or `--packages`); unused with `--feed`. */
   readonly feed: string;
   readonly hive: string;
   readonly game: string;
@@ -110,6 +134,8 @@ interface SmokeContext {
   readonly deno: string;
   /** Set by `pack`: the version of every package in the feed. */
   packageVersion: string;
+  /** The docker steps (`--mode docker`), else null. */
+  readonly docker: DockerSmoke | null;
 }
 
 function isFile(path: string): boolean {
@@ -163,28 +189,56 @@ async function readJson<T>(path: string): Promise<T> {
   return JSON.parse(await Deno.readTextFile(path)) as T;
 }
 
+/**
+ * The package source (M17 §12.4): packs the repo into `<temp>/feed` (default), reads the version
+ * from the `--packages` folder, or takes `--version` for a `--feed` (and, when
+ * `TOYART_FEED_TOKEN` is set, writes `<temp>/nuget.config` with the feed's credentials).
+ */
 async function pack(context: SmokeContext): Promise<void> {
-  // The repo restore uses the normal NuGet cache (CI caches it); only the Game is isolated.
-  await runOk(context.dotnet, ["pack", "-c", "Release", "-o", context.feed], {
-    cwd: REPO_ROOT,
-    env: { ...Deno.env.toObject(), DOTNET_NOLOGO: "1", DOTNET_CLI_TELEMETRY_OPTOUT: "1" },
-  });
+  const source = context.source;
+  if (source.kind === "feed") {
+    context.packageVersion = source.version;
+    const token = context.env[FEED_TOKEN_VARIABLE];
+    if (token !== undefined && token !== "") {
+      await Deno.writeTextFile(`${context.temp}/nuget.config`, feedNuGetConfig(source.url, token));
+      console.log(`template:smoke: ${context.temp}/nuget.config holds the feed credentials`);
+    }
+    return;
+  }
+  if (source.kind === "pack") {
+    // The repo restore uses the normal NuGet cache (CI caches it); only the Game is isolated.
+    await runOk(context.dotnet, ["pack", "-c", "Release", "-o", context.feed], {
+      cwd: REPO_ROOT,
+      env: { ...Deno.env.toObject(), DOTNET_NOLOGO: "1", DOTNET_CLI_TELEMETRY_OPTOUT: "1" },
+    });
+  }
   const files: string[] = [];
   for await (const entry of Deno.readDir(context.feed)) if (entry.isFile) files.push(entry.name);
   context.packageVersion = findTemplatePackage(files).version;
 }
 
 async function install(context: SmokeContext): Promise<void> {
-  const template = findTemplatePackage(
-    [...Deno.readDirSync(context.feed)].map((entry) => entry.name),
-  );
+  const source = context.source;
+  const packageArguments = source.kind === "feed"
+    ? [`ToyArtEngine.Templates::${source.version}`, "--add-source", source.url]
+    : [
+      `${context.feed}/${
+        findTemplatePackage([...Deno.readDirSync(context.feed)].map((entry) => entry.name)).file
+      }`,
+    ];
   await runOk(context.dotnet, [
     "new",
     "install",
-    `${context.feed}/${template.file}`,
+    ...packageArguments,
     "--debug:custom-hive",
     context.hive,
   ], { cwd: context.temp, env: context.env });
+}
+
+/** The Game's `--engine-source`: the feed URL, `engine-feed` inside the Game (docker), or the folder. */
+function engineSource(context: SmokeContext): string {
+  if (context.source.kind === "feed") return context.source.url;
+  return context.mode === "docker" ? "engine-feed" : context.feed;
 }
 
 async function generate(context: SmokeContext): Promise<void> {
@@ -196,10 +250,20 @@ async function generate(context: SmokeContext): Promise<void> {
     "-o",
     context.game,
     "--engine-source",
-    context.feed,
+    engineSource(context),
     "--debug:custom-hive",
     context.hive,
   ], { cwd: context.temp, env: context.env });
+  if (context.mode !== "docker") return;
+  // M17 §14.3: the relative feed resolves inside the Docker build context.
+  await Deno.mkdir(`${context.game}/engine-feed`, { recursive: true });
+  const files = packageFiles([...Deno.readDirSync(context.feed)].map((entry) => entry.name));
+  for (const file of files) {
+    await Deno.copyFile(`${context.feed}/${file}`, `${context.game}/engine-feed/${file}`);
+  }
+  console.log(
+    `template:smoke: copied ${files.length} packages into ${context.gameName}/engine-feed/`,
+  );
 }
 
 function dotnetBuild(context: SmokeContext, env = context.env, capture = false) {
@@ -219,6 +283,12 @@ async function firstBuild(context: SmokeContext): Promise<void> {
       throw new Error(`Client Sync did not copy .toyart/engine/${file}`);
     }
   }
+  // M17 §4.1: the packed engine_version.g.ts carries the package version (pre-release included).
+  const versionProblem = engineVersionProblem(
+    await Deno.readTextFile(`${context.client}/${SYNCED_ENGINE_VERSION_PATH}`),
+    context.packageVersion,
+  );
+  if (versionProblem !== null) throw new Error(versionProblem);
   const mapPath = `${REPO_ROOT}/server/src/ToyArtEngine.Client/import-map.json`;
   const problems = managedImportProblems(
     await readJson(`${context.client}/deno.json`),
@@ -488,6 +558,16 @@ async function serverSmoke(context: SmokeContext): Promise<void> {
   console.log("template:smoke: the Game binary passed the server:smoke checks");
 }
 
+/** A runner for one docker step (M17 §14.3); the context has a {@link DockerSmoke} in docker mode. */
+function dockerStep(
+  step: (docker: DockerSmoke) => Promise<void>,
+): (context: SmokeContext) => Promise<void> {
+  return (context) => {
+    if (context.docker === null) throw new Error("docker steps run only with --mode docker");
+    return step(context.docker);
+  };
+}
+
 const STEP_RUNNERS: Readonly<Record<SmokeStepId, (context: SmokeContext) => Promise<void>>> = {
   "pack": pack,
   "install": install,
@@ -501,7 +581,16 @@ const STEP_RUNNERS: Readonly<Record<SmokeStepId, (context: SmokeContext) => Prom
   "deno-missing": denoMissing,
   "publish": publish,
   "server-smoke": serverSmoke,
+  "docker-build": dockerStep((docker) => docker.build()),
+  "docker-run": dockerStep((docker) => docker.run()),
+  "docker-restart": dockerStep((docker) => docker.restart()),
 };
+
+/** The absolute "/"-separated path of the `--packages` folder, or `<temp>/feed`. */
+function packageFolder(source: PackageSource, temp: string): string {
+  if (source.kind !== "folder") return `${temp}/feed`;
+  return Deno.realPathSync(source.dir).replaceAll("\\", "/");
+}
 
 async function main(args: readonly string[]): Promise<number> {
   let options;
@@ -511,7 +600,7 @@ async function main(args: readonly string[]): Promise<number> {
     console.error(error instanceof Error ? error.message : error);
     return 2;
   }
-  const steps = stepsForMode(options.mode, options.template);
+  const steps = stepsForMode(options.mode, options.template, options.source);
   const label = `--template ${options.template} --mode ${options.mode}`;
   if (options.dryRun) {
     console.log(`template:smoke ${label} would run:`);
@@ -524,23 +613,35 @@ async function main(args: readonly string[]): Promise<number> {
     console.error("template:smoke needs the .NET SDK (dotnet on PATH)");
     return 1;
   }
+  const dockerPath = findExecutable("docker", pathOf(parentEnv), Deno.build.os, isFile);
+  if (options.mode === "docker" && dockerPath === null) {
+    // Fail before minutes of packing (M17 §14.3).
+    console.error(toolchainErrors.dockerNotFound({ command: "docker" }).message);
+    return 1;
+  }
   const temp = (await Deno.makeTempDir({ prefix: "toyart-template-smoke-" })).replaceAll("\\", "/");
   const gameName = smokeGameName(options.template);
   const game = `${temp}/${gameName}`;
+  const env = smokeEnvironment(parentEnv, temp);
   const context: SmokeContext = {
     template: options.template,
     gameName,
+    mode: options.mode,
+    source: options.source,
     temp,
-    feed: `${temp}/feed`,
+    feed: packageFolder(options.source, temp),
     hive: `${temp}/hive`,
     game,
     server: `${game}/Server`,
     client: `${game}/client`,
     publish: `${temp}/publish`,
-    env: smokeEnvironment(parentEnv, temp),
+    env,
     dotnet,
     deno: Deno.execPath(),
     packageVersion: "",
+    docker: options.mode === "docker"
+      ? new DockerSmoke({ docker: dockerPath, game, env, keep: options.keep })
+      : null,
   };
   const started = Date.now();
   try {
@@ -560,6 +661,7 @@ async function main(args: readonly string[]): Promise<number> {
     console.error(`template:smoke failed: ${error instanceof Error ? error.message : error}`);
     return 1;
   } finally {
+    await context.docker?.cleanup();
     if (options.keep) {
       console.log(`template:smoke: kept ${temp}`);
     } else {

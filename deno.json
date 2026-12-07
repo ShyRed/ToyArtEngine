@@ -200,11 +200,11 @@
     },
     "codegen": {
       "description": "Generate protocol code from protocol/schema.ts (TS + C#), the JSON Schemas under schemas/ and every Project's content/schemas/, the engine catalog, and the Client package import map with templates/check.deno.json, and the toy-synth AudioWorklet bundle",
-      "command": "deno run --allow-read --allow-write --allow-run protocol/codegen.ts && deno run --allow-read --allow-write tools/schemas.ts && deno run --allow-read --allow-write tools/catalog.ts && deno run --allow-read --allow-write tools/toolchain/client_import_map.ts && deno run --allow-read --allow-write --allow-run --allow-env tools/audio/bundle_worklet.ts"
+      "command": "deno run --allow-read --allow-write --allow-run protocol/codegen.ts && deno run --allow-read --allow-write tools/schemas.ts && deno run --allow-read --allow-write tools/catalog.ts && deno run --allow-read --allow-write tools/toolchain/client_import_map.ts && deno run --allow-read --allow-write tools/toolchain/engine_version.ts && deno run --allow-read --allow-write --allow-run --allow-env tools/audio/bundle_worklet.ts"
     },
     "codegen:check": {
       "description": "Fail if generated protocol files, JSON Schemas, the engine catalog, the Client package import maps or the toy-synth worklet bundle are out of date",
-      "command": "deno run --allow-read --allow-run protocol/codegen.ts --check && deno run --allow-read tools/schemas.ts --check && deno run --allow-read tools/catalog.ts --check && deno run --allow-read tools/toolchain/client_import_map.ts --check && deno run --allow-read --allow-run --allow-env tools/audio/bundle_worklet.ts --check"
+      "command": "deno run --allow-read --allow-run protocol/codegen.ts --check && deno run --allow-read tools/schemas.ts --check && deno run --allow-read tools/catalog.ts --check && deno run --allow-read tools/toolchain/client_import_map.ts --check && deno run --allow-read tools/toolchain/engine_version.ts --check && deno run --allow-read --allow-run --allow-env tools/audio/bundle_worklet.ts --check"
     },
     "check:bundle": {
       "description": "Verify the plain production builds in apps/sandbox/dist and apps/demo/dist have no dev tools or automation and load Rapier lazily (run right after build)",
@@ -231,15 +231,19 @@
       "command": "deno run -A apps/sandbox/perf/streaming_probe.ts"
     },
     "server:smoke": {
-      "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers, a guest sign-in and a quick join of a Room over /ws",
+      "description": "QA-11 smoke test of a published DevHost binary: fails without a signing key in Production (TAE8501), then health, readiness, index.html headers, a guest sign-in and a quick join of a Room over /ws; then /healthz over HTTPS (openssl PEM pair) and /api/admin/status with an Admin API Key on the admin port only",
       "command": "deno run --allow-run --allow-net --allow-read --allow-env --allow-write tools/server/aot_smoke.ts"
+    },
+    "release:check": {
+      "description": "DIST-11: check CHANGELOG.md ([Unreleased] first, dated versions newest first, every ### Breaking list links an existing docs/upgrading/X.Y.Z.md, TAE9713)",
+      "command": "deno run --allow-read tools/release/changelog.ts --check"
     },
     "doctor": {
       "description": "DEV-21: check that Deno and the .NET SDK are installed and new enough (TAE9702, TAE9703)",
       "command": "deno run --allow-run --allow-env tools/toolchain/doctor.ts"
     },
     "template:smoke": {
-      "description": "QA-15: pack the engine, generate a Game with dotnet new <template>, build it twice, deno task check, run its tests (dotnet test, deno task test), run it to its first Frame in Chromium, build without Deno (TAE9701), publish it with Native AOT and smoke the binary; --template toyart-game|toyart-sidescroller|toyart-topdown|toyart-openworld (default toyart-game), --mode run|aot|all (default all), --dry-run, --keep",
+      "description": "QA-15: pack the engine, generate a Game with dotnet new <template>, build it twice, deno task check, run its tests (dotnet test, deno task test), run it to its first Frame in Chromium, build without Deno (TAE9701), publish it with Native AOT and smoke the binary; --template toyart-game|toyart-sidescroller|toyart-topdown|toyart-openworld (default toyart-game), --mode run|aot|all|docker (default all = run + aot; docker builds and runs the Game image, M17 §14.3), --packages <dir> (use packed files) or --feed <url> --version <v> (install from a feed; TOYART_FEED_TOKEN), --dry-run, --keep",
       "command": "deno run -A tools/template/template_smoke.ts"
     },
     "e2e:install": {
@@ -251,8 +255,8 @@
       "command": "deno task ci:static && deno task test && deno task e2e"
     },
     "ci:static": {
-      "description": "The TypeScript CI checks except the unit tests and e2e (the CI deno job; the unit-tests job runs deno task test): fmt, lint, type-check, allocation gates, codegen and asset checks, procgen previews, builds, bundle check",
-      "command": "deno task fmt:check && deno task lint && deno task check && deno task test:alloc && deno task codegen:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle"
+      "description": "The TypeScript CI checks except the unit tests and e2e (the CI deno job; the unit-tests job runs deno task test): fmt, lint, type-check, allocation gates, codegen, changelog and asset checks, procgen previews, builds, bundle check",
+      "command": "deno task fmt:check && deno task lint && deno task check && deno task test:alloc && deno task codegen:check && deno task release:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle"
     },
     "verify": {
       "description": "Full local verification: TS side (ci) plus C# format check, build and tests",

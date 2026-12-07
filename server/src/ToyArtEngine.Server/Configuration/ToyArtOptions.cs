@@ -75,4 +75,16 @@ public sealed class ToyArtOptions
 
     /// <summary>The Gameplay Kit's server checks: pickup tolerance, dialogue and build range (M16).</summary>
     public GameplayKitOptions Gameplay { get; set; } = new();
+
+    /// <summary>The network edge: forwarded headers, the HTTPS redirect, the LAN URL log (M17).</summary>
+    public HostingOptions Hosting { get; set; } = new();
+
+    /// <summary>The admin API: on/off, its port, Admin API Keys, the import size limit (M17).</summary>
+    public AdminOptions Admin { get; set; } = new();
+
+    /// <summary>Scheduled backups, their folder and retention, and restore at startup (M17).</summary>
+    public BackupOptions Backups { get; set; } = new();
+
+    /// <summary>The audit log retention (M17).</summary>
+    public AuditOptions Audit { get; set; } = new();
 }

@@ -37,8 +37,21 @@ export interface ConnectionScreenProps {
   readonly room: ConnectionScreenRoom;
   /** `kicked`: why the server closed the connection ("kicked" or "replaced"); "" otherwise. */
   readonly reason: string;
+  /**
+   * `versionMismatch` after TAE8123 (M17 §4.4): this client's and the server's engine versions;
+   * null otherwise (a protocol mismatch, TAE8102, and every other kind).
+   */
+  readonly engineVersions: EngineVersions | null;
   /** The Screen's buttons: retry now, try again, a new Room, reload, reconnect. */
   readonly actions: ConnectionScreenActions;
+}
+
+/** The two engine versions of a refused Hello (M17 §4.4). */
+export interface EngineVersions {
+  /** This client's `ENGINE_VERSION`. */
+  readonly client: string;
+  /** The server's engine version (`Refused.serverEngineVersion`). */
+  readonly server: string;
 }
 
 /** The part of `game.room` a connection Screen reads. */
@@ -103,6 +116,12 @@ export interface MultiplayerOptions {
   readonly interpolationDelayMs?: number;
   /** How long a Remote Copy keeps moving by its last velocity when Snapshots are late, ms. Default 250. */
   readonly extrapolationLimitMs?: number;
+  /**
+   * M17 §5.3: how the engine shows Server Notices (a server operator's broadcast): "toast"
+   * (default) through `ui.toasts.show`; "none" leaves them to `game.room.onNotice`. Headless Games
+   * never toast.
+   */
+  readonly serverNotices?: "toast" | "none";
 }
 
 /** MultiplayerOptions with the defaults applied. */
@@ -118,6 +137,8 @@ export interface ResolvedMultiplayer {
   readonly screens: MultiplayerOptions["screens"];
   readonly interpolationDelayMs: number | undefined;
   readonly extrapolationLimitMs: number | undefined;
+  /** "none" for headless Games whatever the options say (they never toast). */
+  readonly serverNotices: "toast" | "none";
 }
 
 /**
@@ -143,6 +164,7 @@ export function resolveMultiplayer(
     screens: pick("screens"),
     interpolationDelayMs: pick("interpolationDelayMs"),
     extrapolationLimitMs: pick("extrapolationLimitMs"),
+    serverNotices: kind === "headless" ? "none" : pick("serverNotices") ?? "toast",
   };
 }
 

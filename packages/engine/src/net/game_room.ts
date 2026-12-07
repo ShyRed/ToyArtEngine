@@ -71,6 +71,15 @@ export interface GameRoom extends GameRoomExtras {
   leave(): Promise<void>;
   /** Calls `listener` after every change of status, Room, Player or connection state. */
   onChange(listener: (room: GameRoom) => void): () => void;
+  /** Calls `listener` for each Server Notice; returns the unsubscribe function. */
+  onNotice(listener: (notice: ServerNotice) => void): () => void;
+}
+
+/** A Server Notice: a message the server operator sent to every Player (admin broadcast). */
+export interface ServerNotice {
+  readonly text: string;
+  /** performance.now() when it arrived. */
+  readonly receivedAtMs: number;
 }
 
 /** What a join that the engine started was aimed at (the `roomFull` Screen's "Try again"). */
@@ -94,6 +103,11 @@ export interface ConnectionState {
   readonly nextAttemptInMs: number | null;
   /** M10 §11.2: a Level change runs (loading or waiting for `LevelStart`). */
   readonly levelChanging: boolean;
+  /**
+   * M17 §4.4: the server's engine version, from the TAE8123 refusal or the current Welcome; null
+   * before either.
+   */
+  readonly serverEngineVersion: string | null;
 }
 
 /**
@@ -110,6 +124,18 @@ async function isGameServer(net: NetClient): Promise<boolean> {
   } catch (error) {
     return !isToyArtError(error, "TAE8001");
   }
+}
+
+/** M17 §4.4: the server's engine version from a TAE8123 refusal, else from the current Welcome. */
+function serverEngineVersionOf(
+  error: ToyArtError | null,
+  client: Pick<RealtimeClient, "welcome">,
+): string | null {
+  if (error !== null && error.code === "TAE8123") {
+    const version = error.details.serverEngineVersion;
+    return typeof version === "string" ? version : null;
+  }
+  return client.welcome?.serverEngineVersion ?? null;
 }
 
 /** `game.room` without realtime: status "offline", every request rejects with TAE8111. */
@@ -129,6 +155,7 @@ export function offlineGameRoom(): GameRoom {
     quickJoin: () => offline("game.room.quickJoin()"),
     leave: () => offline("game.room.leave()"),
     onChange: () => () => {},
+    onNotice: () => () => {},
   };
 }
 
@@ -155,6 +182,7 @@ export class RealtimeGameRoom implements GameRoom {
   readonly #options: RealtimeGameRoomOptions;
   readonly #log = getLogger("net");
   readonly #listeners = new Set<(room: GameRoom) => void>();
+  readonly #noticeListeners = new Set<(notice: ServerNotice) => void>();
   readonly #unsubscribe: (() => void)[] = [];
   #offline = false;
   #everWelcomed = false;
@@ -189,6 +217,10 @@ export class RealtimeGameRoom implements GameRoom {
         // Left on purpose or the Room closed: nothing to rejoin. A kick, a replacement or a
         // missed grace window keeps the Room, so "Reconnect" and a missed resume rejoin it.
         if (left.reason === "left" || left.reason === "roomClosed") this.#lastRoomId = null;
+      }),
+      // M17 §5.3: an operator's broadcast.
+      client.on("ServerNotice", (notice) => {
+        this.#emitNotice({ text: notice.text, receivedAtMs: performance.now() });
       }),
     );
   }
@@ -245,6 +277,7 @@ export class RealtimeGameRoom implements GameRoom {
       attempt: client.attempt,
       nextAttemptInMs: client.nextAttemptInMs,
       levelChanging: !this.#offline && client.room !== null && client.levelFlow.phase !== "idle",
+      serverEngineVersion: serverEngineVersionOf(error, client),
     };
   }
 
@@ -289,6 +322,11 @@ export class RealtimeGameRoom implements GameRoom {
   onChange(listener: (room: GameRoom) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  onNotice(listener: (notice: ServerNotice) => void): () => void {
+    this.#noticeListeners.add(listener);
+    return () => this.#noticeListeners.delete(listener);
   }
 
   // ---- M10 §13.1: the extras the realtime glue sets (offline answers before) --------------------
@@ -409,6 +447,7 @@ export class RealtimeGameRoom implements GameRoom {
     this.#disposed = true;
     for (const unsubscribe of this.#unsubscribe.splice(0)) unsubscribe();
     this.#listeners.clear();
+    this.#noticeListeners.clear();
     this.#client.close();
   }
 
@@ -532,6 +571,20 @@ export class RealtimeGameRoom implements GameRoom {
   #warn(site: string, error: unknown): void {
     if (isToyArtError(error)) this.#log.warn(error);
     else this.#log.warn(`${site} failed: ${error instanceof Error ? error.message : error}`);
+  }
+
+  #emitNotice(notice: ServerNotice): void {
+    for (const listener of [...this.#noticeListeners]) {
+      try {
+        listener(notice);
+      } catch (error) {
+        this.#log.error(
+          `a game.room.onNotice listener threw: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
   }
 
   #notify(): void {

@@ -63,7 +63,7 @@ import {
 export const PROTOCOL_VERSION = 6;
 
 /** First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only). */
-export const PROTOCOL_SCHEMA_HASH = "d95819f65626b859";
+export const PROTOCOL_SCHEMA_HASH = "22433f8c830e9351";
 
 /** Stable numeric message ids. */
 export const MessageId = {
@@ -110,6 +110,7 @@ export const MessageId = {
   LocalPlayerAdded: 41,
   LocalPlayerRefused: 42,
   RemoveLocalPlayer: 43,
+  ServerNotice: 44,
 } as const;
 
 /** How the server hosts Rooms. */
@@ -714,6 +715,7 @@ export interface Refused {
   code: string;
   serverProtocolVersion: number;
   message: string;
+  serverEngineVersion: string | null;
 }
 
 /** List open public Rooms. */
@@ -1023,6 +1025,11 @@ export interface RemoveLocalPlayer {
   slot: number;
 }
 
+/** A message from the server operator to show to the Player. */
+export interface ServerNotice {
+  text: string;
+}
+
 /** The request of the Game Action ChangeLevel. */
 export interface ChangeLevelRequest {
   level: string;
@@ -1243,7 +1250,8 @@ export type ProtocolMessage =
   | { type: "AddLocalPlayer"; data: AddLocalPlayer }
   | { type: "LocalPlayerAdded"; data: LocalPlayerAdded }
   | { type: "LocalPlayerRefused"; data: LocalPlayerRefused }
-  | { type: "RemoveLocalPlayer"; data: RemoveLocalPlayer };
+  | { type: "RemoveLocalPlayer"; data: RemoveLocalPlayer }
+  | { type: "ServerNotice"; data: ServerNotice };
 
 /** The name of a message type. */
 export type ProtocolMessageType = ProtocolMessage["type"];
@@ -1303,7 +1311,8 @@ export type ToClientMessage = Extract<
       | "ChunkSummary"
       | "ChunkEdits"
       | "LocalPlayerAdded"
-      | "LocalPlayerRefused";
+      | "LocalPlayerRefused"
+      | "ServerNotice";
   }
 >;
 
@@ -1351,6 +1360,7 @@ const messageDirections: Readonly<Record<ProtocolMessageType, "toServer" | "toCl
   LocalPlayerAdded: "toClient",
   LocalPlayerRefused: "toClient",
   RemoveLocalPlayer: "toServer",
+  ServerNotice: "toClient",
 };
 
 const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
@@ -1397,6 +1407,7 @@ const messageTypeById: ReadonlyMap<number, ProtocolMessageType> = new Map([
   [41, "LocalPlayerAdded"],
   [42, "LocalPlayerRefused"],
   [43, "RemoveLocalPlayer"],
+  [44, "ServerNotice"],
 ]);
 
 /** The message's direction from the schema. */
@@ -1586,6 +1597,10 @@ export function encodeMessage(message: ProtocolMessage, writer?: MessagePackWrit
       target.writeInt(43);
       writeRemoveLocalPlayer(target, message.data);
       break;
+    case "ServerNotice":
+      target.writeInt(44);
+      writeServerNotice(target, message.data);
+      break;
   }
   return target.view();
 }
@@ -1732,6 +1747,9 @@ export function decodeMessage(bytes: Uint8Array, limits?: Partial<WireLimits>): 
       case "RemoveLocalPlayer":
         message = { type, data: readRemoveLocalPlayer(reader) };
         break;
+      case "ServerNotice":
+        message = { type, data: readServerNotice(reader) };
+        break;
     }
   } catch (error) {
     throw withPathSegment(error, type);
@@ -1877,6 +1895,9 @@ export function encodeMessageJson(message: ProtocolMessage): string {
       break;
     case "RemoveLocalPlayer":
       data = toJsonRemoveLocalPlayer(message.data);
+      break;
+    case "ServerNotice":
+      data = toJsonServerNotice(message.data);
       break;
   }
   return JSON.stringify({ type: message.type, data });
@@ -2036,6 +2057,9 @@ export function decodeMessageJson(text: string, limits?: Partial<WireLimits>): P
       case "RemoveLocalPlayer":
         message = { type: "RemoveLocalPlayer", data: fromJsonRemoveLocalPlayer(data) };
         break;
+      case "ServerNotice":
+        message = { type: "ServerNotice", data: fromJsonServerNotice(data) };
+        break;
     }
   } catch (error) {
     throw withPathSegment(error, type);
@@ -2177,6 +2201,9 @@ function checkMessage(message: ProtocolMessage): void {
         return;
       case "RemoveLocalPlayer":
         checkRemoveLocalPlayer(message.data);
+        return;
+      case "ServerNotice":
+        checkServerNotice(message.data);
         return;
       default:
         throw invalidMessage("", null, `unknown message type ${JSON.stringify(type)}`);
@@ -6088,11 +6115,15 @@ function fromJsonWelcome(json: unknown): Welcome {
 }
 
 function writeRefused(writer: MessagePackWriter, value: Refused): void {
-  writer.writeArrayHeader(4);
+  writer.writeArrayHeader(5);
   writer.writeInt(refusalReasonIndex[value.reason]);
   writer.writeString(value.code);
   writer.writeInt(value.serverProtocolVersion);
   writer.writeString(value.message);
+  if (value.serverEngineVersion == null) writer.writeNil();
+  else {
+    writer.writeString(value.serverEngineVersion);
+  }
 }
 
 function readRefused(reader: MessagePackReader): Refused {
@@ -6107,14 +6138,17 @@ function readRefused(reader: MessagePackReader): Refused {
     const v2 = count > 2 ? reader.readInt() : 0;
     at = "message";
     const v3 = count > 3 ? reader.readString() : "";
+    at = "serverEngineVersion";
+    const v4 = count > 4 ? (takeNil(reader) ? null : reader.readString()) : null;
     at = "";
-    for (let extra = 4; extra < count; extra++) reader.skip();
+    for (let extra = 5; extra < count; extra++) reader.skip();
     reader.endContainer();
     return {
       reason: v0,
       code: v1,
       serverProtocolVersion: v2,
       message: v3,
+      serverEngineVersion: v4,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -6133,6 +6167,10 @@ function checkRefused(value: Refused): void {
     checkInt(value.serverProtocolVersion, -2147483648, 2147483647);
     at = "message";
     checkString(value.message, 512);
+    at = "serverEngineVersion";
+    if (value.serverEngineVersion != null) {
+      checkString(value.serverEngineVersion, 64);
+    }
   } catch (error) {
     throw withPathSegment(error, at);
   }
@@ -6144,6 +6182,7 @@ function toJsonRefused(value: Refused): Record<string, unknown> {
     code: value.code,
     serverProtocolVersion: value.serverProtocolVersion,
     message: value.message,
+    serverEngineVersion: value.serverEngineVersion == null ? null : value.serverEngineVersion,
   };
 }
 
@@ -6163,11 +6202,15 @@ function fromJsonRefused(json: unknown): Refused {
     at = "message";
     const j3 = jsonField(object, "message");
     const v3 = j3 === undefined ? "" : jsonString(j3);
+    at = "serverEngineVersion";
+    const j4 = jsonField(object, "serverEngineVersion");
+    const v4 = j4 === undefined ? null : (j4 === null ? null : jsonString(j4));
     return {
       reason: v0,
       code: v1,
       serverProtocolVersion: v2,
       message: v3,
+      serverEngineVersion: v4,
     };
   } catch (error) {
     throw withPathSegment(error, at);
@@ -9806,6 +9849,60 @@ function fromJsonRemoveLocalPlayer(json: unknown): RemoveLocalPlayer {
     const v0 = j0 === undefined ? 0 : jsonNumber(j0);
     return {
       slot: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function writeServerNotice(writer: MessagePackWriter, value: ServerNotice): void {
+  writer.writeArrayHeader(1);
+  writer.writeString(value.text);
+}
+
+function readServerNotice(reader: MessagePackReader): ServerNotice {
+  const count = reader.readArrayHeader();
+  let at = "";
+  try {
+    at = "text";
+    const v0 = count > 0 ? reader.readString() : "";
+    at = "";
+    for (let extra = 1; extra < count; extra++) reader.skip();
+    reader.endContainer();
+    return {
+      text: v0,
+    };
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function checkServerNotice(value: ServerNotice): void {
+  checkObject(value);
+  let at = "";
+  try {
+    at = "text";
+    checkString(value.text, 512);
+  } catch (error) {
+    throw withPathSegment(error, at);
+  }
+}
+
+function toJsonServerNotice(value: ServerNotice): Record<string, unknown> {
+  return {
+    text: value.text,
+  };
+}
+
+function fromJsonServerNotice(json: unknown): ServerNotice {
+  const object = jsonObject(json);
+  let at = "";
+  try {
+    at = "text";
+    const j0 = jsonField(object, "text");
+    const v0 = j0 === undefined ? "" : jsonString(j0);
+    return {
+      text: v0,
     };
   } catch (error) {
     throw withPathSegment(error, at);
