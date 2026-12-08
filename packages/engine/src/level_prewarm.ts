@@ -12,8 +12,8 @@
  *
  * Since M21 (§9.1) the prewarm runs in Loading Phases the loading Screen can show: `baking`
  * (Texture Bakes and Impostor atlases) and `warmingUp` (the Pipeline Warm-up). The attached run
- * reports each phase as it enters it ({@link LevelPrewarm.phase}); stream I adds the warm-up steps
- * inside the phases without changing this schedule.
+ * reports each phase as it enters it ({@link LevelPrewarm.phase}); {@link createLevelWarmUpRun}
+ * fills the phases with the §9.1 steps.
  *
  * Internal module.
  *
@@ -36,6 +36,27 @@ export const GAME_LOADING_PHASE_KEYS: Readonly<Record<GameLoadingPhase, string>>
 
 /** One prewarm run; it calls `enter` when it enters each phase, in order. */
 export type LevelPrewarmRun = (enter: (phase: GameLoadingPhase) => void) => Promise<void>;
+
+/** What the Level warm-up run waits for, in the §9.1 order. */
+export interface LevelWarmUpSteps {
+  /** Phase `baking`, step 1: Generators and Toy Figures settle (`generation.whenIdle()`). */
+  readonly generationIdle: () => Promise<void>;
+  /** Phase `baking`, step 2: Texture Bakes and Impostor atlases (`renderer.bakes.whenIdle()`). */
+  readonly bakesIdle: () => Promise<void>;
+  /** Phase `warmingUp`, steps 3–6: the renderer's Level warm-up (`renderer.prewarm()`). */
+  readonly warmUp: () => Promise<void>;
+}
+
+/** The prewarm run of a browser Game: `baking` (generation, bakes), then `warmingUp` (M21 §9.1). */
+export function createLevelWarmUpRun(steps: LevelWarmUpSteps): LevelPrewarmRun {
+  return async (enter) => {
+    enter("baking");
+    await steps.generationIdle();
+    await steps.bakesIdle();
+    enter("warmingUp");
+    await steps.warmUp();
+  };
+}
 
 /** The prewarm schedule of one Game. */
 export interface LevelPrewarm {

@@ -48,6 +48,8 @@ export interface SlotPose {
   readonly scale: Vec3;
   /** World Y of the bottom of the posed box (upright approximation, for blob shadows). */
   baseY: number;
+  /** Since M21 (§8.2): the interpolated feel pose scale alone (blob squash). */
+  readonly feelScale: Vec3;
 }
 
 /** The feel pivots and the bottom of a drawn object, in object units before the base scale. */
@@ -80,6 +82,7 @@ export function createSlotPose(): SlotPose {
     rotation: quat.identity(),
     scale: vec3.create(1, 1, 1),
     baseY: 0,
+    feelScale: vec3.create(1, 1, 1),
   };
 }
 
@@ -163,6 +166,7 @@ export function composeSlotPose(
 
   quat.multiply(out.rotation, objectRotation, feelRotation);
   vec3.set(out.scale, baseX * feelX, baseY * feelY, baseZ * feelZ);
+  vec3.set(out.feelScale, feelX, feelY, feelZ);
   out.baseY = out.position.y + pivot.bottomY * Math.abs(out.scale.y);
   return out;
 }

@@ -197,6 +197,33 @@ Deno.test({
   },
 });
 
+Deno.test({
+  name: "post pipeline on WebGPU: ultra renders contact shadows, PCSS and MSAA without errors",
+  ignore: !hasAdapter,
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const logs = captureLogs();
+    const { sim, backend, stats } = await startBackend("ultra");
+    try {
+      for (let index = 0; index < 5; index++) frame(sim, backend);
+      assertEquals(backend.effects.antialias, "msaa4");
+      assert(stats.drawCalls > 0, "the ultra graph draws");
+      const pixels = await backend.capturePixels({ width: 160, height: 90, deterministic: true });
+      let lit = 0;
+      for (let index = 0; index < pixels.rgba.length; index += 4) {
+        if (pixels.rgba[index] + pixels.rgba[index + 1] + pixels.rgba[index + 2] > 30) lit++;
+      }
+      assert(lit > 1000, `the ultra Frame is not black (${lit} lit pixels)`);
+      assertEquals(logs.records.filter((record) => record.level === "error"), []);
+    } finally {
+      logs.dispose();
+      backend.dispose();
+      sim.dispose();
+    }
+  },
+});
+
 /**
  * Sum of R + G + B of the darkest pixel of a deterministic capture of a floating player sphere over
  * the board: its blob shadow at `blobOpacity`, its outline hull on (`auto`) or off (`never`).

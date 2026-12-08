@@ -288,6 +288,7 @@ export class RenderSync {
     slot.object.quaternion.set(q.x, q.y, q.z, q.w);
     slot.object.scale.set(pose.scale.x, pose.scale.y, pose.scale.z);
     slot.baseY = pose.baseY;
+    copyFeel(slot, pose.feelScale);
     slot.footprintX = Math.abs(mesh.size.x * mix(s, SCALE, t));
     slot.footprintZ = Math.abs(mesh.size.z * mix(s, SCALE + 2, t));
   }
@@ -303,10 +304,18 @@ export class RenderSync {
     slot.object.quaternion.set(q.x, q.y, q.z, q.w);
     slot.object.scale.set(pose.scale.x, pose.scale.y, pose.scale.z);
     slot.baseY = pose.baseY;
+    copyFeel(slot, pose.feelScale);
     const { min, max } = slot.bounds;
     slot.footprintX = Math.abs((max.x - min.x) * mix(s, SCALE, t) * mix(s, OFFSET_SCALE, t));
     slot.footprintZ = Math.abs(
       (max.z - min.z) * mix(s, SCALE + 2, t) * mix(s, OFFSET_SCALE + 2, t),
     );
   }
+}
+
+/** Copies the feel pose scale into a slot (blob squash, M21 §8.2). */
+function copyFeel(slot: DrawnSlot, feel: Readonly<Vec3>): void {
+  slot.feelX = feel.x;
+  slot.feelY = feel.y;
+  slot.feelZ = feel.z;
 }

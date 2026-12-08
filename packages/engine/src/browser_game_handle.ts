@@ -32,7 +32,7 @@ import { engineErrors } from "./engine_errors.ts";
 import type { BrowserGame } from "./game.ts";
 import { GameHandle } from "./game_handle.ts";
 import type { BrowserGameOptions } from "./game_options.ts";
-import type { LevelPrewarm } from "./level_prewarm.ts";
+import { createLevelWarmUpRun, type LevelPrewarm } from "./level_prewarm.ts";
 import { levelWiringOf } from "./level_wiring.ts";
 import { createLevelFade, type FadeElement, type LevelFade } from "./glue/level_fade.ts";
 import { createUiProjector } from "./glue/ui_projector.ts";
@@ -385,13 +385,13 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     });
 
     const renderer = this.renderer;
-    // M21 §9.1: bakes first, then the Pipeline Warm-up through the renderer's prewarm.
-    this.#prewarm.attach(async (enter) => {
-      enter("baking");
-      await renderer.bakes.whenIdle();
-      enter("warmingUp");
-      await renderer.prewarm();
-    });
+    // M21 §9.1: generation and bakes first, then the Pipeline Warm-up through the renderer.
+    const generation = this.generation;
+    this.#prewarm.attach(createLevelWarmUpRun({
+      generationIdle: () => generation.whenIdle(),
+      bakesIdle: () => renderer.bakes.whenIdle(),
+      warmUp: () => renderer.prewarm(),
+    }));
     await this.loadInitialLevel();
     // M06 §13.3: the Account's settings apply before Frame 1 (bounded by restoreTimeoutMs).
     await this.awaitAccountRestore();

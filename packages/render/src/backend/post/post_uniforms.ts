@@ -41,6 +41,8 @@ export interface PostUniforms {
   readonly dofStageForegroundBlurPx: PostUniform<number>;
   readonly dofStageForegroundStart: PostUniform<number>;
   readonly temperatureScale: PostUniform<Vector3>;
+  /** Since M21 (§8.2): unit direction toward the key light in view space (contact shadows). */
+  readonly keyLightView: PostUniform<Vector3>;
   readonly liftColor: PostUniform<Color>;
   readonly liftAmount: PostUniform<number>;
   readonly gainScale: PostUniform<Vector3>;
@@ -98,6 +100,7 @@ export function createPostUniforms(three: ThreeModule): PostUniforms {
     dofStageForegroundBlurPx: number("dofStageForegroundBlurPx", 0),
     dofStageForegroundStart: number("dofStageForegroundStart", 3),
     temperatureScale: vector("temperatureScale", 1, 1, 1),
+    keyLightView: vector("keyLightView", 0, 1, 0),
     liftColor: color("liftColor"),
     liftAmount: number("liftAmount", 0),
     gainScale: vector("gainScale", 1, 1, 1),

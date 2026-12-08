@@ -91,6 +91,20 @@ export function visualMembersBeforeDraw(members: VisualMembers): void {
   members.impostors.beforeDraw();
 }
 
+/** An optional readiness hook a member may add (the Impostor atlases, §13). */
+interface IdleHook {
+  whenIdle?(): Promise<void>;
+}
+
+/**
+ * Since M21 (§9.1 step 2): resolves when the Texture Bakes are resident and every member with a
+ * `whenIdle` hook (the Impostor atlases) is ready. The Level warm-up awaits it before compiling.
+ */
+export async function visualMembersIdle(members: VisualMembers): Promise<void> {
+  await members.bakes.whenIdle();
+  await (members.impostors as BackendImpostors & IdleHook).whenIdle?.();
+}
+
 /** Disposes every member. */
 export function disposeVisualMembers(members: VisualMembers): void {
   for (const member of each(members)) member.dispose();
