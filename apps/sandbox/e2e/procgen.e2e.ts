@@ -5,9 +5,11 @@
  * 1. Exit 3: `level.procgen-village` (the `village.sample` Recipe on 64 m around a walled Kit Grid
  *    garden). A `PerformanceObserver` for `longtask` is installed before the page loads
  *    (`addInitScript`); from the moment the Level is live until `__toyart.generation.whenIdle()`
- *    resolves, no long task exceeds 50 ms. The test prints the window's long tasks, those of an
- *    equally long window once generation is idle and the pool size at once (a CI job that hits its
- *    timeout never prints the failures), and the assertion repeats them. The village holds at
+ *    resolves, no long task exceeds 50 ms. The page runs with `luminanceGuard=0` (M18 §13.7): the
+ *    Luminance Guard's WebGL2 readback blocks SwiftShader's main thread for 100–700 ms, which is no
+ *    generation cost. The test prints the window's long tasks, those of an equally long window
+ *    once generation is idle and the pool size at once (a CI job that hits its timeout never
+ *    prints the failures), and the assertion repeats them. The village holds at
  *    least 10 house instances: the page runs the Entity's own Recipe (same seed and size) through
  *    `game.generation.run()` and counts the `house.*` batches (render's stats have no per-Recipe
  *    counts), and render holds at least that many instances in all. Headless, `procgen_village_test.ts` checks the same counts
@@ -142,7 +144,7 @@ Deno.test({
     try {
       const { page, consoleErrors } = await openWithProbe(
         browser,
-        "level=level.procgen-village&quality=low&renderer=webgl2&automation=1&ui=0",
+        "level=level.procgen-village&quality=low&renderer=webgl2&automation=1&ui=0&luminanceGuard=0",
       );
       // deno-lint-ignore no-window
       await page.evaluate(() => window.__toyart!.generation.whenIdle());

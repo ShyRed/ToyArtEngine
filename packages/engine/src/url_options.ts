@@ -1,11 +1,12 @@
 /**
  * URL options of browser Games (§8.3): `?renderer`, `?seed`, `?log`, `?debug` and `?automation`,
  * plus M03's `?quality` and `?style` (M03 contract §12.2) and M18's `?profile=1|marks|0` (M18
- * contract §5.2; honored in every build, like `?quality`).
+ * contract §5.2; honored in every build, like `?quality`) and `?luminanceGuard=1|0` (M18 §13.7).
  *
- * Every value is parsed strictly; an invalid one logs TAE9004 (warn) and is ignored. `?debug` and
- * `?automation` are honored only when `allowDevTools` is true (dev builds and builds with
- * `VITE_TOYART_AUTOMATION=true`, owner decision in §8.5); otherwise they are ignored with a debug log.
+ * Every value is parsed strictly; an invalid one logs TAE9004 (warn) and is ignored. `?debug`,
+ * `?automation` and `?luminanceGuard` are honored only when `allowDevTools` is true (dev builds and
+ * builds with `VITE_TOYART_AUTOMATION=true`, owner decision in §8.5); otherwise they are ignored
+ * with a debug log.
  *
  * Internal module.
  *
@@ -38,6 +39,11 @@ export interface UrlOptions {
   readonly style?: StyleSpec;
   /** `?profile=1` enables profiling, `?profile=marks` with User Timing marks, `0` keeps it off (M18 §5.2). */
   readonly profile?: boolean | "marks";
+  /**
+   * `?luminanceGuard=0` stops the Luminance Guard's readback (M18 §13.7), for e2e timing checks on
+   * a software GPU; `1` keeps it on. Dev and automation builds only.
+   */
+  readonly luminanceGuard?: boolean;
 }
 
 const RENDERERS: readonly RendererPreference[] = ["auto", "webgpu", "webgl2"];
@@ -67,6 +73,7 @@ export function parseUrlOptions(
     quality?: "auto" | QualityLevel;
     style?: StyleSpec;
     profile?: boolean | "marks";
+    luminanceGuard?: boolean;
   } = {};
 
   const renderer = params.get("renderer");
@@ -138,6 +145,17 @@ export function parseUrlOptions(
     if (profile === "1" || profile === "0") result.profile = profile === "1";
     else if (profile === "marks") result.profile = "marks";
     else warnInvalid("profile", profile, "expected 1, marks or 0");
+  }
+
+  const luminanceGuard = params.get("luminanceGuard");
+  if (luminanceGuard !== null) {
+    if (!settings.allowDevTools) {
+      ignoredInThisBuild("luminanceGuard", luminanceGuard);
+    } else if (luminanceGuard === "1" || luminanceGuard === "0") {
+      result.luminanceGuard = luminanceGuard === "1";
+    } else {
+      warnInvalid("luminanceGuard", luminanceGuard, "expected 1 or 0");
+    }
   }
 
   return result;

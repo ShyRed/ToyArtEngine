@@ -261,12 +261,14 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         : undefined,
     });
 
-    // M18 §5.3, §9.2: GPU frame times reach the profiler; a recovery that gave up shows Reload.
+    // M18 §5.3, §9.2: GPU frame times reach the profiler; a recovery that gave up shows Reload;
+    // §13.7: ?luminanceGuard=0 stops the guard's readback.
     this.#detachRenderSeams = attachRenderEngineSeams({
       seams: this.renderer.engineSeams,
       profiler: this.simulation.profiler,
       ui: this.ui,
       reload: () => view.location.reload(),
+      luminanceGuard: this.#resolved.luminanceGuard,
     });
 
     // M18 §12.3: touch controls load lazily once they become visible; §12.6: sticky aim projects

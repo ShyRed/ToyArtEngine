@@ -134,6 +134,8 @@ export class RendererFacade implements Renderer, BackendHost {
   targetRelaxed = false;
   /** BackendHost (M18 §5.3): the Simulation profiler (`engineSeams.setProfiler`). */
   gpuSink: GpuMsSink | null = null;
+  /** BackendHost (M18 §13.7): false while automation stopped the guard's readback. */
+  luminanceReadback = true;
   /** BackendHost (M18 §13.7): the flash `flash()` started or extended last. */
   readonly flashState = createScreenFlashState();
   /** BackendHost (M18 §13.7): `flashStats`, also written by the backend's Luminance Guard. */
@@ -217,6 +219,9 @@ export class RendererFacade implements Renderer, BackendHost {
       },
       simulateDeviceLoss: () => loss.simulate(),
       onRecoveryFailed: (listener) => loss.onRecoveryFailed(listener),
+      setLuminanceReadback: (enabled) => {
+        this.luminanceReadback = enabled;
+      },
     };
   }
 

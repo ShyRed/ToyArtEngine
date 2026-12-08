@@ -1668,6 +1668,18 @@ readonly flashStats: FlashStats;
   limiter removed. The test asserts it only when the page manages at least 8 captures per second
   (a real GPU) and otherwise logs it as not observable; in CI the guard's own counters
   (`suppressed > 0`, `outputOnsetsMaxPerSecond ≤ 3`) decide.
+- Implementation note (fix): §13.7, §17. On WebGL2 three.js finishes the probe's readback with
+  `gl.getBufferSubData` once a fence signals. That call is a synchronous round trip to the GPU
+  process, which still holds the Frames queued after the fence. Under SwiftShader it blocks the
+  main thread for 100 to 700 ms. Since M18, about half the `procgen` CI runs had such a long task
+  while the village generated or right after; with the readback switched off, 5 of 5 runs had
+  none. So dev and automation builds honor `?luminanceGuard=0` (`1` is the default): the URL
+  option reaches render through the `setLuminanceReadback` engine seam, and while it is off no
+  readback starts and the guard measures and damps nothing. The quad still renders, so the graph
+  is unchanged (I1). Production builds ignore the option, and Players always run with the guard.
+  Timing e2e checks that are not about flashes use it (`procgen.e2e.ts`, and the music box page of
+  `music.e2e.ts`, whose bar-change step failed on the same stalls after #40 covered its beat
+  timing); `flash_limiter.e2e.ts` never does.
 - Implementation note (docs): §13.7, §4.4. The "≤ 0.3 ms GPU on `low`" budget is not gated by its
   own probe check: `probe:fps` reports the whole Frame's `gpuMs` (mean, p95) and gates fps,
   simulation and render CPU, but it has no switch that turns the guard off for a with/without
