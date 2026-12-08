@@ -43,6 +43,12 @@ export interface PerfLimits {
     readonly coreGzipBytes: number;
     readonly firstPlayableMs: number;
     readonly throttleMbit: number;
+    /**
+     * Extra ms `load_budget.e2e.ts` allows on a software GPU (SwiftShader, CI): it compiles the
+     * demo's shaders on the CPU in the first Frame, 1.8–2.2 s on a CI runner (M18 §17 note).
+     * Real GPUs are judged against `firstPlayableMs` alone.
+     */
+    readonly softwareGpuAllowanceMs: number;
   };
   readonly server: {
     readonly tickMs: number;
@@ -81,7 +87,12 @@ export const DEFAULT_PERF_LIMITS: PerfLimits = {
     remotePlayers: { desktopHigh: 63, mobileLow: 15 },
   },
   memory: { desktopHeapMb: 512, mobileHeapMb: 256, desktopTextureMb: 1024, mobileTextureMb: 256 },
-  load: { coreGzipBytes: 1_572_864, firstPlayableMs: 5000, throttleMbit: 20 },
+  load: {
+    coreGzipBytes: 1_572_864,
+    firstPlayableMs: 5000,
+    throttleMbit: 20,
+    softwareGpuAllowanceMs: 1500,
+  },
   server: { tickMs: 10, tickBudgetMs: 50, downstreamKBps: 16, criticalChunkMs: 20, players: 64 },
   soak: { heapGrowthRatio: 0.1, heapGrowthSlackMb: 16 },
 };

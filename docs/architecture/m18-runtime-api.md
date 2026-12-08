@@ -475,6 +475,7 @@ export interface PerfBudgets {
       readonly coreGzipBytes: 1_572_864;
       readonly firstPlayableMs: 5000;
       readonly throttleMbit: 20;
+      readonly softwareGpuAllowanceMs: 1500; // §17 note: load_budget.e2e.ts on SwiftShader only
     };
     readonly server: {
       readonly tickMs: 10;
@@ -1961,6 +1962,17 @@ New e2e shards in `ci.yml`: `firefox`, `webkit` (each installs its browser), `we
 `memory` (with .NET). `e2e_shards_test.ts` stays green. The `install-playwright` action gains a
 `browsers` input (default `chromium`).
 
+- Implementation note (fix): §17 `load_budget.e2e.ts`. On CI the first playable Frame mostly
+  measures SwiftShader's shader compiler. Over about 20 runs it ranged from 3.5 to 6.2 s, and it
+  missed 5 s four times on 8 December 2026 (5059 to 5494 ms). In 8 diagnostic runs every download had finished by about 1.9 s.
+  A CPU profile then put 1.8 to 2.2 s of self time in three's WebGL `_completeCompile`, inside the
+  first drawn Frame: SwiftShader compiles and links every shader on the CPU, synchronously, and its
+  speed follows the runner's load. The Luminance Guard was not a factor (3.6 to 5.1 s with its
+  readback off, 4.0 to 6.2 s with it on). So the budget file gains
+  `limits.load.softwareGpuAllowanceMs` (1500). The e2e adds it to `firstPlayableMs` only when
+  `renderInfo().adapter` is `swiftshader`, and logs the adapter and how the limit was formed.
+  Real GPUs keep the 5 s budget. M21's pipeline warm-up (REN-41) and its load budget (PERF-14)
+  re-measure this and may lower the allowance.
 - Implementation note (fix): §17 `memory.e2e.ts`. The `memory` shard is two shards,
   `memory-desktop` and `memory-mobile`, each running one browser session
   (`TOYART_E2E_MEMORY_BROWSER=desktop|mobile`; unset runs both locally). Each session is a whole
