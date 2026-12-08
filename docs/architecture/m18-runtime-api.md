@@ -1969,7 +1969,8 @@ New e2e shards in `ci.yml`: `firefox`, `webkit` (each installs its browser), `we
   platformer case of `crossbrowser`) record a main-thread log (`apps/sandbox/e2e/main_thread_log.ts`:
   long animation frames with their scripts, Dynamic Resolution scale changes and the frame rate
   target) and append it to a failed assertion, so a CI-only timing failure names what held the
-  page up.
+  page up. The platformer case also logs the Character's jump state and press stamp around Space:
+  its rare "jumped 0 m" in the `webgl2` shard came with an idle main thread.
 - Implementation note (q): §17 `crossbrowser.e2e.ts`. "Settings" is the sandbox Controls Screen
   opened from pause; text size 200 % is checked through the Overlay's `--toy-text-scale`.
 

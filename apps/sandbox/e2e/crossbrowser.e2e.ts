@@ -128,6 +128,22 @@ async function hold(page: Page, key: string, ms: number): Promise<void> {
   await page.keyboard.up(key);
 }
 
+/** The Tick and the Player Character's jump state and press stamp, as one line (diagnostics). */
+async function jumpState(page: Page): Promise<string> {
+  return await page.evaluate(() => {
+    // deno-lint-ignore no-window
+    const t = window.__toyart!;
+    const [player] = t.find({ name: "player" });
+    const state = t.get(player, "characterState") as Record<string, unknown> | null;
+    const intent = t.get(player, "characterIntent") as Record<string, unknown> | null;
+    const pick = (data: Record<string, unknown> | null, keys: readonly string[]) =>
+      data === null ? "none" : keys.map((key) => `${key}=${JSON.stringify(data[key])}`).join(" ");
+    return `tick ${t.state().tick}; state ${
+      pick(state, ["mode", "grounded", "lastGroundedTick", "jumpConsumedTick", "jumpedTick"])
+    }; intent ${pick(intent, ["jumpPressedTick"])}`;
+  });
+}
+
 /** The Player Character's position. */
 async function playerPosition(page: Page): Promise<{ x: number; y: number; z: number }> {
   return await page.evaluate(() => {
@@ -183,18 +199,25 @@ Deno.test({
             await hold(page, "KeyD", 800);
             const moved = await playerPosition(page);
             assert(moved.x - start.x > 0.5, `moved ${moved.x - start.x} m`);
+            const beforeJump = await jumpState(page);
             await page.keyboard.down("Space");
             let highest = moved.y;
+            const during: string[] = [];
             for (let i = 0; i < 10; i++) {
               await page.waitForTimeout(50);
               highest = Math.max(highest, (await playerPosition(page)).y);
+              if (i % 3 === 0) during.push(await jumpState(page));
             }
             await page.keyboard.up("Space");
             if (!(highest - moved.y > 0.3)) {
               assert(
                 false,
-                `jumped ${highest - moved.y} m
-${await describeMainThread(page)}`,
+                [
+                  `jumped ${highest - moved.y} m`,
+                  `before Space: ${beforeJump}`,
+                  ...during.map((state) => `holding Space: ${state}`),
+                  await describeMainThread(page),
+                ].join("\n"),
               );
             }
           },
