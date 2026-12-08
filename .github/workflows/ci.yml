@@ -191,6 +191,8 @@ jobs:
       # M18 §17 (apps/sandbox/e2e/e2e_browser.ts): only crossbrowser.e2e.ts reads these two.
       TOYART_E2E_BROWSER: ${{ (matrix.shard.name == 'firefox' || matrix.shard.name == 'webkit') && matrix.shard.name || 'chromium' }}
       TOYART_E2E_FORCE_WEBGL2: ${{ matrix.shard.name == 'webgl2' && '1' || '' }}
+      # M18 §0.1: headless Firefox finds no GL on the runner; headed under xvfb-run it gets Mesa's GLX.
+      TOYART_E2E_HEADED: ${{ matrix.shard.name == 'firefox' && '1' || '' }}
       # M18 §17: frame_budget.e2e.ts runs one third of its cases per frame-budget shard.
       TOYART_E2E_FRAME_BUDGET_SHARD: ${{ matrix.shard.name == 'frame-budget-1' && '1/3' || (matrix.shard.name == 'frame-budget-2' && '2/3' || (matrix.shard.name == 'frame-budget-3' && '3/3' || '')) }}
       # M18 §17: memory.e2e.ts runs only this browser session (memory-desktop / memory-mobile).
@@ -230,7 +232,7 @@ jobs:
           browsers: ${{ (matrix.shard.name == 'firefox' || matrix.shard.name == 'webkit') && matrix.shard.name || 'chromium' }}
 
       - name: deno task e2e
-        run: deno task e2e
+        run: ${{ matrix.shard.name == 'firefox' && 'xvfb-run -a ' || '' }}deno task e2e
 
       # always(), not failure(): a green run's actuals are what `deno task visual:accept` takes
       # (apps/sandbox/baselines/README.md); one artifact per visual shard.

@@ -11,6 +11,7 @@ import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import {
   e2eBrowserName,
   forceWebgl2,
+  headedRun,
   launchOptionsFor,
   noWebglAllowed,
   withRenderer,
@@ -31,9 +32,16 @@ Deno.test("launchOptionsFor: SwiftShader flags on Chromium only, WebGL forced on
   assertEquals(launchOptionsFor("firefox").firefoxUserPrefs, {
     "webgl.force-enabled": true,
     "gfx.blocklist.all": -1,
-    "gfx.x11-egl.force-enabled": true,
   });
   assertEquals(launchOptionsFor("webkit", ["--y"]), { args: ["--y"] });
+});
+
+Deno.test("TOYART_E2E_HEADED=1 opens a window; headless otherwise", () => {
+  assertEquals(headedRun("1"), true);
+  assertEquals(headedRun(undefined), false);
+  assertEquals(headedRun("0"), false);
+  assertEquals(launchOptionsFor("firefox", [], true).headless, false);
+  assertEquals(launchOptionsFor("firefox").headless, undefined);
 });
 
 Deno.test("withRenderer forces webgl2 only when asked", () => {

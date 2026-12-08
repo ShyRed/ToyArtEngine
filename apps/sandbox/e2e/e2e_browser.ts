@@ -4,6 +4,7 @@
  * `webkit`), with the pinned SwiftShader flags on Chromium only. `TOYART_E2E_FORCE_WEBGL2=1` makes
  * {@link withRenderer} add `renderer=webgl2` to every page query (the `webgl2` CI shard).
  * `TOYART_E2E_ALLOW_NO_WEBGL=firefox,webkit` records that a browser may lack WebGL2 on the runner.
+ * `TOYART_E2E_HEADED=1` opens a browser window (the `firefox` shard, under `xvfb-run`).
  *
  * Only `crossbrowser.e2e.ts` honours the variables; every other spec keeps Chromium. Not a test
  * file itself (no `_test`/`.e2e` suffix).
@@ -16,6 +17,7 @@ import {
   type E2eBrowserName,
   e2eBrowserName,
   forceWebgl2,
+  headedRun,
   launchOptionsFor,
   noWebglAllowed,
 } from "./e2e_browser_options.ts";
@@ -44,5 +46,7 @@ export function launchE2eBrowser(
 ): Promise<Browser> {
   const name = currentE2eBrowser();
   const type = name === "firefox" ? firefox : name === "webkit" ? webkit : chromium;
-  return type.launch(launchOptionsFor(name, options.args));
+  return type.launch(
+    launchOptionsFor(name, options.args, headedRun(Deno.env.get("TOYART_E2E_HEADED"))),
+  );
 }

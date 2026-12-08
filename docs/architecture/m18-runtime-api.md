@@ -118,11 +118,12 @@ How to read the signatures (same rules as M06–M17):
   its software GL ("AllowWebgl2:false restricts context creation on this system"), so the sandbox
   failed with TAE2001. The sandbox logs a failed start and draws no error text, so the test's wait
   for "TAE2001" on the page never matched and it timed out instead of reporting the missing WebGL2.
-  The e2e Firefox now launches with `webgl.force-enabled`, `gfx.blocklist.all: -1` and
-  `gfx.x11-egl.force-enabled` (EGL instead of GLX, which needs an X display; `FIREFOX_E2E_PREFS`,
-  the counterpart of Chromium's SwiftShader flags), and the test reads
-  TAE2001 from the console and reports the page's console lines with it. If the runner still
-  has no WebGL2, the shard fails naming it, and the §0.1 decision (`TOYART_E2E_ALLOW_NO_WEBGL`)
+  The e2e Firefox now launches with `webgl.force-enabled` and `gfx.blocklist.all: -1`
+  (`FIREFOX_E2E_PREFS`, the counterpart of Chromium's SwiftShader flags); headless it then still
+  found no native GL ("tryNativeGL", also with `gfx.x11-egl.force-enabled`), so the `firefox`
+  shard runs it headed under `xvfb-run` (`TOYART_E2E_HEADED=1`), where Mesa serves GLX. The
+  test reads TAE2001 from the console and reports the page's console lines with it. If the runner
+  still has no WebGL2, the shard fails naming it, and the §0.1 decision (`TOYART_E2E_ALLOW_NO_WEBGL`)
   is the owner's.
 - Implementation note (fix): §0.1, §7. The suspected cause of the CI-only timing failures, the
   frame rate rule's 30 fps for a visible page without focus, was ruled out: Playwright's Chromium
@@ -1952,6 +1953,11 @@ New e2e shards in `ci.yml`: `firefox`, `webkit` (each installs its browser), `we
   world-anchored goal prompt, shown once the stick drag brings the Player Character near the flag)
   over the picked Entity, so no `touchTapped` followed. Taking the touch is correct for an
   Overlay element; the test picked a covered point.
+- Implementation note (fix): §17, M15 §14.1 `music.e2e.ts`. The bar step read "middle of the bar"
+  in one page call and set the intensity or Section in the next. On CI the second call landed a
+  round trip and several long Frames later, inside the 0.3 s the music is scheduled ahead, so the
+  change correctly took one bar more than the step bar the test recorded. `waitForMidBar` now
+  makes the change in the same page task that saw the middle of the bar.
 - Implementation note (fix): §17. The timing-sensitive specs (`mobile`, `music`, `rooms` and the
   platformer case of `crossbrowser`) record a main-thread log (`apps/sandbox/e2e/main_thread_log.ts`:
   long animation frames with their scripts, Dynamic Resolution scale changes and the frame rate

@@ -46,24 +46,32 @@ export function noWebglAllowed(name: E2eBrowserName, value: string | undefined):
  * its software GL ("AllowWebgl2:false restricts context creation on this system"), so every page
  * would show TAE2001. `webgl.force-enabled` alone did not lift it on the runner, so
  * `gfx.blocklist.all: -1` also allows every blocklisted graphics feature (WebGL2 among them), as
- * `--enable-unsafe-swiftshader` does for Chromium. Headless Firefox then found no native GL
- * ("tryNativeGL", GLX needs an X display), so `gfx.x11-egl.force-enabled` makes it use EGL, where
- * Mesa's llvmpipe serves a context without a display.
+ * `--enable-unsafe-swiftshader` does for Chromium. Headless Firefox then still found no native
+ * GL ("tryNativeGL", also with EGL forced), so the `firefox` CI shard runs it headed on a virtual
+ * X display ({@link headedRun}, `xvfb-run`), where Mesa's llvmpipe serves GLX.
  */
 export const FIREFOX_E2E_PREFS: Readonly<Record<string, boolean | number>> = {
   "webgl.force-enabled": true,
   "gfx.blocklist.all": -1,
-  "gfx.x11-egl.force-enabled": true,
 };
+
+/** True when `TOYART_E2E_HEADED` (`value`) is "1": the browser opens a window (under `xvfb-run` in CI). */
+export function headedRun(value: string | undefined): boolean {
+  return value === "1";
+}
 
 /** Launch options of `name`: the SwiftShader flags on Chromium, the WebGL prefs on Firefox, plus `args`. */
 export function launchOptionsFor(
   name: E2eBrowserName,
   args: readonly string[] = [],
+  headed = false,
 ): LaunchOptions {
-  if (name === "chromium") return { args: [...SWIFTSHADER_FLAGS, ...args] };
-  if (name === "firefox") return { args: [...args], firefoxUserPrefs: { ...FIREFOX_E2E_PREFS } };
-  return { args: [...args] };
+  const window = headed ? { headless: false } : {};
+  if (name === "chromium") return { args: [...SWIFTSHADER_FLAGS, ...args], ...window };
+  if (name === "firefox") {
+    return { args: [...args], firefoxUserPrefs: { ...FIREFOX_E2E_PREFS }, ...window };
+  }
+  return { args: [...args], ...window };
 }
 
 /** `query` with `renderer=webgl2` when `forced`, replacing any renderer it names. */
