@@ -10,6 +10,8 @@ machines (ANI-05), Animation Events (ANI-06), Stop-motion Stepping (ANI-08) and 
 [M01 runtime API contract](../../docs/architecture/m01-runtime-api.md#6-toyartanimation-ani-01), §10
 of the [M03 contract](../../docs/architecture/m03-runtime-api.md#10-toyartanimation-the-animation-feel-profile-and-feel-components-sty-10-ani-02-ani-03-ani-09-ani-10)
 and §13 of the [M04 contract](../../docs/architecture/m04-runtime-api.md#13-animation-additions-ani-04-ani-05-ani-06-ani-08-ani-13).
+M21 adds the Toy Figure clip set, its built-in Animation Graph and Face Decal expressions (ANI-16,
+[below](#toy-figure-clips-and-face-decals-m21)).
 
 ## What it offers
 
@@ -130,6 +132,37 @@ Components (ADR 0047).
 }
 ```
 
+## Toy Figure clips and Face Decals (M21)
+
+Contract: [m21-runtime-api.md §15.3–§15.4](../../docs/architecture/m21-runtime-api.md#153-clip-set-and-retargeting-animation)
+(ANI-16, ADR 0128); guide [docs/procedural-art.md](../../docs/procedural-art.md#toy-figures).
+
+- **One clip set.** `TOY_FIGURE_CLIPS` (`ToyFigureClipName`: `idle`, `walk`, `run`, `jump`,
+  `fall`, `land`, `hurt`, `victory`, `interact`, `carry`, `talk`) is authored once on the Toy Rig
+  as `ToyClipData`: quaternion keys per bone plus a hips height track as a ratio of the hip height.
+  `retargetClip(clip, hipsHeight)` (pure) returns a `RetargetedClip` (`durationS`, `loop`,
+  `tracks`) with a hips position track scaled to the figure; a bone the Toy Rig lacks is TAE5013.
+  `TOY_FIGURE_RIG_BONES` repeats procgen's `TOY_RIG_BONES` (animation does not import procgen;
+  `packages/engine/src/figures/figure_lists_test.ts` keeps them equal).
+- **Built-ins.** `registerBuiltInAnimation(world, graphs, meshes)` registers graphs served without
+  an Asset and mesh metas that graph documents may name as `model`. The engine registers
+  `TOY_FIGURE_GRAPH` (`TOY_FIGURE_GRAPH_ID` = `anim.toy-figure`) over `toyFigureMeshMeta()`
+  (`TOY_FIGURE_MESH_ID` = `mesh.toy-figure`, clip durations from `TOY_FIGURE_CLIP_DURATIONS`).
+  The graph has params `speed`, `grounded`, `verticalSpeed`, `carrying` (number, the carry
+  layer's weight), `talking` and the triggers `hurt`, `victory`, `interact`: a locomotion layer
+  (idle/walk/run blend, jump, fall, land), a carry override on both arms and an additive action
+  layer. Event names may carry a namespace (`face.happy`).
+- **Face Decals.** The Visual Component `toyFigureFace` (`ToyFigureFace`: `expression`, `holdS`,
+  `blinkSeed`; expressions `TOY_FIGURE_FACE_EXPRESSIONS`, repeating procgen's `FACE_EXPRESSIONS`)
+  is written by the System `animation.faceExpression` (`faceExpressionSystem`, registered by the
+  animation Plugin): an `animationEvent` named `face.<expression>` sets it and holds it
+  (`FACE_HOLD_S`: happy 1.2 s, hurt 0.6 s, surprised 0.8 s, blink 0.12 s, talk 0.25 s;
+  `face.neutral` ends a hold); between events a blink seeded by `blinkSeed` every
+  `FACE_BLINK_INTERVAL_S` (2–5 s) for `FACE_BLINK_CLOSED_S`; while `talk` plays, `talkA`/`talkB`
+  alternate at `FACE_TALK_HZ` (8 Hz). Reduced motion keeps blinks and shows a still `talkA`. It
+  allocates nothing per Tick (`face_expression_alloc_test.ts`). Render shows the expression as a
+  uniform atlas cell.
+
 ## How it works
 
 - Running tweens live in the Entity's `tweens` Component (at most 32 per Entity). They are saved,
@@ -150,6 +183,7 @@ Components (ADR 0047).
 | TAE5001 | The path names no registered Component or field, or ends in an integer, tick, quat or list. |
 | TAE5002 | Warning: the target Component disappeared while the tween ran (logged once per path).       |
 | TAE5003 | Bad options: both or neither of `to`/`by`, a negative duration or delay, `repeat < -1`, ... |
+| TAE5013 | Since M21: a clip or graph targets a bone that the Toy Rig does not have.                   |
 
 See [docs/errors.md](../../docs/errors.md#tae5001) for every code.
 

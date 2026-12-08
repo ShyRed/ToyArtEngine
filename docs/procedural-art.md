@@ -499,7 +499,7 @@ game.renderer.time.unfreeze();
 ```
 
 `?frozen=<seconds>` freezes it from the first Frame (dev and automation builds). While frozen, the
-engine also holds Dynamic Resolution, disables Adaptive Quality and skips the Luminance Guard's
+renderer also holds Dynamic Resolution, disables Adaptive Quality and skips the Luminance Guard's
 readback, so a capture is deterministic; visual cases with `"frozen": true` use this. Simulation
 determinism still comes from `paused=1`, `seed` and `step(n)`. The flash overlay keeps the real
 clock (Flash Limiter safety).
