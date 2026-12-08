@@ -18,6 +18,9 @@ const manifest = parseVisualManifest(
   ),
 );
 
+/** The manifest's `expect: "match"` cases: the ones accept copies. */
+const MATCH_CASES = manifest.cases.filter((item) => (item.expect ?? "match") === "match").length;
+
 /** A fake artifact folder: report.json plus an actual.png for every case of `key`. */
 async function makeArtifact(
   key: string,
@@ -76,13 +79,8 @@ Deno.test("accept copies the actual PNG of every match case of the required key,
       .map((item) => `${item.id}.png`)
       .sort();
     assertEquals(await listPngs(`${baselines}/webgl2-swiftshader-linux`), expected);
-    assertEquals(result.copied.length, 7);
-    // Pending cases (M21 Look Targets before stream T) have no capture to accept.
-    assert(
-      manifest.cases.some((item) => item.pending !== undefined),
-      "the manifest has pending cases",
-    );
-    assert(!result.copied.some((file) => file.includes("look-meadow-high")));
+    assertEquals(result.copied.length, MATCH_CASES);
+    assert(result.copied.some((file) => file.includes("look-meadow-high")), "Look Targets exist");
     assertEquals(result.summary.split("\n")[0], "backend webgl2-swiftshader-linux, three 0.187.0");
   } finally {
     await Deno.remove(artifact, { recursive: true });
@@ -122,6 +120,29 @@ Deno.test("accept names missing actual PNGs and writes nothing", async () => {
   }
 });
 
+Deno.test("accept skips a pending case: its Level does not exist, so it has no capture", async () => {
+  const pending = {
+    ...manifest,
+    cases: manifest.cases.map((item) =>
+      item.id === "look-meadow-high" ? { ...item, pending: "a later stream" } : item
+    ),
+  };
+  const artifact = await makeArtifact("webgl2-swiftshader-linux", ["look-meadow-high"]);
+  const baselines = await Deno.makeTempDir({ prefix: "toyart_baselines_" });
+  try {
+    const result = await acceptBaselines({
+      artifactDirs: [artifact],
+      baselinesDir: baselines,
+      manifest: pending,
+    });
+    assertEquals(result.copied.length, MATCH_CASES - 1);
+    assert(!result.copied.some((file) => file.includes("look-meadow-high")));
+  } finally {
+    await Deno.remove(artifact, { recursive: true });
+    await Deno.remove(baselines, { recursive: true });
+  }
+});
+
 Deno.test("accept refuses unusable or unreported captures unless forced; look changes are fine", async () => {
   const artifact = await makeArtifact(
     "webgl2-swiftshader-linux",
@@ -151,7 +172,7 @@ Deno.test("accept refuses unusable or unreported captures unless forced; look ch
       manifest,
       force: true,
     });
-    assertEquals(forced.copied.length, 7);
+    assertEquals(forced.copied.length, MATCH_CASES);
   } finally {
     await Deno.remove(artifact, { recursive: true });
     await Deno.remove(baselines, { recursive: true });
@@ -172,7 +193,7 @@ Deno.test("accept merges the artifacts of a sharded CI run, one case from each f
       baselinesDir: baselines,
       manifest,
     });
-    assertEquals(result.copied.length, 7);
+    assertEquals(result.copied.length, MATCH_CASES);
     // Every case appears once in the merged summary.
     assertEquals(result.summary.split("\n").length, 1 + ids.length);
     // One shard alone lacks cases: refused, nothing written.
