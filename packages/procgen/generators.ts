@@ -31,6 +31,35 @@ export { plant } from "./src/plants/plant_generator.ts";
 export { rock } from "./src/rocks/rock_generator.ts";
 export { decorScatter } from "./src/scatter/decor_scatter_generator.ts";
 
+// Toy Figures (M21 §15.1, PROC-35): the Generator, its spec rules, the face atlas and the cache codec.
+export {
+  buildToyFigure,
+  FIGURE_TRIANGLE_BUDGETS,
+  toyFigure,
+} from "./src/figures/toy_figure_generator.ts";
+export {
+  FIGURE_EYES,
+  FIGURE_MOUTHS,
+  randomToyFigureSpec,
+  toyFigureParams,
+  toyFigureSpecOfParams,
+  toyFigureSpecProblems,
+  validateToyFigureSpec,
+} from "./src/figures/toy_figure_rules.ts";
+export type { FaceStyle } from "./src/figures/face_atlas_spec.ts";
+export {
+  FACE_ATLAS_CELL_PX,
+  FACE_ATLAS_COLUMNS,
+  FACE_ATLAS_ROWS,
+  FACE_ATLAS_VERSION,
+  faceAtlasCacheKey,
+  faceAtlasCell,
+  faceAtlasCellPx,
+} from "./src/figures/face_atlas_spec.ts";
+export { paintFaceAtlas } from "./src/figures/face_atlas_paint.ts";
+export { decodeGeneratedFigure, encodeGeneratedFigure } from "./src/figures/figure_codec.ts";
+export { RIG, TOY_RIG_PARENTS } from "./src/figures/toy_rig.ts";
+
 // Dressing Critical Data (M12 §12.1, §12.2): terrain mesh, the avoid shapes and terrain of input.critical.
 export type { TerrainDressingInput } from "./src/critical/terrain_dressing_generator.ts";
 export {
