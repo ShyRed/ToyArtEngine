@@ -13,7 +13,9 @@
  * Since M21 (§9.1) the prewarm runs in Loading Phases the loading Screen can show: `baking`
  * (Texture Bakes and Impostor atlases) and `warmingUp` (the Pipeline Warm-up). The attached run
  * reports each phase as it enters it ({@link LevelPrewarm.phase}); {@link createLevelWarmUpRun}
- * fills the phases with the §9.1 steps.
+ * fills the phases with the §9.1 steps and, given a {@link GenerationLoadRecorder}, times them
+ * for the Level's load report (§18.1). {@link createLoadingSource} feeds the phases to the loading
+ * Screen after Level loads that follow `start()`.
  *
  * Internal module.
  *
@@ -21,6 +23,9 @@
  */
 
 import { getLogger, isToyArtError } from "@toyart/core";
+import type { LoadProgress } from "@toyart/assets";
+import type { LoadingProgress } from "@toyart/ui";
+import type { GenerationLoadRecorder } from "./generation/load_report.ts";
 
 /** Longest wait of {@link LevelPrewarm.idle} for the Frame that starts a pending prewarm (ms). */
 export const FIRST_FRAME_WAIT_MS = 2_000;
@@ -39,22 +44,46 @@ export type LevelPrewarmRun = (enter: (phase: GameLoadingPhase) => void) => Prom
 
 /** What the Level warm-up run waits for, in the §9.1 order. */
 export interface LevelWarmUpSteps {
-  /** Phase `baking`, step 1: Generators and Toy Figures settle (`generation.whenIdle()`). */
+  /** Phase `baking`, step 1: Generators settle (`generation.whenIdle()`). */
   readonly generationIdle: () => Promise<void>;
+  /** Phase `baking`, step 1: Toy Figures are generated (`toyFigureModels.whenIdle()`). */
+  readonly figuresIdle?: () => Promise<void>;
   /** Phase `baking`, step 2: Texture Bakes and Impostor atlases (`renderer.bakes.whenIdle()`). */
   readonly bakesIdle: () => Promise<void>;
   /** Phase `warmingUp`, steps 3–6: the renderer's Level warm-up (`renderer.prewarm()`). */
   readonly warmUp: () => Promise<void>;
 }
 
-/** The prewarm run of a browser Game: `baking` (generation, bakes), then `warmingUp` (M21 §9.1). */
-export function createLevelWarmUpRun(steps: LevelWarmUpSteps): LevelPrewarmRun {
+/** What {@link createLevelWarmUpRun} reports the load to (M21 §18.1). */
+export interface LevelWarmUpReporting {
+  readonly recorder: GenerationLoadRecorder;
+  /** Wall clock, ms. */
+  readonly now: () => number;
+}
+
+/**
+ * The prewarm run of a browser Game: `baking` (generation, figures, bakes), then `warmingUp` (M21
+ * §9.1). With `reporting`, the run measures the load in progress when it starts (§18.1): the end
+ * of the meshes, the warm-up's duration and the end of the load.
+ */
+export function createLevelWarmUpRun(
+  steps: LevelWarmUpSteps,
+  reporting?: LevelWarmUpReporting,
+): LevelPrewarmRun {
   return async (enter) => {
+    const recorder = reporting?.recorder;
+    const load = recorder?.current() ?? null;
     enter("baking");
     await steps.generationIdle();
+    if (load !== null) recorder!.meshesDone(load);
+    await steps.figuresIdle?.();
     await steps.bakesIdle();
     enter("warmingUp");
+    const started = reporting?.now() ?? 0;
     await steps.warmUp();
+    if (load === null) return;
+    recorder!.warmedUp(load, reporting!.now() - started);
+    recorder!.finish(load);
   };
 }
 
@@ -64,10 +93,15 @@ export interface LevelPrewarm {
   levelLoaded(): void;
   /** A browser Frame finished rendering: starts a pending prewarm. Allocation-free when idle. */
   frameRendered(): void;
-  /** The browser handle attaches its prewarm run once the renderer started; null detaches. */
-  attach(prewarm: LevelPrewarmRun | null): void;
+  /**
+   * The browser handle attaches its prewarm run once the renderer started; null detaches. Since
+   * M21 (§18.1) a `recorder` hears every Level load (`levelLoaded`) for the load report.
+   */
+  attach(prewarm: LevelPrewarmRun | null, recorder?: GenerationLoadRecorder): void;
   /** The phase of the running prewarm, or null when none runs (M21 §9.1). */
   readonly phase: GameLoadingPhase | null;
+  /** True while a prewarm is pending (waits for its Frame) or running. */
+  readonly busy: boolean;
   /**
    * Resolves when no prewarm is pending or running. A pending one waits for its Frame at most
    * {@link FIRST_FRAME_WAIT_MS} (a hidden page renders no Frames), then resolves anyway; a failed
@@ -81,6 +115,7 @@ const log = getLogger("engine");
 /** Create the prewarm schedule of one Game. */
 export function createLevelPrewarm(): LevelPrewarm {
   let prewarm: LevelPrewarmRun | null = null;
+  let recorder: GenerationLoadRecorder | null = null;
   let phase: GameLoadingPhase | null = null;
   let pending = false;
   let running: Promise<void> | null = null;
@@ -88,7 +123,6 @@ export function createLevelPrewarm(): LevelPrewarm {
 
   const start = (): void => {
     if (prewarm === null) return;
-    pending = false;
     const done = prewarm((next) => {
       phase = next;
     }).catch((error: unknown) => {
@@ -103,14 +137,20 @@ export function createLevelPrewarm(): LevelPrewarm {
       phase = null;
     });
     running = done;
+    // Cleared only now: `busy` stays true through the run's synchronous start.
+    pending = false;
   };
 
   return {
     get phase(): GameLoadingPhase | null {
       return phase;
     },
+    get busy(): boolean {
+      return (pending && prewarm !== null) || running !== null;
+    },
     levelLoaded(): void {
       pending = true;
+      recorder?.levelLoaded();
     },
     frameRendered(): void {
       if (!pending || prewarm === null) return;
@@ -119,8 +159,9 @@ export function createLevelPrewarm(): LevelPrewarm {
       frameWaiters = [];
       for (const wake of waiters) wake();
     },
-    attach(next: LevelPrewarmRun | null): void {
+    attach(next: LevelPrewarmRun | null, nextRecorder?: GenerationLoadRecorder): void {
       prewarm = next;
+      recorder = next === null ? null : nextRecorder ?? null;
     },
     async idle(): Promise<void> {
       if (pending && prewarm !== null) {
@@ -133,5 +174,39 @@ export function createLevelPrewarm(): LevelPrewarm {
       }
       while (running !== null) await running;
     },
+  };
+}
+
+/** The loading Screen's progress of each Loading Phase after the Assets loaded. */
+const PHASE_PROGRESS: Readonly<Record<GameLoadingPhase, Readonly<LoadingProgress>>> = {
+  baking: phaseProgress("baking"),
+  warmingUp: phaseProgress("warmingUp"),
+};
+
+function phaseProgress(phase: GameLoadingPhase): Readonly<LoadingProgress> {
+  return Object.freeze({
+    loadedItems: 1,
+    totalItems: 1,
+    loadedBytes: 0,
+    totalBytes: 0,
+    fraction: 1,
+    phase: GAME_LOADING_PHASE_KEYS[phase],
+  });
+}
+
+/**
+ * The loading Screen's source after `start()` (M21 §9.1): the Level's Asset progress while it
+ * loads, then the prewarm's Loading Phase until the warm-up is done (`baking` while it waits for
+ * its Frame), so the screen stays up from the load to the first playable Frame. Allocation-free.
+ */
+export function createLoadingSource(
+  levelProgress: () => Readonly<LoadProgress> | null,
+  prewarm: Pick<LevelPrewarm, "phase" | "busy">,
+): () => Readonly<LoadingProgress> | null {
+  return () => {
+    const progress = levelProgress();
+    if (progress !== null) return progress;
+    if (!prewarm.busy) return null;
+    return PHASE_PROGRESS[prewarm.phase ?? "baking"];
   };
 }

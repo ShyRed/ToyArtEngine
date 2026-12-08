@@ -940,6 +940,7 @@ export type {
   GlyphSetDocument,
   HudWidget,
   HudWidgetOptions,
+  LoadingProgress,
   LoadingScreenFactory,
   LoadingView,
   Localization,

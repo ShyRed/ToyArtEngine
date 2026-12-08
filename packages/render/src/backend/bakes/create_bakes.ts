@@ -1,17 +1,14 @@
 /**
  * Factory of `renderer.bakes` (PROC-33; M21 contract §11.2): the {@link BakeRunner} with the GPU
- * pixel source, the Generation Cache (opened lazily; `?nocache=1` bypasses it) and the toy
- * material binder ({@link MaterialBakes}), which it installs on the backend's toy materials.
+ * pixel source, the World's session Generation Cache (`sessionGenerationCacheOf`: the engine
+ * sets its engine version and turns it off for `game.generation.cache = false` and `?nocache=1`)
+ * and the toy material binder ({@link MaterialBakes}), which it installs on the backend's toy materials.
  *
  * @module
  */
 
 import type { World } from "@toyart/core";
-import {
-  createNoopGenerationCache,
-  type GenerationCache,
-  openGenerationCache,
-} from "@toyart/procgen";
+import { sessionGenerationCacheOf } from "@toyart/procgen";
 import type { BackendBakes, VisualMemberContext } from "../visual_members.ts";
 import { familyBakeRecipes } from "../../materials/family_bakes.ts";
 import { BakeRunner } from "./bake_runner.ts";
@@ -23,7 +20,7 @@ export function createBackendBakes(context: VisualMemberContext): BackendBakes {
   const runner = new BakeRunner({
     three: context.three,
     source: createGpuBakeSource(context.three, context.renderer),
-    cache: openBakeCache(),
+    cache: Promise.resolve(sessionGenerationCacheOf(context.world)),
     backend: context.backend,
     quality: () => {
       const settings = context.settings();
@@ -58,15 +55,6 @@ export function createBackendBakes(context: VisualMemberContext): BackendBakes {
       runner.dispose();
     },
   };
-}
-
-/** The Generation Cache, or a no-op one when the page asks for `?nocache=1`. */
-function openBakeCache(): Promise<GenerationCache> {
-  const search = (globalThis as { location?: { search?: string } }).location?.search ?? "";
-  if (new URLSearchParams(search).get("nocache") === "1") {
-    return Promise.resolve(createNoopGenerationCache());
-  }
-  return openGenerationCache();
 }
 
 /** The `style` Resource's version and preset, or null in a world without one. */

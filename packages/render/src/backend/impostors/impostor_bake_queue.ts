@@ -1,0 +1,41 @@
+/**
+ * Which Impostor species bakes next (REN-39; M21 contract §9.1, §13): the species of the first
+ * owner whose meshes are drawn and whose species is not baked. Play bakes one species per Frame;
+ * the Level warm-up bakes until none is left (`ImpostorRenderer.bakePending`). Three-free, so it
+ * is tested without a GPU.
+ *
+ * @module
+ */
+
+/** A species' bake state. */
+export interface ImpostorBakeState {
+  readonly key: string;
+  baked: boolean;
+}
+
+/** An owner as the queue reads it. */
+export interface ImpostorBakeOwner {
+  readonly species: string;
+  readonly meshes: readonly unknown[];
+}
+
+/**
+ * The next owner and species to bake, or null when every species with drawn meshes is baked.
+ * Species seen for the first time are added to `species` through `create`.
+ */
+export function nextImpostorToBake<O extends ImpostorBakeOwner, S extends ImpostorBakeState>(
+  owners: readonly O[],
+  species: Map<string, S>,
+  create: (key: string) => S,
+): { readonly owner: O; readonly species: S } | null {
+  for (let i = 0; i < owners.length; i++) {
+    const owner = owners[i];
+    let state = species.get(owner.species);
+    if (state === undefined) {
+      state = create(owner.species);
+      species.set(owner.species, state);
+    }
+    if (!state.baked && owner.meshes.length > 0) return { owner, species: state };
+  }
+  return null;
+}

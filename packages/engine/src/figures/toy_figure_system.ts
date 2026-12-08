@@ -13,8 +13,10 @@
  *   params `speed` (horizontal m/s), `grounded` and `verticalSpeed` from `characterState`, like
  *   the M04 windup graph sources them. Params the Entity's graph does not have are skipped.
  *
- * The built-in graph `anim.toy-figure` and mesh meta `mesh.toy-figure` are registered by
- * {@link registerToyFigureAnimation} in the engine Plugin's setup.
+ * The built-in graph `anim.toy-figure` is reserved by {@link reserveToyFigureAnimation} in the
+ * engine Plugin's setup; the glue registers it with the mesh meta `mesh.toy-figure` on the first
+ * request (M21 §2.3: the graph document stays out of the eager bundle), and animators bound to it
+ * wait in `loading` until then.
  *
  * Internal module.
  *
@@ -23,10 +25,9 @@
 
 import { defineSystem, type EntityId, getLogger, type Unsubscribe, type World } from "@toyart/core";
 import {
-  registerBuiltInAnimation,
-  TOY_FIGURE_GRAPH,
+  reserveBuiltInAnimation,
+  TOY_FIGURE_GRAPH_ID,
   TOY_FIGURE_MESH_ID,
-  toyFigureMeshMeta,
 } from "@toyart/animation";
 import { qualitySettings, type Renderer } from "@toyart/render";
 import { linkedGame } from "../game_link.ts";
@@ -52,11 +53,9 @@ export function currentFigureDetail(world: World): number {
   return quality === undefined ? HEADLESS_FIGURE_DETAIL : qualitySettings(quality).figureDetail;
 }
 
-/** Registers `anim.toy-figure` over `mesh.toy-figure` (engine Plugin setup). */
-export function registerToyFigureAnimation(world: World): void {
-  registerBuiltInAnimation(world, [TOY_FIGURE_GRAPH], {
-    [TOY_FIGURE_MESH_ID]: toyFigureMeshMeta(),
-  });
+/** Reserves `anim.toy-figure`; the glue registers it on the first request (engine Plugin setup). */
+export function reserveToyFigureAnimation(world: World): void {
+  reserveBuiltInAnimation(world, [TOY_FIGURE_GRAPH_ID]);
 }
 
 /** Installs the `toyFigure` hooks (see the module doc); returns their removal. */

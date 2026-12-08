@@ -74,7 +74,11 @@ export type {
   SubtitlesWidget,
 } from "./src/widgets/caption_widget_types.ts";
 export { DEFAULT_SUBTITLE_OPTIONS } from "./src/widgets/lazy_caption_widgets.ts";
-export type { LoadingScreenFactory, LoadingView } from "./src/widgets/loading_screen.ts";
+export type {
+  LoadingProgress,
+  LoadingScreenFactory,
+  LoadingView,
+} from "./src/widgets/loading_screen.ts";
 export type { HudWidget, HudWidgetOptions } from "./src/widgets/hud/hud_widget.ts";
 export { hudCounter } from "./src/widgets/hud/hud_counter.ts";
 export { hudHearts } from "./src/widgets/hud/hud_hearts.ts";

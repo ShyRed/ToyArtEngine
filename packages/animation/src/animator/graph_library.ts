@@ -10,7 +10,9 @@
  *
  * Since M21 (§15.3): built-in graphs and mesh metas ({@link registerBuiltInAnimation}, the Toy
  * Figure glue registers `anim.toy-figure` and `mesh.toy-figure`). A built-in graph needs no Asset;
- * any graph whose `model` is a built-in mesh compiles against that meta.
+ * any graph whose `model` is a built-in mesh compiles against that meta. A built-in graph may be
+ * reserved first ({@link reserveBuiltInAnimation}) and registered once its code loaded: until then
+ * a request of the reserved id waits in `loading` instead of asking the Asset registry.
  *
  * @module
  */
@@ -71,6 +73,8 @@ export class GraphLibrary implements AnimationGraphLibrary {
   readonly #entries = new Map<string, GraphEntry>();
   readonly #builtInGraphs = new Map<string, Readonly<AnimationGraphDocument>>();
   readonly #builtInMeshes = new Map<string, GraphMeshMeta>();
+  /** Built-in graph ids whose documents are not registered yet. */
+  readonly #reserved = new Set<string>();
   #unsubscribe: Unsubscribe | null = null;
 
   constructor(world: World) {
@@ -129,6 +133,7 @@ export class GraphLibrary implements AnimationGraphLibrary {
     for (const [id, meta] of Object.entries(meshes)) this.#builtInMeshes.set(id, meta);
     for (const graph of graphs) {
       this.#builtInGraphs.set(graph.id, graph);
+      this.#reserved.delete(graph.id);
       const entry = this.#entries.get(graph.id);
       if (entry === undefined) continue;
       if (entry.handle !== null && entry.handle.status !== "released") entry.handle.release();
@@ -138,6 +143,16 @@ export class GraphLibrary implements AnimationGraphLibrary {
       if (entry.compiled === null || Object.hasOwn(meshes, entry.compiled.document.model)) {
         entry.dirty = true;
       }
+    }
+  }
+
+  /**
+   * Reserves built-in graph ids whose documents load later: a request waits in `loading` (no
+   * Asset lookup, no error) until {@link registerBuiltIn} adds the document.
+   */
+  reserveBuiltIn(ids: readonly string[]): void {
+    for (const id of ids) {
+      if (!this.#builtInGraphs.has(id)) this.#reserved.add(id);
     }
   }
 
@@ -154,6 +169,7 @@ export class GraphLibrary implements AnimationGraphLibrary {
   #start(id: string): GraphEntry {
     const builtIn = this.#builtInGraphs.get(id);
     if (builtIn !== undefined) return this.#startBuiltIn(id, builtIn);
+    if (this.#reserved.has(id)) return this.#startReserved(id);
     const assets = this.#assets();
     const entry: GraphEntry = {
       id,
@@ -171,6 +187,22 @@ export class GraphLibrary implements AnimationGraphLibrary {
     } else if (this.#unsubscribe === null) {
       this.#unsubscribe = assets.onChange((change) => this.#markChanged(change.id));
     }
+    return entry;
+  }
+
+  /** A reserved built-in graph: loading, no handle, until its document is registered. */
+  #startReserved(id: string): GraphEntry {
+    const entry: GraphEntry = {
+      id,
+      handle: null,
+      status: "loading",
+      compiled: null,
+      version: 0,
+      dirty: false,
+      error: undefined,
+      cause: "",
+    };
+    this.#entries.set(id, entry);
     return entry;
   }
 
@@ -279,4 +311,13 @@ export function registerBuiltInAnimation(
   meshes: Readonly<Record<string, GraphMeshMeta>>,
 ): void {
   graphLibraryOf(world).registerBuiltIn(graphs, meshes);
+}
+
+/**
+ * Reserves built-in Animation Graph ids whose documents register later (M21 §2.3: the Toy Figure
+ * graph loads with the first `toyFigure`): an animator bound to one waits, without an Asset
+ * lookup or an error, until {@link registerBuiltInAnimation} adds it.
+ */
+export function reserveBuiltInAnimation(world: World, ids: readonly string[]): void {
+  graphLibraryOf(world).reserveBuiltIn(ids);
 }

@@ -8,9 +8,12 @@
 
 import { assertEquals } from "@std/assert";
 import { captureLogs } from "@toyart/core";
+import type { LoadProgress } from "@toyart/assets";
+import type { GenerationLoadRecorder } from "./generation/load_report.ts";
 import {
   createLevelPrewarm,
   createLevelWarmUpRun,
+  createLoadingSource,
   GAME_LOADING_PHASE_KEYS,
 } from "./level_prewarm.ts";
 
@@ -89,7 +92,7 @@ Deno.test("phases: the run reports baking then warmingUp; phase is null when idl
   });
 });
 
-Deno.test("createLevelWarmUpRun: generation, bakes, then the warm-up, in their phases (M21 §9.1)", async () => {
+Deno.test("createLevelWarmUpRun: generation, figures, bakes, then the warm-up, in their phases (M21 §9.1)", async () => {
   const schedule = createLevelPrewarm();
   const steps: string[] = [];
   const step = (name: string) => async () => {
@@ -98,11 +101,58 @@ Deno.test("createLevelWarmUpRun: generation, bakes, then the warm-up, in their p
   };
   schedule.attach(createLevelWarmUpRun({
     generationIdle: step("generation"),
+    figuresIdle: step("figures"),
     bakesIdle: step("bakes"),
     warmUp: step("warmUp"),
   }));
   schedule.levelLoaded();
   schedule.frameRendered();
   await schedule.idle();
-  assertEquals(steps, ["generation in baking", "bakes in baking", "warmUp in warmingUp"]);
+  assertEquals(steps, [
+    "generation in baking",
+    "figures in baking",
+    "bakes in baking",
+    "warmUp in warmingUp",
+  ]);
+});
+
+Deno.test("the loading source shows Asset progress, then each Loading Phase until the warm-up is done", async () => {
+  const schedule = createLevelPrewarm();
+  const level: { progress: Readonly<LoadProgress> | null } = { progress: null };
+  const source = createLoadingSource(() => level.progress, schedule);
+  const seen: (string | undefined | null)[] = [];
+  let release = () => {};
+  schedule.attach(async (enter) => {
+    enter("baking");
+    seen.push(source()?.phase);
+    await new Promise<void>((resolve) => (release = resolve));
+    enter("warmingUp");
+    seen.push(source()?.phase);
+  });
+  assertEquals(source(), null, "nothing loads");
+  level.progress = { loadedItems: 1, totalItems: 2, loadedBytes: 5, totalBytes: 10, fraction: 0.5 };
+  assertEquals(source(), level.progress, "a Level loads its Assets");
+  level.progress = null;
+  schedule.levelLoaded();
+  assertEquals(schedule.busy, true);
+  assertEquals(source()?.phase, "engine.loading.baking", "waiting for the prewarm's Frame");
+  assertEquals(source()?.fraction, 1);
+  schedule.frameRendered();
+  release();
+  await schedule.idle();
+  assertEquals(seen, ["engine.loading.baking", "engine.loading.warmingUp"]);
+  assertEquals(schedule.busy, false);
+  assertEquals(source(), null, "the warm-up is done");
+});
+
+Deno.test("an attached recorder hears every Level load", () => {
+  const schedule = createLevelPrewarm();
+  let loads = 0;
+  const recorder = { levelLoaded: () => void loads++ } as unknown as GenerationLoadRecorder;
+  schedule.levelLoaded();
+  schedule.attach(() => Promise.resolve(), recorder);
+  schedule.levelLoaded();
+  schedule.attach(null, recorder);
+  schedule.levelLoaded();
+  assertEquals(loads, 1, "only while attached");
 });

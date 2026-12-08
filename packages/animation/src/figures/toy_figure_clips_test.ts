@@ -1,7 +1,11 @@
 import { assert, assertAlmostEquals, assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError } from "@toyart/core";
 import { animatorSimulation } from "../animator/animator_test_support.ts";
-import { graphLibraryOf, registerBuiltInAnimation } from "../animator/graph_library.ts";
+import {
+  graphLibraryOf,
+  registerBuiltInAnimation,
+  reserveBuiltInAnimation,
+} from "../animator/graph_library.ts";
 import { ToyFigureFace } from "./face_expression.ts";
 import { ANIMATED_BONES, quaternionFromDegrees } from "./toy_figure_clip_keys.ts";
 import { TOY_FIGURE_CLIP_DURATIONS } from "./toy_figure_clip_durations.ts";
@@ -128,6 +132,28 @@ Deno.test("anim.toy-figure compiles against the built-in mesh meta mesh.toy-figu
     assert(compiled !== undefined, library.failureCause(TOY_FIGURE_GRAPH_ID));
     assertEquals(library.status(TOY_FIGURE_GRAPH_ID), "ready");
     assertEquals(compiled.layers.length, 3);
+  } finally {
+    sim.dispose();
+  }
+});
+
+Deno.test("a reserved anim.toy-figure waits without an Asset lookup until it registers", () => {
+  const { sim, assets } = animatorSimulation({ graphs: [] });
+  try {
+    reserveBuiltInAnimation(sim.world, [TOY_FIGURE_GRAPH_ID]);
+    const library = graphLibraryOf(sim.world);
+    const figure = sim.world.spawn({ animator: { graph: TOY_FIGURE_GRAPH_ID } });
+    sim.step(3);
+    assertEquals(library.status(TOY_FIGURE_GRAPH_ID), "loading");
+    assertEquals(library.error(TOY_FIGURE_GRAPH_ID), undefined);
+    assertEquals(assets.handles.has(TOY_FIGURE_GRAPH_ID), false, "no Asset was acquired");
+    registerBuiltInAnimation(sim.world, [TOY_FIGURE_GRAPH], {
+      [TOY_FIGURE_MESH_ID]: toyFigureMeshMeta(),
+    });
+    sim.step(2);
+    assertEquals(library.status(TOY_FIGURE_GRAPH_ID), "ready");
+    const pose = sim.world.get(figure.id)!.animatorPose!;
+    assert(pose.poses.some((row) => row.clip === "idle" && row.weight > 0), "the animator bound");
   } finally {
     sim.dispose();
   }

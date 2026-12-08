@@ -3,7 +3,7 @@
  * `__toyart.generation.whenIdle()` resolves when no generation job is pending and no result waits
  * to be applied, and `__toyart.generation.stats()` returns `game.generation.stats()` as JSON. M21
  * (§18.1) adds `__toyart.generation.loadReport()`, the generation load report of the last Level
- * load (null until one is recorded). Like all of `window.__toyart`, it exists only in dev and
+ * load of a browser Game (null until one finished, and always in headless Games). Like all of `window.__toyart`, it exists only in dev and
  * automation builds.
  *
  * @module
@@ -39,7 +39,7 @@ export function createGenerationAutomation(
     generation: {
       whenIdle: () => guard("generation.whenIdle", () => generation()).whenIdle(),
       stats: () => guard("generation.stats", () => ({ ...generation().stats() })),
-      loadReport: () => null,
+      loadReport: () => host.generationLoadReport?.() ?? null,
     },
   };
 }

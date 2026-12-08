@@ -2,7 +2,8 @@
  * URL options of browser Games (§8.3): `?renderer`, `?seed`, `?log`, `?debug` and `?automation`,
  * plus M03's `?quality` and `?style` (M03 contract §12.2) and M18's `?profile=1|marks|0` (M18
  * contract §5.2; honored in every build, like `?quality`), `?luminanceGuard=1|0` (M18 §13.7) and
- * M21's `?frozen=<seconds>` (M21 §16: the render clock frozen from the start).
+ * M21's `?frozen=<seconds>` (M21 §16: the render clock frozen from the start) and `?nocache=1|0`
+ * (M21 §11.3: the Generation Cache off for the session; honored in every build, like `?quality`).
  *
  * Every value is parsed strictly; an invalid one logs TAE9004 (warn) and is ignored. `?debug`,
  * `?automation`, `?luminanceGuard` and `?frozen` are honored only when `allowDevTools` is true (dev builds and
@@ -52,6 +53,11 @@ export interface UrlOptions {
    *   `?luminanceGuard` it is a capture tool, so release builds ignore it.
    */
   readonly frozen?: number;
+  /**
+   * Since M21 (§11.3): `?nocache=1` starts with `game.generation.cache = false` (cold load
+   * measurements); `0` keeps the cache. Every build.
+   */
+  readonly nocache?: boolean;
 }
 
 const RENDERERS: readonly RendererPreference[] = ["auto", "webgpu", "webgl2"];
@@ -83,6 +89,7 @@ export function parseUrlOptions(
     profile?: boolean | "marks";
     luminanceGuard?: boolean;
     frozen?: number;
+    nocache?: boolean;
   } = {};
 
   const renderer = params.get("renderer");
@@ -177,6 +184,12 @@ export function parseUrlOptions(
     } else {
       warnInvalid("frozen", frozen, "expected seconds of render time >= 0");
     }
+  }
+
+  const nocache = params.get("nocache");
+  if (nocache !== null) {
+    if (nocache === "1" || nocache === "0") result.nocache = nocache === "1";
+    else warnInvalid("nocache", nocache, "expected 1 or 0");
   }
 
   return result;

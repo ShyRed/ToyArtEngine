@@ -3,10 +3,17 @@ import type { EntityId, Simulation } from "@toyart/core";
 import { fireAnimatorTrigger, setAnimatorParam } from "../animator/animator_api.ts";
 import { animatorSimulation } from "../animator/animator_test_support.ts";
 import { registerBuiltInAnimation } from "../animator/graph_library.ts";
-import { FACE_HOLD_S, type ToyFigureFaceExpression } from "./face_expression.ts";
+import {
+  FACE_HOLD_S,
+  loadFaceExpressionSystem,
+  type ToyFigureFaceExpression,
+} from "./face_expression.ts";
 import { TOY_FIGURE_GRAPH_ID } from "./toy_figure_graph.ts";
 import { TOY_FIGURE_GRAPH, toyFigureMeshMeta } from "./toy_figure_graph_document.ts";
 import { TOY_FIGURE_MESH_ID } from "./toy_figure_rig.ts";
+
+// The System's body loads lazily (M21 §2.3); these tests count Ticks from the first one.
+await loadFaceExpressionSystem();
 
 /** A Simulation with the built-in Toy Figure graph and one figure on it. */
 function figureSimulation(

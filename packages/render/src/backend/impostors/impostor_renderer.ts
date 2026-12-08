@@ -3,7 +3,8 @@
  * drawn (one species per Frame), re-bakes every species when the key light has turned more than
  * 15° (`impostorsNeedRebake`), and each Frame moves the instances beyond `impostorDistanceM ×
  * drawDistanceScale` from their meshes to their species' card batch, both drawing over the
- * `IMPOSTOR_FADE_M` band (`impostorFade`).
+ * `IMPOSTOR_FADE_M` band (`impostorFade`). The Level warm-up bakes every species whose meshes
+ * are drawn at once (`bakePending`, M21 §9.1 step 2), inside its recompile-guard exemption.
  *
  * - Implementation note (N): an instance is an Entity with an Impostor Recipe (its drawn meshes
  *   swap as one). Over the fade band the cards dither in while the mesh stays whole, and the mesh
@@ -26,6 +27,7 @@ import { impostorsNeedRebake } from "../../impostors/impostor_rebake.ts";
 import type { QualitySettings } from "../../quality.ts";
 import type { Any } from "../grass/grass_material.ts";
 import { atlasBytes, createImpostorAtlas } from "./impostor_atlas.ts";
+import { nextImpostorToBake } from "./impostor_bake_queue.ts";
 import { bakeImpostor } from "./impostor_baker.ts";
 import { ImpostorBatches } from "./impostor_batches.ts";
 import { ImpostorOwners } from "./impostor_owners.ts";
@@ -130,27 +132,31 @@ export class ImpostorRenderer {
     this.#species.clear();
   }
 
-  /** Bakes the first species that has meshes and is not baked yet (at most one per Frame). */
-  #bakeOne(): void {
-    for (const owner of this.#owners.list) {
-      let species = this.#species.get(owner.species);
-      if (species === undefined) {
-        species = {
-          key: owner.species,
-          atlas: null,
-          viewSize: 0,
-          offset: { x: 0, y: 0, z: 0 },
-          radius: 0,
-          baked: false,
-        };
-        this.#species.set(owner.species, species);
-        this.stats.species = this.#species.size;
-      }
-      if (species.baked || owner.meshes.length === 0) continue;
-      this.#bake(species, owner.meshes, owner.entity.transform.position);
-      return;
-    }
+  /**
+   * The Level warm-up (M21 §9.1 step 2): finds the owners' meshes and bakes every species whose
+   * meshes are drawn and not baked yet, lit by the current key light. Returns the species baked.
+   */
+  bakePending(): number {
+    if (this.#owners.list.length === 0) return 0;
+    this.#owners.findMeshes(this.#scene);
+    this.#checkKeyLight();
+    let baked = 0;
+    while (this.#bakeOne()) baked++;
+    return baked;
   }
+
+  /** Bakes the first species that has meshes and is not baked yet; false when none is left. */
+  #bakeOne(): boolean {
+    const next = nextImpostorToBake(this.#owners.list, this.#species, this.#createSpecies);
+    if (next === null) return false;
+    this.#bake(next.species, next.owner.meshes, next.owner.entity.transform.position);
+    return true;
+  }
+
+  readonly #createSpecies = (key: string): Species => {
+    this.stats.species = this.#species.size + 1;
+    return { key, atlas: null, viewSize: 0, offset: { x: 0, y: 0, z: 0 }, radius: 0, baked: false };
+  };
 
   #bake(species: Species, meshes: readonly Any[], at: { x: number; y: number; z: number }): void {
     const started = performance.now();

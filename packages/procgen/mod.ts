@@ -163,6 +163,11 @@ export {
   GENERATION_CACHE_MAX_BYTES,
   openGenerationCache,
 } from "./src/cache/generation_cache.ts";
+export type { GenerationCacheOpener, SessionGenerationCache } from "./src/cache/session_cache.ts";
+export {
+  createSessionGenerationCache,
+  sessionGenerationCacheOf,
+} from "./src/cache/session_cache.ts";
 export type {
   FigureBone,
   FigurePartSlot,

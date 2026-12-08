@@ -44,7 +44,7 @@ export const engineErrorTemplates = {
     what: (p) => `?${p.option}=${p.value} is ignored: ${p.reason}.`,
     why: () => "URL options are parsed strictly; an invalid value is ignored with this warning.",
     fix: () =>
-      "Valid values: ?renderer=auto|webgpu|webgl2, ?seed=<uint32>, ?log=<category>:<level>,*:<level>, ?debug=1|0, ?automation=1, ?quality=auto|low|medium|high|ultra, ?style=<presetId> or <presetId>:<weight>,<presetId>:<weight>, ?profile=1|marks|0, ?luminanceGuard=1|0, ?frozen=<seconds>.",
+      "Valid values: ?renderer=auto|webgpu|webgl2, ?seed=<uint32>, ?log=<category>:<level>,*:<level>, ?debug=1|0, ?automation=1, ?quality=auto|low|medium|high|ultra, ?style=<presetId> or <presetId>:<weight>,<presetId>:<weight>, ?profile=1|marks|0, ?luminanceGuard=1|0, ?frozen=<seconds>, ?nocache=1|0.",
   }),
   unknownEntity: errorTemplate<{ method: string; entity: number }>()({
     code: "TAE9005",

@@ -30,7 +30,7 @@ import { ToyFigure } from "./figures/toy_figure_component.ts";
 import { ToyFigureModelsResource } from "./figures/toy_figure_models.ts";
 import {
   installToyFigureHooks,
-  registerToyFigureAnimation,
+  reserveToyFigureAnimation,
   toyFigureMotionSystem,
   toyFiguresSystem,
 } from "./figures/toy_figure_system.ts";
@@ -264,7 +264,7 @@ export function createEnginePlugin(
       const removeLint = installAnimatorLint(world);
       // M21 §12.1: Characters part the grass.
       const removeGrassBenders = installDefaultGrassBenders(world);
-      registerToyFigureAnimation(world);
+      reserveToyFigureAnimation(world);
       const removeFigureHooks = installToyFigureHooks(world);
       const content = installLevelWiring(world);
       // M11 §12.2: Project Recipes follow manifest changes.

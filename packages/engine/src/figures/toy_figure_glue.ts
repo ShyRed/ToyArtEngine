@@ -1,8 +1,12 @@
 /**
  * The Toy Figure glue (M21 contract §15.2), loaded through `import()` by `toy_figure_system.ts`:
  * one figure = the `toyFigure@1` Generator in the Generation Pool at the requested detail (cached
- * under `figure`), the shared clips retargeted onto its hips height, and its face atlas painted
+ * under `figure` in the World's session Generation Cache), the shared clips retargeted onto its hips height, and its face atlas painted
  * once per face style and cell size (cached under `bake`), stored in `toyFigureModels` for render.
+ *
+ * The first request of a World also registers the built-in graph `anim.toy-figure` over the mesh
+ * meta `mesh.toy-figure` (reserved by the engine Plugin) and loads the Face Decal System's body,
+ * so neither is in the eager bundle (M21 §2.3).
  *
  * A request for an Entity supersedes an earlier one still running (a Quality switch while
  * generating): only the newest result is stored.
@@ -13,12 +17,20 @@
  */
 
 import { type EntityId, getLogger, isToyArtError, type World } from "@toyart/core";
-import { retargetClip, TOY_FIGURE_CLIPS } from "@toyart/animation";
+import {
+  loadFaceExpressionSystem,
+  registerBuiltInAnimation,
+  retargetClip,
+  TOY_FIGURE_CLIPS,
+  TOY_FIGURE_GRAPH,
+  TOY_FIGURE_MESH_ID,
+  toyFigureMeshMeta,
+} from "@toyart/animation";
 import {
   type GeneratedFigure,
   type GenerationCache,
   generationPoolOf,
-  openGenerationCache,
+  sessionGenerationCacheOf,
   type ToyFigureSpec,
 } from "@toyart/procgen";
 import {
@@ -38,11 +50,12 @@ import { toyFigureModelsOf } from "./toy_figure_models.ts";
 
 const log = getLogger("engine");
 
-/** Per World: the cache and the newest request per Entity. */
+/** Per World: the newest request per Entity. */
 interface GlueState {
-  cache: Promise<GenerationCache> | null;
   readonly latest: Map<EntityId, number>;
   next: number;
+  /** `anim.toy-figure` is registered on this World. */
+  animationRegistered: boolean;
 }
 
 const states = new WeakMap<World, GlueState>();
@@ -50,7 +63,7 @@ const states = new WeakMap<World, GlueState>();
 function stateOf(world: World): GlueState {
   let state = states.get(world);
   if (state === undefined) {
-    state = { cache: null, latest: new Map(), next: 0 };
+    state = { latest: new Map(), next: 0, animationRegistered: false };
     states.set(world, state);
   }
   return state;
@@ -77,6 +90,11 @@ export async function generateToyFigure(
   const component = world.get(entity)?.toyFigure;
   if (component === undefined) return;
   const state = stateOf(world);
+  if (!state.animationRegistered) {
+    state.animationRegistered = true;
+    registerToyFigureAnimation(world);
+    void loadFaceExpressionSystem();
+  }
   const request = ++state.next;
   state.latest.set(entity, request);
   const models = toyFigureModelsOf(world);
@@ -85,7 +103,8 @@ export async function generateToyFigure(
   try {
     const spec = figureSpecOf(component, detail);
     const seed = component.seed;
-    const cache = await (state.cache ??= openGenerationCache());
+    // The session cache: the engine version and `game.generation.cache` (M21 §11.3).
+    const cache = sessionGenerationCacheOf(world);
     const figure = await figureOf(world, cache, spec, seed);
     const faceAtlas = await faceAtlasOf(cache, spec);
     if (state.latest.get(entity) !== request || world.get(entity)?.toyFigure === undefined) return;
@@ -105,6 +124,13 @@ export async function generateToyFigure(
   } finally {
     models.finished();
   }
+}
+
+/** Registers `anim.toy-figure` over `mesh.toy-figure` (once per World, on the first request). */
+export function registerToyFigureAnimation(world: World): void {
+  registerBuiltInAnimation(world, [TOY_FIGURE_GRAPH], {
+    [TOY_FIGURE_MESH_ID]: toyFigureMeshMeta(),
+  });
 }
 
 /** The figure from the cache, or from the Generation Pool (then cached). */
