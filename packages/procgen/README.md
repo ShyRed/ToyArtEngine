@@ -194,8 +194,10 @@ points with per-instance variation, and later steps can `avoid` earlier steps' i
 - **Generation Cache.** `openGenerationCache(options?)` opens the IndexedDB database
   `toyart-generation` (stores `bake`, `impostor`, `figure` plus an `entries` metadata store for the
   LRU), capped at `GENERATION_CACHE_MAX_BYTES` (96 MiB); any failure turns it into a no-op for the
-  session (`stats.failures`). `createNoopGenerationCache()` for tests and `?nocache=1`. Loaded
-  lazily with the first generation job; never used by a Generator (Generators stay DOM-free).
+  session (`stats.failures`). `createNoopGenerationCache()` and `createMemoryGenerationCache()`
+  for tests. `sessionGenerationCacheOf(world)` is the one cache a Game session shares (bakes,
+  figures, Impostors) with `enabled` (`game.generation.cache`, `?nocache=1`) and `engineVersion`.
+  Loaded lazily with the first lookup; never used by a Generator (Generators stay DOM-free).
 - **Toy Figures (PROC-35).** Types `ToyFigureSpec`, `ToyFigureArchetype` (`TOY_FIGURE_ARCHETYPES`),
   `GeneratedFigure`, `FigureBone`, `FigurePartSlot`; `TOY_RIG_BONES` (14 bones, parent first),
   `FIGURE_PARTS` (four per slot), `FACE_EXPRESSIONS` and the face atlas layout

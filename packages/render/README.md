@@ -397,7 +397,9 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   `pipelineBudget` after warm-up is TAE2023.
 - **Texture Bakes** (`renderer.bakes`, `TextureBakes`: `stats`, `whenIdle()`): one fixed TSL
   graph per Bake Recipe renders a mipmapped RGBA8 `DataTexture` of `textureBakeSize`, cached in the
-  Generation Cache (`?nocache=1` bypasses it); identical specs share one texture; a Level over
+  World's session Generation Cache (`sessionGenerationCacheOf`; `?nocache=1` and
+  `game.generation.cache = false` bypass it); a family whose bake strengths are 0 bakes nothing;
+  identical specs share one texture; a Level over
   `textureBakeGpuBytes` halves its largest bakes (TAE2024); a failed bake keeps the neutral one
   (TAE2022). Every toy material samples exactly one bake (triplanar in metres) and, in the
   `generated` kind, the `toyDetail` vertex attribute (Mesh Detail AO, curvature, wear).
@@ -408,10 +410,10 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   reference). Open World Chunks get implicit fields from the terrain's `grass` weight. An invalid
   density grid is TAE2025. The density helpers are re-exported from `@toyart/procgen`.
 - **Impostors** (`renderer.impostors`, `RenderImpostors`, `ImpostorStats`): Entities whose Recipe
-  sets `impostor: true` get an 8 × 8 hemi-octahedral atlas per species (baked on the GPU after
-  the species first draws, re-baked when the key light turns more than 15°) and switch to one
-  instanced card draw per species and 64 m cell beyond `impostorDistanceM`, dithered over
-  `IMPOSTOR_FADE_M`.
+  sets `impostor: true` get an 8 × 8 hemi-octahedral atlas per species (from the Generation Cache,
+  or baked on the GPU after the species first draws and then stored; re-baked when the key light
+  turns more than 15°) and switch to one instanced card draw per species and 64 m cell beyond
+  `impostorDistanceM`, card and mesh dithered complementarily over `IMPOSTOR_FADE_M`.
 - **Toy Figures.** The engine fills the Resource `toyFigureModels` (`ToyFigureModelSource`,
   `TOY_FIGURE_MODELS_RESOURCE`); a model slot whose asset is `mesh.toy-figure`
   (`TOY_FIGURE_MESH_ASSET`) draws it as a `SkinnedMesh` with skinned hulls and a Face Decal on a

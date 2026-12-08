@@ -254,7 +254,7 @@ four floats per vertex in `MeshData.detail`, `[ao, curvature, wear, 0]`.
   (`materials[family].wear`).
 
 A Game's own mesh Generator gets the same by ending with `finishMesh(parts, sockets, { seed })`, or
-by calling `computeMeshDetail(mesh, options)` on a `GeneratedMesh`. Options (`rays` 24, `grid` 32,
+by calling `computeMeshDetail(mesh, options)` on a `GeneratedMesh`. Options (`rays` 16, `grid` 32,
 `reach` 0.35, `wearThreshold`, `seed`) are TUNED defaults. Since M21 `shade` holds only the vertical
 gradient; the M11 vertex AO (`applyVertexAo`) is gone. Mesh Generators `toyPrimitive`, `kitPiece`,
 `building`, `plant` and `rock` are version 2 for this; Recipes that pinned version 1 were moved to 2.
@@ -266,7 +266,7 @@ Cutouts carry none.
 
 ## The Generation Cache
 
-Texture Bakes, Toy Figure meshes and Face Decal atlases are cached best effort in the IndexedDB
+Texture Bakes, Toy Figure meshes, Face Decal atlases and Impostor atlases are cached best effort in the IndexedDB
 database `toyart-generation` (one store per namespace `bake`, `impostor`, `figure`; ADR 0126).
 Keys hash the recipe or Generator id and version, the params, seed, size and backend kind, so a
 change of any of them misses. The cache holds at most `GENERATION_CACHE_MAX_BYTES` (96 MiB) and
@@ -275,11 +275,13 @@ evicts the least recently used entries.
 - It is an accelerator only: a quota error, a blocked open, private browsing or a corrupt entry
   turns it into a no-op for the session (`stats.failures`), and the load generates as usual.
   Nothing critical is ever stored.
-- `?nocache=1` gives the Texture Bakes a no-op cache (cold load measurements); Toy Figures and
-  their face atlases still read and fill it. `game.generation.cache = false` is not wired yet.
+- One session cache per Game serves all of them. `game.generation.cache = false` turns it off for
+  the rest of the session (no lookup, no store), and `?nocache=1` starts the session with it off
+  (cold load measurements). Keys carry the engine's major.minor version.
 - Code that needs its own cache calls `openGenerationCache({ maxBytes })`; tests use
   `createNoopGenerationCache()` or the in-memory store.
-- Impostor atlases are not cached yet: they are baked on the GPU after their species first draws.
+- An Impostor species asks the cache first; after a miss its GPU bake is read back and stored, so
+  the next load uploads the atlas instead of baking it.
 
 ## Grass Fields
 
@@ -367,12 +369,14 @@ Impostor **species** with a top-level `"impostor": true` (an optional field; Rec
 
 - **Baking.** After a species' meshes first draw, the renderer bakes them through the toy material
   (current Mood, no outline) from 8 × 8 hemi-octahedral directions into an atlas of
-  `impostorViewSize` px cells, one species per Frame. Atlases re-bake when the Mood's key light
+  `impostorViewSize` px cells, or uploads the atlas from the Generation Cache. The Level warm-up
+  does this for every drawn species; species that appear later bake one per Frame. Atlases re-bake when the Mood's key light
   turns by more than 15°, because the shading is baked in.
 - **Switching.** An Entity with an Impostor Recipe beyond `impostorDistanceM` × the draw distance
   scale moves from its meshes to its species' card batch (one instanced draw per species and 64 m
   cell). Over the last `IMPOSTOR_FADE_M` (4 m) the card dithers in with a screen-door pattern while
-  the mesh stays whole, then the mesh hides. No transparency, no sorting, no pop.
+  the mesh dithers out with the complementary pattern (outline hulls stay whole), then the mesh
+  hides. No transparency, no sorting, no pop.
 - `game.renderer.impostors.stats` reports species, card instances, atlas bytes and bake time.
 
 The shipped Recipes with `impostor: true` are `tree.layered-oak`, `tree.layered-birch`,
@@ -471,7 +475,8 @@ Every distinct node graph is a render pipeline, and compiling one mid-play is a 
 **Pipeline Warm-up** (REN-41) runs behind the loading Screen after a Level's content is applied:
 
 1. **Baking** ("Painting the toys…"): Generators and Toy Figures (`generation.whenIdle()`), then
-   Texture Bakes and Impostor atlases.
+   Texture Bakes and the Impostor atlases' cache lookups; the atlases the cache missed bake at the
+   start of the next phase.
 2. **Warming up** ("Getting ready…"): the shadow mode for the Level's camera rig, the environment
    map, `compileAsync` of the scene pass, then `WARM_UP_FRAMES` (3) hidden Frames with culling off
    through the real shadow passes and post graph, which compiles what `compileAsync` does not
@@ -482,9 +487,11 @@ created since; both show in `__toyart.perf()`. A count above the Quality's `pipe
 warm-up logs [TAE2023](errors.md#tae2023). Keep the count low by varying content through data:
 colours, bakes, grass density, Moods and expressions are uniforms and textures, never new graphs.
 
-`__toyart.generation.loadReport()` is meant to report the per-Level timing of meshes, bakes,
-figures, Impostors and warm-up with the cache hits (PERF-14); the report is not recorded yet and
-the call answers `null`. Budgets and their checks are in
+For Level loads after `start()` the loading Screen shows the phase under its progress bar.
+`__toyart.generation.loadReport()` (dev and automation builds) returns the last Level load's
+report: `meshesMs`, `bakesMs`, `figuresMs`, `impostorsMs`, `warmUpMs`, `totalMs`,
+`firstPlayableMs`, the cache hits and misses, and `cache` (`"cold"`, `"warm"` when at least 80 %
+of lookups hit, or `"off"`) (PERF-14). Budgets and their checks are in
 [performance.md](performance.md#look-targets-m21).
 
 ## Render Time and frozen captures
