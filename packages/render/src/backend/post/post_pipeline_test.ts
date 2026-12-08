@@ -174,7 +174,7 @@ Deno.test("post graph: stage order tone map → encode → FXAA → grade → vi
     const floor = depthOf(output, "select");
     const grain = depthOf(output, "hash");
     const gradeStart = depthOf(output, "sRGBTransferEOTF");
-    const fxaa = depthOf(output, "fxaa");
+    const fxaa = depthOf(output, /^(fxaa|smaa)$/); // medium on WebGL2: SMAA (M21 §7)
     const encode = depthOf(output, "renderOutput");
     const toneMap = depthOf(output, "neutralToneMapping");
     const dof = depthOf(output, "gaussianBlur");
@@ -201,9 +201,44 @@ Deno.test("post graph: high has the edge pass (with ink and weight uniforms), me
 Deno.test("post graph: WebGL2 medium uses SMAA instead of MSAA (M21 §7)", () => {
   const { recording, output, pipeline } = build("medium", "webgl2");
   assertEquals(recording.passes[0].options, { samples: 0 });
-  // Seed: the SMAA stage renders through the FXAA addon until stream I builds SMAANode.
-  assert(opsOf(output).has("fxaa"));
+  const ops = opsOf(output);
+  assert(ops.has("smaa") && !ops.has("fxaa"), "SMAANode, not FXAA");
   assertEquals(pipeline.effects.antialias, "smaa");
+  // SMAA sits where FXAA sat: after the encode, before the grade.
+  assert(depthOf(output, "sRGBTransferEOTF") < depthOf(output, "smaa"));
+  assert(depthOf(output, "smaa") < depthOf(output, "renderOutput"));
+});
+
+Deno.test("post graph: the SMAA node is disposed with its graph; MSAA and low graphs have none", () => {
+  const recording = recordingThree();
+  let disposed = 0;
+  const addons = {
+    ...recording.addons,
+    smaa: (input: unknown) => {
+      const node = recording.addons.smaa(input as never) as unknown as Record<string, unknown>;
+      node.dispose = () => disposed++;
+      return node as unknown as ReturnType<typeof recording.addons.smaa>;
+    },
+  };
+  const pipeline = new PostPipeline({
+    three: recording.three,
+    addons,
+    renderer: { setRenderTarget() {} } as unknown as WebGPURenderer,
+    scene: {} as Scene,
+    camera: {},
+    level: "medium",
+    backend: "webgl2",
+    uniforms: createPostUniforms(recording.three),
+    tickTime: 0,
+    floorOutput: 0,
+    edgeInk: (input) => input.color,
+  });
+  pipeline.dispose();
+  assertEquals(disposed, 1);
+  for (const level of QUALITY_LEVELS) {
+    assert(!opsOf(build(level, "webgpu").output).has("smaa"), `${level} on WebGPU`);
+  }
+  assert(!opsOf(build("low", "webgl2").output).has("smaa"), "low keeps FXAA");
 });
 
 Deno.test("post graph: ultra builds like high with MSAA (M21 §3.2)", () => {

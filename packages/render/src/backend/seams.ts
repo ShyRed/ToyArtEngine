@@ -87,6 +87,12 @@ export interface RenderCountersApi {
   readonly programs: number;
   readonly nodeBuilds: number;
   readonly pipelinesCreated: number;
+  /** Since M21 (§9.2): render pipelines (WebGPU) or programs (WebGL2) alive now. */
+  readonly pipelines: number;
+  /** Since M21 (§9.2): pipelines created outside the exemption windows since the last warm-up. */
+  readonly pipelinesSinceWarmUp: number;
+  /** Since M21 (§9.2): a warm-up finished (`pipelinesSinceWarmUp` starts over). */
+  markWarmedUp(): void;
   /** Opens the recompile-guard exemption (§8.6) for a Quality switch, a projection change, a
    *  prewarm or a capture warm-up; nested calls are counted. */
   beginQualitySwitch(): void;

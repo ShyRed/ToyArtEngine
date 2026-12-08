@@ -58,6 +58,12 @@ export interface DrawnSlot {
   footprintZ: number;
   /** Cached ground height under the Entity for its blob shadow; NaN until known. */
   groundY: number;
+  /** Since M21 (§8.2): the interpolated feel pose scale (blob size and squash). */
+  feelX: number;
+  feelY: number;
+  feelZ: number;
+  /** Since M21 (§8.2): the drawn Entity (its `contactShadow` and `rigidBody` are read by name). */
+  readonly entity: Entity;
 }
 
 /** Derived render state of one drawn Entity. */

@@ -217,6 +217,9 @@ export function createModelSlot(
     footprintX: 0,
     footprintZ: 0,
     groundY: Number.NaN,
+    feelX: 1,
+    feelY: 1,
+    feelZ: 1,
   };
   return slot;
 }

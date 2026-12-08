@@ -76,6 +76,9 @@ import {
   type DynamicResolutionState,
 } from "./quality/dynamic_resolution.ts";
 import { RenderClock } from "./render_time.ts";
+import { ShadowModeControl } from "./shadows/shadow_mode_control.ts";
+import { createLevelWarmUpHost } from "./quality/level_warm_up_host.ts";
+import { type LevelWarmUpHost, runLevelWarmUp } from "./quality/warm_up.ts";
 import {
   applyVisualMembersQuality,
   createVisualMembers,
@@ -127,6 +130,10 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly #clock: RenderClock;
   /** Since M21: environment, bakes, grass and Impostors (`visual_members.ts`). */
   readonly #visual: VisualMembers;
+  /** Since M21 (§8.1): the key light's shadow mode (start, Quality switch, Level warm-up). */
+  readonly #shadows: ShadowModeControl;
+  /** Since M21 (§9.1): the Level warm-up's steps on this backend. */
+  readonly #levelWarmUp: LevelWarmUpHost;
   /** `objectOf` as a stored function (no closure per Frame). */
   readonly #objectOfId = (id: EntityId): unknown => this.objectOf(id);
   /** The camera of the last drawn Frame (projectEntity / projectPoint, M05 §7.1). */
@@ -219,6 +226,15 @@ export class BrowserRenderBackend implements RenderBackend {
       activeCamera: () => this.editor.activeCamera(),
     });
     this.#stats = new FrameStats(options.stats);
+    this.#shadows = new ShadowModeControl({
+      three,
+      world,
+      lighting: parts.lighting,
+      backend,
+      csm: addons.csm ?? null,
+      rig: () => parts.cameraRig.rigName,
+    });
+    this.#shadows.apply(this.settings); // M21 §8.1: at start
 
     const floorOutput = createToyFloorOutput(toyThree(three));
     const edgeInk = createEdgeInkStage(three.TSL as unknown as PostTsl);
@@ -237,6 +253,18 @@ export class BrowserRenderBackend implements RenderBackend {
         edgeInk,
       });
     this.pipeline = buildPipeline(level);
+    this.#levelWarmUp = createLevelWarmUpHost({
+      three,
+      renderer,
+      world,
+      scene: parts.scene,
+      counters: parts.counters,
+      visual: this.#visual,
+      shadows: this.#shadows,
+      pipeline: () => this.pipeline,
+      settings: () => this.settings,
+      level: () => this.#quality.level,
+    });
     this.editor = new EditorSeams(three, world, parts, buildPipeline, () => this.#settle.begin());
     this.picking = new EditorPicking(three, world, this.editor, this.#projection);
     this.thumbnails = new ThumbnailRenderer(
@@ -486,7 +514,10 @@ export class BrowserRenderBackend implements RenderBackend {
 
   async prewarm(): Promise<void> {
     // Since M11: generated material variants compile with the Level (generated_warm_up.ts).
-    await this.generated.prewarm(() => this.#quality.prewarm());
+    // Since M21 (§9.1): the Level warm-up (shadow mode, environment, compile, hidden Frames).
+    await this.generated.prewarm(async () => {
+      await runLevelWarmUp(this.#levelWarmUp);
+    });
   }
 
   capturePixels(options: CaptureOptions = {}): Promise<CapturedPixels> {
@@ -717,6 +748,7 @@ export class BrowserRenderBackend implements RenderBackend {
     this.settings = settings;
     this.#renderer.shadowMap.enabled = settings.shadowMapSize > 0;
     parts.lighting.applyQuality(settings);
+    this.#shadows.apply(settings); // M21 §8.1: cascades and filter of the new level
     parts.sync.applyQuality(settings);
     parts.particles.setCapacity(settings.particleCapacity, settings.particleMultiplier);
     parts.particles.setScatterDensity(settings.scatterDensity);

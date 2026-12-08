@@ -197,11 +197,17 @@ export class PostPipeline implements PostPipelineApi {
 
     // Stages 5–11.
     const encoded = buildToneMapAndEncode(tsl, three, color);
-    const antialiased = stages.antialias === "fxaa"
-      ? buildFxaaStage(addons, this.#ownTexture(tsl.convertToTexture(encoded), encoded))
-      : stages.antialias === "smaa"
-      ? buildSmaaStage(addons, this.#ownTexture(tsl.convertToTexture(encoded), encoded))
-      : encoded;
+    let antialiased = encoded;
+    if (stages.antialias === "fxaa") {
+      antialiased = buildFxaaStage(
+        addons,
+        this.#ownTexture(tsl.convertToTexture(encoded), encoded),
+      );
+    } else if (stages.antialias === "smaa") {
+      const smaa = buildSmaaStage(addons, this.#ownTexture(tsl.convertToTexture(encoded), encoded));
+      antialiased = smaa.color;
+      this.#disposables.push(...smaa.disposables);
+    }
     const output = buildGradeStage(tsl, antialiased, uniforms, options.tickTime);
 
     this.#pipeline = new three.RenderPipeline(options.renderer, output);

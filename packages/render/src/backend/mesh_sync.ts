@@ -65,6 +65,9 @@ export function createMeshSlot(ctx: MeshSyncContext, entity: MeshEntity, index: 
     footprintX: mesh.size.x,
     footprintZ: mesh.size.z,
     groundY: Number.NaN,
+    feelX: 1,
+    feelY: 1,
+    feelZ: 1,
   };
 }
 

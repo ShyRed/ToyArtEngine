@@ -632,6 +632,11 @@ at `low` stands). `renderer.effects.antialias` reports the effective mode.
 - Implementation note (Seed): until stream I builds the `SMAANode` stage, `smaa_stage.ts`
   renders SMAA through the FXAA stage, so `renderer.effects.antialias` already reports `"smaa"`
   where §3.2 picks it.
+- Implementation note (I): `smaa_stage.ts` builds `SMAANode` (`addons.smaa`); three creates the
+  area and search textures per `SMAANode`, so they live once per graph (rebuilt only on a Quality
+  switch), not once per renderer. Confirmed compiling and rendering on WebGPU
+  (`smaa_stage_gpu_test.ts` forces the WebGL2 graph on a WebGPU device); the forced-WebGL2 Frame
+  is the `render_nodes.e2e.ts` check.
 
 ---
 
@@ -653,6 +658,15 @@ at `low` stands). `renderer.effects.antialias` reports the effective mode.
 The mode is applied at start, on a Quality switch and on a Level load whose camera rig class
 differs (inside the warm-up exemption, §9); never mid-play. Bias defaults: `normalBias` 0.6 texel
 world size, `bias` −0.0002 (TUNED for bevelled geometry); one value per cascade.
+
+- Implementation note (I): the `orbit` rig counts as a cascaded rig with `follow` and `free`.
+  Cascades are a `CSMShadowNode` subclass (`backend/shadows/cascades.ts`) with `mode: "custom"`
+  splits from `cascadeSplits`; its `fade` blend stands in for the 10 % band. Cascades follow the
+  game camera, so a View Override sees the game camera's cascades. PCSS
+  (`backend/shadows/pcss_filter.ts`) estimates blockers by comparing at two depths instead of
+  averaging raw depth (reading a comparison depth texture raw is undefined on WebGL2); same tap
+  counts. `ShadowModeControl` applies the mode; a changed mode disposes the key light's shadow
+  so three rebuilds it.
 
 ### 8.2 Blob shapes, squash and contact AO
 
@@ -682,6 +696,12 @@ export const ContactShadow: ComponentType<{
 
 - Implementation note (Seed): a field default is one value, so `contactShadow.ao` defaults to
   `true`; the renderer treats it as `false` on Entities with a dynamic body.
+- Implementation note (I): blob and contact-AO colour is `palette.shadowTint` (the shared shadow
+  tint the M03 blobs use). The render package reads `contactShadow` and `rigidBody.kind` by name,
+  without importing `@toyart/world` or `@toyart/physics`. The screen-space ray march reads the key
+  light's view direction from the post uniform `keyLightView`, written before each render;
+  occluders count within 0.15 m behind the depth (TUNED) and darken toward `aoTintNorm` at up to
+  0.65 (TUNED).
 
 ---
 
@@ -710,6 +730,12 @@ toys…") and `loading.warmingUp` ("Getting ready…").
   type live in `packages/engine/src/level_prewarm.ts` (the prewarm run calls `enter(phase)`;
   `levelPrewarm.phase` reports the running phase). The strings are `engine.loading.baking` and
   `engine.loading.warmingUp` in `packages/ui/strings/`.
+- Implementation note (I): `createLevelWarmUpRun` (engine `level_prewarm.ts`) runs steps 1–2 in
+  `baking` and `renderer.prewarm()` (steps 3–6, `backend/quality/warm_up.ts`) in `warmingUp`.
+  Toy Figures are ready when `generation.whenIdle()` resolves (they build in the Generation Pool);
+  Impostor atlases are awaited through an optional `impostors.whenIdle()` on the renderer's visual
+  members. The hidden Frames render at the drawing-buffer size instead of 64 × 64: pass nodes size
+  their targets to the drawing buffer, and a 64 × 64 Frame would resize every target twice.
 
 ### 9.2 Pipeline count and budget
 
@@ -726,6 +752,10 @@ logs **TAE2023** (warning, once per Level and Quality). `look_targets.e2e.ts` fa
 `warm_up.e2e.ts` fails when `pipelinesSinceWarmUp` grows during 10 s of scripted play on any Look
 Target (the CI proxy for "no compile hitch longer than 50 ms"; the real-GPU WebGPU frame-time check
 of §18 runs with `TOYART_E2E_WEBGPU=1` and is recorded on the milestone page).
+
+- Implementation note (I): `pipelines` counts three's live render pipeline cache (compute
+  pipelines excluded); `pipelinesSinceWarmUp` counts pipelines created after the last warm-up
+  outside the recompile-guard exemption windows (captures and Quality switches do not count).
 
 ---
 
