@@ -1,0 +1,29 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "Two or three cream toy bones lying in the sand.",
+  "extends": null,
+  "generator": "rockStack",
+  "generatorVersion": 1,
+  "name": "bones.toy",
+  "params": {
+    "count": [
+      2,
+      3
+    ],
+    "family": "clay",
+    "form": "bones",
+    "size": [
+      0.45,
+      0.6
+    ],
+    "slot": "cream"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "bones",
+    "decor",
+    "desert"
+  ]
+}

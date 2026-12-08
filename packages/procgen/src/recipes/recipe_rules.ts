@@ -40,6 +40,7 @@ const BODY_KEYS = [
   "seed",
   "params",
   "steps",
+  "impostor",
 ];
 const STEP_KEYS = ["id", "side", "generator", "generatorVersion", "params", "input", "place"];
 const INPUT_KEYS = ["points", "avoid"];
@@ -83,6 +84,9 @@ export function collectRecipeProblems(
   }
   unknownKeys(body, [...ENVELOPE_KEYS, ...BODY_KEYS], "", out);
   checkHead(body, file, out);
+  if (body.impostor !== undefined && typeof body.impostor !== "boolean") {
+    out.push({ path: "impostor", message: "expected true or false (M21: an Impostor species)" });
+  }
   // A missing key is a problem of its own (not a step Recipe), like the schema says.
   const hasGenerator = Object.hasOwn(body, "generator");
   if (!hasGenerator) {

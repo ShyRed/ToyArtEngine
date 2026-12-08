@@ -3021,7 +3021,7 @@ function checkKitPieceEdit(value: KitPieceEdit): void {
     at = "z";
     checkInt(value.z, -4096, 4095);
     at = "piece";
-    checkString(value.piece, 16);
+    checkString(value.piece, 24);
     at = "rotation";
     checkInt(value.rotation, 0, 3);
     at = "remove";

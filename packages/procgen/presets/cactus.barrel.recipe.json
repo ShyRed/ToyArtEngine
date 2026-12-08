@@ -1,0 +1,36 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A barrel cactus with a pink flower crown.",
+  "extends": null,
+  "generator": "cactus",
+  "generatorVersion": 1,
+  "name": "cactus.barrel",
+  "params": {
+    "arms": 0,
+    "bodySlot": "mint",
+    "crown": "flower",
+    "crownSlot": "bubblegum",
+    "family": "felt",
+    "form": "barrel",
+    "height": [
+      0.35,
+      0.55
+    ],
+    "radius": [
+      0.25,
+      0.35
+    ],
+    "ribDepth": 0.1,
+    "ribs": 10,
+    "spikes": 0.7
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "cactus",
+    "plant",
+    "decor",
+    "desert"
+  ]
+}

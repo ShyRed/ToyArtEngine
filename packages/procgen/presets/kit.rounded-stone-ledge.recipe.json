@@ -1,0 +1,25 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "Kit Set: a raised ledge faced with rounded stone lumps and a rolled grass lip.",
+  "extends": null,
+  "generator": "kitPiece",
+  "generatorVersion": 2,
+  "name": "kit.rounded-stone-ledge",
+  "params": {
+    "bevel": 0.06,
+    "family": "clay",
+    "height": 0.6,
+    "mainSlot": "pebble-blue-gray",
+    "piece": "roundedStoneLedge",
+    "tiling": "area",
+    "trimSlot": "felt-grass"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "kit",
+    "ledge",
+    "area"
+  ]
+}

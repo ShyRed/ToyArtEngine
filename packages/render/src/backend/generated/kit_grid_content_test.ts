@@ -35,7 +35,7 @@ const TALL_WALL: RecipeDocument = {
   doc: "Test: a wall Kit Set with a ranged height.",
   tags: ["kit", "test"],
   generator: "kitPiece",
-  generatorVersion: 1,
+  generatorVersion: 2,
   extends: null,
   seed: null,
   params: { piece: "wall", tiling: "line", height: [1, 2], thickness: 0.3 },

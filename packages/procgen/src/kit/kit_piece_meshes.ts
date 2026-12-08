@@ -13,6 +13,7 @@ import { roundedBox } from "../mesh/primitives/rounded_box.ts";
 import { applyToyShading } from "../mesh/shading.ts";
 import { SIDE_EAST, SIDE_NORTH, SIDE_SOUTH, SIDE_WEST } from "./kit_piece_kinds.ts";
 import type { KitPieceParams } from "./kit_piece_params.ts";
+import { kitLedgeParts } from "./kit_ledge_meshes.ts";
 import { kitSlab } from "./kit_slab.ts";
 import { fenceMesh, KIT_SEGMENTS, openingWallMesh, wallMesh } from "./kit_wall_meshes.ts";
 
@@ -45,6 +46,10 @@ function pieceParts(p: KitPieceParams, random: SeededRandom): MeshData[] {
       return stairParts(p);
     case "roof":
       return [roofMesh(p)];
+    case "scallopedLedge":
+    case "roundedStoneLedge":
+      // One part in the piece's family: the felt lips are left out (kitPiece@2 keeps them).
+      return kitLedgeParts(p, random).filter((part) => part.family === p.family);
   }
 }
 

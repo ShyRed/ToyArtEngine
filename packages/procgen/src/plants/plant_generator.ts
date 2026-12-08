@@ -1,16 +1,23 @@
 /**
- * Generator `plant@1` (PROC-08; M11 contract §8): trees, bushes, flowers and grass tufts with toy
- * proportions: thick trunks, round canopies.
+ * Generator `plant@2` (PROC-08, PROC-36; M11 contract §8, M21 contract §14.1): trees, bushes,
+ * flowers and grass tufts with toy proportions (thick trunks, round canopies), plus the M21 forms
+ * `layeredTree`, `fanPalm` and `fern` and flower clusters.
+ *
+ * - Implementation note (N): the Generator registry holds one version per name, so `plant@2` is a
+ *   superset of `plant@1`: the `plant@1` forms with `scallops: 0` and `clusterCount: 1` (the
+ *   defaults) produce the `plant@1` output unchanged, and Recipes move to `generatorVersion: 2`.
  *
  * @module
  */
 
-import { field, SeededRandom } from "@toyart/core";
+import { deriveSeed, field, SeededRandom } from "@toyart/core";
 import { defineGenerator } from "../generator.ts";
 import type { GeneratedMesh, MeshData } from "../mesh/mesh_data.ts";
-import { generatedMesh } from "../mesh/mesh_ops.ts";
+import { generatedMesh, transformMesh } from "../mesh/mesh_ops.ts";
 import { applyToyShading } from "../mesh/shading.ts";
+import { NATURE_BAKES, natureMesh } from "../nature/nature_mesh.ts";
 import { flowerParts, tuftPart } from "./small_plants.ts";
+import { fanPalmParts, fernParts, layeredTreeParts } from "./plant_forms.ts";
 import {
   branch,
   branchTip,
@@ -18,6 +25,7 @@ import {
   coneLayer,
   partSeed,
   PLANT_FAMILIES,
+  PLANT_FORMS,
   type PlantParams,
   trunk,
   withSway,
@@ -27,12 +35,19 @@ import {
 export const MIN_TRUNK_SHARE = 0.06;
 
 /**
- * `plant@1`. Params (default, range): `form` tree/bush/flower/tuft (tree), `height` m 0.1..8 (3),
+ * `plant@2`. Params (default, range): `form` tree/bush/flower/tuft/layeredTree/fanPalm/fern
+ * (tree), `height` m 0.1..8 (3),
  * `trunkRadius` m 0.01..0.6 (0.2; trees use at least 6 % of the height), `branchLevels` 0..3 (1),
  * `branchAngle` deg 0..80 (35), `canopyShape` round/cone/puff (round), `canopyCount` 1..8 (3),
  * `canopyRadius` m 0.05..2.5 (1), `canopyNoise` 0..0.3 (0.06), `trunkSlot` (wood; a flower's
  * center), `canopySlot` (canopy; a flower's stem and leaves), `accentSlot` (canopy-light; petals
- * and highlight canopies).
+ * and highlight canopies), `scallops` 0..12 (0; rim lobes of layered-tree and bush clumps),
+ * `clusterCount` 1..7 (1; flowers of a `flower` cluster).
+ *
+ * The M21 forms: `layeredTree` stacks `canopyCount` (2..5) shrinking leaf clumps on a trunk;
+ * `fanPalm` puts `canopyCount + 3` drooping fronds on a ringed, leaning trunk; `fern` raises
+ * `canopyCount + 4` serrated fronds from the ground. Their leaves bake `paintedStrokes`, their
+ * wood `grain` (`MeshData.bake`); the `plant@1` forms keep the family bakes of the style.
  *
  * Trunks and branches are `wood` (sway 0 at the base rising to 0.3 at branch tips); canopies are
  * `felt` (sway 0.4..1 by height). A tuft is 3–7 tapered `felt` blades, sway 0 at the root and 1 at
@@ -44,11 +59,12 @@ export const MIN_TRUNK_SHARE = 0.06;
  */
 export const plant = defineGenerator({
   name: "plant",
-  version: 1,
-  doc: "Trees, bushes, flowers and grass tufts with thick trunks and round felt canopies.",
+  version: 2,
+  doc:
+    "Trees, bushes, flowers, grass tufts, layered trees, fan palms and ferns with thick trunks and felt leaves.",
   output: "mesh",
   params: {
-    form: field.enum(["tree", "bush", "flower", "tuft"], { default: "tree", doc: "Plant form." }),
+    form: field.enum(PLANT_FORMS, { default: "tree", doc: "Plant form." }),
     height: field.number({ default: 3, min: 0.1, max: 8, unit: "m", doc: "Total height." }),
     trunkRadius: field.number({
       default: 0.2,
@@ -75,22 +91,72 @@ export const plant = defineGenerator({
       default: "canopy-light",
       doc: "Palette Slot of petals, highlights.",
     }),
+    scallops: field.integer({
+      default: 0,
+      min: 0,
+      max: 12,
+      doc: "Rim lobes of leaf clumps (layeredTree, bush); 0 = smooth.",
+    }),
+    clusterCount: field.integer({
+      default: 1,
+      min: 1,
+      max: 7,
+      doc: "Flowers of a flower cluster.",
+    }),
   },
   run(seed, params, input?: { readonly lod?: 0 | 1 | 2 }): GeneratedMesh {
     const lod = input?.lod ?? 0;
     const p: PlantParams = lod === 0 ? params as PlantParams : { ...params as PlantParams, lod };
     const random = new SeededRandom(seed);
+    switch (p.form) {
+      case "layeredTree":
+        return natureForm(layeredTreeParts(p, seed, random));
+      case "fanPalm":
+        return natureForm(fanPalmParts(p, seed, random));
+      case "fern":
+        return natureForm(fernParts(p, seed, random));
+    }
     const parts = p.form === "tree"
       ? treeParts(p, seed, random)
       : p.form === "bush"
       ? bushParts(p, seed, random)
       : p.form === "flower"
-      ? flowerParts(p, seed, random)
+      ? flowerCluster(p, seed, random)
       : [tuftPart(p, random)];
     const top = Math.max(...parts.map((part) => maxY(part)));
     return generatedMesh(parts.map((part) => applyToyShading(finishSway(part, top))));
   },
 });
+
+/** The M21 forms: leaves bake painted strokes, wood bakes grain. */
+function natureForm(parts: MeshData[]): GeneratedMesh {
+  const top = Math.max(...parts.map((part) => maxY(part)));
+  return natureMesh(
+    parts.map((part) => finishSway(part, top)),
+    (family) => family === PLANT_FAMILIES.trunk ? NATURE_BAKES.bark : NATURE_BAKES.leaves,
+  );
+}
+
+/** `clusterCount` flowers: the first at the origin, the rest on a seeded ring around it. */
+function flowerCluster(p: PlantParams, seed: number, random: SeededRandom): MeshData[] {
+  const parts = flowerParts(p, seed, random);
+  for (let i = 1; i < p.clusterCount; i++) {
+    const local = new SeededRandom(deriveSeed(seed, "cluster", i));
+    const angle = (i / (p.clusterCount - 1)) * Math.PI * 2 + local.range(-0.4, 0.4);
+    const distance = p.height * local.range(0.35, 0.6);
+    const scale = local.range(0.7, 1);
+    const yaw = local.range(0, Math.PI * 2);
+    const flower = flowerParts(p, deriveSeed(seed, "flower", i), local);
+    for (const part of flower) {
+      parts.push(transformMesh(part, {
+        scale,
+        rotationY: yaw,
+        position: { x: Math.cos(angle) * distance, y: 0, z: Math.sin(angle) * distance },
+      }));
+    }
+  }
+  return parts;
+}
 
 /** Canopy (felt) sway 0.4..1 by height; wood and blades keep their own sway. */
 function finishSway(part: MeshData, top: number): MeshData {
@@ -209,6 +275,7 @@ function bushParts(p: PlantParams, seed: number, random: SeededRandom): MeshData
       p.canopySlot,
       2,
       1,
+      p.scallops,
     ),
   ];
   for (let i = 1; i < p.canopyCount; i++) {
@@ -227,6 +294,8 @@ function bushParts(p: PlantParams, seed: number, random: SeededRandom): MeshData
         lobe,
         i % 3 === 0 ? p.accentSlot : p.canopySlot,
         1,
+        0.9,
+        p.scallops,
       ),
     );
   }

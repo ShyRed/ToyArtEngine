@@ -1,0 +1,38 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A layered oak: four stacked scalloped felt clumps on a thick trunk.",
+  "extends": null,
+  "generator": "plant",
+  "generatorVersion": 2,
+  "impostor": true,
+  "name": "tree.layered-oak",
+  "params": {
+    "accentSlot": "mint",
+    "canopyCount": [
+      3,
+      4
+    ],
+    "canopyNoise": 0.06,
+    "canopyRadius": [
+      1,
+      1.2
+    ],
+    "canopySlot": "felt-grass",
+    "form": "layeredTree",
+    "height": [
+      2.8,
+      3.6
+    ],
+    "scallops": 7,
+    "trunkRadius": 0.2,
+    "trunkSlot": "wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "tree",
+    "plant",
+    "foliage"
+  ]
+}

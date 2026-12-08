@@ -27,6 +27,20 @@ const BUDGETS: Record<string, readonly [number, number]> = {
   kit: [12, 1200], // Kit block / tile, per piece
   house: [3000, 10000], // building
   bridge: [3000, 10000],
+  // M21 §14.2 nature Recipes.
+  fern: [200, 1500], // small prop
+  mushroom: [300, 4000], // a giant one is a medium prop; small clusters stay below
+  cactus: [300, 3000], // medium prop
+  gourd: [200, 1500], // small prop
+  cliff: [100, 3000], // large but plain blocks
+  bones: [100, 2000], // small props, a few of them
+  post: [20, 600], // fence post
+};
+
+/** Budgets of single Recipes whose kind's row does not fit them. */
+const RECIPE_BUDGETS: Record<string, readonly [number, number]> = {
+  "flower.cluster": [300, 3000], // three daisies: a medium prop
+  "tree.fan-palm": [400, 5000], // fronds are flat blobs: lighter than a canopy
 };
 
 function fingerprint(output: unknown): string {
@@ -56,7 +70,7 @@ Deno.test("every mesh Generator is byte-identical for the same seed and params",
 });
 
 Deno.test("seeded Generators vary with the seed", () => {
-  for (const name of ["plant", "rock", "decorScatter", "building"]) {
+  for (const name of ["plant", "rock", "decorScatter", "building", "mushroom", "cactus"]) {
     const a = fingerprint(registry.run(name, 1, {}));
     const b = fingerprint(registry.run(name, 2, {}));
     assert(a !== b, `${name} ignores its seed`);
@@ -77,7 +91,7 @@ Deno.test("every shipped Generator Preset is deterministic, valid and within its
       if (generator.output !== "mesh") continue;
       const mesh = output as GeneratedMesh;
       validateGeneratedMesh(mesh);
-      const [low, high] = BUDGETS[recipe.name.split(".")[0]];
+      const [low, high] = RECIPE_BUDGETS[recipe.name] ?? BUDGETS[recipe.name.split(".")[0]];
       if (recipe.generator === "kitPiece") {
         for (const piece of KIT_PIECE_KINDS) {
           for (const sides of [0, 5, 7, 15]) {

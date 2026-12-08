@@ -143,6 +143,11 @@ export function recipeJsonSchema(): Record<string, unknown> {
       seed: { type: ["integer", "null"], minimum: 0, maximum: 4294967295 },
       params,
       steps: { type: "array", items: step },
+      impostor: {
+        type: "boolean",
+        description:
+          "Marks the output as an Impostor species: distant instances draw as baked cards (optional, default false).",
+      },
     },
     required: [
       "type",

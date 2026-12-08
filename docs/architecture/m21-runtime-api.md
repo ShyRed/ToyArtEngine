@@ -941,6 +941,21 @@ unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` liv
 Each output part names its bake (`MeshData.bake`) and its Material Family; meshes stay within the
 M11 part and slot limits.
 
+- Implementation note (N): the Generator registry holds one version per name, so `plant@1` and
+  `kitPiece@1` cannot stay registered next to their successors. `plant@2` and `kitPiece@2` are
+  supersets instead: the `plant@1` forms (with the new params `scallops: 0`, `clusterCount: 1`,
+  the defaults) and the `kitPiece@1` kinds produce the `kitPiece@1`/`plant@1` output unchanged,
+  and every Recipe pinning version 1 moved to version 2 (shipped presets, the sandbox's
+  `tree.tall-pine`, test fixtures). The ledges join `KIT_PIECE_KINDS` (area tiling; a set side
+  bit is a neighbour, so that edge gets no face and no lip) and the server's
+  `KitPieceRules.Kinds`; `KitPieceEdit.piece` widens from 16 to 24 characters because
+  `roundedStoneLedge` has 17. The ledge lips are a second part in `felt`.
+- Implementation note (N): `bones.toy` needs a Generator and §14.1 names none, so `rockStack@1`
+  has a third form `bones` (rounded shafts with knobbed ends lying on the ground). `post.round-fence`
+  is a `toyPrimitive@1` cylinder and `gourd.lobed` a `cactus@1` barrel with a stem crown. The
+  `plant@1` forms and `toyPrimitive@1` keep the family bake from style (`bush.clump`,
+  `flower.cluster`, `post.round-fence`); every other part of the new Generators names its bake.
+
 ### 14.2 Shipped Recipes
 
 `tree.layered-oak`, `tree.layered-birch`, `tree.fan-palm`, `bush.clump`, `fern.clump`,

@@ -1,0 +1,30 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A fern: serrated felt fronds arching out of the ground.",
+  "extends": null,
+  "generator": "plant",
+  "generatorVersion": 2,
+  "impostor": true,
+  "name": "fern.clump",
+  "params": {
+    "accentSlot": "mint",
+    "canopyCount": [
+      3,
+      5
+    ],
+    "canopySlot": "felt-grass",
+    "form": "fern",
+    "height": [
+      0.45,
+      0.7
+    ]
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "fern",
+    "plant",
+    "foliage"
+  ]
+}

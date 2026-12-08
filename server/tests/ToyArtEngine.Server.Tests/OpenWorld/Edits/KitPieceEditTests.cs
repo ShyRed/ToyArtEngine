@@ -181,6 +181,6 @@ public sealed partial class KitPieceEditTests
     [GeneratedRegex(@"KIT_PIECE_KINDS\s*=\s*\[(.*?)\]", RegexOptions.Singleline)]
     private static partial Regex KindsBlock();
 
-    [GeneratedRegex("\"([a-z]+)\"")]
+    [GeneratedRegex("\"([a-zA-Z]+)\"")]
     private static partial Regex Quoted();
 }

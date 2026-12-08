@@ -4,7 +4,7 @@
   "doc": "A 0.18–0.3 m tuft of felt grass blades that sway at the tips.",
   "extends": null,
   "generator": "plant",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "grass.tuft",
   "params": {
     "accentSlot": "mint",

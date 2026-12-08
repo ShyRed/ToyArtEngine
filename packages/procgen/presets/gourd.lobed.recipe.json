@@ -1,0 +1,34 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A lobed vinyl gourd with a curled wooden stem.",
+  "extends": null,
+  "generator": "cactus",
+  "generatorVersion": 1,
+  "name": "gourd.lobed",
+  "params": {
+    "arms": 0,
+    "bodySlot": "sunflower",
+    "crown": "stem",
+    "crownSlot": "wood",
+    "family": "vinyl",
+    "form": "barrel",
+    "height": [
+      0.3,
+      0.42
+    ],
+    "radius": [
+      0.25,
+      0.32
+    ],
+    "ribDepth": 0.2,
+    "ribs": 8,
+    "spikes": 0
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "gourd",
+    "decor"
+  ]
+}

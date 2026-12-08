@@ -4014,6 +4014,8 @@
                     "roof",
                     "fence",
                     "path",
+                    "scallopedLedge",
+                    "roundedStoneLedge",
                     "door",
                     "window",
                     "chimney"
@@ -4187,6 +4189,92 @@
       "version": 1
     },
     {
+      "doc": "Segmented toy cacti and lobed gourds: ribbed bodies with soft bumps, arms and crowns.",
+      "name": "cactus",
+      "output": "mesh",
+      "params": {
+        "arms": {
+          "default": 2,
+          "doc": "Arms of a column.",
+          "kind": "integer",
+          "max": 4,
+          "min": 0
+        },
+        "bodySlot": {
+          "default": "felt-grass",
+          "doc": "Palette Slot of the body.",
+          "kind": "string"
+        },
+        "crown": {
+          "default": "none",
+          "doc": "What tops the body.",
+          "kind": "enum",
+          "values": [
+            "none",
+            "flower",
+            "stem"
+          ]
+        },
+        "crownSlot": {
+          "default": "bubblegum",
+          "doc": "Palette Slot of the crown.",
+          "kind": "string"
+        },
+        "family": {
+          "default": "felt",
+          "doc": "Material Family of the body.",
+          "kind": "string"
+        },
+        "form": {
+          "default": "column",
+          "doc": "Body form.",
+          "kind": "enum",
+          "values": [
+            "column",
+            "barrel"
+          ]
+        },
+        "height": {
+          "default": 1.4,
+          "doc": "Body height.",
+          "kind": "number",
+          "max": 4,
+          "min": 0.1,
+          "unit": "m"
+        },
+        "radius": {
+          "default": 0.25,
+          "doc": "Body radius.",
+          "kind": "number",
+          "max": 1.5,
+          "min": 0.05,
+          "unit": "m"
+        },
+        "ribDepth": {
+          "default": 0.12,
+          "doc": "Groove depth between ribs.",
+          "kind": "number",
+          "max": 0.4,
+          "min": 0
+        },
+        "ribs": {
+          "default": 8,
+          "doc": "Ribs (lobes) around the body.",
+          "kind": "integer",
+          "max": 16,
+          "min": 0
+        },
+        "spikes": {
+          "default": 0.5,
+          "doc": "Soft bumps on the rib crests.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        }
+      },
+      "version": 1
+    },
+    {
       "doc": "Paper Cutout outline polygon (hill, cloud, bush, star, rect), pivot at bottom-center.",
       "name": "cutoutOutline",
       "output": "data",
@@ -4295,7 +4383,7 @@
       "version": 1
     },
     {
-      "doc": "One Kit Piece (floor, wall, corner, ramp, stair, roof, fence, path) of a Kit Set.",
+      "doc": "One Kit Piece (floor, wall, corner, ramp, stair, roof, fence, path, scalloped or rounded-stone ledge) of a Kit Set.",
       "name": "kitPiece",
       "output": "mesh",
       "params": {
@@ -4355,7 +4443,9 @@
             "stair",
             "roof",
             "fence",
-            "path"
+            "path",
+            "scallopedLedge",
+            "roundedStoneLedge"
           ]
         },
         "sides": {
@@ -4396,10 +4486,98 @@
           "min": 0
         }
       },
+      "version": 2
+    },
+    {
+      "doc": "Giant and small toy mushrooms: scalloped vinyl caps with spots on curved clay stems.",
+      "name": "mushroom",
+      "output": "mesh",
+      "params": {
+        "capRadius": {
+          "default": 0.6,
+          "doc": "Cap radius.",
+          "kind": "number",
+          "max": 2.5,
+          "min": 0.03,
+          "unit": "m"
+        },
+        "capSlot": {
+          "default": "tomato",
+          "doc": "Palette Slot of the cap.",
+          "kind": "string"
+        },
+        "count": {
+          "default": 1,
+          "doc": "Mushrooms in a cluster.",
+          "kind": "integer",
+          "max": 7,
+          "min": 1
+        },
+        "height": {
+          "default": 1.2,
+          "doc": "Total height.",
+          "kind": "number",
+          "max": 4,
+          "min": 0.05,
+          "unit": "m"
+        },
+        "scallopDepth": {
+          "default": 0.1,
+          "doc": "Rim notch depth.",
+          "kind": "number",
+          "max": 0.3,
+          "min": 0
+        },
+        "scallops": {
+          "default": 0,
+          "doc": "Rim lobes; 0 = smooth.",
+          "kind": "integer",
+          "max": 16,
+          "min": 0
+        },
+        "spotSlot": {
+          "default": "cream",
+          "doc": "Palette Slot of the spots.",
+          "kind": "string"
+        },
+        "spots": {
+          "default": 6,
+          "doc": "Raised spots on the cap.",
+          "kind": "integer",
+          "max": 24,
+          "min": 0
+        },
+        "stemBulge": {
+          "default": 0.2,
+          "doc": "Extra radius at the base.",
+          "kind": "number",
+          "max": 0.6,
+          "min": 0
+        },
+        "stemCurve": {
+          "default": 0.1,
+          "doc": "Sideways bend of the stem.",
+          "kind": "number",
+          "max": 0.5,
+          "min": 0
+        },
+        "stemShare": {
+          "default": 0.3,
+          "doc": "Stem / cap radius.",
+          "kind": "number",
+          "max": 0.6,
+          "min": 0.1
+        },
+        "stemSlot": {
+          "default": "cream",
+          "doc": "Palette Slot of the stem.",
+          "kind": "string"
+        }
+      },
       "version": 1
     },
     {
-      "doc": "Trees, bushes, flowers and grass tufts with thick trunks and round felt canopies.",
+      "doc": "Trees, bushes, flowers, grass tufts, layered trees, fan palms and ferns with thick trunks and felt leaves.",
       "name": "plant",
       "output": "mesh",
       "params": {
@@ -4460,6 +4638,13 @@
           "doc": "Palette Slot of canopies (stems).",
           "kind": "string"
         },
+        "clusterCount": {
+          "default": 1,
+          "doc": "Flowers of a flower cluster.",
+          "kind": "integer",
+          "max": 7,
+          "min": 1
+        },
         "form": {
           "default": "tree",
           "doc": "Plant form.",
@@ -4468,7 +4653,10 @@
             "tree",
             "bush",
             "flower",
-            "tuft"
+            "tuft",
+            "layeredTree",
+            "fanPalm",
+            "fern"
           ]
         },
         "height": {
@@ -4478,6 +4666,13 @@
           "max": 8,
           "min": 0.1,
           "unit": "m"
+        },
+        "scallops": {
+          "default": 0,
+          "doc": "Rim lobes of leaf clumps (layeredTree, bush); 0 = smooth.",
+          "kind": "integer",
+          "max": 12,
+          "min": 0
         },
         "trunkRadius": {
           "default": 0.2,
@@ -4493,7 +4688,7 @@
           "kind": "string"
         }
       },
-      "version": 1
+      "version": 2
     },
     {
       "doc": "Boulders, pebble clusters and flat stones from squashed noisy blobs.",
@@ -4558,6 +4753,99 @@
           "kind": "number",
           "max": 1,
           "min": 0.3
+        }
+      },
+      "version": 1
+    },
+    {
+      "doc": "Stacks of rounded blocks, cliff tiers with rolled grass lips, and strewn toy bones.",
+      "name": "rockStack",
+      "output": "mesh",
+      "params": {
+        "bevel": {
+          "default": 0.3,
+          "doc": "Edge radius / block height.",
+          "kind": "number",
+          "max": 0.5,
+          "min": 0
+        },
+        "count": {
+          "default": 3,
+          "doc": "Blocks of a stack, bones.",
+          "kind": "integer",
+          "max": 6,
+          "min": 1
+        },
+        "depth": {
+          "default": 2,
+          "doc": "Cliff depth.",
+          "kind": "number",
+          "max": 8,
+          "min": 0.3,
+          "unit": "m"
+        },
+        "family": {
+          "default": "clay",
+          "doc": "Material Family of the blocks.",
+          "kind": "string"
+        },
+        "form": {
+          "default": "stack",
+          "doc": "What to build.",
+          "kind": "enum",
+          "values": [
+            "stack",
+            "cliffTier",
+            "bones"
+          ]
+        },
+        "height": {
+          "default": 2,
+          "doc": "Cliff height.",
+          "kind": "number",
+          "max": 8,
+          "min": 0.2,
+          "unit": "m"
+        },
+        "lipSlot": {
+          "default": "felt-grass",
+          "doc": "Palette Slot of rolled lips.",
+          "kind": "string"
+        },
+        "size": {
+          "default": 0.8,
+          "doc": "Block width.",
+          "kind": "number",
+          "max": 4,
+          "min": 0.1,
+          "unit": "m"
+        },
+        "slot": {
+          "default": "pebble-blue-gray",
+          "doc": "Palette Slot of the blocks.",
+          "kind": "string"
+        },
+        "squash": {
+          "default": 0.45,
+          "doc": "Block height / width.",
+          "kind": "number",
+          "max": 1,
+          "min": 0.1
+        },
+        "tiers": {
+          "default": 2,
+          "doc": "Cliff tiers.",
+          "kind": "integer",
+          "max": 4,
+          "min": 1
+        },
+        "width": {
+          "default": 4,
+          "doc": "Cliff width.",
+          "kind": "number",
+          "max": 16,
+          "min": 0.5,
+          "unit": "m"
         }
       },
       "version": 1
@@ -4770,6 +5058,19 @@
   ],
   "recipes": [
     {
+      "doc": "Two or three cream toy bones lying in the sand.",
+      "generator": "rockStack",
+      "generatorVersion": 1,
+      "name": "bones.toy",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "bones",
+        "decor",
+        "desert"
+      ]
+    },
+    {
       "doc": "A 1.6 × 4 m plank bridge on two beams with rails.",
       "generator": "building",
       "generatorVersion": 1,
@@ -4783,9 +5084,22 @@
       ]
     },
     {
+      "doc": "A round bush of scalloped felt clumps.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "bush.clump",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "bush",
+        "plant",
+        "foliage"
+      ]
+    },
+    {
       "doc": "A round felt bush of a few lobes, 0.6–1.1 m.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "bush.round",
       "origin": "engine",
       "steps": 0,
@@ -4797,9 +5111,75 @@
       ]
     },
     {
+      "doc": "A barrel cactus with a pink flower crown.",
+      "generator": "cactus",
+      "generatorVersion": 1,
+      "name": "cactus.barrel",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "cactus",
+        "plant",
+        "decor",
+        "desert"
+      ]
+    },
+    {
+      "doc": "A column cactus with two or three arms and soft bumps on its ribs.",
+      "generator": "cactus",
+      "generatorVersion": 1,
+      "name": "cactus.column",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "cactus",
+        "plant",
+        "foliage",
+        "desert"
+      ]
+    },
+    {
+      "doc": "A two-tier cliff with rolled grass lips.",
+      "generator": "rockStack",
+      "generatorVersion": 1,
+      "name": "cliff.tier",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "rock",
+        "cliff"
+      ]
+    },
+    {
+      "doc": "A fern: serrated felt fronds arching out of the ground.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "fern.clump",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "fern",
+        "plant",
+        "foliage"
+      ]
+    },
+    {
+      "doc": "A cluster of three daisies on felt stems.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "flower.cluster",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "flower",
+        "plant",
+        "decor"
+      ]
+    },
+    {
       "doc": "A 0.25 m daisy: cream petals around a yellow center on a felt stem.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "flower.daisy",
       "origin": "engine",
       "steps": 0,
@@ -4810,9 +5190,21 @@
       ]
     },
     {
+      "doc": "A lobed vinyl gourd with a curled wooden stem.",
+      "generator": "cactus",
+      "generatorVersion": 1,
+      "name": "gourd.lobed",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "gourd",
+        "decor"
+      ]
+    },
+    {
       "doc": "A 0.18–0.3 m tuft of felt grass blades that sway at the tips.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "grass.tuft",
       "origin": "engine",
       "steps": 0,
@@ -4851,7 +5243,7 @@
     {
       "doc": "Kit Set: cream walls, roof and floor pieces used by houses.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.cottage",
       "origin": "engine",
       "steps": 0,
@@ -4864,7 +5256,7 @@
     {
       "doc": "Kit Set: felt grass ground tiles, painted as an area.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.grass-floor",
       "origin": "engine",
       "steps": 0,
@@ -4877,7 +5269,7 @@
     {
       "doc": "Kit Set: a felt hedge painted as a line.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.hedge",
       "origin": "engine",
       "steps": 0,
@@ -4890,7 +5282,7 @@
     {
       "doc": "Kit Set: a cream wooden picket fence painted as a line.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.picket-fence",
       "origin": "engine",
       "steps": 0,
@@ -4903,7 +5295,7 @@
     {
       "doc": "Kit Set: a clay ramp, rotated by the brush.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.ramp",
       "origin": "engine",
       "steps": 0,
@@ -4913,9 +5305,35 @@
       ]
     },
     {
+      "doc": "Kit Set: a raised ledge faced with rounded stone lumps and a rolled grass lip.",
+      "generator": "kitPiece",
+      "generatorVersion": 2,
+      "name": "kit.rounded-stone-ledge",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "ledge",
+        "area"
+      ]
+    },
+    {
+      "doc": "Kit Set: a raised ledge faced with half-round scallops and a rolled grass lip.",
+      "generator": "kitPiece",
+      "generatorVersion": 2,
+      "name": "kit.scalloped-ledge",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "ledge",
+        "area"
+      ]
+    },
+    {
       "doc": "Kit Set: clay stairs, rotated by the brush.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.stairs",
       "origin": "engine",
       "steps": 0,
@@ -4927,7 +5345,7 @@
     {
       "doc": "Kit Set: stepping stones on a soil bed, painted as an area.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.stone-path",
       "origin": "engine",
       "steps": 0,
@@ -4940,7 +5358,7 @@
     {
       "doc": "Kit Set: a low clay stone wall painted as a line.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.stone-wall",
       "origin": "engine",
       "steps": 0,
@@ -4953,7 +5371,7 @@
     {
       "doc": "Kit Set: wooden floor boards, painted as an area.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.wood-floor",
       "origin": "engine",
       "steps": 0,
@@ -4961,6 +5379,43 @@
         "kit",
         "floor",
         "area"
+      ]
+    },
+    {
+      "doc": "A giant mushroom: a scalloped red cap with cream spots on a bulging stem.",
+      "generator": "mushroom",
+      "generatorVersion": 1,
+      "name": "mushroom.giant",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "mushroom",
+        "foliage"
+      ]
+    },
+    {
+      "doc": "A cluster of small spotted mushrooms.",
+      "generator": "mushroom",
+      "generatorVersion": 1,
+      "name": "mushroom.small-cluster",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "mushroom",
+        "decor"
+      ]
+    },
+    {
+      "doc": "A round wooden fence post with a bevelled top.",
+      "generator": "toyPrimitive",
+      "generatorVersion": 1,
+      "name": "post.round-fence",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "post",
+        "fence",
+        "decor"
       ]
     },
     {
@@ -5001,6 +5456,31 @@
       ]
     },
     {
+      "doc": "A cairn of three or four rounded stone blocks.",
+      "generator": "rockStack",
+      "generatorVersion": 1,
+      "name": "rock.stack",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "rock",
+        "decor"
+      ]
+    },
+    {
+      "doc": "One flat, rounded stepping stone.",
+      "generator": "rockStack",
+      "generatorVersion": 1,
+      "name": "rock.stepping-stone",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "rock",
+        "path",
+        "decor"
+      ]
+    },
+    {
       "doc": "Meadow spacing for grass and flowers (clumped).",
       "generator": "decorScatter",
       "generatorVersion": 1,
@@ -5016,8 +5496,48 @@
     {
       "doc": "A fir of three stacked felt cones on a short trunk.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "tree.cone-fir",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "tree",
+        "plant",
+        "foliage"
+      ]
+    },
+    {
+      "doc": "A fan palm: a ringed, leaning trunk under a crown of drooping fronds.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "tree.fan-palm",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "tree",
+        "plant",
+        "foliage",
+        "desert"
+      ]
+    },
+    {
+      "doc": "A slim layered birch: a pale trunk under small scalloped clumps.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "tree.layered-birch",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "tree",
+        "plant",
+        "foliage"
+      ]
+    },
+    {
+      "doc": "A layered oak: four stacked scalloped felt clumps on a thick trunk.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "tree.layered-oak",
       "origin": "engine",
       "steps": 0,
       "tags": [
@@ -5029,7 +5549,7 @@
     {
       "doc": "A lollipop tree: a straight trunk under a single felt ball.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "tree.lollipop",
       "origin": "engine",
       "steps": 0,
@@ -5042,7 +5562,7 @@
     {
       "doc": "A round oak: thick trunk, one branch pair, a stacked round felt canopy.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "tree.round-oak",
       "origin": "engine",
       "steps": 0,

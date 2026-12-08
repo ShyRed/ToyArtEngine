@@ -30,6 +30,10 @@ export { building } from "./src/grammar/building_generator.ts";
 export { plant } from "./src/plants/plant_generator.ts";
 export { rock } from "./src/rocks/rock_generator.ts";
 export { decorScatter } from "./src/scatter/decor_scatter_generator.ts";
+// Nature Generators (M21 §14.1, PROC-36).
+export { mushroom } from "./src/nature/mushroom_generator.ts";
+export { cactus } from "./src/nature/cactus_generator.ts";
+export { rockStack } from "./src/nature/rock_stack_generator.ts";
 
 // Dressing Critical Data (M12 §12.1, §12.2): terrain mesh, the avoid shapes and terrain of input.critical.
 export type { TerrainDressingInput } from "./src/critical/terrain_dressing_generator.ts";
