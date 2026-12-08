@@ -1,0 +1,1274 @@
+# M21 runtime API contract
+
+- Status: accepted for implementation; **binding for M21** (milestone [M21 Visual Fidelity](../roadmap/m21-visual-fidelity.md)). Where it disagrees with the M01–M18 and M20 contracts, this document wins.
+- Date: 2026-12-08
+- Toolchain: Deno 2.9.5, .NET SDK 11.0.100, three.js 0.187.0 (pinned; no bump in M21), Playwright
+  1.63.0. No new npm or NuGet package.
+
+Several engineers implement M21 against this document **in parallel**. It fixes every new option,
+Component, Style Preset field, Quality field, TS export, renderer member, cache, task, manifest
+field, budget, error code and test location of M21. The earlier contracts stay binding for
+everything this document does not change. Terms follow [CONTEXT.md](../../CONTEXT.md) exactly; the
+terms M21 adds are listed in §20.3. Look Targets are specified in
+[look-targets.md](../art-style/look-targets.md); this document makes them buildable and testable.
+
+Approach in one paragraph: **everything that makes a toy scene look finished is generated at load,
+varies by uniforms, and is checked by a capture.** Light gets an environment map rendered from the
+sky and PMREM'd only when the style's light changes, plus a spherical-harmonics probe computed on
+the CPU from the resolved style (ADR 0124). Named Lighting Moods inside a Style Preset are expanded
+per contributor before blending, so a Style Zone blends from one Mood to another (ADR 0125).
+Surfaces get tileable Texture Bakes rendered by fixed TSL graphs into RGBA8 targets, and generated
+meshes carry vertex AO, curvature and edge wear; bakes, Impostor atlases and Toy Figure meshes are
+cached best effort in IndexedDB (ADR 0126). Ground cover is a GPU-instanced Grass Field painted as
+a density grid, and distant foliage becomes octahedral Impostors (ADR 0127). Characters come from a
+Toy Figure Generator on one canonical rig with one shared, rotation-only clip set (ADR 0128). A
+fourth, opt-in Quality `ultra` spends the headroom of strong GPUs, and SMAA replaces FXAA above
+`low` without any temporal anti-aliasing (ADR 0129). Every new pass varies by uniforms only, a
+Level warms up every pipeline behind the loading Screen, and four Look Target Levels are captured
+with frozen time as visual baselines and on the Art Review sheet.
+
+How to read the signatures (same rules as M06–M18):
+
+- Code blocks are the **public contract**. Implementations may add private helpers but must not
+  add, rename or change public members, options, Components, fields, tasks or manifest fields
+  without updating this document.
+- MUST, MUST NOT and "fails with TAEnnnn" are binding, and each one has a test (§19).
+- Numbers marked **TUNED** are starting values chosen here; each lives in one named constant or
+  default, and the value tuned against the Look Targets is written back here and in
+  `look-targets.md` in the same change. **VERIFIED** numbers were measured and are recorded on the
+  milestone page.
+
+## Contents
+
+0. Decisions at a glance
+1. Invariants
+2. File layout, exports and bundle
+3. The `ultra` Quality and the Quality table (REN-40)
+4. Style Preset v3: Lighting Moods, environment, haze and shafts (STY-14)
+5. Environment light (REN-33)
+6. Light shafts and haze (REN-34)
+7. Anti-aliasing: SMAA (REN-35)
+8. Shadows: cascades, PCSS and contact shadows (REN-36, REN-37)
+9. Pipeline warm-up and the pipeline budget (REN-41)
+10. Generated mesh detail (PROC-34)
+11. Texture Bakes and the Generation Cache (PROC-33)
+12. Grass Field (REN-38)
+13. Impostors (REN-39)
+14. Nature Recipes v2 (PROC-36)
+15. Toy Figures and their animation set (PROC-35, ANI-16)
+16. Render time and frozen-time captures (QA-21)
+17. Look Targets, visual cases and the Art Review sheet (STY-15, QA-22)
+18. Load and frame budgets (PERF-14, PERF-01, PERF-03)
+19. Errors
+20. Tests, CI, streams, ADRs, terms and doc updates
+21. Deferred
+
+---
+
+## 0. Decisions at a glance
+
+| Topic             | Decision                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ultra`           | `QualityLevel` gains `"ultra"`, last in `QUALITY_LEVELS`. Never a start Quality and never reached by Adaptive Quality's step up; Players pick it (settings, `?quality=ultra`, `game.renderer.setQuality`). Adaptive Quality steps down from it to `high`. Settings stay format v4: the `graphics.quality` enum only widens. ADR 0129.                                                                      |
+| Anti-aliasing     | `antialias: "fxaa" \| "smaa" \| "msaa4"`. `low` FXAA; `medium` MSAA 4× on WebGPU, SMAA on WebGL2 (replaces the FXAA downgrade); `high`/`ultra` MSAA 4×, SMAA wherever the scene pass cannot multisample. No TAA, TRAA or TAAU node ships. ADR 0129.                                                                                                                                                        |
+| Environment light | `renderer.environment`: one procedural cube map of the resolved sky and Mood, rendered and PMREM'd into **one** persistent render target when the light inputs change (ΔE threshold, at most every 0.5 s, never per Frame); one L2 spherical-harmonics probe computed on the CPU from the resolved style every Frame (27 floats, uniform writes). Weighted, never toggled. ADR 0124.                       |
+| Lighting Moods    | Style Preset **v3**: `mood` (active id) and `moods` (named partial overrides of `lighting`, `sky`, `fog`, `shafts`, `post.grade`). A contributor's Mood is expanded into concrete values before blending, so zones and layers blend Moods value by value. Shipped: Diorama `warm-afternoon`, `misty-morning`, `bright-noon`; Storybook `soft-daylight`, `golden-backlight`, `bright-noon`. ADR 0125.       |
+| Shafts and haze   | `fog.skyAmount` lets height haze reach the sky. `high`/`ultra`: a screen-space god-ray stage (radial blur of a sky/sun occlusion mask, half / full resolution). `low`/`medium`: additive `shaftCard` Entities placed by a Level or Recipe. Motes are a particle preset stilled by reduced motion.                                                                                                          |
+| Shadows           | Cascade count by Quality × rig: 2 cascades (`CSMShadowNode`) for the follow/free and Open World rigs on `medium`+, one fitted map for three-quarter and side rigs. PCSS filter at `ultra`. `normalBias`-first defaults. Mode changes only on a Quality switch or Level load (inside warm-up).                                                                                                              |
+| Contact shadows   | One instanced blob mesh draws shaped blobs (disc, capsule, oval) that squash with the body and contact-AO decals under static props, all Qualities, one draw. Screen-space contact shadows (`SSSNode` style ray march) at `ultra` only.                                                                                                                                                                    |
+| Warm-up           | `LevelPrewarm` grows into the REN-41 warm-up: after content, bakes, figures and Impostors are ready, compile the scene pass, then render `WARM_UP_FRAMES` hidden Frames with culling off through the real post graph and shadow passes. `RenderStats.pipelines` is the live pipeline count; a budget per Quality in `budgets.json` caps it per Level (TAE2023 warning, e2e fails).                         |
+| Texture Bakes     | Tileable **RGBA8** detail textures (R albedo variation, G/B normal XY, A cavity/mask), rendered by one fixed TSL graph per Bake Recipe into render targets at load; 256/512/512/1024 px by Quality. Every toy material graph samples exactly one bake texture (a 1×1 neutral one when none), so bakes never change a graph. Families pick a default bake in style; a mesh part may name its own. ADR 0126. |
+| Generation Cache  | `toyart-generation` IndexedDB database, best effort: namespaces `bake`, `impostor`, `figure`; keys hash the recipe/Generator id and version, params, seed, size and backend kind. 96 MB cap, least-recently-used eviction. A failure never blocks a load; nothing critical is stored. ADR 0126.                                                                                                            |
+| Mesh detail       | `MeshData.detail`: 4 floats per vertex (hemisphere AO, curvature, edge wear, spare) computed in the Generation Pool by a voxel ray march; every geometry carries a `toyDetail` vec4 attribute (loaded GLBs get `(1, 0, 0, 0)`). `shade` keeps only the vertical gradient. Every mesh Generator's version is bumped.                                                                                        |
+| Grass Field       | Component `grassField` with a byte density grid painted by a `grass` mode of the Kit and Terrain brushes (local Editor Commands); Open Worlds also grow grass on the terrain's `grass` material weight. Blades are built in the vertex stage from the instance index per 8 m tile; budgets 300k/150k/60k/20k blades; cards and a dithered fade beyond the blade range. ADR 0127.                           |
+| Grass bending     | Component `grassBender` (radius, strength); the 16 nearest benders go into a fixed uniform array each Frame. A pure `grassBendOffset` is the shared reference for tests.                                                                                                                                                                                                                                   |
+| Impostors         | Recipe output `impostor: true` marks a species; at load its mesh is rendered from 8×8 hemi-octahedral views into an atlas (cached); beyond `impostorDistanceM` × the decor draw distance an instanced card per species and Chunk replaces it with a 4 m dithered cross-fade (no transparency, no sort). ADR 0127.                                                                                          |
+| Nature Recipes v2 | New Generators `mushroom@1`, `cactus@1`, `rockStack@1` (stacks and cliff tiers), `plant@2` (layered leaf clumps, fan palms, ferns), `kitPiece@2` (scalloped and rolled `ledge` kinds), and 18 shipped Recipes, each with a Texture Bake and, for foliage and rocks, an Impostor.                                                                                                                           |
+| Toy Figures       | Generator `toyFigure@1` (archetypes `humanoid`, `critter`) emits a skinned `GeneratedFigure` on the canonical **Toy Rig** (14 bones, same names for both archetypes); parts library, Palette Slot colours, a triangle budget per Quality; Component `toyFigure`. ADR 0128.                                                                                                                                 |
+| Toy Figure clips  | `TOY_FIGURE_CLIPS`: 11 clips authored once in TS as bone rotations plus a hips height ratio, retargeted by scaling translation tracks to each figure's hip height. The built-in graph `anim.toy-figure` and the built-in mesh meta `mesh.toy-figure` let Games write their own graphs.                                                                                                                     |
+| Face Decals       | A procedural 4×2 expression atlas per figure (neutral, blink, happy, hurt, surprised, talk-a, talk-b, spare) on a head quad skinned to `head`; the expression is a uniform. `animationEvent` names `face.<expression>` switch it; a seeded blink runs in between.                                                                                                                                          |
+| Frozen time       | `renderer.time` is the one render clock every shader time uniform reads (wind, grass, clouds, water, grain, motes, particles' visual phase). `freeze(atS)` pins it; `?frozen=<s>` and visual cases with `"frozen"` use it; frozen captures also turn off Dynamic Resolution, Adaptive Quality and the Luminance Guard's readback.                                                                          |
+| Look Targets      | Four Document Levels `look-meadow`, `look-glade`, `look-village`, `look-desert` (`?level=lookMeadow` …) built only from Generators, Recipes, Kit Pieces, bakes and Toy Figures, ≤ 150 kB gzip each. Visual manifest **v2** adds `ultra`, `frozen`, per-case thresholds and dedicated cases for expensive passes.                                                                                           |
+| Art Review        | `deno task art:sheet`: a labelled contact sheet (PNG + JSON index) of every Look Target at `low`/`high`/`ultra`, the Toy Figure crowd, the demo, the default Screens and the editor shell; `--url label=url` adds any running Game (the starters, until M22 rebuilds them). CI job `art-sheet` uploads a SwiftShader sheet; the owner approves the Art Review on the pull request.                         |
+| Load budget       | `__toyart.generation.loadReport()` times bakes, figures, Impostors and warm-up per Level load and reports cache hits; e2e checks PERF-03 cold and warm ≤ 0.5 × cold for the generation total.                                                                                                                                                                                                              |
+| Eager bundle      | Every M21 runtime is in the lazy backend chunk or its own lazy chunk; eager code adds only Component definitions, Quality rows, Style v3 types, migrations and facades. The cap stays **80 kB**; if it must rise, at most to 82 kB with the measured reason in `ENTRY_GROWTH_CAP_BYTES`.                                                                                                                   |
+
+### 0.1 Checks the design rests on
+
+Each stream confirms its item on three 0.187 first and records an Implementation note if it differs.
+
+- `SMAANode` (`three/addons/tsl/display/SMAANode.js`) compiles on WebGPU and on the WebGL2 backend
+  of `WebGPURenderer` and takes the sRGB-encoded colour like FXAA (stream I).
+- `CSMShadowNode` (`three/addons/csm/CSMShadowNode.js`) assigned to `light.shadow.shadowNode` with
+  `cascades: 2` renders on both backends, and its frustum splits can be updated each Frame without
+  a rebuild; `light.shadow.filterNode` accepts a custom TSL filter (PCSS) (stream I). If CSM cannot
+  run on WebGL2, WebGL2 keeps one fitted map and the gap is recorded with its `low` replacement
+  (the existing fit), as the backend-coverage exit criterion allows.
+- `PMREMGenerator.fromCubemap(cubeTexture, renderTarget)` (or `fromScene`) reuses a passed render
+  target, so regenerating never creates a new texture, and a `pmremTexture(texture)` node whose
+  input keeps its identity never rebuilds a material (stream L). If three allocates a new target
+  per call, stream L keeps two targets and swaps a texture node's `.value` (still no rebuild),
+  recorded as a note.
+- three's `LightProbe` (or a TSL ambient term reading a `uniformArray` of 9 vec3) can be fed SH
+  coefficients per Frame without a rebuild (stream L). Neither is visible in the public API.
+- `GodraysNode` needs a shadow map of the light it traces; the screen-space radial shaft stage of
+  §6 does not, which is why it is the chosen design (stream L documents the comparison).
+- `readRenderTargetPixelsAsync` reads an RGBA8 render target back on both backends (already used by
+  the Luminance Guard), which the Generation Cache needs for bakes and Impostor atlases (stream S).
+- `IndexedDB` is available in Chromium, Firefox and WebKit e2e browsers and in a Vite dev page; in
+  Deno tests the cache runs against an in-memory fake (stream S).
+
+### 0.2 Considered and not adopted
+
+- **Temporal anti-aliasing (TRAA/TAAU).** Ghosts on hull outlines and reprojects skinned, morphed
+  and transparent content wrongly (ADR 0129).
+- **Per-object baked lightmaps or UV-unwrapped bakes.** Generated meshes use 1 uv = 1 m world
+  scale; tileable bakes plus vertex AO and curvature give the two scales of detail without an
+  unwrap step (ADR 0126).
+- **Moods as a discrete string that snaps.** Strings blend by "heaviest contributor wins"; a Mood
+  must cross-fade over a zone border (ADR 0125).
+- **A real-time day cycle.** STY-12 stays Could; Moods are static.
+- **GPU compute grass with indirect draws.** WebGL2 has no compute; the vertex-stage blade builder
+  runs on both backends with one graph (ADR 0127).
+- **A light probe grid baked per Level.** Needs a bake step and storage; the style-driven SH probe
+  covers outdoor toy scenes (ADR 0124).
+- **Importing a character rig.** Toy Figures stay procedural; Games may still use authored GLBs.
+
+---
+
+## 1. Invariants
+
+- **I1 Style is never a budget lever** (M18 I1 stands). Quality changes cost, never the identity of
+  a scene: every Look Target keeps its palette, silhouettes, Mood, baked surface detail and
+  composition at `low`. Shafts become Shaft Cards, PCSS becomes PCF, grass thins: never vanishes.
+- **I2 Uniforms, not graphs.** Moods, environment updates, bakes, grass density and bending,
+  Impostor fades, Face Decal swaps and frozen time change uniforms, textures' contents or instance
+  counts only. Only a Quality switch or a Level load (inside the warm-up exemption) may build a
+  pipeline. The recompile guard (TAE2013) covers every new node.
+- **I3 One graph per Material Family and Quality.** The toy material graph always samples one bake
+  texture, reads `toyDetail` and the environment terms; what differs between objects is data.
+- **I4 Generated at load, cached best effort.** No M21 feature adds an imported texture or GLB.
+  The Generation Cache is an accelerator: any failure (quota, private mode, version mismatch,
+  corrupt entry) falls back to generating, logs at debug level once, and never stores critical data.
+- **I5 Cosmetic only.** Bakes, mesh detail, grass, Impostors and Face Decals never feed physics,
+  gameplay or the server. Toy Figure colliders come from the Character's own collider Component,
+  never from the generated mesh.
+- **I6 Deterministic per seed.** Generators, Bake Recipes (per backend), grass placement and
+  figures are pure functions of seed, params and Quality; the render clock is the only time input.
+- **I7 Zero allocation per Frame.** Grass tile planning, bender upload, SH probe evaluation,
+  Impostor fade, contact shadow update and Face Decal Systems pass the PERF-05 gates.
+- **I8 Every job in `ci.yml` stays at 10 minutes or less.**
+
+---
+
+## 2. File layout, exports and bundle
+
+### 2.1 New and changed files
+
+```text
+packages/style/src/
+  style_preset_sections/lighting.ts   + LightingStyle.environment (§4.2)
+  style_preset_sections/sky_fog_parallax.ts  + FogStyle.skyAmount
+  style_preset_sections/shafts.ts      NEW ShaftStyle
+  moods/lighting_mood.ts               NEW LightingMood type, MOOD_SECTIONS, validateMoods
+  moods/expand_mood.ts                 NEW expandMood (contributor → concrete override)
+  style_preset_migrations.ts           + upgradeStylePresetV2 (v2 → v3)
+  presets/diorama.ts, storybook.ts     + moods, shafts, environment values
+packages/style/testdata/stylepreset_v2.stylepreset.json   NEW fixture
+
+packages/render/src/
+  quality.ts                           + "ultra" and the fields of §3
+  components/grass_field.ts            NEW grassField, grassBender (§12)
+  components/shaft_card.ts             NEW shaftCard (§6)
+  components/contact_shadow.ts         NEW contactShadow (§8.3)
+  environment.ts                       NEW RenderEnvironment (types)
+  render_time.ts                       NEW RenderTime (types)
+  bakes.ts                             NEW TextureBakes (types)
+  backend/environment/                 env_cube.ts, env_pmrem.ts, sh_probe.ts (pure), env_trigger.ts
+  backend/post/smaa_stage.ts, god_rays_stage.ts, contact_shadows_stage.ts
+  backend/shafts/                      shaft_cards.ts, shaft_motes.ts
+  backend/shadows/                     cascades.ts, pcss_filter.ts, blob_shapes.ts, contact_ao.ts
+  shadows/blob_shape_params.ts         pure shape and squash math
+  backend/quality/warm_up.ts           + Level warm-up (§9), pipeline_count.ts
+  backend/bakes/                       bake_runner.ts, bake_recipes/*.ts (one TSL graph each),
+                                       bake_textures.ts (neutral 1×1, mips), bake_budget.ts
+  backend/materials/                   + bake sampling, toyDetail, environment terms
+  backend/grass/                       grass_tiles.ts (pure planner), grass_material.ts,
+                                       grass_renderer.ts, grass_benders.ts, grass_cards.ts
+  grass/grass_bend.ts, grass_density.ts   pure (shared with tests and the editor)
+  backend/impostors/                   impostor_baker.ts, impostor_atlas.ts, impostor_batches.ts
+  impostors/impostor_views.ts          pure hemi-octahedral mapping
+  backend/figures/                     figure_mesh.ts (SkinnedMesh from GeneratedFigure),
+                                       face_material.ts, face_atlas.ts
+  backend/render_time.ts               the render clock; wind, clouds, water, grain, particles read it
+
+packages/procgen/src/
+  mesh/mesh_detail.ts                  NEW computeMeshDetail (AO, curvature, wear)
+  mesh/mesh_data.ts                    + detail, bake; shading.ts: shade = gradient only
+  bakes/                               texture_bake_spec.ts, bake_recipes.ts (ids, params, versions)
+  cache/                               generation_cache.ts (IndexedDB), memory_cache.ts (tests),
+                                       cache_key.ts
+  nature/                              mushroom_generator.ts, cactus_generator.ts,
+                                       rock_stack_generator.ts, leaf_clumps.ts, scallop.ts
+  plants/plant_generator.ts            → plant@2
+  kit/                                 kitPiece@2: ledge kind (kit_ledge_meshes.ts)
+  figures/                             toy_figure_generator.ts, toy_rig.ts, figure_parts.ts,
+                                       figure_skin.ts, face_atlas_spec.ts, toy_figure_spec.ts
+packages/procgen/presets/*.recipe.json  + the Recipes of §14.2
+
+packages/animation/src/
+  figures/toy_figure_clips.ts          TOY_FIGURE_CLIPS (data) + retargetClip
+  figures/toy_figure_graph.ts          the built-in graph document anim.toy-figure
+  figures/face_expression.ts           toyFigureFace Component, faceExpressionSystem
+
+packages/engine/src/
+  figures/toy_figure_glue.ts           toyFigure → generation → render (lazy)
+  generation/load_report.ts            PERF-14 report, automation member
+  level_prewarm.ts                     + warm-up phases (§9)
+  quality/start_quality.ts             never "ultra"
+  settings/, screens/settings/graphics_tab.ts   "ultra" row and hint
+
+packages/editor/src/
+  kit_brush/, terrain_brush/           + the "grass" brush mode (§12.4)
+
+apps/sandbox/
+  content/levels/look-*.level.json     the four Look Target Levels (§17.1)
+  content/recipes/look/*.recipe.json   Level-specific Recipes
+  src/levels/toy_figure_crowd.ts       code Level `toyFigureCrowd`
+  baselines/manifest.json              format v2 (§17.2)
+  e2e/look_targets.e2e.ts, render_nodes.e2e.ts, grass_bend.e2e.ts, warm_up.e2e.ts,
+      look_load.e2e.ts, art_sheet_capture.ts
+  perf/probe_cases.ts                  + look-* cases
+tools/art/                             art_sheet.ts (CLI), sheet_layout.ts, bitmap_font.ts
+tools/perf/budgets.json                + limits of §18
+tools/visual/visual_manifest.ts        v2 parser, "ultra"
+.github/workflows/ci.yml               shards of §20.2, job art-sheet
+docs/procedural-art.md                 NEW guide
+```
+
+### 2.2 Exports
+
+`@toyart/render` (three-free module) adds: `GrassField`, `GrassBender`, `ShaftCard`,
+`ContactShadow` (Components), `RenderEnvironment`, `EnvironmentStats`, `RenderTime`,
+`TextureBakes`, `TextureBakeStats`, `GrassStats`, `ImpostorStats`, `grassBendOffset`,
+`GRASS_TILE_M`, `GRASS_MAX_BENDERS`, `IMPOSTOR_FADE_M`, `ENVIRONMENT_MIN_INTERVAL_S`,
+`WARM_UP_FRAMES`. `@toyart/style` adds `LightingMood`, `ShaftStyle`, `EnvironmentLightStyle`,
+`MOOD_SECTIONS`, `expandMood`. `@toyart/procgen` adds `TextureBakeSpec`, `BakeRecipeId`,
+`BAKE_RECIPES`, `BAKE_RECIPE_VERSIONS`, `MeshDetail`, `computeMeshDetail`, `GenerationCache`,
+`openGenerationCache`, `ToyFigureSpec`, `ToyFigureArchetype`, `GeneratedFigure`, `TOY_RIG_BONES`,
+`FIGURE_PARTS`, `FaceExpression`, `FACE_EXPRESSIONS`. `@toyart/animation` adds `TOY_FIGURE_CLIPS`,
+`ToyFigureClipName`, `retargetClip`, `ToyFigureFace` (Component), `TOY_FIGURE_GRAPH_ID`.
+`@toyart/engine` re-exports all of these plus `ToyFigure` (the Component is defined in the engine's
+figure glue, §15.2, because it ties procgen, animation and render together) and
+`GenerationLoadReport`.
+
+Components follow the M18 note: PascalCase constants over camelCase registered names
+(`GrassField` → `"grassField"`).
+
+### 2.3 Bundle
+
+The M18 eager growth is 77.9 kB of the 80 kB cap. M21 MUST keep behind `import()`: everything
+under `render/src/backend/` (already lazy with the backend chunk), the bake runner and Bake Recipe
+graphs, the grass renderer, the Impostor baker, the figure mesh builder and face material (loaded
+with the first `toyFigure`), the Generation Cache (loaded with the first generation job), the Toy
+Figure Generator (in `@toyart/procgen/generators`, run in the Generation Pool), `TOY_FIGURE_CLIPS`
+data (loaded with the first `toyFigure`; the graph compiles after it arrives), and the shipped
+Mood data beyond each preset's active Mood is part of the preset JSON (no code). Eager additions are
+limited to Component definitions, the Quality row, Style v3 types and the v2→v3 migration (needed
+to load a v2 document), the `renderer` facade members and the automation members. If the cap must
+rise, it rises to at most **82 kB** with the measured growth per app and the reason in the doc
+comment of `ENTRY_GROWTH_CAP_BYTES`. The bundle baselines in `budgets.json` are re-accepted once
+at the end of M21 (`perf:accept`).
+
+---
+
+## 3. The `ultra` Quality and the Quality table (REN-40)
+
+### 3.1 Type
+
+```ts
+// packages/render/src/quality.ts
+export type QualityLevel = "low" | "medium" | "high" | "ultra";
+/** Ordered from cheapest to most expensive; Adaptive Quality steps along this order. */
+export const QUALITY_LEVELS: readonly QualityLevel[]; // ["low", "medium", "high", "ultra"]
+/** Levels the engine may pick on its own (start pick, Adaptive Quality step up). */
+export const AUTO_QUALITY_LEVELS: readonly QualityLevel[]; // ["low", "medium", "high"]
+```
+
+Every hard-coded list of levels MUST import `QualityLevel`/`QUALITY_LEVELS` instead (the scout
+found about 15: `game_options.ts`, `url_options.ts`, `settings_format.ts`, `settings_store.ts`,
+`apply_settings.ts`, `graphics_tab.ts`, `start_quality.ts`, the dev console and Dev Tools panel,
+`AudioQualityLevel`, the demo's pause menu, the sandbox split view, `tools/visual`, `DECAL_LIMITS`,
+the visual manifest budgets, `render_errors.ts`'s fix text). A test (`quality_lists_test.ts`) scans
+`packages/`, `apps/` and `tools/` for the literal `"low" | "medium" | "high"` union and the array
+`["low", "medium", "high"]` and fails on a new copy.
+
+### 3.2 New `QualitySettings` fields and the `ultra` row
+
+Existing fields keep their `low`/`medium`/`high` values unless listed. `antialias` widens.
+
+| Field (new unless marked)          | low         | medium    | high        | ultra            |
+| ---------------------------------- | ----------- | --------- | ----------- | ---------------- |
+| `antialias` (widened)              | `fxaa`      | `msaa4`¹  | `msaa4`     | `msaa4`          |
+| `environmentMapSize` (px per face) | 64          | 128       | 256         | 256              |
+| `environmentReflections`           | `"single"`² | `"full"`  | `"full"`    | `"full"`         |
+| `lightShafts`                      | `"cards"`   | `"cards"` | `"godRays"` | `"godRays"`      |
+| `godRayResolution`                 | 0           | 0         | 0.5         | 1                |
+| `shadowCascades`³                  | 0           | 2         | 2           | 2                |
+| `shadowFilter`                     | `"pcf"`     | `"pcf"`   | `"pcf"`     | `"pcss"`         |
+| `contactShadows` (screen-space)    | false       | false     | false       | true             |
+| `aoResolution`                     | 0           | 0.5       | 0.5         | 1                |
+| `textureBakeSize`                  | 256         | 512       | 512         | 1024             |
+| `textureBakeGpuBytes` (per Level)  | 16 MiB      | 32 MiB    | 48 MiB      | 96 MiB           |
+| `grassBlades`                      | 20 000      | 60 000    | 150 000     | 300 000          |
+| `grassBladeRangeM`                 | 18          | 28        | 40          | 55               |
+| `impostorDistanceM`                | 20          | 28        | 35          | 50               |
+| `impostorViewSize` (px per view)   | 64          | 96        | 128         | 192              |
+| `figureDetail` (0–3)               | 0           | 1         | 2           | 3                |
+| `figureTriangles` (per figure)     | 1 500       | 2 500     | 4 000       | 6 000            |
+| `pipelineBudget`                   | 64          | 96        | 128         | 160              |
+| `shadowMapSize` (existing)         | 0           | 1024      | 2048        | 2048 per cascade |
+| `bloomResolution` (existing)       | 0           | 0.25      | 0.5         | 0.5              |
+| `particleCapacity` (existing)      | 1024        | 2048      | 4096        | 4096             |
+| `drawDistanceScale` (existing)     | 0.6         | 0.8       | 1           | 1.25             |
+| `animationLodScale` (existing)     | 0.5         | 0.75      | 1           | 1.25             |
+| other existing fields              | —           | —         | —           | as `high`        |
+
+¹ `effectiveAntialias(level, backend, canMultisample)` returns `smaa` for `medium` on WebGL2 (was
+`fxaa`) and for every `msaa4` level when `canMultisample` is false. ² `"single"`: the lite material
+class reads the 64 px map at one fixed roughness level, no mip chain lookup. ³ Applied only to the
+rigs of §8.1; other rigs use one map of `shadowMapSize`. All numbers TUNED.
+
+`DECAL_LIMITS` gains `ultra: 128` and becomes `Readonly<Record<QualityLevel, number>>`.
+
+### 3.3 Picking `ultra`
+
+- `startQuality` (M18 §8) never returns `ultra`; a stored `graphics.quality: "ultra"` is honoured
+  (it is the Player's choice), as are `?quality=ultra` and `renderer.setQuality("ultra")`.
+- Adaptive Quality steps down `ultra → high` like any step; its single step up never targets
+  `ultra` (`AUTO_QUALITY_LEVELS`).
+- The settings Screen's Quality row lists `Ultra` last with the hint string `settings.quality.ultraHint`
+  ("For strong graphics cards."); every String Table that ships `settings.quality.*` gains it.
+- Settings stay `formatVersion` 4 (the enum widens, nothing migrates). An older engine that reads
+  `"ultra"` falls back to defaults through its existing invalid-settings path (TAE6xxx warning),
+  which is acceptable for Local Settings. Recorded in ADR 0129.
+
+---
+
+## 4. Style Preset v3: Lighting Moods, environment, haze and shafts (STY-14)
+
+### 4.1 Shape
+
+```ts
+export interface StylePreset {
+  // ... every v2 field ...
+  version: 3;
+  /** Active Lighting Mood id (kebab-case); must be a key of `moods`. */
+  mood: string;
+  /** Named Lighting Moods; the active one is applied over the preset's own values. At least one. */
+  moods: Record<string, LightingMood>;
+  shafts: ShaftStyle;
+}
+
+/** A named lighting set: partial overrides of the light-related sections only. */
+export interface LightingMood {
+  doc?: string;
+  lighting?: DeepPartial<LightingStyle>;
+  sky?: DeepPartial<SkyStyle>;
+  fog?: DeepPartial<FogStyle>;
+  shafts?: DeepPartial<ShaftStyle>;
+  post?: { grade?: DeepPartial<GradeStyle>; bloom?: DeepPartial<BloomStyle> };
+  palette?: { sky?: Hex; horizon?: Hex; bounce?: Hex; shadowTint?: Hex; aoTint?: Hex };
+}
+/** The sections a Mood may touch; anything else in a Mood fails validation with TAE4015. */
+export const MOOD_SECTIONS: readonly string[]; // lighting, sky, fog, shafts, post.grade, post.bloom, palette(sky, horizon, bounce, shadowTint, aoTint)
+
+export interface EnvironmentLightStyle {
+  /** Diffuse weight of the SH probe on every Material Family, 0–2. */
+  intensity: number;
+  /** Weight of the glossy reflection of the environment map, 0–2 (per family × specularWeight). */
+  reflection: number;
+}
+// LightingStyle gains: environment: EnvironmentLightStyle
+// FogStyle gains: skyAmount: number  // 0–1, how far height and distance haze reach into the sky
+
+export interface ShaftStyle {
+  /** 0 disables shafts (god rays weighted to 0; cards fade out). */
+  strength: number; // 0–2
+  color: StyleColor; // default "#FFF2D0"
+  /** God rays: sample decay per step and the blur length as a fraction of the screen. */
+  decay: number; // 0.90–0.99
+  length: number; // 0.1–1
+  /** Drifting motes per shaft (cards) or per 10 m² of lit air (god rays); × reduced-motion stills them. */
+  motes: number; // 0–1
+}
+```
+
+### 4.2 Resolution and blending
+
+- `resolveStyle` applies a contributor's Mood **before** that contributor is blended: for a preset
+  contributor, `expandMood(preset)` merges `preset.moods[preset.mood]` over the preset; for a layer
+  or zone override that sets `mood` (and optionally more fields), `expandMood` takes the Mood from
+  the **base** preset of the stack (the preset the stack resolves on; for a Preset Blend, the
+  heaviest preset that defines that Mood id) and returns the Mood's sections merged with the
+  override's own fields (own fields win). The expanded values then blend by the M03 rules: colours
+  in OKLab, angles shortest path, scalars linearly.
+- The `mood` string itself is discrete (heaviest contributor wins, a layer only at weight ≥ 0.5)
+  and is reported as `game.style.resolved.mood`; it never selects values after blending.
+- A Level sets a Mood with its `style` overrides: `{ "preset": "storybook", "overrides": { "mood":
+  "golden-backlight" } }` (no Level format change). A Style Zone's `style` may name a Style Layer
+  registered as `{ mood: "misty-morning" }`.
+- An override naming a Mood that no contributing preset defines fails with **TAE4016** at
+  registration or Level load and is ignored at runtime (logged once).
+- Moods never touch `camera`, `materials`, `outline`, `shading`, `animation`, `ui` or `audio`.
+
+### 4.3 Migration v2 → v3 and fixture
+
+`upgradeStylePresetV2(preset)` (pure) adds `mood: "default"`, `moods: { default: {} }`,
+`shafts: { strength: 0, color: "#FFF2D0", decay: 0.95, length: 0.5, motes: 0 }`,
+`lighting.environment: { intensity: 0, reflection: 0 }` and `fog.skyAmount: 0`: a migrated custom
+preset looks as it did. It is registered as `{ from: 2, ... }` in
+`STYLE_PRESET_DOCUMENT_MIGRATIONS`; the v1 path runs v1→v2→v3. Fixture:
+`packages/style/testdata/stylepreset_v2.stylepreset.json` with its expected v3 output in the test.
+`completeStylePreset(partial)` fills from Diorama v3 (so a partial preset gets Diorama's Moods only
+if it sets no `moods`).
+
+### 4.4 Shipped Moods (values TUNED, written to `diorama.md`/`storybook.md`)
+
+| Preset    | Mood (default first) | Character                                                                                                  |
+| --------- | -------------------- | ---------------------------------------------------------------------------------------------------------- |
+| diorama   | `warm-afternoon`     | Today's Diorama light (key 55°/35°, warm) plus environment 0.8/0.6, light haze, shafts 0.3                 |
+| diorama   | `misty-morning`      | Key 50°/130° soft warm-white, cool green hemisphere, fog `#C9D8C0` half at 40 m, skyAmount 0.6, shafts 1.0 |
+| diorama   | `bright-noon`        | Key 70°, neutral white, pale blue sky, short crisp shadows, haze minimal, shafts 0                         |
+| storybook | `soft-daylight`      | Today's Storybook light plus environment 0.7/0.5                                                           |
+| storybook | `golden-backlight`   | Key 25°/155° `#FFD9A0`, back light ≥ 0.8, amber haze `#F2C27A`, skyAmount 0.5, shafts 1.2, motes 0.6       |
+| storybook | `bright-noon`        | Pale blue sky, white clouds, neutral key 65°, shafts 0                                                     |
+
+---
+
+## 5. Environment light (REN-33)
+
+### 5.1 API
+
+```ts
+/** `renderer.environment`: image-based light from the resolved sky and Lighting Mood. */
+export interface RenderEnvironment {
+  /** Multiplies `lighting.environment.intensity` and `.reflection`; 0 = environment off (Negative Control). Never rebuilds. */
+  weight: number; // default 1
+  /** Face size of the environment cube in px (from QualitySettings.environmentMapSize). */
+  readonly mapSize: number;
+  /** L2 spherical harmonics of the current sky radiance, 9 × RGB, linear. Updated every Frame. */
+  readonly probe: Float32Array; // length 27, read-only view
+  readonly stats: EnvironmentStats;
+  /** Forces a regeneration at the next Frame (tests, captures). */
+  invalidate(): void;
+}
+export interface EnvironmentStats {
+  readonly regenerations: number; // since start
+  readonly lastRegenerationMs: number; // CPU time to record the regeneration
+  readonly version: number; // increments with each regeneration
+}
+/** Minimum seconds between two environment map regenerations (TUNED). */
+export const ENVIRONMENT_MIN_INTERVAL_S = 0.5;
+/** OKLab ΔE of the sky/horizon/ground/sun/fog colours (or 2° of sun angle) that triggers one. */
+export const ENVIRONMENT_CHANGE_DELTA_E = 0.02;
+```
+
+### 5.2 Behaviour
+
+- **Map.** A sky-only scene (the persistent sky node plus the sun disc and fog's sky term, no
+  clouds below `high`) is rendered into a cube render target of `mapSize` and PMREM'd into one
+  persistent target at start, after a Quality switch, on `invalidate()`, and when the resolved
+  light inputs moved more than `ENVIRONMENT_CHANGE_DELTA_E` since the last regeneration, at most
+  once per `ENVIRONMENT_MIN_INTERVAL_S` of render time. Never inside a Frame's main render; it runs
+  before it. A frozen render clock (§16) regenerates only on `invalidate()` or a style change.
+- **Probe.** `shProbe(params, out)` (pure, `sh_probe.ts`) integrates the analytic sky gradient,
+  sun and ground of the resolved style into 9 RGB coefficients (fixed 64-direction quadrature, no
+  allocation). Because it runs on the resolved style, a Style Zone's probe weight is its blend
+  weight; this realizes "one probe per Style Zone" without per-object probes (ADR 0124). The probe
+  replaces the hemisphere + ambient terms in the toy material by
+  `mix(hemisphere + ambient, probe, environment.intensity × weight)`, so `intensity 0` is today's look.
+- **Reflection.** Each family's glossy term samples the PMREM at its roughness (`full`) or one
+  fixed level (`single`), × `environment.reflection × specularWeight × weight`.
+- **Paper Cutouts, particles, water** read the probe for ambient only.
+- `environment.weight = 0` is the Negative Control `negctl-environment-off` (§17.2).
+
+---
+
+## 6. Light shafts and haze (REN-34)
+
+### 6.1 Haze
+
+`FogStyle.skyAmount` mixes the fog colour into the sky node toward the horizon:
+`sky = mix(sky, fogColor, skyAmount × horizonFactor)`; fog's distance and height terms stay as M03.
+Parallax Layer tints (storybook) are unchanged.
+
+### 6.2 God rays (`high`, `ultra`)
+
+Post stage `god_rays_stage.ts`, between AO/edge ink and DoF: an occlusion mask (sky where the
+scene depth is at the far plane, weighted by the sun disc) at `godRayResolution`, radially blurred
+toward the screen-space sun position in 32 samples (`length`, `decay`), tinted by `shafts.color`,
+added to the scene colour × `strength × sunInView` (smooth 0 when the sun is behind the camera or
+more than 0.5 screen widths outside). Present in the `high` and `ultra` graphs only; weighted by
+uniforms. When the key light is in `space: "camera"`, the sun position comes from the same
+`sunDirection` as the sky.
+
+### 6.3 Shaft Cards (`low`, `medium`)
+
+```ts
+/** An additive light shaft placed by a Level or Recipe; drawn at `low` and `medium`, faded out at `high`+. */
+export const ShaftCard: ComponentType<{
+  size: { x: number; y: number }; // m, default {2, 8}
+  /** Multiplies `shafts.strength`; colour comes from `shafts.color`. */
+  strength: number; // 0–2, default 1
+  /** Follow the key light direction (true) or keep the transform's rotation (false). */
+  alignToLight: boolean; // default true
+  seed: number; // mote placement
+}>;
+```
+
+All cards draw in one instanced additive mesh (soft vertical gradient, edge falloff, depth fade
+against the scene, no depth write); at `high` and `ultra` their instance count is 0. Motes: the
+particle preset `shaftMotes` (new, in `PARTICLE_PRESETS`) spawns `motes` density inside each card
+(cards) or near the camera in the shaft direction (god rays); reduced motion sets their velocity
+to 0 and keeps them visible.
+
+---
+
+## 7. Anti-aliasing: SMAA (REN-35)
+
+`PostStages.fxaa: boolean` becomes `PostStages.antialias: "fxaa" | "smaa" | "none"` (`none` when
+the scene pass multisamples). `RenderEffects.antialias` and `RenderEffectsInfo.antialias` widen to
+`"fxaa" | "smaa" | "msaa4"`. The SMAA stage sits where FXAA sat (after sRGB encode, before grade),
+uses `SMAANode` with its area and search textures created once per renderer, and costs two extra
+full-screen passes; it is absent from `low` graphs (the mobile post limit of 2 full-screen passes
+at `low` stands). `renderer.effects.antialias` reports the effective mode.
+
+---
+
+## 8. Shadows: cascades, PCSS and contact shadows (REN-36, REN-37)
+
+### 8.1 Mode selection
+
+`shadowMode(quality, rig, backend)` (pure, `shadows/shadow_mode.ts`) returns
+`{ maps: 0 | 1 | 2; filter: "pcf" | "pcss"; size }`:
+
+- `shadowMapSize` 0 → 0 maps (blob and contact shadows only).
+- Rigs `follow` (third person), `free`, and any camera of an Open World Level → 2 cascades when
+  `shadowCascades` is 2; split at `CASCADE_SPLIT_LAMBDA = 0.6` over `[near, SHADOW_FAR_M = 80]`
+  (TUNED), each cascade texel-snapped like `fitShadowCamera`, a 10 % blend band between them.
+- Rigs `threeQuarter` (Diorama) and `sideScroller` → 1 fitted map (M03 fit, unchanged).
+- `filter` is `pcss` at `ultra` (blocker search 12 samples, filter 16 samples, light size from
+  `lighting.shadows.softnessTexels × 0.5` texels, TUNED); `pcf` elsewhere.
+
+The mode is applied at start, on a Quality switch and on a Level load whose camera rig class
+differs (inside the warm-up exemption, §9); never mid-play. Bias defaults: `normalBias` 0.6 texel
+world size, `bias` −0.0002 (TUNED for bevelled geometry); one value per cascade.
+
+### 8.2 Blob shapes, squash and contact AO
+
+```ts
+/** Optional shape and contact settings; Entities without it keep M03 behaviour (disc, footprint from bounds). */
+export const ContactShadow: ComponentType<{
+  shape: "auto" | "disc" | "capsule" | "oval"; // default "auto": oval when the footprint aspect > 1.3, else disc
+  /** Footprint scale over the bounds-derived size. */
+  scale: { x: number; y: number }; // default {1, 1}
+  /** Static props: draw a soft contact-AO decal instead of (or with) a blob. */
+  ao: boolean; // default true on Entities without a dynamic body, false otherwise
+  /** 0–1 darkness of the AO decal (× lighting.shadows.aoStrength). */
+  aoStrength: number; // default 0.6
+}>;
+```
+
+- All blobs and contact-AO decals are instances of **one** instanced mesh with a per-instance
+  `shape` attribute (kind, aspect, softness); one graph, one draw at every Quality.
+- Blob size follows the feel pose: horizontal scale × (1 + squash), lifted with the body, alpha
+  fades with height (M03 `BLOB_FADE_HEIGHT_M`). Colour is `palette.shadowTint` at
+  `blobShadow.opacity`, floored like every shadow.
+- Contact-AO decals sit at the base of static props (rest pose bounds), radius × 1.2, a radial
+  falloff with `aoStrength × lighting.shadows.aoStrength`; they are placed once per static
+  transform change, not per Frame.
+- Screen-space contact shadows (`contact_shadows_stage.ts`) at `ultra`: a 16-step depth ray march
+  toward the key light over 0.4 m (TUNED), applied with the `floor` rule; absent below `ultra`.
+
+---
+
+## 9. Pipeline warm-up and the pipeline budget (REN-41)
+
+### 9.1 Level warm-up
+
+`LevelPrewarm` runs these phases behind the loading Screen (M05 UI-04) after a Level's content is
+applied, and before the first playable Frame is reported:
+
+1. `generation.whenIdle()` (Generators, Toy Figures).
+2. `renderer.bakes.whenIdle()` and Impostor atlases (§11, §13).
+3. Shadow mode for the Level's rig (§8.1), environment regeneration (§5).
+4. `scenePass.compileAsync(renderer)`.
+5. `WARM_UP_FRAMES = 3` hidden Frames into a 64 × 64 target with frustum culling off and every
+   Quality-dependent pass enabled as in play (shadow maps, cascades, god rays, SMAA, contact
+   shadows, grass, Impostor cards, figure skinning), which compiles what `compileAsync` does not
+   (shadow pipelines, post stages, skinned variants).
+6. `renderer.stats.pipelines` is recorded as the Level's pipeline count.
+
+The recompile-guard exemption covers 3–5. `GameLoadingPhase` (the loading Screen's progress
+phases) gains `"baking"` and `"warmingUp"`; their strings are `loading.baking` ("Painting the
+toys…") and `loading.warmingUp` ("Getting ready…").
+
+### 9.2 Pipeline count and budget
+
+```ts
+// RenderStats gains:
+/** Render pipelines (WebGPU) or programs (WebGL2) alive now. */
+readonly pipelines: number;
+/** Pipelines created after the last warm-up; > 0 in play means a compile hitch risk. */
+readonly pipelinesSinceWarmUp: number;
+```
+
+`__toyart.perf()` reports both. After warm-up, a count above `QualitySettings.pipelineBudget`
+logs **TAE2023** (warning, once per Level and Quality). `look_targets.e2e.ts` fails on it, and
+`warm_up.e2e.ts` fails when `pipelinesSinceWarmUp` grows during 10 s of scripted play on any Look
+Target (the CI proxy for "no compile hitch longer than 50 ms"; the real-GPU WebGPU frame-time check
+of §18 runs with `TOYART_E2E_WEBGPU=1` and is recorded on the milestone page).
+
+---
+
+## 10. Generated mesh detail (PROC-34)
+
+```ts
+// packages/procgen/src/mesh/mesh_data.ts
+export interface MeshData {
+  // ... M11 fields ...
+  /** Per vertex: [ao 0–1 (1 = open), curvature −1–1 (convex > 0), wear 0–1, reserved 0]. */
+  readonly detail: Float32Array; // length = 4 × vertexCount
+  /** Optional Texture Bake for this part; null = the family's default bake from style. */
+  readonly bake: TextureBakeSpec | null;
+}
+export interface MeshDetailOptions {
+  /** Rays per vertex (TUNED 24), voxel grid cells on the longest axis (TUNED 32), max ray length as a fraction of the bounds diagonal (TUNED 0.35). */
+  rays?: number;
+  grid?: number;
+  reach?: number;
+  /** Edge-wear: curvature threshold and noise seed. */
+  wearThreshold?: number;
+  seed?: number;
+}
+/** Pure: hemisphere AO by voxel ray march, curvature from neighbour normals, wear from convexity × noise. */
+export function computeMeshDetail(mesh: GeneratedMesh, options?: MeshDetailOptions): void;
+```
+
+- `finishMesh` (the shared finishing step every mesh Generator calls) runs `computeMeshDetail`
+  across all parts of a `GeneratedMesh` at once (occluders include the other parts), in the
+  Generation Pool. Budget: ≤ 4 ms for a 6 000-vertex mesh on the reference machine (bench, §20).
+- `shade` keeps only the vertical gradient; `applyVertexAo` is removed (its cheap ground AO is
+  subsumed by `detail[0]`).
+- Every mesh Generator's `version` is bumped (outputs changed); their pinned hashes are updated in
+  the same commit; Recipes pinning an old `generatorVersion` keep generating through the previous
+  version where it is still registered (M11 rule), otherwise they are migrated by `--migrate`.
+- Render: every geometry carries a `toyDetail` vec4 attribute (glTF loads, Paper Cutouts and
+  primitives get `(1, 0, 0, 0)`); the toy material uses `ao` for cavity darkening
+  (`× shadows.aoStrength`, tinted `aoTint`, floored), `curvature` for a soft edge highlight
+  (`shading.edgeHighlight`) and `wear` for a lighter, less glossy edge band per family
+  (`materials[family].wear`, new optional field defaulting to 0, Style v3).
+- Transferables, `validateMeshData` and `mesh_hash.ts` include `detail` and `bake`.
+
+---
+
+## 11. Texture Bakes and the Generation Cache (PROC-33)
+
+### 11.1 Specs (procgen, pure)
+
+```ts
+export type BakeRecipeId =
+  | "stitching" // quilted fabric: diamond or square seams with puffed cells (fabric, felt)
+  | "grain" // wood grain rings and pores (wood)
+  | "ripples" // long soft wind ripples (sand)
+  | "layerLines" // sandstone strata with soft breaks (clay, rocks)
+  | "glaze" // ceramic glaze pooling and fine crazing (ceramic)
+  | "paintedStrokes" // painted grass and leaf strokes (felt lawn, foliage)
+  | "speckle" // vinyl and plastic speckle with soft dents (vinyl, glossyPlastic, paintedMetal)
+  | "lumps"; // rounded stone lumps with cavities (clay walls, stepping stones)
+export const BAKE_RECIPES: readonly BakeRecipeId[];
+/** Bumped when a recipe's pixels change; part of every cache key. All 1 in M21. */
+export const BAKE_RECIPE_VERSIONS: Readonly<Record<BakeRecipeId, number>>;
+
+export interface TextureBakeSpec {
+  recipe: BakeRecipeId;
+  seed: number;
+  /** Recipe params (each recipe documents its own keys and ranges); unknown keys fail with TAE7963. */
+  params?: Readonly<Record<string, number>>;
+  /** Metres per texture tile (uv = 1 m). Default per recipe. */
+  tileM?: number;
+}
+export function validateBakeSpec(spec: unknown): TextureBakeSpec; // TAE7963
+export function bakeCacheKey(
+  spec: TextureBakeSpec,
+  sizePx: number,
+  backend: "webgpu" | "webgl2",
+): string;
+```
+
+Style v3: `materials[family].bake: { recipe: BakeRecipeId | "none"; strength: number; normalStrength: number; tileM: number }`
+gives each Material Family its default bake (shipped presets: clay `lumps`, wood `grain`,
+fabric `stitching`, felt `paintedStrokes`, ceramic `glaze`, vinyl/glossyPlastic/paintedMetal
+`speckle`, others `none`). A mesh part's `bake` overrides the recipe, seed and params; `strength`
+values still come from style. The M03 per-pixel Detail Recipes stay as the micro scale; the bake
+is the pattern scale.
+
+### 11.2 Runner (render)
+
+```ts
+/** `renderer.bakes`: GPU Texture Bakes for the current Level. */
+export interface TextureBakes {
+  readonly stats: TextureBakeStats;
+  /** Resolves when every requested bake is resident (from cache or rendered). */
+  whenIdle(): Promise<void>;
+}
+export interface TextureBakeStats {
+  readonly resident: number; // textures alive
+  readonly gpuBytes: number; // including mips
+  readonly rendered: number; // since start
+  readonly cacheHits: number;
+  readonly cacheMisses: number;
+  readonly totalMs: number; // wall time spent baking or uploading since the Level load began
+}
+```
+
+- Each Bake Recipe is one fixed TSL graph rendering a full-screen quad into an RGBA8 target of
+  `textureBakeSize` (seed and params are uniforms), then mips are generated; the cache stores mip 0
+  pixels read back with `readRenderTargetPixelsAsync`; a cache hit uploads a `DataTexture`.
+- Identical specs share one texture (refcounted per Level); textures free when no part uses them.
+- If a Level's bakes exceed `textureBakeGpuBytes`, the largest bakes are halved until it fits and
+  **TAE2024** (warning) names the Level; no bake is ever dropped to none.
+- No half-float targets; `EXT_color_buffer_half_float` is never needed.
+- Bakes are cosmetic and may differ by GPU vendor; the backend kind is in the key; baselines are
+  captured only on the pinned CI backend.
+
+### 11.3 Generation Cache (procgen, DOM-only, lazy)
+
+```ts
+export interface GenerationCache {
+  get(namespace: "bake" | "impostor" | "figure", key: string): Promise<Uint8Array | null>;
+  put(namespace: "bake" | "impostor" | "figure", key: string, bytes: Uint8Array): Promise<void>;
+  readonly stats: {
+    readonly hits: number;
+    readonly misses: number;
+    readonly bytes: number;
+    readonly failures: number;
+  };
+}
+/** Opens IndexedDB `toyart-generation` v1 (one store per namespace); falls back to a no-op cache. */
+export function openGenerationCache(
+  options?: { maxBytes?: number; now?: () => number },
+): Promise<GenerationCache>;
+export const GENERATION_CACHE_MAX_BYTES: number; // 96 MiB (TUNED)
+```
+
+- Keys are `sha-256` hex of a canonical JSON of the key parts plus `ENGINE_VERSION`'s major.minor.
+- `put` evicts least-recently-used entries over `maxBytes`; quota errors and blocked opens set the
+  cache to no-op for the session (`failures` counts them). `now` is injected (no wall clock in
+  generators; the cache is outside generators).
+- `?nocache=1` and `game.generation.cache = false` bypass it (tests, cold measurements).
+- Figures store the transferable arrays of a `GeneratedFigure` (§15) in one length-prefixed buffer.
+
+---
+
+## 12. Grass Field (REN-38)
+
+### 12.1 Components
+
+```ts
+/** A field of grass blades over an area; density painted per cell. */
+export const GrassField: ComponentType<{
+  /** Field size in m (x, z), centred on the transform; the field follows the ground below each blade. */
+  size: { x: number; y: number }; // default {16, 16}
+  /** Density grid: `cellM` m cells, row-major bytes (0 = none, 255 = full) as base64; "" = full everywhere. */
+  density: { cellM: number; data: string }; // default {0.5, ""}
+  /** Blades per m² at density 255 and `high` (scaled by the Quality budget). */
+  bladesPerM2: number; // default 400 (TUNED)
+  height: number; // m, default 0.18
+  /** Palette Slot of the ground below; tips are lighter, roots take `aoTint`. */
+  colorSlot: string; // default "felt-grass"
+  wind: number; // 0–2 × WIND_DEFAULTS, default 1
+  seed: number;
+}>;
+/** Bends nearby blades away (Characters, rolling props). */
+export const GrassBender: ComponentType<
+  { radius: number /* m, default 0.5 */; strength: number /* 0–1, default 1 */ }
+>;
+```
+
+The engine adds `grassBender` with default values to every Character with a Character Controller
+unless the Entity already has one.
+
+### 12.2 Rendering
+
+- `GRASS_TILE_M = 8`. `planGrassTiles(fields, view, quality, out)` (pure, preallocated) lists the
+  tiles inside `grassBladeRangeM × drawDistanceScale`, nearest first, and assigns blade counts
+  proportional to density coverage until `grassBlades` is spent; tiles beyond the blade range up to
+  2× it get grass cards (one card per 0.5 m², TUNED) with a dithered fade over the last 20 %.
+- One instanced draw per Grass Field material: a 7-vertex blade whose instance index, tile origin
+  and seed produce a jittered position; blades in cells below a hashed density threshold collapse
+  to zero area. Ground height comes from the field's height samples (a 33 × 33 R16 height texture
+  per field built at load from `CameraPhysics.groundBelow` casts or the Open World terrain), colour
+  from `colorSlot` with per-blade lightness noise.
+- **Bending.** `GRASS_MAX_BENDERS = 16` nearest benders (position xyz, radius, strength) go into a
+  fixed `uniformArray` each Frame. `grassBendOffset(bladeRoot, benders, count, out)` (pure, also
+  used by tests) gives the tip offset: away from the bender, `strength × (1 − d/radius)²`, at most
+  70 % of the blade height.
+- Wind sway reads the render clock (§16).
+- Open World Levels: each Chunk in the render ring gets an implicit field over its terrain whose
+  density is the terrain's `grass` material weight; no Component.
+- `renderer.grass.stats: GrassStats { blades; cards; tiles; benders }` reports the last Frame.
+
+### 12.3 Budgets
+
+`bench:check` gains `render/grass/grass_tiles_bench.ts` (planning a 128 × 128 m field at each
+Quality) whose setup asserts `blades ≤ QualitySettings.grassBlades` for every Quality; a test
+does the same without timing.
+
+### 12.4 Editor painting
+
+The Kit brush and the Terrain brush gain a `grass` mode (paint, erase; radius, strength). On a
+Level with a `grassField` under the cursor it edits the field's density grid through one mergeable
+Editor Command per stroke (undoable, saved with the Level); without one, the first stroke asks to
+create a field covering the brush area (`editor.grass.createField`). In an Open World the Terrain
+brush's existing `paint` mode with material `grass` is the way to grow grass (server ops,
+unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` live in
+`render/src/grass/grass_density.ts` and are shared by the editor.
+
+---
+
+## 13. Impostors (REN-39)
+
+- A Recipe (or Generator Preset) sets `"impostor": true` at its top level (Recipe format stays v1:
+  an optional field) to mark its output as an Impostor species; a species is one Recipe name plus
+  variant seed.
+- At load, for each species used by the Level, the baker renders the mesh through the toy material
+  (no outline, current Mood) from 8 × 8 hemi-octahedral directions into an atlas of
+  `impostorViewSize` px cells (RGBA8 colour with a normal-derived shading term in alpha-tested
+  coverage), cached under `impostor`. `impostorViews(direction, out)` (pure) maps a view direction
+  to two blended cells.
+- Beyond `impostorDistanceM × drawDistanceScale` an instance moves from the mesh batch to the
+  species' card batch (one instanced draw per species and Chunk); over `IMPOSTOR_FADE_M = 4` both
+  draw with complementary screen-door dither (no transparency, no sort, no pop).
+- Impostors re-bake when the Mood's key direction moves more than 15° (shading is baked).
+- `renderer.impostors.stats: ImpostorStats { species; instances; atlasBytes; bakedMs }`.
+
+---
+
+## 14. Nature Recipes v2 (PROC-36)
+
+### 14.1 Generators
+
+| Generator     | Output and params (beyond seed)                                                                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plant@2`     | `form` adds `layeredTree` (2–5 stacked leaf clumps with scalloped rims), `fanPalm`, `fern`; leaf clumps are bevelled blobs, not cards; `plant@1` stays registered |
+| `mushroom@1`  | Giant and small mushrooms: cap radius, scallop count and depth, spot count, stem curve and bulge; `vinyl` cap, `clay` stem                                        |
+| `cactus@1`    | Segmented cacti (barrel, column, arm count), soft spikes as bumps, optional flower crown                                                                          |
+| `rockStack@1` | `form: "stack" \| "cliffTier"`: stacks of rounded, bevelled blocks; cliff tiers of a given width, height and tier count with rolled top lips; `layerLines` bake   |
+| `kitPiece@2`  | Adds kinds `scallopedLedge` and `roundedStoneLedge` (front face of rounded stone lumps, rolled grass lip); `kitPiece@1` stays registered                          |
+
+Each output part names its bake (`MeshData.bake`) and its Material Family; meshes stay within the
+M11 part and slot limits.
+
+### 14.2 Shipped Recipes
+
+`tree.layered-oak`, `tree.layered-birch`, `tree.fan-palm`, `bush.clump`, `fern.clump`,
+`flower.cluster`, `mushroom.giant`, `mushroom.small-cluster`, `cactus.column`, `cactus.barrel`,
+`gourd.lobed`, `rock.stack`, `cliff.tier`, `rock.stepping-stone`, `kit.scalloped-ledge`,
+`kit.rounded-stone-ledge`, `bones.toy`, `post.round-fence`. Foliage, trees and rocks set
+`impostor: true`. Each appears in `procgen:preview --all` (contact sheets) and has a hash test.
+
+---
+
+## 15. Toy Figures and their animation set (PROC-35, ANI-16)
+
+### 15.1 Spec and output (procgen)
+
+```ts
+export type ToyFigureArchetype = "humanoid" | "critter";
+export interface ToyFigureSpec {
+  archetype: ToyFigureArchetype;
+  /** 0.4–2.0 m (humanoid default 1.0, critter default 0.6). */
+  height: number;
+  /** Proportions, each 0–1 around the archetype default 0.5. */
+  headScale: number;
+  limbThickness: number;
+  bodyRoundness: number;
+  legLength: number;
+  /** Parts from FIGURE_PARTS by slot; null = none. */
+  parts: { hat: string | null; hair: string | null; tool: string | null; backpack: string | null };
+  /** Palette Slot ids. */
+  colors: { body: string; accent: string; skin: string; face: string };
+  /** Face style: eye shape and mouth set. */
+  face: { eyes: "dot" | "oval" | "button"; mouth: "smile" | "line" | "open" };
+  /** 0–3; usually QualitySettings.figureDetail. */
+  detail: number;
+}
+/** Bone names of the Toy Rig, parent before child. */
+export const TOY_RIG_BONES: readonly string[]; // root, hips, spine, chest, neck, head, upperArm-l, hand-l, upperArm-r, hand-r, upperLeg-l, foot-l, upperLeg-r, foot-r
+export const FIGURE_PARTS: Readonly<
+  Record<"hat" | "hair" | "tool" | "backpack", readonly string[]>
+>; // ≥ 4 each
+export interface GeneratedFigure {
+  readonly mesh: GeneratedMesh; // parts as M11 (+ detail), plus:
+  readonly skinIndices: readonly Uint8Array[]; // per part, 4 per vertex
+  readonly skinWeights: readonly Float32Array[]; // per part, 4 per vertex, sum 1
+  readonly bones: readonly { name: string; parent: number; position: [number, number, number] }[];
+  readonly hipsHeight: number; // m, for retargeting
+  readonly faceQuad: { bone: "head"; center: [number, number, number]; size: [number, number] };
+  readonly triangles: number;
+}
+```
+
+Generator `toyFigure@1` (`output: "figure"`, a new `GeneratorOutputKind`) takes `ToyFigureSpec`
+params; `randomToyFigureSpec(seed, archetype)` (pure) fills a spec from a seed for crowds. Bodies
+are bevelled lathe and blob parts (M11 mesh ops) skinned by rule (smooth 0.06 m blends at joints);
+parts are rigid on their bone. Triangles MUST stay ≤ `figureTriangles` for the `detail` given
+(test per archetype × detail over 32 seeds); the same seed and spec MUST give the same
+`meshHash` (pinned per archetype).
+
+### 15.2 Component (engine)
+
+```ts
+/** A procedural toy character; rendered as a SkinnedMesh with the shared clip set. */
+export const ToyFigure: ComponentType<{
+  spec: ToyFigureSpec | null; // null = randomToyFigureSpec(seed, archetype)
+  archetype: ToyFigureArchetype; // used when spec is null
+  seed: number;
+  /** Animation Graph Asset ID; default the built-in "anim.toy-figure". */
+  graph: string;
+}>;
+```
+
+The engine glue generates the figure in the Generation Pool (detail from the current Quality,
+cached under `figure`), builds a `SkinnedMesh` with outline hulls (skinned hull, M04 path), and
+attaches an `animator` driven by `graph`. A Quality switch regenerates figures whose detail changes.
+
+### 15.3 Clip set and retargeting (animation)
+
+```ts
+export type ToyFigureClipName =
+  | "idle"
+  | "walk"
+  | "run"
+  | "jump"
+  | "fall"
+  | "land"
+  | "hurt"
+  | "victory"
+  | "interact"
+  | "carry"
+  | "talk";
+/** Authored once on the Toy Rig: bone rotations (quaternions) plus a hips height track as a ratio of hipsHeight. */
+export const TOY_FIGURE_CLIPS: Readonly<Record<ToyFigureClipName, ToyClipData>>;
+/** Pure: turns a clip into keyframe tracks for a figure; scales hips translation by `hipsHeight`. */
+export function retargetClip(clip: ToyClipData, hipsHeight: number): RetargetedClip;
+export const TOY_FIGURE_GRAPH_ID = "anim.toy-figure";
+```
+
+- `mesh.toy-figure` is a built-in mesh meta (bones = `TOY_RIG_BONES`, clips with durations from
+  `TOY_FIGURE_CLIPS`, no morphs), registered by the engine so Animation Graph documents may name it
+  as `model`; the engine catalog lists it.
+- `anim.toy-figure` is a built-in Animation Graph (params `speed`, `grounded`, `verticalSpeed`,
+  `carrying`, `talking`; one locomotion layer with idle/walk/run blend, jump/fall/land, and an
+  action layer for hurt, victory, interact, talk) whose events include `face.*` (§15.4). The
+  engine's Character glue feeds its params like the M04 windup graph.
+- Critter archetypes play the same clips (short limbs swing less because the rig is smaller).
+
+### 15.4 Face Decals
+
+```ts
+export type FaceExpression =
+  | "neutral"
+  | "blink"
+  | "happy"
+  | "hurt"
+  | "surprised"
+  | "talkA"
+  | "talkB";
+export const FACE_EXPRESSIONS: readonly FaceExpression[];
+/** Current expression of a Toy Figure's face; written by faceExpressionSystem. */
+export const ToyFigureFace: ComponentType<
+  { expression: FaceExpression; holdS: number; blinkSeed: number }
+>;
+```
+
+- The face atlas (4 × 2 cells, 64/128/128/256 px cells by `figureDetail`) is drawn on the GPU at
+  load from the spec's `face` (a fixed TSL graph, cached under `bake`) and shown on the skinned
+  face quad; the expression is a uniform cell index: a swap never rebuilds.
+- `faceExpressionSystem` (visual, post-Tick) reads `animationEvent`s named `face.<expression>`
+  (with an optional hold, `face.happy` holds 1.2 s TUNED) and sets `ToyFigureFace`; between
+  events, a seeded blink every 2–5 s (`blinkSeed`) shows `blink` for 0.12 s; `talk` alternates
+  `talkA`/`talkB` at 8 Hz while the `talk` clip plays. Reduced motion keeps blinks and drops talk
+  flapping to a static `talkA`.
+
+---
+
+## 16. Render time and frozen-time captures (QA-21)
+
+```ts
+/** `renderer.time`: the one clock every shader time input reads. */
+export interface RenderTime {
+  /** Seconds of render time (advances with the interpolated Tick time unless frozen). */
+  readonly nowS: number;
+  readonly frozen: boolean;
+  /** Pins render time; wind, grass, clouds, water, grain, motes and particles' visual phase hold still. */
+  freeze(atS: number): void;
+  unfreeze(): void;
+}
+```
+
+- Existing time inputs (generated wind and sway, felt tufts, cloud scroll, water waves, film grain
+  seed, particle visual phase, emissive pulses) move to `renderer.time`; a test scans
+  `packages/render/src/backend` for other time sources (`performance.now`, `Date`, Frame counters
+  in shader uniforms) and fails on one.
+- `?frozen=<seconds>` freezes at start; visual cases with `"frozen": true` freeze at
+  `capture.frozenTimeS` (manifest, default 12.5).
+- While frozen, the engine also: holds Dynamic Resolution at the Player scale, disables Adaptive
+  Quality, skips the Luminance Guard readback, seeds film grain from 0, and particle emitters
+  spawn from their seed at the frozen phase. Captures render the warm-up Frames of §9 first.
+- Simulation determinism still comes from `paused=1`, `seed` and `step(n)` (M03).
+
+---
+
+## 17. Look Targets, visual cases and the Art Review sheet (STY-15, QA-22)
+
+### 17.1 Look Target Levels
+
+| Level name (`?level=`) | Asset ID             | Look Target          | Style                                                 | Camera rig       |
+| ---------------------- | -------------------- | -------------------- | ----------------------------------------------------- | ---------------- |
+| `lookMeadow`           | `level.look-meadow`  | LT-1 Mushroom Meadow | `storybook`, Mood `golden-backlight`                  | side (Storybook) |
+| `lookGlade`            | `level.look-glade`   | LT-2 Forest Glade    | `diorama`, Mood `misty-morning`, third person         | follow           |
+| `lookVillage`          | `level.look-village` | LT-3 Toy Village     | `diorama`, Mood `warm-afternoon`                      | threeQuarter     |
+| `lookDesert`           | `level.look-desert`  | LT-4 Desert Diorama  | `diorama`, `warm-afternoon` + grade temperature +0.15 | threeQuarter     |
+
+- Each is a Document Level in `apps/sandbox/content/levels/` registered in
+  `sandboxDocumentLevels`, built from Generators, Recipes (shipped and
+  `content/recipes/look/`), Kit Pieces, bakes, Grass Fields, Shaft Cards and Toy Figures; the
+  hero is a Toy Figure humanoid with the Level's Character Controller; no imported GLB or texture
+  beyond the shared toy set.
+- Size: `look_target_size_test.ts` fails when a Level JSON plus the Recipes it references exceed
+  **150 kB gzip** (153 600 bytes).
+- Each matches its table in `look-targets.md`; tuned numbers go back into that file.
+
+### 17.2 Visual manifest v2
+
+`format: "toyart-visual-manifest"`, `version: 2`: `programBudget` and the quality enum gain
+`ultra`; `capture.frozenTimeS` (default 12.5); a case gains optional `frozen: boolean`,
+`thresholds` (per-case override of any global threshold, only looser for named expensive passes,
+reason required in `thresholdReason`) and `waitFor: "generation"` (wait for
+`generation.whenIdle`, bakes and warm-up before stepping). v1 manifests are rejected with a hint
+to migrate (TAE9723); the repository's manifest is rewritten.
+
+New cases (all `frozen`, WebGL2 SwiftShader like every case): `look-<lt>-<quality>` for the four
+Levels × `low`, `medium`, `high`, `ultra` (16); `look-meadow-bright-noon-high` (Mood variant);
+`look-glade-godrays-ultra` and `look-village-pcss-ultra` (dedicated expensive-pass crops);
+`mood-blend-zone-high` (a camera inside a Style Zone between `misty-morning` and `warm-afternoon`
+at 50 %); `figure-crowd-high`; `impostor-fade-series-{0..3}-high` (four captures stepping the
+camera through the fade band, compared pairwise: each consecutive pair must differ by less than
+`maxMeanDeltaE × 2`, the "no pop" rule); Negative Control `negctl-environment-off` (environment
+weight 0 must differ from `look-village-high`). The existing STY-13 reference cases stay as rule
+checks and are re-accepted once.
+
+### 17.3 `deno task art:sheet`
+
+```text
+deno task art:sheet [--out apps/sandbox/art-sheet/out] [--renderer webgpu|webgl2]
+                    [--qualities low,high,ultra] [--url <label>=<url>]... [--no-demo] [--no-editor]
+```
+
+- Starts the sandbox and the demo with automation builds (like `visual`), captures each Look
+  Target at each quality (frozen), the Toy Figure crowd, the demo's Levels at each quality, the
+  default Screens (title, pause, settings) and the editor shell (F1 open on `lookVillage`), plus
+  every `--url` page at each quality, at 960 × 540.
+- Writes `art-sheet.png` (cells in rows per subject, columns per quality, a label strip drawn with
+  `tools/art/bitmap_font.ts`) and `art-sheet.json` (cell index: subject, quality, renderer, adapter,
+  backend, file, capture time, Level load report). Each cell also as its own PNG.
+- `--renderer webgpu` (default when a GPU adapter exists) runs headed Chrome
+  (`TOYART_E2E_CHANNEL`); `webgl2` runs headless SwiftShader. Errors in a page fail the task
+  (TAE9724) naming the subject.
+- CI job `art-sheet` runs it on SwiftShader (`--renderer webgl2`, every subject) and uploads the
+  artifact `art-sheet`; it keeps the 10-minute rule by capturing every subject in one browser and
+  reusing pages, and drops `--qualities` to `low,high` on CI if it must (recorded as a note).
+
+---
+
+## 18. Load and frame budgets (PERF-14, PERF-01, PERF-03)
+
+### 18.1 Load report
+
+```ts
+export interface GenerationLoadReport {
+  readonly level: string;
+  readonly cache: "cold" | "warm" | "off";
+  readonly meshesMs: number;
+  readonly bakesMs: number;
+  readonly figuresMs: number;
+  readonly impostorsMs: number;
+  readonly warmUpMs: number;
+  /** meshes + bakes + figures + Impostors + warm-up, wall time from content applied to warm-up done. */
+  readonly totalMs: number;
+  readonly cacheHits: number;
+  readonly cacheMisses: number;
+  readonly firstPlayableMs: number;
+}
+// __toyart.generation.loadReport(): GenerationLoadReport | null (last Level load)
+```
+
+`cache` is `warm` when at least 80 % of cache lookups hit.
+
+### 18.2 `budgets.json` additions
+
+```json
+"limits": {
+  "frame": { "desktopHigh": {...}, "mobileLow": {...} },
+  "pipelines": { "low": 64, "medium": 96, "high": 128, "ultra": 160 },
+  "grassBlades": { "low": 20000, "medium": 60000, "high": 150000, "ultra": 300000 },
+  "generation": { "warmCacheRatio": 0.5, "levelGzipBytes": 153600 },
+  "compileHitchMs": 50
+}
+```
+
+`budgets.ts` validates them; `QualitySettings.pipelineBudget` and `grassBlades` equal these
+numbers (a test keeps them in sync).
+
+### 18.3 Checks
+
+- **PERF-03 cold**: `look_load.e2e.ts` loads each Look Target production build with `?nocache=1`
+  at the M18 throttle (20 Mbit/s, 40 ms) and asserts `firstPlayableMs ≤ firstPlayableMs +
+  softwareGpuAllowanceMs` of the Budget File.
+- **PERF-14 warm**: the same page reloads in the same context with the cache on, twice (first
+  fills); the warm `totalMs` must be ≤ `warmCacheRatio` × the cold `totalMs` with `cache: "warm"`.
+- **PERF-01**: `probe:fps` gains cases `look-meadow`, `look-glade`, `look-village`, `look-desert`
+  (`high`, WebGPU, reference machine) and `--mobile` (`low`) runs; plus an `ultra` run whose frame
+  time is recorded with no pass mark. Results go to the milestone page (VERIFIED).
+- **Frame budget e2e** (`frame_budget.e2e.ts`) adds the four Look Targets at `high` and `low`
+  (draw calls and triangles against `limits.frame`); its cases go to the frame-budget shards.
+- **Compile hitches**: §9.2 (`warm_up.e2e.ts` in CI; the WebGPU frame-time variant with
+  `TOYART_E2E_WEBGPU=1` checks no Frame over `compileHitchMs` in the first 10 s after warm-up and
+  is recorded).
+
+---
+
+## 19. Errors
+
+| Code    | Package   | Meaning                                                                                      |
+| ------- | --------- | -------------------------------------------------------------------------------------------- |
+| TAE2021 | render    | Environment map regeneration failed (falls back to the SH probe only; warning, once)         |
+| TAE2022 | render    | A Texture Bake or Impostor bake failed to render (the part uses the neutral bake; warning)   |
+| TAE2023 | render    | The Level's pipeline count after warm-up exceeds the Quality's `pipelineBudget` (warning)    |
+| TAE2024 | render    | The Level's Texture Bakes exceed `textureBakeGpuBytes`; bakes were halved (warning)          |
+| TAE2025 | render    | A `grassField` density grid does not match its size and `cellM` (field ignored; error)       |
+| TAE4015 | style     | A Lighting Mood touches a section outside `MOOD_SECTIONS`, or `mood` names no key of `moods` |
+| TAE4016 | style     | A style override names a Mood that no contributing Style Preset defines                      |
+| TAE5013 | animation | A clip or graph targets a bone that the Toy Rig does not have                                |
+| TAE7963 | procgen   | Invalid Texture Bake spec (unknown recipe, unknown param, value out of range)                |
+| TAE7964 | procgen   | Invalid Toy Figure spec (archetype, proportions, unknown part or slot)                       |
+| TAE7965 | procgen   | A generated figure exceeds its triangle budget (Generator bug; the build fails in tests)     |
+| TAE9723 | tools     | Visual manifest version 1: migrate to version 2                                              |
+| TAE9724 | tools     | `art:sheet` capture failed (names the subject and the page errors)                           |
+
+Each code is added to its package's error catalog, `docs/errors.md` and the engine catalog;
+`errors_catalog_test.ts` keeps them in sync.
+
+---
+
+## 20. Tests, CI, streams, ADRs, terms and doc updates
+
+### 20.1 Exit criteria → tests
+
+| Exit criterion                                                                      | Test                                                                                                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Look Targets render on WebGPU and forced WebGL2 at every Quality without errors     | `look_targets.e2e.ts` (WebGL2 in CI, all 16; WebGPU with `TOYART_E2E_WEBGPU=1`, recorded); visual cases of §17.2                                                                                                                                                                               |
+| Captures accepted as baselines; two in a row differ less than thresholds            | `visual.e2e.ts` (double capture, byte-identical) for the frozen look cases; baselines accepted from CI artifacts in their own commit                                                                                                                                                           |
+| PERF-01 at `high`, 30 fps at `low` mobile proxy; `ultra` recorded                   | `probe:fps` look cases (VERIFIED, milestone page); `frame_budget.e2e.ts` look cases (CI)                                                                                                                                                                                                       |
+| PERF-03 cold; warm cache halves generation (PERF-14)                                | `look_load.e2e.ts`; `load_report_test.ts` (fake clock); `generation_cache_test.ts` (memory fake: hits, LRU, failures → no-op)                                                                                                                                                                  |
+| No compile hitch > 50 ms in the first 10 s after warm-up                            | `warm_up.e2e.ts` (`pipelinesSinceWarmUp` stays 0, CI); WebGPU frame-time variant (recorded); `level_prewarm_test.ts` (phases, order)                                                                                                                                                           |
+| ≤ 150 kB gzip per Look Target; no imported textures or GLBs                         | `look_target_size_test.ts` (size, and every Asset ID referenced is a Recipe, Generator, Level or shared toy-set asset)                                                                                                                                                                         |
+| Environment light changes the look (Negative Control)                               | `negctl-environment-off`; `sh_probe_test.ts` (constant sky → DC only; sun lobe direction), `env_trigger_test.ts` (ΔE, interval, frozen)                                                                                                                                                        |
+| Moods blend across a Style Zone (unit test and capture)                             | `expand_mood_test.ts`, `mood_zone_blend_test.ts` (50 % zone = OKLab midpoint of the two Moods' values); `mood-blend-zone-high`                                                                                                                                                                 |
+| Grass holds blade budgets per Quality in `bench:check`                              | `grass_tiles_bench.ts` (asserting setup), `grass_tiles_test.ts`                                                                                                                                                                                                                                |
+| Grass bends around a walking Character                                              | `grass_bend_test.ts` (pure offset); `grass_bend.e2e.ts` (walk the hero through `lookGlade`; the bender uniform holds its position; a capture crop around the feet differs from the same crop with `grassBender` removed)                                                                       |
+| Impostors cross-fade without a visible pop                                          | `impostor-fade-series-*` pairwise rule; `impostor_views_test.ts`, `impostor_fade_test.ts`                                                                                                                                                                                                      |
+| Toy Figures: deterministic mesh hash; triangle budget per Quality; every clip plays | `toy_figure_generator_test.ts` (pinned hashes per archetype, 32 seeds × 4 details ≤ budget), `toy_figure_clips_test.ts` (every clip retargets and samples on both archetypes; bones exist), `figure-crowd-high`                                                                                |
+| Face Decals switch on Animation Graph events                                        | `face_expression_test.ts` (events → expression, hold, blink seed, reduced motion)                                                                                                                                                                                                              |
+| Every new post or lighting node has a forced-WebGL2 smoke Frame                     | `render_nodes.e2e.ts` in the `webgl2` shard (SMAA, god rays, cascades, PCSS, contact shadows, environment, shaft cards, grass, Impostors, bakes, figures: each named in `M21_RENDER_NODES` and checked for a non-black, error-free Frame); `render_nodes_list_test.ts` keeps the list complete |
+| No WebGL2 gap without a documented `low` replacement                                | `render_nodes.e2e.ts` + any gap recorded as an Implementation note and in `docs/procedural-art.md`                                                                                                                                                                                             |
+| Art Review                                                                          | `art:sheet` output on the PR (CI artifact + the owner's real-GPU sheet); approved by the owner only                                                                                                                                                                                            |
+| Definition of done incl. `template:smoke --mode run` for every Starter Template     | Verification run (main session)                                                                                                                                                                                                                                                                |
+
+Further tests: `quality_test.ts` (ultra row, `AUTO_QUALITY_LEVELS`), `quality_lists_test.ts`,
+`start_quality_test.ts` (never ultra), `adaptive_quality_test.ts` (ultra → high; no step up into
+ultra), `effective_antialias_test.ts`, `shadow_mode_test.ts`, `blob_shape_params_test.ts`,
+`style_preset_v3_migration_test.ts` + fixture, preset value pins, `mesh_detail_test.ts` (flat
+plane AO 1; cavity < 1; convex edge curvature > 0; determinism) and `mesh_detail_bench.ts`,
+`bake_spec_test.ts`, `bake_cache_key_test.ts`, `grass_density_test.ts`, editor grass brush command
+tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, TAE9723),
+`art_sheet_layout_test.ts`, `bitmap_font_test.ts`, alloc gates for the systems of I7.
+
+### 20.2 CI changes
+
+- New e2e files go to shards (`e2e_shards_test.ts` enforces it): `look_targets` and `look_load`
+  in new shards `look-targets` and `look-load`; `grass_bend` and `warm_up` in `perf-e2e` (split if
+  it passes 8 minutes); `render_nodes` in the `webgl2` shard (`only: "crossbrowser,render_nodes"`).
+- The visual shards grow from 3 to 5 (24 more cases); `frame-budget` shards take the 8 new cases.
+- New job `art-sheet` (SwiftShader, `--renderer webgl2`, uploads `art-sheet`), timeout 10 minutes.
+- Every job keeps `timeout-minutes: 10`; a shard over 8 minutes on its first run is split.
+
+### 20.3 Streams
+
+| Stream | Scope                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Seed   | §3 (the `ultra` type, every list, QualitySettings fields and values, start pick, adaptive, settings Screen row and strings); §4.1/§4.3 (Style v3 types, schema, migration, fixture, shipped presets with Moods copied from today's values, `MOOD_SECTIONS`, TAE4015); §16 (`renderer.time`, moving existing time inputs onto it, `?frozen`); every new Component, type, constant, renderer member (`environment`, `bakes`, `grass`, `impostors`, `time`, `RenderStats.pipelines*`) and automation member declared with inert behaviour; stub post stages wired in `post_pipeline.ts` (SMAA, god rays, contact shadows) that pass colour through; material hooks (`bakeTerm`, `detailTerm`, `environmentTerm`) returning neutral values; `toyDetail` attribute on every geometry; `MeshData.detail/bake` fields (filled with neutral values); §19 codes in every catalog and `docs/errors.md`; `budgets.json` skeleton; visual manifest v2 parser; `deno task codegen`. Tree builds and every test passes |
+| L      | §4.2 (`expandMood`, resolution, TAE4016) and §4.4 tuned Mood values; §5 (environment map, PMREM, SH probe, material terms); §6 (haze, god-ray stage, Shaft Cards, motes) — `packages/style/src/moods/`, `render/backend/environment/`, `backend/post/god_rays_stage.ts`, `backend/shafts/`, `backend/materials/environment_term.ts`, sky and fog nodes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| I      | §7, §8, §9 — `backend/post/smaa_stage.ts`, `contact_shadows_stage.ts`, `post_params.ts`, `backend/shadows/`, `shadows/`, `lighting_rig.ts`, `backend/quality/warm_up.ts`, `pipeline_count.ts`, engine `level_prewarm.ts` and loading phases                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| S      | §10, §11 — procgen `mesh/mesh_detail.ts`, `shading.ts`, `finishMesh`, generator version bumps and hashes, `bakes/`, `cache/`; render `backend/bakes/`, `backend/materials/bake_term.ts`, `detail_term.ts`, style `materials[family].bake` and `.wear` values                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| N      | §12, §13, §14 — render `backend/grass/`, `grass/`, `backend/impostors/`, `impostors/`, editor grass brush mode, procgen `nature/`, `plant@2`, `kitPiece@2`, the Recipes of §14.2                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| F      | §15 — procgen `figures/`, animation `figures/`, render `backend/figures/`, engine `figures/`, the sandbox `toyFigureCrowd` Level                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Q      | §17.2 cases (except the look Levels themselves), §17.3, §18 — `tools/art/`, `tools/visual/`, `tools/perf/` values, `deno.json` task `art:sheet`, `apps/sandbox/e2e/` new specs, `apps/sandbox/perf/` look cases, `.github/workflows/ci.yml`, `docs/performance.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| T      | After integration: §17.1 the four Look Target Levels and their Recipes, tuning (Moods, bakes, densities, budgets) against captures, `look-targets.md` numbers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| E      | After integration: `docs/procedural-art.md` (NEW), `docs/art-style/` (principles, style-system: Moods, environment, Quality table with `ultra`; diorama.md, storybook.md Moods), package READMEs, `docs/architecture/overview.md`, `CONTEXT.md` (§20.5), `docs/features.md` notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+Order: Seed; then L ∥ I ∥ S ∥ N ∥ F ∥ Q in worktrees (Seed owns `post_pipeline.ts`, the toy
+material entry, `quality.ts`, `renderer.ts`, `browser_render_backend.ts`, the engine `game.ts`,
+`create_game.ts`, `mod.ts` files and `apps/sandbox/main.ts`; later streams change them only through
+the seams Seed created; the integrator resolves the rest); then integration; then T and E; then
+review, verification and fixes. Each deviation is recorded as an "Implementation note" in the
+section it changes.
+
+### 20.4 ADRs
+
+| ADR  | Title                                                                                                  |
+| ---- | ------------------------------------------------------------------------------------------------------ |
+| 0124 | Environment light: a procedural map PMREM'd on light changes and a CPU spherical-harmonics probe       |
+| 0125 | Lighting Moods are named overrides inside a Style Preset, expanded per contributor before blending     |
+| 0126 | Texture Bakes are tileable RGBA8 detail textures baked on the GPU at load, cached best effort          |
+| 0127 | Grass Field blades are built in the vertex stage from a density grid; Impostors are octahedral atlases |
+| 0128 | Toy Figures share one Toy Rig and one rotation-only clip set retargeted by hip height                  |
+| 0129 | `ultra` is an opt-in Quality; SMAA replaces FXAA above `low`, and no temporal anti-aliasing ships      |
+
+### 20.5 Terms (`CONTEXT.md`)
+
+**Lighting Mood**, **Environment Light** (environment map, light probe), **Light Shaft** (god
+rays, Shaft Card), **Texture Bake** (Bake Recipe), **Generation Cache**, **Mesh Detail**, **Grass
+Field** (Grass Bender), **Impostor** (species), **Toy Figure** (archetype, Toy Rig, figure parts),
+**Face Decal** (expression), **Pipeline Warm-up**, **Render Time** (frozen time), **Look Target**
+(Look Target Level), **Art Review** (Art Review sheet).
+
+### 20.6 Doc updates
+
+Listed per stream above. The milestone page, `AGENTS.md`, the root `README.md` Status and
+`docs/roadmap/README.md` are written by the main session.
+
+---
+
+## 21. Deferred
+
+- Game-defined Bake Recipes (v1 ships the eight engine recipes; Games pick and parameterize them).
+- Quadruped and other Toy Figure archetypes (v1.x, PROC-35).
+- A per-Level light probe grid and indoor probes (ADR 0124).
+- Animated day cycle (STY-12).
+- Real-GPU WebGPU e2e in CI (needs a GPU runner; recorded runs on the reference machine instead).
+- Starter Templates and the demo on the Look Targets (M22).
+- Compute-shader grass and indirect draws (ADR 0127).
