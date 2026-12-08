@@ -579,6 +579,58 @@ defineSystem({
   (The contract's table named this code TAE2015, which M04 already gave "Several renderables";
   see the implementation note in `docs/architecture/m18-runtime-api.md` §8.3.)
 
+<a id="tae2021"></a>
+
+## TAE2021 Environment map regeneration failed
+
+- Level: warn (logged once)
+- Factory: `visualFidelityErrors.environmentRegenerationFailed` in `@toyart/render` (lazy backend)
+- Raised by: the environment light (REN-33, M21 §5) when rendering the sky into the cube map or
+  PMREMing it fails; materials keep the spherical-harmonics probe only
+- Fix: nothing to do for Players; report it with `renderInfo()` if it repeats on a working GPU.
+
+<a id="tae2022"></a>
+
+## TAE2022 Bake failed
+
+- Level: warn
+- Factory: `visualFidelityErrors.bakeFailed` in `@toyart/render` (lazy backend)
+- Raised by: a Texture Bake (PROC-33, M21 §11.2) or an Impostor atlas (REN-39, §13) that fails to
+  render; the part uses the neutral bake (an Impostor species keeps its mesh)
+- Fix: check the bake spec (TAE7963) and the GPU; report it with `renderInfo()` if it repeats.
+
+<a id="tae2023"></a>
+
+## TAE2023 Pipeline budget exceeded
+
+- Level: warn (once per Level and Quality)
+- Factory: `visualFidelityErrors.pipelineBudgetExceeded` in `@toyart/render` (lazy backend)
+- Raised by: the Level warm-up (REN-41, M21 §9.2) when `renderer.stats.pipelines` after warm-up
+  is above `QualitySettings.pipelineBudget` (64 / 96 / 128 / 160); `look_targets.e2e.ts` fails on it
+- Fix: use fewer Material Family × role × kind combinations in the Level, or merge variants that
+  differ only by data.
+
+<a id="tae2024"></a>
+
+## TAE2024 Texture Bake budget exceeded
+
+- Level: warn (names the Level)
+- Factory: `visualFidelityErrors.bakeBudgetExceeded` in `@toyart/render` (lazy backend)
+- Raised by: the bake runner (M21 §11.2) when a Level's Texture Bakes exceed
+  `QualitySettings.textureBakeGpuBytes`; the largest bakes are halved until they fit, none is dropped
+- Fix: share bake specs between parts (identical specs share one texture), or use fewer seeds.
+
+<a id="tae2025"></a>
+
+## TAE2025 Invalid grass density grid
+
+- Level: error (logged; the field is ignored)
+- Factory: `visualFidelityErrors.invalidGrassDensity` in `@toyart/render` (lazy backend)
+- Raised by: the Grass Field renderer (REN-38, M21 §12.1) for a `grassField` whose `density.data`
+  does not hold `ceil(size.x / cellM) × ceil(size.y / cellM)` bytes
+- Fix: repaint the field with the editor's grass brush, or set `density.data` to `""` (full
+  everywhere).
+
 <a id="tae3001"></a>
 
 ## TAE3001 Unknown input name
@@ -910,6 +962,27 @@ mesh: {
   than 0.08 from a ground slot (`felt-grass`, `wood`, `sand-path`, `cream`, `soil`)
 - Fix: change the listed slots in the `colorVision.<mode>` Style Layer or the preset's palette.
 
+<a id="tae4015"></a>
+
+## TAE4015 Invalid Lighting Mood
+
+- Level: error (thrown, every problem listed)
+- Factory: `styleErrors.invalidLightingMood` in `@toyart/style`
+- Raised by: `validateMoods` (`checkStylePreset`, `registerPreset`; STY-14, M21 §4.1) when a Lighting
+  Mood touches a section outside `MOOD_SECTIONS`, or the preset's `mood` names no key of `moods`
+- Fix: move the other fields out of the Mood into the preset itself, or set `mood` to a key of
+  `moods`.
+
+<a id="tae4016"></a>
+
+## TAE4016 Unknown Lighting Mood
+
+- Level: error (at registration or Level load; ignored and logged once at runtime)
+- Factory: `styleErrors.unknownLightingMood` in `@toyart/style`
+- Raised by: a style override (a Level's `style.overrides`, a Style Layer or a Style Zone) whose
+  `mood` names a Mood that no contributing Style Preset defines (M21 §4.2)
+- Fix: use a Mood of the Level's Style Preset, or add the Mood to that preset's `moods`.
+
 <a id="tae5001"></a>
 
 ## TAE5001 Invalid tween path
@@ -1014,6 +1087,16 @@ tween(world, toy, "mesh.offset.rotationDeg.y", { by: 90, duration: 1 }); // Afte
 - Level: error (thrown)
 - Factory: `animationErrors.unknownMaskBone` in `@toyart/animation`
 - Raised by: compiling a graph whose layer `mask` names a bone the mesh does not have
+
+<a id="tae5013"></a>
+
+## TAE5013 Unknown Toy Rig bone
+
+- Level: error
+- Factory: `animationErrors.unknownToyRigBone` in `@toyart/animation`
+- Raised by: a Toy Figure clip or an Animation Graph of `mesh.toy-figure` that targets a bone the
+  Toy Rig (`TOY_RIG_BONES`, ANI-16, M21 §15.3) does not have
+- Fix: use a `TOY_RIG_BONES` name.
 
 <a id="tae6001"></a>
 
@@ -1931,6 +2014,36 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
   out of range (more than 8192 per section), and for stems combined with `tempoChanges`. The
   message names the score and the path; every problem is listed
 - Fix: fix the value at the named path.
+
+<a id="tae7963"></a>
+
+## TAE7963 Invalid Texture Bake spec
+
+- Level: error (thrown, every problem listed)
+- Factory: `procgenErrors.invalidBakeSpec` in `@toyart/procgen`
+- Raised by: `validateBakeSpec` (PROC-33, M21 §11.1) for an unknown recipe, an unknown param of the
+  recipe, or a value out of range (a mesh part's `bake`, a Style Preset's `materials[family].bake`)
+- Fix: fix the listed fields; `docs/procedural-art.md` lists each recipe's params.
+
+<a id="tae7964"></a>
+
+## TAE7964 Invalid Toy Figure spec
+
+- Level: error (thrown, every problem listed)
+- Factory: `procgenErrors.invalidToyFigureSpec` in `@toyart/procgen`
+- Raised by: the Toy Figure Generator (`toyFigure@1`, PROC-35, M21 §15.1) for an unknown archetype,
+  proportions outside 0–1, a height outside 0.4–2.0 m, or an unknown part or Palette Slot
+- Fix: fix the listed fields, or leave `spec` null to fill one from the seed.
+
+<a id="tae7965"></a>
+
+## TAE7965 Toy Figure over its triangle budget
+
+- Level: error (a Generator bug; the build fails in tests)
+- Factory: `procgenErrors.figureOverBudget` in `@toyart/procgen`
+- Raised by: the Toy Figure Generator when a generated figure has more triangles than
+  `QualitySettings.figureTriangles` for its `detail` (M21 §15.1)
+- Fix: lower the part tessellation of that detail level in the Generator.
 
 <a id="tae8001"></a>
 
@@ -4453,6 +4566,26 @@ and text.
   or not a non-negative number (M18 §4.1, ADR 0117)
 - Fix: fix the listed fields; only `limits` are edited by hand, `bundles` and `benchmarks` are
   written by `perf:accept` and `bench:accept`.
+
+<a id="tae9723"></a>
+
+## TAE9723 Visual manifest version 1
+
+- Level: error (thrown by `parseVisualManifest`)
+- Raised by: `tools/visual/visual_manifest.ts` for a `toyart-visual-manifest` of `version` 1 (M21
+  §17.2): version 2 adds `ultra`, frozen-time cases, per-case thresholds with a `thresholdReason`
+  and `waitFor`
+- Fix: migrate the manifest to version 2: set `"version": 2`, add `ultra` to `programBudget` and give
+  every `thresholds` override a `thresholdReason`.
+
+<a id="tae9724"></a>
+
+## TAE9724 Art Review capture failed
+
+- Level: error (`deno task art:sheet` exits 1)
+- Raised by: `deno task art:sheet` (QA-22, M21 §17.3) when a subject's page logs errors or its
+  capture fails; the message names the subject and the page errors
+- Fix: open the subject's page with the same URL, fix the errors it logs, and run the sheet again.
 
 <a id="tae9801"></a>
 

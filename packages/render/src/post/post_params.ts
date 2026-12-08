@@ -10,7 +10,12 @@
  */
 
 import { edgeInkWeight } from "../outline/outline_params.ts";
-import { type QualityLevel, type QualitySettings, qualitySettings } from "../quality.ts";
+import {
+  type AntialiasMethod,
+  type QualityLevel,
+  type QualitySettings,
+  qualitySettings,
+} from "../quality.ts";
 import {
   channelOffsets,
   createLinearRgb,
@@ -112,37 +117,58 @@ export interface PostStages {
   readonly bloomResolution: number;
   readonly edgePass: boolean;
   readonly dof: QualitySettings["dof"];
-  /** FXAA after the sRGB encode (stage 7). */
-  readonly fxaa: boolean;
+  /**
+   * Since M21 (§7): the post anti-aliasing stage after the sRGB encode (stage 7): FXAA, SMAA, or
+   * none when the scene pass multisamples.
+   */
+  readonly antialias: "fxaa" | "smaa" | "none";
   /** MSAA samples of the scene pass (0 or 4). */
   readonly samples: number;
+  /** Since M21 (§6.2): the god-ray stage's resolution scale, 0 when the stage is absent. */
+  readonly godRayResolution: number;
+  /** Since M21 (§8.2): the screen-space contact shadow stage (`ultra`). */
+  readonly contactShadows: boolean;
 }
 
 /**
- * The stages of a Quality Preset's graph on a backend. `antialias: "msaa4"` becomes FXAA on WebGL2
- * for medium (§8.4: "MSAA 4× (WebGPU) / FXAA (WebGL2)"); high keeps MSAA on both.
+ * The stages of a Quality Preset's graph on a backend (see {@link effectiveAntialias}).
+ * `canMultisample` is false where the scene pass cannot multisample (default true).
  */
-export function postStages(level: QualityLevel, backend: "webgpu" | "webgl2"): PostStages {
+export function postStages(
+  level: QualityLevel,
+  backend: "webgpu" | "webgl2",
+  canMultisample = true,
+): PostStages {
   const quality = qualitySettings(level);
-  const antialias = effectiveAntialias(level, backend);
+  const antialias = effectiveAntialias(level, backend, canMultisample);
   return {
     mrt: quality.ao !== "off" || quality.bloomResolution > 0 || quality.edgePass,
     aoSamples: quality.ao === "gtao16" ? 16 : quality.ao === "gtao8" ? 8 : 0,
     bloomResolution: quality.bloomResolution,
     edgePass: quality.edgePass,
     dof: quality.dof,
-    fxaa: antialias === "fxaa",
+    antialias: antialias === "msaa4" ? "none" : antialias,
     samples: antialias === "msaa4" ? 4 : 0,
+    godRayResolution: quality.lightShafts === "godRays" ? quality.godRayResolution : 0,
+    contactShadows: quality.contactShadows,
   };
 }
 
-/** The antialiasing method a Quality Preset gets on a backend (renderInfo().effects.antialias). */
+/**
+ * The anti-aliasing method a Quality Preset gets on a backend (renderInfo().effects.antialias,
+ * M21 §3.2, §7): `medium` on WebGL2 and every `msaa4` level whose scene pass cannot multisample
+ * (`canMultisample` false) get SMAA; otherwise the preset's own method. Default `canMultisample`
+ * true.
+ */
 export function effectiveAntialias(
   level: QualityLevel,
   backend: "webgpu" | "webgl2",
-): "fxaa" | "msaa4" {
-  if (qualitySettings(level).antialias !== "msaa4") return "fxaa";
-  return backend === "webgl2" && level === "medium" ? "fxaa" : "msaa4";
+  canMultisample = true,
+): AntialiasMethod {
+  const requested = qualitySettings(level).antialias;
+  if (requested !== "msaa4") return requested;
+  if (!canMultisample) return "smaa";
+  return backend === "webgl2" && level === "medium" ? "smaa" : "msaa4";
 }
 
 /**

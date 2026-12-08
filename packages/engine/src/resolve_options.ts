@@ -286,6 +286,8 @@ export interface ResolvedBrowser {
   readonly profile: boolean | "marks";
   /** False with `?luminanceGuard=0` (M18 §13.7, dev and automation builds): no guard readback. */
   readonly luminanceGuard: boolean;
+  /** `?frozen=<s>` (M21 §16, dev and automation builds): render time frozen from the start, or null. */
+  readonly frozen: number | null;
 }
 
 /** The build flags option resolution reads. Tests pass their own; Games use {@link viteBuildFlags}. */
@@ -340,6 +342,7 @@ export function resolveBrowserOptions(
     automation: url.automation ?? options.automation ?? debug,
     profile: url.profile ?? false,
     luminanceGuard: url.luminanceGuard ?? true,
+    frozen: url.frozen ?? null,
   };
 }
 

@@ -1,7 +1,61 @@
 {
   "$schema": "../../../schemas/style-preset.schema.json",
   "id": "diorama",
-  "version": 2,
+  "version": 3,
+  "mood": "warm-afternoon",
+  "moods": {
+    "warm-afternoon": {
+      "doc": "The Diorama light: warm afternoon sun from the camera's front left."
+    },
+    "misty-morning": {
+      "doc": "Soft warm-white morning sun through green-grey mist.",
+      "lighting": {
+        "key": {
+          "color": "#FFF6EA",
+          "intensity": 1.8,
+          "elevationDeg": 50,
+          "azimuthDeg": 130
+        },
+        "hemisphere": {
+          "sky": "#CFE3D2",
+          "ground": "#D9D2B0"
+        }
+      },
+      "fog": {
+        "color": "#C9D8C0",
+        "near": 10,
+        "far": 80,
+        "maxOpacity": 0.5,
+        "skyAmount": 0.6
+      },
+      "shafts": {
+        "strength": 1,
+        "motes": 0.4
+      }
+    },
+    "bright-noon": {
+      "doc": "High neutral noon sun, pale blue sky, short crisp shadows.",
+      "lighting": {
+        "key": {
+          "color": "#FFFFFF",
+          "intensity": 2.4,
+          "elevationDeg": 70
+        },
+        "shadows": {
+          "softnessTexels": 2
+        }
+      },
+      "fog": {
+        "maxOpacity": 0.15
+      },
+      "palette": {
+        "sky": "#BFE0FF"
+      },
+      "shafts": {
+        "strength": 0
+      }
+    }
+  },
   "palette": {
     "slots": {
       "cream": "#F6EBD9",
@@ -79,6 +133,10 @@
     "blobShadow": {
       "opacity": 0.35,
       "radiusScale": 0.6
+    },
+    "environment": {
+      "intensity": 0,
+      "reflection": 0
     }
   },
   "shading": {
@@ -116,7 +174,13 @@
         "strength": 0.3
       },
       "specularWeight": 1,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "speckle",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "glossyPlastic": {
       "roughness": 0.25,
@@ -132,7 +196,13 @@
         "strength": 0
       },
       "specularWeight": 1,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "speckle",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "clay": {
       "roughness": 0.825,
@@ -149,7 +219,13 @@
         "strength": 1
       },
       "specularWeight": 0,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "lumps",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "felt": {
       "roughness": 0.95,
@@ -166,7 +242,13 @@
         "strength": 1
       },
       "specularWeight": 0,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "paintedStrokes",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "wood": {
       "roughness": 0.5,
@@ -182,7 +264,13 @@
         "strength": 1
       },
       "specularWeight": 0,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "grain",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "ceramic": {
       "roughness": 0.225,
@@ -198,7 +286,13 @@
         "strength": 0.6
       },
       "specularWeight": 1,
-      "glazePooling": 1
+      "glazePooling": 1,
+      "bake": {
+        "recipe": "glaze",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "fabric": {
       "roughness": 0.9,
@@ -215,7 +309,13 @@
         "strength": 1
       },
       "specularWeight": 0,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "stitching",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "paper": {
       "roughness": 0.9,
@@ -227,7 +327,13 @@
         "strength": 1
       },
       "specularWeight": 0,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "none",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "gelWater": {
       "roughness": 0.08,
@@ -243,7 +349,13 @@
         "strength": 0
       },
       "specularWeight": 1,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "none",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "collectible": {
       "roughness": 0.15,
@@ -259,7 +371,13 @@
         "strength": 1
       },
       "specularWeight": 1,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "none",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "emissive": {
       "roughness": 0.5,
@@ -275,7 +393,13 @@
         "strength": 0
       },
       "specularWeight": 0,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "none",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "paintedMetal": {
       "roughness": 0.45,
@@ -291,7 +415,13 @@
         "strength": 1
       },
       "specularWeight": 1,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "speckle",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     },
     "glassMarble": {
       "roughness": 0.08,
@@ -307,7 +437,13 @@
         "strength": 0.6
       },
       "specularWeight": 1,
-      "glazePooling": 0
+      "glazePooling": 0,
+      "bake": {
+        "recipe": "none",
+        "strength": 0,
+        "normalStrength": 0,
+        "tileM": 1
+      }
     }
   },
   "outline": {
@@ -636,7 +772,8 @@
     "maxOpacity": 0.35,
     "heightDensity": 0,
     "heightFalloff": 1,
-    "baseHeight": 0
+    "baseHeight": 0,
+    "skyAmount": 0
   },
   "parallax": {
     "l0": {
@@ -669,5 +806,12 @@
       "lightness": 0,
       "contrast": 0.52
     }
+  },
+  "shafts": {
+    "strength": 0,
+    "color": "#FFF2D0",
+    "decay": 0.95,
+    "length": 0.5,
+    "motes": 0
   }
 }

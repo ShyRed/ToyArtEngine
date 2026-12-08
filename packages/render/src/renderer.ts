@@ -13,6 +13,11 @@ import type { RenderAccessibility } from "./accessibility.ts";
 import type { AnimationLodSettings } from "./animation_lod.ts";
 import type { DynamicResolution } from "./dynamic_resolution.ts";
 import type { FlashStats, ScreenFlashOptions } from "./flash.ts";
+import type { RenderTime } from "./render_time.ts";
+import type { RenderEnvironment } from "./environment.ts";
+import type { TextureBakes } from "./bakes.ts";
+import type { RenderGrass } from "./grass/grass_types.ts";
+import type { RenderImpostors } from "./impostors/impostor_types.ts";
 
 export type { GeneratedContentStats } from "./backend/generated/generated_types.ts";
 
@@ -46,6 +51,10 @@ export interface RenderStats {
   readonly gpuMs: number | null;
   /** Since M18 (§5.3): the effective resolution scale, min(resolutionScale, dynamic scale). */
   readonly scale: number;
+  /** Since M21 (§9.2): render pipelines (WebGPU) or programs (WebGL2) alive now. */
+  readonly pipelines: number;
+  /** Since M21 (§9.2): pipelines created after the last warm-up; > 0 in play means a compile hitch risk. */
+  readonly pipelinesSinceWarmUp: number;
 }
 /** Size and mode of a capture. */
 export interface CaptureOptions {
@@ -149,8 +158,11 @@ export interface RenderEffects {
   readonly edgePass: boolean;
   readonly bloom: boolean;
   readonly dof: "lite" | "medium" | "high";
-  /** "fxaa" where the backend has no multisampled scene pass (medium on WebGL2). */
-  readonly antialias: "fxaa" | "msaa4";
+  /**
+   * Since M21 (§7): "smaa" where the backend has no multisampled scene pass (medium on WebGL2),
+   * "fxaa" on `low`.
+   */
+  readonly antialias: "fxaa" | "smaa" | "msaa4";
   readonly outline: "hull";
   readonly hullRoles: readonly string[];
   readonly shadowMapSize: number;
@@ -274,6 +286,20 @@ export interface Renderer {
   flash(options?: ScreenFlashOptions): boolean;
   /** What the Flash Limiter and the Luminance Guard counted (§13.7). */
   readonly flashStats: FlashStats;
+
+  // Since M21 (§5, §11.2, §12.2, §13, §16): the render clock and the visual fidelity members.
+  // Before start() they are inert (no environment probe, no bakes, no grass, no Impostors).
+
+  /** The one clock every shader time input reads; `freeze` pins it (frozen-time captures). */
+  readonly time: RenderTime;
+  /** Image-based light from the resolved sky and Lighting Mood (§5). */
+  readonly environment: RenderEnvironment;
+  /** GPU Texture Bakes of the current Level (§11.2). */
+  readonly bakes: TextureBakes;
+  /** The Grass Fields of the current Level; `stats` reports the last Frame (§12.2). */
+  readonly grass: RenderGrass;
+  /** The Impostors of the current Level (§13). */
+  readonly impostors: RenderImpostors;
   /**
    * Since M18: the engine's internal seams (target fps, profiler, `__toyart.loseDevice()`, fatal
    * recovery errors). Browser render Plugins only; Games never call them.

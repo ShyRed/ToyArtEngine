@@ -265,6 +265,18 @@ figure glue, §15.2, because it ties procgen, animation and render together) and
 Components follow the M18 note: PascalCase constants over camelCase registered names
 (`GrassField` → `"grassField"`).
 
+- Implementation note (Seed): beyond the list, a few helpers are public because the layering
+  makes two packages repeat a list or because later streams need them: `@toyart/style` exports
+  `STYLE_BAKE_RECIPES`, `StyleBakeRecipe` and `MaterialBakeStyle` (style imports only core, so it
+  repeats procgen's `BAKE_RECIPES`; `packages/render/src/bake_recipes_sync_test.ts` keeps them
+  equal); `@toyart/animation` exports `TOY_FIGURE_FACE_EXPRESSIONS` (it repeats procgen's
+  `FACE_EXPRESSIONS`; `packages/engine/src/figures/figure_lists_test.ts`) and the clip types
+  `ToyClipData`, `ToyClipTrack`, `RetargetedClip`, `RetargetedTrack`; `@toyart/procgen` exports
+  `BAKE_RECIPE_INFO` (the params table `validateBakeSpec` checks), `MESH_DETAIL_STRIDE`,
+  `neutralMeshDetail`, `GENERATION_CACHE_MAX_BYTES`, the cache option and stats types,
+  `TOY_FIGURE_ARCHETYPES`, `FigurePartSlot` and `FigureBone`; `@toyart/render` exports
+  `RenderGrass`, `RenderImpostors`, `ENVIRONMENT_CHANGE_DELTA_E` and the grass bend constants.
+
 ### 2.3 Bundle
 
 The M18 eager growth is 77.9 kB of the 80 kB cap. M21 MUST keep behind `import()`: everything
@@ -302,6 +314,12 @@ found about 15: `game_options.ts`, `url_options.ts`, `settings_format.ts`, `sett
 the visual manifest budgets, `render_errors.ts`'s fix text). A test (`quality_lists_test.ts`) scans
 `packages/`, `apps/` and `tools/` for the literal `"low" | "medium" | "high"` union and the array
 `["low", "medium", "high"]` and fails on a new copy.
+
+- Implementation note (Seed): two lists cannot import because of the layering and repeat the
+  four levels instead: `AudioQualityLevel` (audio does not import render;
+  `packages/engine/src/quality/quality_level_copies_test.ts` keeps it equal) and tools/visual's
+  `QualityLevel`/`VISUAL_QUALITY_LEVELS` (`visual_manifest_test.ts`). `quality_lists_test.ts`
+  fails on a list of the three old levels that does not continue with `ultra`.
 
 ### 3.2 New `QualitySettings` fields and the `ultra` row
 
@@ -404,6 +422,20 @@ export interface ShaftStyle {
 }
 ```
 
+- Implementation note (Seed): `materials[family].bake` is required in v3 (the migration fills
+  `{ recipe: "none", strength: 0, normalStrength: 0, tileM: 1 }`) and `wear` is optional; the
+  shipped presets name the §11.1 recipe per family with strength 0, so today's look holds until
+  stream S tunes strengths. A bake `recipe` is a discrete Style Vector field like
+  `camera.projection` (a blend never mixes two recipes; strengths blend). `moods` is a record
+  without fixed keys, so it adds no Style Vector channels; its sections use a deep-optional field
+  schema (`schema/deep_optional.ts`), and `StylePresetSchemaMatchesType` still proves the schema
+  equals the type. The Mood `post` members are typed `DeepPartial<PostStyle["grade"]>` and
+  `DeepPartial<PostStyle["bloom"]>` (there are no `GradeStyle`/`BloomStyle` names).
+  `validateStylePreset` throws TAE4015 for Mood problems before the schema check (so a Mood
+  touching `camera` reports TAE4015, not an unknown field); `moodProblems` lists them without
+  throwing for the `stylePreset` document format. The shipped default Moods are empty (today's
+  light exactly); the other two Moods per preset carry first values from §4.4 for stream L to tune.
+
 ### 4.2 Resolution and blending
 
 - `resolveStyle` applies a contributor's Mood **before** that contributor is blended: for a preset
@@ -432,6 +464,11 @@ preset looks as it did. It is registered as `{ from: 2, ... }` in
 `packages/style/testdata/stylepreset_v2.stylepreset.json` with its expected v3 output in the test.
 `completeStylePreset(partial)` fills from Diorama v3 (so a partial preset gets Diorama's Moods only
 if it sets no `moods`).
+
+- Implementation note (Seed): the migration also gives every Material Family the `none` bake
+  above (`STYLE_PRESET_V3_DEFAULTS`), and the `stylePreset` document format goes to
+  `formatVersion` 3. `completeStylePreset` replaces Diorama's Moods with the partial's own when it
+  sets `moods`.
 
 ### 4.4 Shipped Moods (values TUNED, written to `diorama.md`/`storybook.md`)
 
@@ -544,6 +581,10 @@ uses `SMAANode` with its area and search textures created once per renderer, and
 full-screen passes; it is absent from `low` graphs (the mobile post limit of 2 full-screen passes
 at `low` stands). `renderer.effects.antialias` reports the effective mode.
 
+- Implementation note (Seed): until stream I builds the `SMAANode` stage, `smaa_stage.ts`
+  renders SMAA through the FXAA stage, so `renderer.effects.antialias` already reports `"smaa"`
+  where §3.2 picks it.
+
 ---
 
 ## 8. Shadows: cascades, PCSS and contact shadows (REN-36, REN-37)
@@ -591,6 +632,9 @@ export const ContactShadow: ComponentType<{
 - Screen-space contact shadows (`contact_shadows_stage.ts`) at `ultra`: a 16-step depth ray march
   toward the key light over 0.4 m (TUNED), applied with the `floor` rule; absent below `ultra`.
 
+- Implementation note (Seed): a field default is one value, so `contactShadow.ao` defaults to
+  `true`; the renderer treats it as `false` on Entities with a dynamic body.
+
 ---
 
 ## 9. Pipeline warm-up and the pipeline budget (REN-41)
@@ -613,6 +657,11 @@ applied, and before the first playable Frame is reported:
 The recompile-guard exemption covers 3–5. `GameLoadingPhase` (the loading Screen's progress
 phases) gains `"baking"` and `"warmingUp"`; their strings are `loading.baking` ("Painting the
 toys…") and `loading.warmingUp` ("Getting ready…").
+
+- Implementation note (Seed): `GameLoadingPhase`, `GAME_LOADING_PHASE_KEYS` and the prewarm run
+  type live in `packages/engine/src/level_prewarm.ts` (the prewarm run calls `enter(phase)`;
+  `levelPrewarm.phase` reports the running phase). The strings are `engine.loading.baking` and
+  `engine.loading.warmingUp` in `packages/ui/strings/`.
 
 ### 9.2 Pipeline count and budget
 
@@ -671,6 +720,15 @@ export function computeMeshDetail(mesh: GeneratedMesh, options?: MeshDetailOptio
   (`materials[family].wear`, new optional field defaulting to 0, Style v3).
 - Transferables, `validateMeshData` and `mesh_hash.ts` include `detail` and `bake`.
 
+- Implementation note (Seed): `mesh_hash.ts` writes `detail` (float32) and the bake as the
+  canonical JSON of the spec with sorted keys (`""` for null) after each part's family. Instanced
+  generated draws leave `toyDetail` out (`INSTANCED_OMITTED_ATTRIBUTES`: their geometry would no
+  longer fit the 8 vertex buffers three.js shares builds under); stream S decides how instanced
+  decor gets its detail. Particles, felt tufts, water and debug geometry carry no `toyDetail`
+  (they are not toy-material surfaces). The material hooks (`bake_term.ts`, `detail_term.ts`,
+  `environment_term.ts`) return null members, which add no node, so the graphs are unchanged
+  until the streams land them.
+
 ---
 
 ## 11. Texture Bakes and the Generation Cache (PROC-33)
@@ -713,6 +771,10 @@ fabric `stitching`, felt `paintedStrokes`, ceramic `glaze`, vinyl/glossyPlastic/
 `speckle`, others `none`). A mesh part's `bake` overrides the recipe, seed and params; `strength`
 values still come from style. The M03 per-pixel Detail Recipes stay as the micro scale; the bake
 is the pattern scale.
+
+- Implementation note (Seed): each recipe's params, ranges, defaults and default `tileM` are in
+  `BAKE_RECIPE_INFO` (`packages/procgen/src/bakes/bake_recipes.ts`; first values, TUNED by stream
+  S). `bakeCacheKey` fills every default, so specs that bake the same pixels share one key.
 
 ### 11.2 Runner (render)
 
@@ -770,6 +832,9 @@ export const GENERATION_CACHE_MAX_BYTES: number; // 96 MiB (TUNED)
 - `?nocache=1` and `game.generation.cache = false` bypass it (tests, cold measurements).
 - Figures store the transferable arrays of a `GeneratedFigure` (§15) in one length-prefixed buffer.
 
+- Implementation note (Seed): `openGenerationCache` returns a no-op cache until stream S lands
+  the IndexedDB store.
+
 ---
 
 ## 12. Grass Field (REN-38)
@@ -819,6 +884,11 @@ unless the Entity already has one.
 - Open World Levels: each Chunk in the render ring gets an implicit field over its terrain whose
   density is the terrain's `grass` material weight; no Component.
 - `renderer.grass.stats: GrassStats { blades; cards; tiles; benders }` reports the last Frame.
+
+- Implementation note (Seed): `grassBendOffset(bladeRoot, benders, count, out)` reads benders
+  packed as `GRASS_BENDER_STRIDE` = 5 floats (x, y, z, radius, strength), the layout of the
+  uniform array, and writes the tip offset in metres per metre of blade height, capped at
+  `GRASS_MAX_BEND` = 0.7.
 
 ### 12.3 Budgets
 
@@ -945,6 +1015,11 @@ The engine glue generates the figure in the Generation Pool (detail from the cur
 cached under `figure`), builds a `SkinnedMesh` with outline hulls (skinned hull, M04 path), and
 attaches an `animator` driven by `graph`. A Quality switch regenerates figures whose detail changes.
 
+- Implementation note (Seed): a field schema cannot hold `null`, so `toyFigure.spec` is optional
+  (absent = `randomToyFigureSpec(seed, archetype)`) and its part slots are optional strings (absent
+  = no part); `toyFigureSpecOf` turns a stored spec into a `ToyFigureSpec`. The Component lives in
+  `packages/engine/src/figures/toy_figure_component.ts`.
+
 ### 15.3 Clip set and retargeting (animation)
 
 ```ts
@@ -975,6 +1050,11 @@ export const TOY_FIGURE_GRAPH_ID = "anim.toy-figure";
   action layer for hurt, victory, interact, talk) whose events include `face.*` (§15.4). The
   engine's Character glue feeds its params like the M04 windup graph.
 - Critter archetypes play the same clips (short limbs swing less because the rig is smaller).
+
+- Implementation note (Seed): `ToyClipData` holds rotation tracks by bone (quaternion xyzw keys)
+  and a hips height track; `retargetClip` returns `{ durationS, loop, tracks }` with a hips
+  position track. The Seed clips carry their names, durations and loop flags with a rest pose;
+  stream F authors the keys.
 
 ### 15.4 Face Decals
 
@@ -1029,6 +1109,14 @@ export interface RenderTime {
   Quality, skips the Luminance Guard readback, seeds film grain from 0, and particle emitters
   spawn from their seed at the frozen phase. Captures render the warm-up Frames of §9 first.
 - Simulation determinism still comes from `paused=1`, `seed` and `step(n)` (M03).
+
+- Implementation note (Seed): `?frozen` is honoured in dev and automation builds only, like
+  `?luminanceGuard` (a capture tool). The Renderer facade owns the clock, so a freeze before
+  `start()` or across a device loss holds. While frozen the integrated tick phases (clouds,
+  emissive pulses) take the closed form at the frozen time, and particles are drawn at the age
+  they have at that time (`renderTimeOffsetS`). The scan (`render_time_scan_test.ts`) allows the
+  wall clock only in the files that time CPU work (frame work, apply budgets, the GPU test
+  harness). The flash overlay keeps the real-time clock (Flash Limiter safety, M18 §13).
 
 ---
 
@@ -1117,6 +1205,9 @@ export interface GenerationLoadReport {
 ```
 
 `cache` is `warm` when at least 80 % of cache lookups hit.
+
+- Implementation note (Seed): `__toyart.generation.loadReport()` answers `null` until streams S
+  and Q record the report.
 
 ### 18.2 `budgets.json` additions
 

@@ -139,6 +139,30 @@ export const styleErrorTemplates = {
       "Registered ids are stable references (Style Zones, blends, palette overrides); shipped ids can never be replaced.",
     fix: () => 'Use a new id (e.g. "myGame/night"), or register the identical value (a no-op).',
   }),
+  invalidLightingMood: errorTemplate<{ preset: string; path: string; reason: string }>()({
+    code: "TAE4015",
+    title: "Invalid Lighting Mood",
+    level: "error",
+    what: (p) => `Style Preset "${p.preset}": ${p.path} ${p.reason}.`,
+    why: () =>
+      "A Lighting Mood overrides only lighting, sky, fog, shafts, post.grade, post.bloom and the light palette slots (MOOD_SECTIONS), and the preset's mood must name one of its moods.",
+    fix: () =>
+      "Move the other fields out of the Mood into the preset itself, or set mood to a key of moods.",
+  }),
+  unknownLightingMood: errorTemplate<
+    { mood: string; site: string; candidates: readonly string[] }
+  >()({
+    code: "TAE4016",
+    title: "Unknown Lighting Mood",
+    level: "error",
+    what: (p) =>
+      `${p.site} names Lighting Mood "${p.mood}", which no contributing Style Preset defines.`,
+    why: (p) =>
+      `A mood override takes its values from the base Style Preset of the stack; it is ignored.${
+        hint(p.candidates)
+      }`,
+    fix: () => "Use a Mood of the Level's Style Preset, or add the Mood to that preset's moods.",
+  }),
 } as const;
 
 /** Typed factories for every style error. */

@@ -37,6 +37,10 @@ import type { EditorSeams } from "./editor_seams.ts";
 import type { GeneratedContentApi } from "./generated/generated_content.ts";
 import type { ThumbnailRenderer } from "./thumbnail_renderer.ts";
 import type { ViewOverride } from "../renderer.ts";
+import type { RenderEnvironment } from "../environment.ts";
+import type { TextureBakes } from "../bakes.ts";
+import type { RenderGrass } from "../grass/grass_types.ts";
+import type { RenderImpostors } from "../impostors/impostor_types.ts";
 
 /** Render statistics the backend updates in place (exposed read-only as `Renderer.stats`). */
 export type MutableRenderStats = { -readonly [K in keyof RenderStats]: RenderStats[K] };
@@ -160,6 +164,14 @@ export interface RenderBackend {
   simulateDeviceLoss?(): boolean;
   /** Since M11: the generated content (§11; the `generatedContent` Resource reads it). */
   readonly generated?: GeneratedContentApi;
+  /**
+   * Since M21 (§5, §11.2, §12, §13): `renderer.environment`, `bakes`, `grass` and `impostors`.
+   * Optional for test doubles; the browser backend always has them.
+   */
+  readonly environment?: RenderEnvironment;
+  readonly bakes?: TextureBakes;
+  readonly grass?: RenderGrass;
+  readonly impostors?: RenderImpostors;
   dispose(): void;
 }
 

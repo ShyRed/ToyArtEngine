@@ -17,6 +17,7 @@ import { MATERIAL_FAMILIES } from "@toyart/style";
 import type { GeneratedMaterialSource } from "../materials/toy_materials.ts";
 import { type ThreeWithExtras, withExtras } from "../particles/three_extras.ts";
 import type { Scene, ThreeModule } from "../three_types.ts";
+import { neutralToyDetail, TOY_DETAIL_ATTRIBUTE } from "../materials/toy_attributes.ts";
 import {
   GENERATED_SWAY_ATTRIBUTE,
   INSTANCE_ORIGIN_ATTRIBUTE,
@@ -52,6 +53,10 @@ function warmUpGeometry(three: ThreeWithExtras, instanced: boolean) {
     // The attribute layout of drawGeometry: instanced draws leave these out.
     geometry.setAttribute("outlineNormal", normal as never);
     geometry.setAttribute("uv", new T.BufferAttribute(new Float32Array(6), 2) as never);
+    geometry.setAttribute(
+      TOY_DETAIL_ATTRIBUTE,
+      new T.BufferAttribute(neutralToyDetail(3), 4) as never,
+    );
   }
   geometry.setAttribute("color", new T.BufferAttribute(new Float32Array(9), 3) as never);
   geometry.setAttribute(

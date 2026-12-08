@@ -36,6 +36,7 @@ import { decalErrorTemplates } from "../packages/render/src/decals/decal_errors.
 import { controlErrorTemplates } from "../packages/ui/src/widgets/control_errors.ts";
 import { deviceLossErrorTemplates } from "../packages/render/src/backend/device_loss/device_loss_errors.ts";
 import { qualityStepErrorTemplates } from "../packages/render/src/backend/quality/quality_step_errors.ts";
+import { visualFidelityErrorTemplates } from "../packages/render/src/visual_fidelity_errors.ts";
 import { touchErrorTemplates } from "../packages/input/src/touch/touch_errors.ts";
 import { toggleActionsErrorTemplates } from "../packages/input/src/toggle_actions_errors.ts";
 import { colorVisionErrorTemplates } from "../packages/style/src/accessibility/color_vision_errors.ts";
@@ -80,6 +81,8 @@ const CATALOG_OPTIONS: EngineCatalogOptions = {
     // M18 §2.3: catalogs next to the code that raises them (kept out of the eager catalogs).
     { pkg: "render", templates: deviceLossErrorTemplates },
     { pkg: "render", templates: qualityStepErrorTemplates },
+    // M21 §2.3, §19: the lazy backend's environment, bake, pipeline budget and grass codes.
+    { pkg: "render", templates: visualFidelityErrorTemplates },
     { pkg: "input", templates: touchErrorTemplates },
     { pkg: "input", templates: toggleActionsErrorTemplates },
     { pkg: "style", templates: colorVisionErrorTemplates },

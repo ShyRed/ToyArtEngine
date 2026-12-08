@@ -4,6 +4,7 @@ import {
   type GeneratedMesh,
   meshTriangleCount,
   meshVertexCount,
+  neutralMeshDetail,
   validateGeneratedMesh,
   validateMeshData,
 } from "./mesh_data.ts";
@@ -56,4 +57,15 @@ Deno.test("validateGeneratedMesh checks parts, families and sockets", () => {
   tae7910(() => validateGeneratedMesh({ parts: five, sockets: [], bounds }));
   const socket = { name: "top", position: { x: 0, y: 1, z: 0 }, normal: { x: 0, y: 2, z: 0 } };
   tae7910(() => validateGeneratedMesh({ parts: [quadMesh()], sockets: [socket], bounds }));
+});
+
+Deno.test("built meshes carry neutral detail and no bake; validation checks both", () => {
+  const quad = quadMesh();
+  assertEquals([...quad.detail], [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+  assertEquals(quad.bake, null);
+  assertEquals([...neutralMeshDetail(2)], [1, 0, 0, 0, 1, 0, 0, 0]);
+  tae7910(() => validateMeshData({ ...quad, detail: new Float32Array(3) }));
+  tae7910(() => validateMeshData({ ...quad, detail: quad.detail.map(() => NaN) }));
+  tae7910(() => validateMeshData({ ...quad, bake: { recipe: "grain", seed: -2 } }));
+  validateMeshData({ ...quad, bake: { recipe: "grain", seed: 2 } });
 });

@@ -13,6 +13,7 @@
 import { type Entity, type EntityId, type Vec3, type World } from "@toyart/core";
 import { type BindingTarget, parseBindingString } from "@toyart/input";
 import { teleport } from "@toyart/physics";
+import { QUALITY_LEVELS, type QualityLevel } from "@toyart/render";
 import type { StylePresetId } from "@toyart/style";
 import { spawnPrefab } from "@toyart/world";
 import { engineErrors } from "../../engine_errors.ts";
@@ -45,7 +46,7 @@ function inFrontOfPlayer(world: World): Vec3 {
   return { x: at.x + 2 * forwardX, y: at.y, z: at.z + 2 * forwardZ };
 }
 
-const QUALITIES = ["auto", "low", "medium", "high"] as const;
+const QUALITIES: readonly ("auto" | QualityLevel)[] = ["auto", ...QUALITY_LEVELS];
 
 /** Rounds for printing. */
 const n = (value: number) => Number(value.toFixed(3));
@@ -132,8 +133,8 @@ export function registerBuiltinCommands(commands: ConsoleCommands): () => void {
     },
     {
       name: "quality",
-      doc: "Switches the Quality Preset (auto, low, medium, high); browser Games only.",
-      args: [{ name: "level", kind: "string", doc: "auto, low, medium or high." }],
+      doc: "Switches the Quality Preset (auto, low, medium, high, ultra); browser Games only.",
+      args: [{ name: "level", kind: "string", doc: "auto, low, medium, high or ultra." }],
       async run(args, { game }) {
         const level = args.level as (typeof QUALITIES)[number];
         if (!QUALITIES.includes(level)) throw invalid(this);

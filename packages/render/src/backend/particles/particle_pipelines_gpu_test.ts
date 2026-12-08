@@ -40,6 +40,8 @@ function freshStats(): MutableRenderStats {
     programs: 0,
     nodeBuilds: 0,
     pipelinesCreated: 0,
+    pipelines: 0,
+    pipelinesSinceWarmUp: 0,
     materials: 0,
     gpuMs: null,
     scale: 1,

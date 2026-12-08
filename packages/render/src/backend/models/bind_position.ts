@@ -17,7 +17,11 @@
  */
 
 import type { Vec3 } from "@toyart/core";
-import { TOY_BIND_POSITION_ATTRIBUTE } from "../materials/toy_attributes.ts";
+import {
+  neutralToyDetail,
+  TOY_BIND_POSITION_ATTRIBUTE,
+  TOY_DETAIL_ATTRIBUTE,
+} from "../materials/toy_attributes.ts";
 import type { BufferGeometry, ThreeModule } from "../three_types.ts";
 import {
   type AnyAttribute,
@@ -69,6 +73,11 @@ export function addBindPositions(
   meshes.forEach((mesh, index) => {
     const unit = toUnitBox(positions[index], used);
     mesh.geometry.setAttribute(TOY_BIND_POSITION_ATTRIBUTE, new t.BufferAttribute(unit, 3));
+    const count = unit.length / 3;
+    mesh.geometry.setAttribute(
+      TOY_DETAIL_ATTRIBUTE,
+      new t.BufferAttribute(neutralToyDetail(count), 4),
+    );
   });
   return used;
 }
@@ -145,5 +154,9 @@ export function addUnitBindPositions<G extends BufferGeometry>(three: ThreeModul
     out[index * 3 + 2] = position.getZ(index);
   }
   geometry.setAttribute(TOY_BIND_POSITION_ATTRIBUTE, new t.BufferAttribute(out, 3));
+  geometry.setAttribute(
+    TOY_DETAIL_ATTRIBUTE,
+    new t.BufferAttribute(neutralToyDetail(position.count), 4),
+  );
   return geometry;
 }

@@ -1,10 +1,11 @@
 /**
  * URL options of browser Games (§8.3): `?renderer`, `?seed`, `?log`, `?debug` and `?automation`,
  * plus M03's `?quality` and `?style` (M03 contract §12.2) and M18's `?profile=1|marks|0` (M18
- * contract §5.2; honored in every build, like `?quality`) and `?luminanceGuard=1|0` (M18 §13.7).
+ * contract §5.2; honored in every build, like `?quality`), `?luminanceGuard=1|0` (M18 §13.7) and
+ * M21's `?frozen=<seconds>` (M21 §16: the render clock frozen from the start).
  *
  * Every value is parsed strictly; an invalid one logs TAE9004 (warn) and is ignored. `?debug`,
- * `?automation` and `?luminanceGuard` are honored only when `allowDevTools` is true (dev builds and
+ * `?automation`, `?luminanceGuard` and `?frozen` are honored only when `allowDevTools` is true (dev builds and
  * builds with `VITE_TOYART_AUTOMATION=true`, owner decision in §8.5); otherwise they are ignored
  * with a debug log.
  *
@@ -14,7 +15,7 @@
  */
 
 import { getLogger, type LogLevel } from "@toyart/core";
-import type { QualityLevel, RendererPreference } from "@toyart/render";
+import { QUALITY_LEVELS, type QualityLevel, type RendererPreference } from "@toyart/render";
 import type { StyleSpec } from "@toyart/style";
 import { engineErrors } from "./engine_errors.ts";
 
@@ -28,7 +29,7 @@ export interface UrlOptions {
   readonly debug?: boolean;
   /** Only ever `true` (`?automation=1`). */
   readonly automation?: true;
-  /** `?quality=auto|low|medium|high` (M03 §12.2): overrides createGame({ quality }). */
+  /** `?quality=auto|low|medium|high|ultra` (M03 §12.2, M21 §3.3): overrides createGame({ quality }). */
   readonly quality?: "auto" | QualityLevel;
   /**
    * `?style=diorama`, `?style=storybook` or `?style=id:weight,id:weight` (M03 §12.2): overrides
@@ -44,10 +45,17 @@ export interface UrlOptions {
    * a software GPU; `1` keeps it on. Dev and automation builds only.
    */
   readonly luminanceGuard?: boolean;
+  /**
+   * Since M21 (§16): `?frozen=<seconds>` freezes `renderer.time` at that render time from the
+   * start (frozen-time captures). Dev and automation builds only.
+   * - Implementation note (Seed): the contract does not say which builds honor it; like
+   *   `?luminanceGuard` it is a capture tool, so release builds ignore it.
+   */
+  readonly frozen?: number;
 }
 
 const RENDERERS: readonly RendererPreference[] = ["auto", "webgpu", "webgl2"];
-const QUALITIES: readonly ("auto" | QualityLevel)[] = ["auto", "low", "medium", "high"];
+const QUALITIES: readonly ("auto" | QualityLevel)[] = ["auto", ...QUALITY_LEVELS];
 /** A Style Preset id as it may appear in `?style` (camelCase, digits, `-`, `_` and `/`). */
 const STYLE_ID = /^[A-Za-z][\w/-]*$/;
 const LOG_LEVELS: readonly LogLevel[] = ["debug", "info", "warn", "error", "off"];
@@ -74,6 +82,7 @@ export function parseUrlOptions(
     style?: StyleSpec;
     profile?: boolean | "marks";
     luminanceGuard?: boolean;
+    frozen?: number;
   } = {};
 
   const renderer = params.get("renderer");
@@ -129,7 +138,7 @@ export function parseUrlOptions(
     if ((QUALITIES as readonly string[]).includes(quality)) {
       result.quality = quality as "auto" | QualityLevel;
     } else {
-      warnInvalid("quality", quality, "expected auto, low, medium or high");
+      warnInvalid("quality", quality, `expected ${QUALITIES.join(", ")}`);
     }
   }
 
@@ -155,6 +164,18 @@ export function parseUrlOptions(
       result.luminanceGuard = luminanceGuard === "1";
     } else {
       warnInvalid("luminanceGuard", luminanceGuard, "expected 1 or 0");
+    }
+  }
+
+  const frozen = params.get("frozen");
+  if (frozen !== null) {
+    const value = /^\d+(\.\d+)?$/.test(frozen) ? Number(frozen) : NaN;
+    if (!settings.allowDevTools) {
+      ignoredInThisBuild("frozen", frozen);
+    } else if (Number.isFinite(value)) {
+      result.frozen = value;
+    } else {
+      warnInvalid("frozen", frozen, "expected seconds of render time >= 0");
     }
   }
 

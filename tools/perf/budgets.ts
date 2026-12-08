@@ -2,12 +2,15 @@
  * The performance budget file `tools/perf/budgets.json` (PERF-01–04, PERF-11; M18 §4.1, ADR 0117):
  * the PERF limits (edited by hand) and the accepted bundle and benchmark baselines (written by
  * `perf:accept` and `bench:accept` only). Every perf tool reads it through {@link readBudgets},
- * which throws TAE9722 listing every invalid field.
+ * which throws TAE9722 listing every invalid field. M21 (§18.2) adds the pipeline and grass blade
+ * limits per Quality (equal to `QualitySettings.pipelineBudget` and `grassBlades`), the
+ * generation load limits and the compile hitch limit.
  *
  * @module
  */
 
 import { formatDocument } from "@toyart/assets";
+import type { QualityLevel } from "@toyart/render";
 import { toolchainErrors } from "../toolchain/toolchain_errors.ts";
 
 /** The budget file's path in the repository. */
@@ -58,6 +61,18 @@ export interface PerfLimits {
     readonly players: number;
   };
   readonly soak: { readonly heapGrowthRatio: number; readonly heapGrowthSlackMb: number };
+  /** Render pipelines after the Level warm-up per Quality (= `QualitySettings.pipelineBudget`). */
+  readonly pipelines: Readonly<Record<QualityLevel, number>>;
+  /** Grass blades drawn per Quality (= `QualitySettings.grassBlades`). */
+  readonly grassBlades: Readonly<Record<QualityLevel, number>>;
+  readonly generation: {
+    /** A warm (cached) load's generation `totalMs` at most this share of the cold one (PERF-14). */
+    readonly warmCacheRatio: number;
+    /** Gzip bytes a Level's generation inputs may add (Recipes, specs). */
+    readonly levelGzipBytes: number;
+  };
+  /** Longest Frame allowed in the first 10 s after the warm-up (shader compile hitches), ms. */
+  readonly compileHitchMs: number;
 }
 
 /** The budget file. */
@@ -73,7 +88,7 @@ export interface PerfBudgets {
   readonly benchmarks: Readonly<Record<string, number>>;
 }
 
-/** The limits of the M18 contract (§4.1); the shape `readBudgets` checks against. */
+/** The limits of the M18 contract (§4.1) and M21 (§18.2); the shape `readBudgets` checks against. */
 export const DEFAULT_PERF_LIMITS: PerfLimits = {
   frame: {
     desktopHigh: {
@@ -95,6 +110,10 @@ export const DEFAULT_PERF_LIMITS: PerfLimits = {
   },
   server: { tickMs: 10, tickBudgetMs: 50, downstreamKBps: 16, criticalChunkMs: 20, players: 64 },
   soak: { heapGrowthRatio: 0.1, heapGrowthSlackMb: 16 },
+  pipelines: { low: 64, medium: 96, high: 128, ultra: 160 },
+  grassBlades: { low: 20_000, medium: 60_000, high: 150_000, ultra: 300_000 },
+  generation: { warmCacheRatio: 0.5, levelGzipBytes: 153_600 },
+  compileHitchMs: 50,
 };
 
 const BUNDLE_GROUPS = ["eager", "core", "total"] as const;

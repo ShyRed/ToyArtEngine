@@ -21,6 +21,8 @@ import type { MaterialFamilyStyle } from "./style_preset_sections/materials.ts";
 import type { OutlineStyle, RimStyle } from "./style_preset_sections/outline_rim.ts";
 import type { PostStyle } from "./style_preset_sections/post.ts";
 import type { ShadingStyle } from "./style_preset_sections/shading.ts";
+import type { ShaftStyle } from "./style_preset_sections/shafts.ts";
+import type { LightingMood } from "./moods/lighting_mood.ts";
 import type {
   FogStyle,
   ParallaxStyle,
@@ -38,17 +40,27 @@ export type {
   SquashFeel,
 } from "./style_preset_sections/animation.ts";
 export type { CameraStyle, SideScrollerCameraStyle } from "./style_preset_sections/camera.ts";
-export type { BlobShadowStyle, LightingStyle } from "./style_preset_sections/lighting.ts";
+export type {
+  BlobShadowStyle,
+  EnvironmentLightStyle,
+  LightingStyle,
+} from "./style_preset_sections/lighting.ts";
 export type {
   AudioFeel,
   LivingStyle,
   UiTokens,
   VfxStyle,
 } from "./style_preset_sections/living_vfx_audio_ui.ts";
-export type { MaterialFamilyStyle } from "./style_preset_sections/materials.ts";
+export type {
+  MaterialBakeStyle,
+  MaterialFamilyStyle,
+  StyleBakeRecipe,
+} from "./style_preset_sections/materials.ts";
 export type { OutlineStyle, OutlineTarget, RimStyle } from "./style_preset_sections/outline_rim.ts";
 export type { PostStyle } from "./style_preset_sections/post.ts";
 export type { ShadingStyle } from "./style_preset_sections/shading.ts";
+export type { ShaftStyle } from "./style_preset_sections/shafts.ts";
+export type { LightingMood } from "./moods/lighting_mood.ts";
 export type {
   FogStyle,
   ParallaxLayerStyle,
@@ -62,9 +74,14 @@ export interface StylePreset {
   id: string;
   /**
    * Bump on breaking changes to the shape (M03's required additions kept 1, ADR 0039; M14's Audio
-   * Feel fields made it 2, with a `stylePreset` document migration).
+   * Feel fields made it 2, with a `stylePreset` document migration; M21's Lighting Moods, shafts,
+   * environment light, sky haze and Material Family bakes made it 3).
    */
-  version: 2;
+  version: 3;
+  /** Active Lighting Mood id (kebab-case); must be a key of `moods` (TAE4015). */
+  mood: string;
+  /** Named Lighting Moods; the active one is applied over the preset's own values. At least one. */
+  moods: Record<string, LightingMood>;
   palette: StylePalette;
   lighting: LightingStyle;
   shading: ShadingStyle;
@@ -84,6 +101,8 @@ export interface StylePreset {
   fog: FogStyle;
   /** Atmospheric look of the side-scroller Parallax Layers L0..L5 (REN-21, storybook.md). */
   parallax: ParallaxStyle;
+  /** Light shafts: god rays and Shaft Cards (REN-34). */
+  shafts: ShaftStyle;
 }
 
 /**

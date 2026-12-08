@@ -8,7 +8,7 @@
 
 import { assertEquals } from "@std/assert";
 import { captureLogs } from "@toyart/core";
-import { createLevelPrewarm } from "./level_prewarm.ts";
+import { createLevelPrewarm, GAME_LOADING_PHASE_KEYS } from "./level_prewarm.ts";
 
 Deno.test("a Level load starts one prewarm at the next rendered Frame", async () => {
   const schedule = createLevelPrewarm();
@@ -61,4 +61,26 @@ Deno.test("a failed prewarm is logged, not rethrown; detached or headless schedu
   } finally {
     logs.dispose();
   }
+});
+
+Deno.test("phases: the run reports baking then warmingUp; phase is null when idle (M21 §9.1)", async () => {
+  const schedule = createLevelPrewarm();
+  const seen: (string | null)[] = [];
+  schedule.attach(async (enter) => {
+    enter("baking");
+    seen.push(schedule.phase);
+    await Promise.resolve();
+    enter("warmingUp");
+    seen.push(schedule.phase);
+  });
+  assertEquals(schedule.phase, null);
+  schedule.levelLoaded();
+  schedule.frameRendered();
+  await schedule.idle();
+  assertEquals(seen, ["baking", "warmingUp"]);
+  assertEquals(schedule.phase, null);
+  assertEquals(GAME_LOADING_PHASE_KEYS, {
+    baking: "engine.loading.baking",
+    warmingUp: "engine.loading.warmingUp",
+  });
 });

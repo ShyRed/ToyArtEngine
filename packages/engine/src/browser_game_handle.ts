@@ -270,6 +270,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       reload: () => view.location.reload(),
       luminanceGuard: this.#resolved.luminanceGuard,
     });
+    // M21 §16: ?frozen=<s> freezes the render clock from the first Frame.
+    if (this.#resolved.frozen !== null) this.renderer.time.freeze(this.#resolved.frozen);
 
     // M18 §12.3: touch controls load lazily once they become visible; §12.6: sticky aim projects
     // Assist Targets through the renderer.
@@ -383,7 +385,13 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     });
 
     const renderer = this.renderer;
-    this.#prewarm.attach(() => renderer.prewarm());
+    // M21 §9.1: bakes first, then the Pipeline Warm-up through the renderer's prewarm.
+    this.#prewarm.attach(async (enter) => {
+      enter("baking");
+      await renderer.bakes.whenIdle();
+      enter("warmingUp");
+      await renderer.prewarm();
+    });
     await this.loadInitialLevel();
     // M06 §13.3: the Account's settings apply before Frame 1 (bounded by restoreTimeoutMs).
     await this.awaitAccountRestore();

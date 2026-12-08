@@ -206,6 +206,7 @@ Deno.test("dioramaPreset carries the M03 §3.4 rows", () => {
     heightDensity: 0,
     heightFalloff: 1,
     baseHeight: 0,
+    skyAmount: 0,
   });
   assertEquals(p.sky.zenith, "sky");
   assertEquals(p.sky.clouds, { coverage: 0, scale: 25, speed: 0.5, color: "cream" });

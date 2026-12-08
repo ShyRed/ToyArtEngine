@@ -1632,6 +1632,49 @@
         }
       }
     },
+    "component.contactShadow": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional blob shadow shape and contact-AO settings; Entities without it keep the disc blob from their bounds.",
+      "properties": {
+        "ao": {
+          "type": "boolean",
+          "description": "Static props: draw a soft contact-AO decal; ignored on Entities with a dynamic body."
+        },
+        "aoStrength": {
+          "type": "number",
+          "description": "Darkness of the AO decal (× lighting.shadows.aoStrength).",
+          "maximum": 1,
+          "minimum": 0
+        },
+        "scale": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Footprint scale over the bounds-derived size.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "shape": {
+          "description": "auto: oval when the footprint aspect > 1.3, else disc.",
+          "enum": [
+            "auto",
+            "disc",
+            "capsule",
+            "oval"
+          ]
+        }
+      }
+    },
     "component.cutoutMotion": {
       "type": "object",
       "additionalProperties": false,
@@ -1748,6 +1791,92 @@
             "snappy",
             "soft"
           ]
+        }
+      }
+    },
+    "component.grassBender": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bends nearby grass blades away (Characters, rolling props).",
+      "properties": {
+        "radius": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 8,
+          "minimum": 0
+        },
+        "strength": {
+          "type": "number",
+          "maximum": 1,
+          "minimum": 0
+        }
+      }
+    },
+    "component.grassField": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A field of grass blades over an area; density painted per cell.",
+      "properties": {
+        "bladesPerM2": {
+          "type": "number",
+          "description": "Blades per m² at density 255 and high (scaled by the Quality budget).",
+          "maximum": 4000,
+          "minimum": 0
+        },
+        "colorSlot": {
+          "type": "string",
+          "description": "Palette Slot of the ground below; tips are lighter, roots take aoTint.",
+          "maxLength": 64
+        },
+        "density": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Density grid of cellM cells.",
+          "properties": {
+            "cellM": {
+              "type": "number",
+              "description": "Unit: m.",
+              "maximum": 16,
+              "minimum": 0.05
+            },
+            "data": {
+              "type": "string",
+              "description": "Row-major density bytes (0 = none, 255 = full) as base64; \"\" = full everywhere.",
+              "maxLength": 262144
+            }
+          }
+        },
+        "height": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 4,
+          "minimum": 0.01
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Field size in m (x, z), centred on the transform; the field follows the ground below each blade. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "wind": {
+          "type": "number",
+          "description": "× WIND_DEFAULTS.",
+          "maximum": 2,
+          "minimum": 0
         }
       }
     },
@@ -3339,6 +3468,44 @@
         }
       }
     },
+    "component.shaftCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An additive light shaft placed by a Level or Recipe; drawn at low and medium, faded out at high and above.",
+      "properties": {
+        "alignToLight": {
+          "type": "boolean",
+          "description": "Follow the key light direction (true) or keep the transform's rotation (false)."
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Mote placement."
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "strength": {
+          "type": "number",
+          "description": "Multiplies shafts.strength; colour comes from shafts.color.",
+          "maximum": 2,
+          "minimum": 0
+        }
+      }
+    },
     "component.spawnPoint": {
       "type": "object",
       "additionalProperties": false,
@@ -3460,6 +3627,182 @@
           "type": "number",
           "maximum": 1,
           "minimum": 0
+        }
+      }
+    },
+    "component.toyFigure": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A procedural toy character, rendered with the shared Toy Figure clip set (PROC-35).",
+      "properties": {
+        "archetype": {
+          "description": "Body plan used when spec is absent.",
+          "enum": [
+            "humanoid",
+            "critter"
+          ]
+        },
+        "graph": {
+          "type": "string",
+          "description": "Animation Graph Asset ID; default the built-in \"anim.toy-figure\".",
+          "maxLength": 96,
+          "pattern": "^(|anim\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Seed of the random spec and of variation.",
+          "minimum": 0
+        },
+        "spec": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The figure's spec; absent = filled from seed and archetype.",
+          "properties": {
+            "archetype": {
+              "description": "Body plan.",
+              "enum": [
+                "humanoid",
+                "critter"
+              ]
+            },
+            "bodyRoundness": {
+              "type": "number",
+              "description": "Body roundness around 0.5. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
+            "colors": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Palette Slot ids.",
+              "properties": {
+                "accent": {
+                  "type": "string",
+                  "description": "Accent Palette Slot.",
+                  "maxLength": 64
+                },
+                "body": {
+                  "type": "string",
+                  "description": "Body Palette Slot.",
+                  "maxLength": 64
+                },
+                "face": {
+                  "type": "string",
+                  "description": "Face Palette Slot.",
+                  "maxLength": 64
+                },
+                "skin": {
+                  "type": "string",
+                  "description": "Skin Palette Slot.",
+                  "maxLength": 64
+                }
+              }
+            },
+            "detail": {
+              "type": "integer",
+              "description": "0–3; the glue uses QualitySettings.figureDetail.",
+              "maximum": 3,
+              "minimum": 0
+            },
+            "face": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Face style.",
+              "properties": {
+                "eyes": {
+                  "description": "Eye shape.",
+                  "enum": [
+                    "dot",
+                    "oval",
+                    "button"
+                  ]
+                },
+                "mouth": {
+                  "description": "Mouth set.",
+                  "enum": [
+                    "smile",
+                    "line",
+                    "open"
+                  ]
+                }
+              }
+            },
+            "headScale": {
+              "type": "number",
+              "description": "Head size around the archetype default 0.5. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
+            "height": {
+              "type": "number",
+              "description": "Figure height. Unit: m.",
+              "maximum": 2,
+              "minimum": 0.4
+            },
+            "legLength": {
+              "type": "number",
+              "description": "Leg length around 0.5. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
+            "limbThickness": {
+              "type": "number",
+              "description": "Limb thickness around 0.5. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
+            "parts": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Swappable parts by slot.",
+              "properties": {
+                "backpack": {
+                  "type": "string",
+                  "description": "Backpack from FIGURE_PARTS.backpack; absent = none.",
+                  "maxLength": 64
+                },
+                "hair": {
+                  "type": "string",
+                  "description": "Hair from FIGURE_PARTS.hair; absent = none.",
+                  "maxLength": 64
+                },
+                "hat": {
+                  "type": "string",
+                  "description": "Hat from FIGURE_PARTS.hat; absent = none.",
+                  "maxLength": 64
+                },
+                "tool": {
+                  "type": "string",
+                  "description": "Tool from FIGURE_PARTS.tool; absent = none.",
+                  "maxLength": 64
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "component.toyFigureFace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Current expression of a Toy Figure's Face Decal (ANI-16).",
+      "properties": {
+        "blinkSeed": {
+          "type": "integer",
+          "description": "Seed of the 2–5 s blink rhythm.",
+          "minimum": 0
+        },
+        "expression": {
+          "description": "The shown face expression.",
+          "enum": [
+            "neutral",
+            "blink",
+            "happy",
+            "hurt",
+            "surprised",
+            "talkA",
+            "talkB"
+          ]
         }
       }
     },
@@ -3889,6 +4232,16 @@
             }
           ]
         },
+        "contactShadow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.contactShadow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "cutoutMotion": {
           "anyOf": [
             {
@@ -3923,6 +4276,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.followThrough"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grassBender": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.grassBender"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grassField": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.grassField"
             },
             {
               "type": "null"
@@ -4209,6 +4582,16 @@
             }
           ]
         },
+        "shaftCard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.shaftCard"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "spawnPoint": {
           "anyOf": [
             {
@@ -4253,6 +4636,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyFigure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyFigure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyFigureFace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyFigureFace"
             },
             {
               "type": "null"
@@ -5909,6 +6312,49 @@
         }
       }
     },
+    "patch.contactShadow": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional blob shadow shape and contact-AO settings; Entities without it keep the disc blob from their bounds.",
+      "properties": {
+        "ao": {
+          "type": "boolean",
+          "description": "Static props: draw a soft contact-AO decal; ignored on Entities with a dynamic body."
+        },
+        "aoStrength": {
+          "type": "number",
+          "description": "Darkness of the AO decal (× lighting.shadows.aoStrength).",
+          "maximum": 1,
+          "minimum": 0
+        },
+        "scale": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Footprint scale over the bounds-derived size.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "shape": {
+          "description": "auto: oval when the footprint aspect > 1.3, else disc.",
+          "enum": [
+            "auto",
+            "disc",
+            "capsule",
+            "oval"
+          ]
+        }
+      }
+    },
     "patch.cutoutMotion": {
       "type": "object",
       "additionalProperties": false,
@@ -6025,6 +6471,92 @@
             "snappy",
             "soft"
           ]
+        }
+      }
+    },
+    "patch.grassBender": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bends nearby grass blades away (Characters, rolling props).",
+      "properties": {
+        "radius": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 8,
+          "minimum": 0
+        },
+        "strength": {
+          "type": "number",
+          "maximum": 1,
+          "minimum": 0
+        }
+      }
+    },
+    "patch.grassField": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A field of grass blades over an area; density painted per cell.",
+      "properties": {
+        "bladesPerM2": {
+          "type": "number",
+          "description": "Blades per m² at density 255 and high (scaled by the Quality budget).",
+          "maximum": 4000,
+          "minimum": 0
+        },
+        "colorSlot": {
+          "type": "string",
+          "description": "Palette Slot of the ground below; tips are lighter, roots take aoTint.",
+          "maxLength": 64
+        },
+        "density": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Density grid of cellM cells.",
+          "properties": {
+            "cellM": {
+              "type": "number",
+              "description": "Unit: m.",
+              "maximum": 16,
+              "minimum": 0.05
+            },
+            "data": {
+              "type": "string",
+              "description": "Row-major density bytes (0 = none, 255 = full) as base64; \"\" = full everywhere.",
+              "maxLength": 262144
+            }
+          }
+        },
+        "height": {
+          "type": "number",
+          "description": "Unit: m.",
+          "maximum": 4,
+          "minimum": 0.01
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Field size in m (x, z), centred on the transform; the field follows the ground below each blade. Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "wind": {
+          "type": "number",
+          "description": "× WIND_DEFAULTS.",
+          "maximum": 2,
+          "minimum": 0
         }
       }
     },
@@ -7628,6 +8160,44 @@
         }
       }
     },
+    "patch.shaftCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An additive light shaft placed by a Level or Recipe; drawn at low and medium, faded out at high and above.",
+      "properties": {
+        "alignToLight": {
+          "type": "boolean",
+          "description": "Follow the key light direction (true) or keep the transform's rotation (false)."
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Mote placement."
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Unit: m.",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ]
+        },
+        "strength": {
+          "type": "number",
+          "description": "Multiplies shafts.strength; colour comes from shafts.color.",
+          "maximum": 2,
+          "minimum": 0
+        }
+      }
+    },
     "patch.spawnPoint": {
       "type": "object",
       "additionalProperties": false,
@@ -7763,6 +8333,217 @@
           "type": "number",
           "maximum": 1,
           "minimum": 0
+        }
+      }
+    },
+    "patch.toyFigure": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A procedural toy character, rendered with the shared Toy Figure clip set (PROC-35).",
+      "properties": {
+        "archetype": {
+          "description": "Body plan used when spec is absent.",
+          "enum": [
+            "humanoid",
+            "critter"
+          ]
+        },
+        "graph": {
+          "type": "string",
+          "description": "Animation Graph Asset ID; default the built-in \"anim.toy-figure\".",
+          "maxLength": 96,
+          "pattern": "^(|anim\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Seed of the random spec and of variation.",
+          "minimum": 0
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The figure's spec; absent = filled from seed and archetype.",
+              "properties": {
+                "archetype": {
+                  "description": "Body plan.",
+                  "enum": [
+                    "humanoid",
+                    "critter"
+                  ]
+                },
+                "bodyRoundness": {
+                  "type": "number",
+                  "description": "Body roundness around 0.5. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "colors": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Palette Slot ids.",
+                  "properties": {
+                    "accent": {
+                      "type": "string",
+                      "description": "Accent Palette Slot.",
+                      "maxLength": 64
+                    },
+                    "body": {
+                      "type": "string",
+                      "description": "Body Palette Slot.",
+                      "maxLength": 64
+                    },
+                    "face": {
+                      "type": "string",
+                      "description": "Face Palette Slot.",
+                      "maxLength": 64
+                    },
+                    "skin": {
+                      "type": "string",
+                      "description": "Skin Palette Slot.",
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "detail": {
+                  "type": "integer",
+                  "description": "0–3; the glue uses QualitySettings.figureDetail.",
+                  "maximum": 3,
+                  "minimum": 0
+                },
+                "face": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Face style.",
+                  "properties": {
+                    "eyes": {
+                      "description": "Eye shape.",
+                      "enum": [
+                        "dot",
+                        "oval",
+                        "button"
+                      ]
+                    },
+                    "mouth": {
+                      "description": "Mouth set.",
+                      "enum": [
+                        "smile",
+                        "line",
+                        "open"
+                      ]
+                    }
+                  }
+                },
+                "headScale": {
+                  "type": "number",
+                  "description": "Head size around the archetype default 0.5. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "height": {
+                  "type": "number",
+                  "description": "Figure height. Unit: m.",
+                  "maximum": 2,
+                  "minimum": 0.4
+                },
+                "legLength": {
+                  "type": "number",
+                  "description": "Leg length around 0.5. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "limbThickness": {
+                  "type": "number",
+                  "description": "Limb thickness around 0.5. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "parts": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Swappable parts by slot.",
+                  "properties": {
+                    "backpack": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "Backpack from FIGURE_PARTS.backpack; absent = none.",
+                          "maxLength": 64
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "hair": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "Hair from FIGURE_PARTS.hair; absent = none.",
+                          "maxLength": 64
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "hat": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "Hat from FIGURE_PARTS.hat; absent = none.",
+                          "maxLength": 64
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tool": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "Tool from FIGURE_PARTS.tool; absent = none.",
+                          "maxLength": 64
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "patch.toyFigureFace": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Current expression of a Toy Figure's Face Decal (ANI-16).",
+      "properties": {
+        "blinkSeed": {
+          "type": "integer",
+          "description": "Seed of the 2–5 s blink rhythm.",
+          "minimum": 0
+        },
+        "expression": {
+          "description": "The shown face expression.",
+          "enum": [
+            "neutral",
+            "blink",
+            "happy",
+            "hurt",
+            "surprised",
+            "talkA",
+            "talkB"
+          ]
         }
       }
     },
@@ -8169,6 +8950,16 @@
             }
           ]
         },
+        "contactShadow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.contactShadow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "cutoutMotion": {
           "anyOf": [
             {
@@ -8203,6 +8994,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.followThrough"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grassBender": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.grassBender"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grassField": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.grassField"
             },
             {
               "type": "null"
@@ -8489,6 +9300,16 @@
             }
           ]
         },
+        "shaftCard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.shaftCard"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "spawnPoint": {
           "anyOf": [
             {
@@ -8533,6 +9354,26 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.styleZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyFigure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyFigure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyFigureFace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.toyFigureFace"
             },
             {
               "type": "null"
@@ -8625,6 +9466,9 @@
         "collider": {
           "$ref": "#/$defs/component.collider"
         },
+        "contactShadow": {
+          "$ref": "#/$defs/component.contactShadow"
+        },
         "cutoutMotion": {
           "$ref": "#/$defs/component.cutoutMotion"
         },
@@ -8636,6 +9480,12 @@
         },
         "followThrough": {
           "$ref": "#/$defs/component.followThrough"
+        },
+        "grassBender": {
+          "$ref": "#/$defs/component.grassBender"
+        },
+        "grassField": {
+          "$ref": "#/$defs/component.grassField"
         },
         "groupCamera": {
           "$ref": "#/$defs/component.groupCamera"
@@ -8721,6 +9571,9 @@
         "rigidBody": {
           "$ref": "#/$defs/component.rigidBody"
         },
+        "shaftCard": {
+          "$ref": "#/$defs/component.shaftCard"
+        },
         "spawnPoint": {
           "$ref": "#/$defs/component.spawnPoint"
         },
@@ -8735,6 +9588,12 @@
         },
         "styleZone": {
           "$ref": "#/$defs/component.styleZone"
+        },
+        "toyFigure": {
+          "$ref": "#/$defs/component.toyFigure"
+        },
+        "toyFigureFace": {
+          "$ref": "#/$defs/component.toyFigureFace"
         },
         "toyLocomotion": {
           "$ref": "#/$defs/component.toyLocomotion"

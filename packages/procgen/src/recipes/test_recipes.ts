@@ -8,7 +8,7 @@
 
 import { field, SeededRandom } from "@toyart/core";
 import { defineGenerator, type Generator } from "../generator.ts";
-import type { GeneratedMesh } from "../mesh/mesh_data.ts";
+import { type GeneratedMesh, neutralMeshDetail } from "../mesh/mesh_data.ts";
 import type { RecipeDocument, RecipeInput, ScatterPoints } from "./recipe_document.ts";
 
 /** A mesh Generator: one seeded quad `size` wide and `height` tall, one Palette Slot. */
@@ -38,6 +38,8 @@ export const testBlock: Generator = defineGenerator({
       indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
       slots: [params.slot],
       family: "wood",
+      detail: neutralMeshDetail(4),
+      bake: null,
     };
     return {
       parts: [part],

@@ -39,6 +39,7 @@ import { decalErrorTemplates } from "../../render/src/decals/decal_errors.ts";
 import { controlErrorTemplates } from "../../ui/src/widgets/control_errors.ts";
 import { deviceLossErrorTemplates } from "../../render/src/backend/device_loss/device_loss_errors.ts";
 import { qualityStepErrorTemplates } from "../../render/src/backend/quality/quality_step_errors.ts";
+import { visualFidelityErrorTemplates } from "../../render/src/visual_fidelity_errors.ts";
 import { touchErrorTemplates } from "../../input/src/touch/touch_errors.ts";
 import { toggleActionsErrorTemplates } from "../../input/src/toggle_actions_errors.ts";
 import { colorVisionErrorTemplates } from "../../style/src/accessibility/color_vision_errors.ts";
@@ -112,6 +113,8 @@ const TOOL_CATALOGS: readonly {
   // the eager bundle carries only the text of codes that eager code raises.
   { pkg: "render/deviceLoss", prefix: /^TAE20\d\d$/, templates: deviceLossErrorTemplates },
   { pkg: "render/quality", prefix: /^TAE20\d\d$/, templates: qualityStepErrorTemplates },
+  // M21 §19: the lazy backend's codes (TAE2021-TAE2025).
+  { pkg: "render/m21", prefix: /^TAE202\d$/, templates: visualFidelityErrorTemplates },
   { pkg: "input/touch", prefix: /^TAE30\d\d$/, templates: touchErrorTemplates },
   { pkg: "input/toggleActions", prefix: /^TAE30\d\d$/, templates: toggleActionsErrorTemplates },
   { pkg: "style/colorVision", prefix: /^TAE40\d\d$/, templates: colorVisionErrorTemplates },

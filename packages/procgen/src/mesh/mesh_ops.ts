@@ -180,6 +180,8 @@ function copyMesh(mesh: MeshData): MeshData {
     indices: mesh.indices.slice(),
     slots: [...mesh.slots],
     family: mesh.family,
+    detail: mesh.detail.slice(),
+    bake: mesh.bake === null ? null : structuredClone(mesh.bake),
   };
 }
 

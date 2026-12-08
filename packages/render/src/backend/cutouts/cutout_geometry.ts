@@ -14,6 +14,7 @@ import { CUTOUT_EDGE_BAND_M } from "../../cutouts/cutout_params.ts";
 import type { BufferGeometry } from "../three_types.ts";
 import type { ExtraBufferGeometry, ThreeWithExtras } from "../particles/three_extras.ts";
 import { buildCutoutGeometryData, CUTOUT_PATTERN_WEIGHTS } from "./cutout_geometry_data.ts";
+import { neutralToyDetail, TOY_DETAIL_ATTRIBUTE } from "../materials/toy_attributes.ts";
 
 /** A `paperCutout.pattern` value. */
 export type CutoutPattern = keyof typeof CUTOUT_PATTERN_WEIGHTS;
@@ -109,6 +110,10 @@ export class CutoutGeometryCache {
     );
     geometry.setAttribute("edgeBand", new three.Float32BufferAttribute(data.edgeBand, 1));
     geometry.setAttribute("cutoutPattern", new three.Float32BufferAttribute(data.pattern, 3));
+    geometry.setAttribute(
+      TOY_DETAIL_ATTRIBUTE,
+      new three.Float32BufferAttribute(neutralToyDetail(data.positions.length / 3), 4),
+    );
     geometry.setIndex(data.indices);
     geometry.addGroup(0, data.capIndexCount, 0);
     geometry.addGroup(data.capIndexCount, data.indices.length - data.capIndexCount, 1);

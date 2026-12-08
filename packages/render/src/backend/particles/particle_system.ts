@@ -115,6 +115,12 @@ export class ParticleSystem implements ParticleSystemApi {
   #now = 0;
   /** Seconds per Tick (1 / tickRate, fixed for the Game's life). */
   readonly #fixedDelta: number;
+  /**
+   * Since M21 (§16): render time minus Tick time, set by the Frame work before `update`. 0 unless
+   * the render clock is frozen; then births shift by it, so particles spawned from their seeds
+   * show the same age at the frozen render time as they would at Tick time.
+   */
+  renderTimeOffsetS = 0;
 
   constructor(
     three: ThreeModule,
@@ -155,7 +161,7 @@ export class ParticleSystem implements ParticleSystemApi {
 
   /** render.particles: read particleBurst events, step emitters per elapsed Tick, write records. */
   update(world: World, frame: SyncFrame): void {
-    this.#now = (frame.tick + frame.alpha) * this.#fixedDelta;
+    this.#now = (frame.tick + frame.alpha) * this.#fixedDelta + this.renderTimeOffsetS;
     readVfxParams(world.resource("style").vector, this.#vfx);
     this.#followOrigin(frame.origin);
     this.#spawnBursts(world);
@@ -192,7 +198,7 @@ export class ParticleSystem implements ParticleSystemApi {
       tick = burst.tick;
       const preset = PARTICLE_PRESETS[burst.preset];
       const origin = this.#origin;
-      origin.birth = burst.tick * this.#fixedDelta;
+      origin.birth = burst.tick * this.#fixedDelta + this.renderTimeOffsetS;
       if (this.#now - origin.birth > preset.lifeS) continue; // read after its life: nothing to show
       origin.x = burst.position.x - this.#recordOrigin.x;
       origin.y = burst.position.y - this.#recordOrigin.y;
@@ -250,7 +256,7 @@ export class ParticleSystem implements ParticleSystemApi {
         // deriveSeed(deriveSeed(emitter seed || Entity id, tick), preset), without allocating.
         const seeds = this.#seeds.set(emitter.seed !== 0 ? emitter.seed : entity.id);
         this.#random.reseedFrom(seeds.deriveInteger(t).deriveString(emitter.preset).value);
-        origin.birth = t * fixedDelta;
+        origin.birth = t * fixedDelta + this.renderTimeOffsetS;
         this.#spawn(world, emitter.preset, whole);
       }
       this.#accumulators.set(entity.id, accumulator);

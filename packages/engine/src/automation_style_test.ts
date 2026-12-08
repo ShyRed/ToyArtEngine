@@ -121,6 +121,8 @@ function fakeRenderer(): { renderer: Renderer; calls: string[] } {
       programs: 38,
       nodeBuilds: 120,
       pipelinesCreated: 40,
+      pipelines: 0,
+      pipelinesSinceWarmUp: 0,
       materials: 17,
       gpuMs: null,
       scale: 1,
@@ -183,6 +185,20 @@ function fakeRenderer(): { renderer: Renderer; calls: string[] } {
       guardDamped: 0,
       outputOnsetsMaxPerSecond: 0,
     },
+    time: { nowS: 0, frozen: false, freeze() {}, unfreeze() {} },
+    environment: {
+      weight: 1,
+      mapSize: 0,
+      probe: new Float32Array(27),
+      stats: { regenerations: 0, lastRegenerationMs: 0, version: 0 },
+      invalidate() {},
+    },
+    bakes: {
+      stats: { resident: 0, gpuBytes: 0, rendered: 0, cacheHits: 0, cacheMisses: 0, totalMs: 0 },
+      whenIdle: () => Promise.resolve(),
+    },
+    grass: { stats: { blades: 0, cards: 0, tiles: 0, benders: 0 } },
+    impostors: { stats: { species: 0, instances: 0, atlasBytes: 0, bakedMs: 0 } },
   } satisfies Renderer;
   return { renderer, calls };
 }

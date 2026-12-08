@@ -4,11 +4,12 @@
  * - A {@link GeneratedPartGeometry} holds one part's shared attributes: `position`, `normal`, `uv`
  *   and the index use the worker's arrays without copying; `color` (vec3, linear) is computed
  *   from the Palette Vector by `palette_colors.ts` in apply slices; `sway` (float) comes from
- *   `MeshData.sway`; `outlineNormal` is the `normal` attribute itself (M03 attribute set rule).
+ *   `MeshData.sway`; `toyDetail` (vec4) is `MeshData.detail` (M21 §10); `outlineNormal` is the
+ *   `normal` attribute itself (M03 attribute set rule).
  * - {@link drawGeometry} gives each draw (an instanced batch or a static batch mesh) its own
  *   `BufferGeometry` over those shared attributes, so per-instance attributes never clash and a
  *   recolor of the shared `color` attribute reaches every draw of the part. Instanced draws leave
- *   out `uv` and `outlineNormal` so all instanced batches share their programs.
+ *   out `uv`, `outlineNormal` and `toyDetail` so all instanced batches share their programs.
  * - A part's bounding sphere is the sphere around its axis-aligned box, accumulated in the same
  *   apply slices that write its colors ({@link accumulatePartBounds}); every draw geometry gets a
  *   copy. Computing it per draw (`computeBoundingSphere`) walked every vertex of the part again on
@@ -26,6 +27,7 @@ import { withExtras } from "../particles/three_extras.ts";
 import type { ColorResolver } from "../color_resolver.ts";
 import { PaletteSlotTable } from "./palette_colors.ts";
 import { GENERATED_SWAY_ATTRIBUTE } from "./generated_vertex.ts";
+import { neutralToyDetail, TOY_DETAIL_ATTRIBUTE } from "../materials/toy_attributes.ts";
 
 /** The family a part with an unknown Material Family renders as (warned once per name). */
 export const FALLBACK_GENERATED_FAMILY: MaterialFamilyId = "clay";
@@ -43,6 +45,8 @@ export interface GeneratedPartGeometry {
     readonly uv: BufferAttribute;
     readonly color: BufferAttribute;
     readonly sway: BufferAttribute;
+    /** Mesh detail, 4 per vertex (M21 §10). */
+    readonly detail: BufferAttribute;
     readonly index: BufferAttribute;
   };
   /** Vertices of the part. */
@@ -103,6 +107,8 @@ export function createGeneratedPartGeometry(
       uv: new T.BufferAttribute(part.uvs, 2),
       color: new T.BufferAttribute(colorArray, 3),
       sway: new T.BufferAttribute(part.sway, 1),
+      // Results cached before M21 have no detail: neutral.
+      detail: new T.BufferAttribute(part.detail ?? neutralToyDetail(vertexCount), 4),
       index: new T.BufferAttribute(part.indices, 1),
     },
     vertexCount,
@@ -161,13 +167,21 @@ export function partBoundingSphere(three: ThreeModule, shared: GeneratedPartGeom
 }
 
 /**
- * Shared attributes an instanced draw leaves out: the generated graphs read neither, and three.js
+ * Shared attributes an instanced draw leaves out: the instanced graphs read none of them, and three.js
  * shares one node build between instanced meshes only while the geometry's attributes plus the
  * instance matrix fit in 8 vertex buffers (`canReferenceInstanceData`, three 0.187). With them
  * (6 shared + 3 per-instance + the matrix) every batch built its own programs: a distinct shader
  * per instance count, compiled on the main thread when the batch first drew.
+ *
+ * - Implementation note (Seed): `toyDetail` (M21 §10) is left out of instanced draws for the same
+ *   reason; the detail of instanced decor reaches the material another way (stream S: packing
+ *   it into a free channel, or reading it only on non-instanced draws).
  */
-export const INSTANCED_OMITTED_ATTRIBUTES: readonly string[] = ["uv", "outlineNormal"];
+export const INSTANCED_OMITTED_ATTRIBUTES: readonly string[] = [
+  "uv",
+  "outlineNormal",
+  TOY_DETAIL_ATTRIBUTE,
+];
 
 /** Most vertex buffers three.js binds per draw while instanced meshes share builds. */
 export const MAX_SHARED_BUILD_VERTEX_BUFFERS = 8;
@@ -188,6 +202,7 @@ export function drawGeometry(
   if (!instanced) {
     geometry.setAttribute("outlineNormal", a.normal);
     geometry.setAttribute("uv", a.uv);
+    geometry.setAttribute(TOY_DETAIL_ATTRIBUTE, a.detail);
   }
   geometry.setAttribute("color", a.color);
   geometry.setAttribute(GENERATED_SWAY_ATTRIBUTE, a.sway);
@@ -204,6 +219,7 @@ const SHARED_ATTRIBUTES = [
   "uv",
   "color",
   GENERATED_SWAY_ATTRIBUTE,
+  TOY_DETAIL_ATTRIBUTE,
 ];
 
 /**

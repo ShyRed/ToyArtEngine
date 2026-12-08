@@ -11,6 +11,7 @@
 import { degToRad, type World } from "@toyart/core";
 import type { QualitySettings } from "../quality.ts";
 import type { BackendParts } from "./backend_parts.ts";
+import type { RenderClock } from "./render_time.ts";
 import type { CameraFrame } from "./camera_rig.ts";
 import { cullByLayer } from "./culling.ts";
 import type { EditorCullState } from "./editor_seams.ts";
@@ -29,11 +30,19 @@ export class FrameWork {
   readonly #world: World;
   readonly #parts: BackendParts;
   readonly #settings: () => QualitySettings;
+  readonly #clock: RenderClock;
   readonly #syncFrame: Reusable<SyncFrame>;
   readonly #cameraFrame: Reusable<CameraFrame>;
 
-  constructor(world: World, parts: BackendParts, settings: () => QualitySettings) {
+  /** `clock` is `renderer.time` (M21 §16): every shader time input reads it. */
+  constructor(
+    world: World,
+    parts: BackendParts,
+    settings: () => QualitySettings,
+    clock: RenderClock,
+  ) {
     this.#world = world;
+    this.#clock = clock;
     this.#parts = parts;
     this.#settings = settings;
     const origin = world.resource("floatingOrigin").position;
@@ -65,10 +74,13 @@ export class FrameWork {
     const time = world.resource("time");
     const { styleUniforms, materials, sync, frameStyle, phases, sky } = this.#parts;
     styleUniforms.upload(style, alpha);
-    // The Frame shows the state between the last two Ticks: (completed − 1 + alpha) Ticks.
-    styleUniforms.setTickTime(Math.max(time.tick - 1 + alpha, 0) * time.fixedDelta);
+    // The Frame shows the state between the last two Ticks: (completed − 1 + alpha) Ticks, through
+    // the render clock (M21 §16), which holds it while frozen.
+    const clock = this.#clock;
+    styleUniforms.setTickTime(clock.advance(Math.max(time.tick - 1 + alpha, 0) * time.fixedDelta));
     phases.advance(style.vector, time.tick, time.fixedDelta); // the start; then render.snapshot
-    phases.writeFrame(alpha);
+    if (clock.frozen) phases.writeAt(style.vector, clock.nowS);
+    else phases.writeFrame(alpha);
     sky.applyPhases(phases.frame);
     materials.applyStyle(styleUniforms, style);
     materials.applyPulsePhases();
@@ -103,9 +115,16 @@ export class FrameWork {
     this.#parts.sync.sample(this.#syncFrame, full);
   }
 
-  /** `render.particles`: bursts and emitters (after sync). */
+  /** `render.particles`: bursts and emitters (after sync), born on the render clock (M21 §16). */
   particles(): void {
-    this.#parts.particles.update(this.#world, this.#syncFrame);
+    const clock = this.#clock;
+    const frame = this.#syncFrame;
+    const particles = this.#parts.particles;
+    particles.renderTimeOffsetS = clock.frozen
+      ? clock.nowS -
+        Math.max(frame.tick - 1 + frame.alpha, 0) * this.#world.resource("time").fixedDelta
+      : 0;
+    particles.update(this.#world, frame);
   }
 
   /** `render.camera`; `snap` snaps every spring, look-ahead, dead zone and blend. */

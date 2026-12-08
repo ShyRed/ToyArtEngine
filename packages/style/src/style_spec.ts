@@ -46,7 +46,14 @@ export function resolveStyleSpec(spec: StyleSpec, registry?: StyleRegistry): Sty
   return decodeStyle(base.vector, base.template, base.palette, index.names);
 }
 
-/** A full preset from a partial one: missing fields from Diorama, then validated (TAE4001). */
+/**
+ * A full preset from a partial one: missing fields from Diorama v3, then validated (TAE4001,
+ * TAE4015). A partial that sets `moods` gets only its own Moods (and must set `mood` to one of
+ * them unless it keeps a Diorama Mood id); one without `moods` gets Diorama's.
+ */
 export function completeStylePreset(partial: StyleOverride & { id: string }): StylePreset {
-  return resolveStyle(dioramaPreset as StylePreset, [partial]);
+  const base = partial.moods === undefined
+    ? dioramaPreset as StylePreset
+    : { ...(dioramaPreset as StylePreset), moods: {} };
+  return resolveStyle(base, [partial]);
 }

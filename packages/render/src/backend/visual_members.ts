@@ -1,0 +1,97 @@
+/**
+ * The M21 renderer members of one backend (M21 contract §5, §11.2, §12, §13): the environment
+ * light, the Texture Bakes, the Grass Fields and the Impostors. Each comes from its own factory
+ * seam (`environment/create_environment.ts`, `bakes/create_bakes.ts`, `grass/create_grass.ts`,
+ * `impostors/create_impostors.ts`), which the streams that build them replace; the backend only
+ * calls the lifecycle hooks below, so it does not change when a member gains behaviour.
+ *
+ * @module
+ */
+
+import type { World } from "@toyart/core";
+import type { QualitySettings } from "../quality.ts";
+import type { RenderEnvironment } from "../environment.ts";
+import type { TextureBakes } from "../bakes.ts";
+import type { RenderGrass } from "../grass/grass_types.ts";
+import type { RenderImpostors } from "../impostors/impostor_types.ts";
+import type { RenderClock } from "./render_time.ts";
+import type { Scene, ThreeModule, WebGPURenderer } from "./three_types.ts";
+import { createBackendEnvironment } from "./environment/create_environment.ts";
+import { createBackendBakes } from "./bakes/create_bakes.ts";
+import { createBackendGrass } from "./grass/create_grass.ts";
+import { createBackendImpostors } from "./impostors/create_impostors.ts";
+
+/** What every member factory receives. */
+export interface VisualMemberContext {
+  readonly three: ThreeModule;
+  readonly renderer: WebGPURenderer;
+  readonly world: World;
+  readonly scene: Scene;
+  readonly backend: "webgpu" | "webgl2";
+  /** The Quality Preset in use (changes on a Quality switch). */
+  readonly settings: () => QualitySettings;
+  /** `renderer.time` (M21 §16). */
+  readonly clock: RenderClock;
+}
+
+/** The lifecycle hooks every member has besides its public face. */
+export interface VisualMemberHooks {
+  /** A Quality switch applied `settings` (step 2 of the switch, before the new graphs build). */
+  applyQuality(settings: QualitySettings): void;
+  /** Once per drawn Frame, before the main render (`render.draw`). */
+  beforeDraw(): void;
+  dispose(): void;
+}
+
+/** `renderer.environment` with its backend hooks. */
+export type BackendEnvironment = RenderEnvironment & VisualMemberHooks;
+/** `renderer.bakes` with its backend hooks. */
+export type BackendBakes = TextureBakes & VisualMemberHooks;
+/** `renderer.grass` with its backend hooks. */
+export type BackendGrass = RenderGrass & VisualMemberHooks;
+/** `renderer.impostors` with its backend hooks. */
+export type BackendImpostors = RenderImpostors & VisualMemberHooks;
+
+/** The four members of one backend. */
+export interface VisualMembers {
+  readonly environment: BackendEnvironment;
+  readonly bakes: BackendBakes;
+  readonly grass: BackendGrass;
+  readonly impostors: BackendImpostors;
+}
+
+/** Creates the members through their factory seams. */
+export function createVisualMembers(context: VisualMemberContext): VisualMembers {
+  return {
+    environment: createBackendEnvironment(context),
+    bakes: createBackendBakes(context),
+    grass: createBackendGrass(context),
+    impostors: createBackendImpostors(context),
+  };
+}
+
+/** Every member, in the order the backend runs their hooks. */
+function each(members: VisualMembers): readonly VisualMemberHooks[] {
+  return [members.environment, members.bakes, members.grass, members.impostors];
+}
+
+/** A Quality switch applied `settings`. */
+export function applyVisualMembersQuality(members: VisualMembers, settings: QualitySettings): void {
+  members.environment.applyQuality(settings);
+  members.bakes.applyQuality(settings);
+  members.grass.applyQuality(settings);
+  members.impostors.applyQuality(settings);
+}
+
+/** Once per drawn Frame before the main render. Allocation-free. */
+export function visualMembersBeforeDraw(members: VisualMembers): void {
+  members.environment.beforeDraw();
+  members.bakes.beforeDraw();
+  members.grass.beforeDraw();
+  members.impostors.beforeDraw();
+}
+
+/** Disposes every member. */
+export function disposeVisualMembers(members: VisualMembers): void {
+  for (const member of each(members)) member.dispose();
+}

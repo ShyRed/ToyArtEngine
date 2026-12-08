@@ -6,6 +6,9 @@
  * - `render.draw` keeps the canvas's last Frame while a Quality switch compiles or a capture runs.
  * - The recompile guard's exemption covers Quality switches, prewarm, captures and the settle
  *   windows of `settle_window.ts` (start-up, after a switch, a drawing-buffer resize).
+ * - Since M21: every shader time input reads the render clock (`renderer.time`, §16); while it is
+ *   frozen, dynamic resolution holds and Adaptive Quality is off. The environment light, Texture
+ *   Bakes, Grass Fields and Impostors come from the factory seams of `visual_members.ts`.
  *
  * Every member receives the loaded three.js module; only `load_backend.ts` and the post addon
  * loader import it. None of the per-Frame methods writes Component data (invariant 6).
@@ -72,6 +75,14 @@ import {
   DynamicResolutionController,
   type DynamicResolutionState,
 } from "./quality/dynamic_resolution.ts";
+import { RenderClock } from "./render_time.ts";
+import {
+  applyVisualMembersQuality,
+  createVisualMembers,
+  disposeVisualMembers,
+  type VisualMembers,
+  visualMembersBeforeDraw,
+} from "./visual_members.ts";
 
 /** Longest Frame delta the DoF focus smoothing integrates (a hidden tab). */
 const MAX_FOCUS_DT = 0.25;
@@ -112,6 +123,10 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly thumbnails: ThumbnailRenderer;
   /** Since M11: Recipe and Kit Grid content (`generated/generated_content.ts`). */
   readonly generated: GeneratedContent;
+  /** Since M21 (§16): `renderer.time` (the host's clock; a backend without a host owns one). */
+  readonly #clock: RenderClock;
+  /** Since M21: environment, bakes, grass and Impostors (`visual_members.ts`). */
+  readonly #visual: VisualMembers;
   /** `objectOf` as a stored function (no closure per Frame). */
   readonly #objectOfId = (id: EntityId): unknown => this.objectOf(id);
   /** The camera of the last drawn Frame (projectEntity / projectPoint, M05 §7.1). */
@@ -171,6 +186,7 @@ export class BrowserRenderBackend implements RenderBackend {
     this.#debugPreset = options.debugPreset;
     this.#cssSize = new three.Vector2();
     this.#host = options.host ?? null;
+    this.#clock = this.#host?.renderTime ?? new RenderClock();
     this.#dynamic = this.#host?.dynamicResolutionState ??
       { enabled: false, scale: 1, ceiling: 1 };
     this.#dynamicController = new DynamicResolutionController(this.#dynamic);
@@ -189,7 +205,16 @@ export class BrowserRenderBackend implements RenderBackend {
     this.generated = parts.generated;
     this.#settle = new SettleWindow(parts.counters, new three.Vector2());
     this.#settle.begin(); // the start-up Frames settle inside the exemption (settle_window.ts)
-    this.#work = new FrameWork(world, parts, () => this.settings);
+    this.#work = new FrameWork(world, parts, () => this.settings, this.#clock);
+    this.#visual = createVisualMembers({
+      three,
+      renderer,
+      world,
+      scene: parts.scene,
+      backend,
+      settings: () => this.settings,
+      clock: this.#clock,
+    });
     this.#stats = new FrameStats(options.stats);
 
     const floorOutput = createToyFloorOutput(toyThree(three));
@@ -301,6 +326,22 @@ export class BrowserRenderBackend implements RenderBackend {
     options.stats.scale = this.#effectiveScale();
   }
 
+  get environment(): VisualMembers["environment"] {
+    return this.#visual.environment;
+  }
+
+  get bakes(): VisualMembers["bakes"] {
+    return this.#visual.bakes;
+  }
+
+  get grass(): VisualMembers["grass"] {
+    return this.#visual.grass;
+  }
+
+  get impostors(): VisualMembers["impostors"] {
+    return this.#visual.impostors;
+  }
+
   get qualityLevel(): QualityLevel {
     return this.#quality.level;
   }
@@ -331,8 +372,15 @@ export class BrowserRenderBackend implements RenderBackend {
     if (this.#capturing) return;
     this.#workStartMs = performance.now();
     const sample = this.#fillSample();
+    // M21 §16: a frozen render clock holds dynamic resolution and turns Adaptive Quality off.
+    const frozen = this.#clock.frozen;
+    if (frozen && !this.#quality.frozen) {
+      this.#dynamicController.reset(); // back to the Player's scale (the ceiling)
+      this.#applyPixelRatio();
+    }
+    this.#quality.frozen = frozen;
     // M18 §8.2: dynamic resolution first (only while the page is visible), then Adaptive Quality.
-    if (this.#quality.pageVisible && !this.#quality.switching) {
+    if (this.#quality.pageVisible && !this.#quality.switching && !frozen) {
       if (this.#dynamicController.frame(sample)) this.#applyPixelRatio();
       sample.dynamicAtFloor = this.#dynamicController.atFloor;
       sample.dynamicAtCeiling = this.#dynamicController.atCeiling;
@@ -402,6 +450,7 @@ export class BrowserRenderBackend implements RenderBackend {
     this.#settle.checkSize(this.#renderer);
     this.#renderer.info.reset();
     this.#flash?.beforeDraw(); // M18 §13.7: flash and guard uniforms
+    visualMembersBeforeDraw(this.#visual); // M21: environment regeneration and friends
     const pipeline = editor.activePipeline(this.pipeline);
     pipeline.render();
     this.#flash?.afterDraw(pipeline.probe);
@@ -594,6 +643,7 @@ export class BrowserRenderBackend implements RenderBackend {
     this.editor.dispose();
     this.#water.dispose();
     this.#decals.dispose();
+    disposeVisualMembers(this.#visual);
     this.pipeline.dispose();
     disposeBackendParts(this.#parts);
     disposeRenderer(this.#renderer);
@@ -670,6 +720,7 @@ export class BrowserRenderBackend implements RenderBackend {
     parts.generated.applyQuality(settings);
     parts.materials.setMaterialClass(settings.materialClass);
     parts.sky.setOctaves(settings.skyCloudOctaves);
+    applyVisualMembersQuality(this.#visual, settings);
   }
 
   async #waitForQualitySwitch(): Promise<void> {

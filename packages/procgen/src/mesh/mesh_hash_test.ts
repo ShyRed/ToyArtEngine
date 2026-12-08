@@ -25,6 +25,8 @@ Deno.test("every field changes the hash", () => {
     { ...base, parts: [{ ...part, slots: ["mint"] }] },
     { ...base, parts: [{ ...part, sway: new Float32Array([0, 0, 0, 1]) }] },
     { ...base, parts: [{ ...part, shade: new Float32Array([1, 1, 1, 0.9]) }] },
+    { ...base, parts: [{ ...part, detail: part.detail.map((v, i) => i === 1 ? 0.5 : v) }] },
+    { ...base, parts: [{ ...part, bake: { recipe: "grain" as const, seed: 1 } }] },
     {
       ...base,
       sockets: [{ name: "top", position: { x: 0, y: 1, z: 0 }, normal: { x: 0, y: 1, z: 0 } }],
@@ -39,4 +41,18 @@ Deno.test("hashBytes hashes empty input and differs per block content", () => {
   const b = a.slice();
   b[8999] = 1;
   assertNotEquals(hashBytes(a), hashBytes(b));
+});
+
+Deno.test("the bake hashes by content, not by key order", () => {
+  const base = generatedMesh([quadMesh()]);
+  const part = base.parts[0];
+  const a = {
+    ...base,
+    parts: [{ ...part, bake: { recipe: "grain" as const, seed: 1, tileM: 2 } }],
+  };
+  const b = {
+    ...base,
+    parts: [{ ...part, bake: { tileM: 2, seed: 1, recipe: "grain" as const } }],
+  };
+  assertEquals(hashGeneratedMesh(a), hashGeneratedMesh(b));
 });

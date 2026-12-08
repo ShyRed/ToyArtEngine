@@ -143,5 +143,35 @@ export type {
   GenerationRunOptions,
 } from "./src/worker/generation_pool.ts";
 export type { BakeMetadata } from "./src/bake/bake_metadata.ts";
+// M21 §10, §11, §15 (PROC-33, PROC-34, PROC-35): mesh detail, Texture Bakes, the Generation Cache
+// and Toy Figures.
+export type { MeshDetailOptions } from "./src/mesh/mesh_detail.ts";
+export { computeMeshDetail } from "./src/mesh/mesh_detail.ts";
+export { MESH_DETAIL_STRIDE, neutralMeshDetail } from "./src/mesh/mesh_data.ts";
+export type { BakeParamRange, BakeRecipeId, BakeRecipeInfo } from "./src/bakes/bake_recipes.ts";
+export { BAKE_RECIPE_INFO, BAKE_RECIPE_VERSIONS, BAKE_RECIPES } from "./src/bakes/bake_recipes.ts";
+export type { TextureBakeSpec } from "./src/bakes/texture_bake_spec.ts";
+export { bakeCacheKey, validateBakeSpec } from "./src/bakes/texture_bake_spec.ts";
+export type {
+  GenerationCache,
+  GenerationCacheNamespace,
+  GenerationCacheOptions,
+  GenerationCacheStats,
+} from "./src/cache/generation_cache.ts";
+export { GENERATION_CACHE_MAX_BYTES, openGenerationCache } from "./src/cache/generation_cache.ts";
+export type {
+  FigureBone,
+  FigurePartSlot,
+  GeneratedFigure,
+  ToyFigureArchetype,
+  ToyFigureSpec,
+} from "./src/figures/toy_figure_spec.ts";
+export {
+  FIGURE_PARTS,
+  TOY_FIGURE_ARCHETYPES,
+  TOY_RIG_BONES,
+} from "./src/figures/toy_figure_spec.ts";
+export type { FaceExpression } from "./src/figures/face_atlas_spec.ts";
+export { FACE_EXPRESSIONS } from "./src/figures/face_atlas_spec.ts";
 
 export { procgenInfo } from "./src/package_info.ts";

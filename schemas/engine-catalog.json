@@ -509,6 +509,18 @@
       "visual": false
     },
     {
+      "authored": true,
+      "behavior": false,
+      "doc": "Optional blob shadow shape and contact-AO settings; Entities without it keep the disc blob from their bounds.",
+      "formerNames": [],
+      "name": "contactShadow",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/contactShadow.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
       "authored": false,
       "behavior": false,
       "doc": "Runtime only: the Chunk and Critical Data revision this Entity's recipe or Kit Grid uses.",
@@ -589,6 +601,30 @@
       "persist": true,
       "plugin": "animation",
       "schema": "components/followThrough.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Bends nearby grass blades away (Characters, rolling props).",
+      "formerNames": [],
+      "name": "grassBender",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/grassBender.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A field of grass blades over an area; density painted per cell.",
+      "formerNames": [],
+      "name": "grassField",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/grassField.schema.json",
       "version": 1,
       "visual": true
     },
@@ -931,6 +967,18 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "An additive light shaft placed by a Level or Recipe; drawn at low and medium, faded out at high and above.",
+      "formerNames": [],
+      "name": "shaftCard",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/shaftCard.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "A named place where atSpawnPoint Entities (the Player) arrive when a Level loads with this Spawn Point.",
       "formerNames": [],
       "name": "spawnPoint",
@@ -997,6 +1045,30 @@
       "persist": true,
       "plugin": "style",
       "schema": "components/styleZone.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A procedural toy character, rendered with the shared Toy Figure clip set (PROC-35).",
+      "formerNames": [],
+      "name": "toyFigure",
+      "persist": true,
+      "plugin": "engine",
+      "schema": "components/toyFigure.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Current expression of a Toy Figure's Face Decal (ANI-16).",
+      "formerNames": [],
+      "name": "toyFigureFace",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/toyFigureFace.schema.json",
       "version": 1,
       "visual": true
     },
@@ -1148,11 +1220,12 @@
     },
     {
       "type": "stylePreset",
-      "formatVersion": 2,
+      "formatVersion": 3,
       "assetType": "data",
       "fileSuffix": ".stylepreset.json",
       "migrations": [
-        "Style Preset version 2: Audio Feel gains listener, stereoWidth, sfx.pitchSemitones and sfx.roles (Diorama values)."
+        "Style Preset version 2: Audio Feel gains listener, stereoWidth, sfx.pitchSemitones and sfx.roles (Diorama values).",
+        "Style Preset version 3: one empty Lighting Mood \"default\", shafts, environment light, fog.skyAmount and Material Family bakes, all off."
       ],
       "schema": null
     },
@@ -1505,6 +1578,36 @@
       "title": "Quality stepped up"
     },
     {
+      "code": "TAE2021",
+      "level": "warn",
+      "package": "render",
+      "title": "Environment map regeneration failed"
+    },
+    {
+      "code": "TAE2022",
+      "level": "warn",
+      "package": "render",
+      "title": "Bake failed"
+    },
+    {
+      "code": "TAE2023",
+      "level": "warn",
+      "package": "render",
+      "title": "Pipeline budget exceeded"
+    },
+    {
+      "code": "TAE2024",
+      "level": "warn",
+      "package": "render",
+      "title": "Texture Bake budget exceeded"
+    },
+    {
+      "code": "TAE2025",
+      "level": "error",
+      "package": "render",
+      "title": "Invalid grass density grid"
+    },
+    {
       "code": "TAE3001",
       "level": "error",
       "package": "input",
@@ -1721,6 +1824,18 @@
       "title": "Signal colours too close for a colour vision mode"
     },
     {
+      "code": "TAE4015",
+      "level": "error",
+      "package": "style",
+      "title": "Invalid Lighting Mood"
+    },
+    {
+      "code": "TAE4016",
+      "level": "error",
+      "package": "style",
+      "title": "Unknown Lighting Mood"
+    },
+    {
       "code": "TAE5001",
       "level": "error",
       "package": "animation",
@@ -1791,6 +1906,12 @@
       "level": "error",
       "package": "animation",
       "title": "Unknown mask bone"
+    },
+    {
+      "code": "TAE5013",
+      "level": "error",
+      "package": "animation",
+      "title": "Unknown Toy Rig bone"
     },
     {
       "code": "TAE6001",
@@ -2421,6 +2542,24 @@
       "level": "error",
       "package": "procgen",
       "title": "Invalid Music Score"
+    },
+    {
+      "code": "TAE7963",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Texture Bake spec"
+    },
+    {
+      "code": "TAE7964",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Toy Figure spec"
+    },
+    {
+      "code": "TAE7965",
+      "level": "error",
+      "package": "procgen",
+      "title": "Toy Figure over its triangle budget"
     },
     {
       "code": "TAE8001",

@@ -8,6 +8,7 @@ import type { Vec2, Vec3 } from "@toyart/core";
 import { procgenErrors } from "../procgen_errors.ts";
 import { affineOf, isIdentity, type MeshTransform } from "./affine.ts";
 import { MAX_MESH_SLOTS, type MeshData } from "./mesh_data.ts";
+import type { TextureBakeSpec } from "../bakes/texture_bake_spec.ts";
 
 export type { MeshTransform } from "./affine.ts";
 
@@ -22,7 +23,10 @@ export class MeshBuilder {
   #slotIndices: number[] = [];
   #shade: number[] = [];
   #sway: number[] = [];
+  #detail: number[] = [];
   #indices: number[] = [];
+  /** The part's Texture Bake (M21 §10); null = the family's default from style. */
+  bake: TextureBakeSpec | null = null;
 
   /** A builder for one part of `family`, starting with the given Palette Slots. */
   constructor(options: { readonly family: string; readonly slots?: readonly string[] }) {
@@ -52,6 +56,7 @@ export class MeshBuilder {
     this.#slotIndices.push(slot);
     this.#shade.push(shade);
     this.#sway.push(sway);
+    this.#detail.push(1, 0, 0, 0);
     return this.#slotIndices.length - 1;
   }
 
@@ -101,6 +106,8 @@ export class MeshBuilder {
       this.#slotIndices.push(slotMap[mesh.slotIndices[i]]);
       this.#shade.push(mesh.shade[i]);
       this.#sway.push(mesh.sway[i]);
+      const d = i * 4;
+      this.#detail.push(mesh.detail[d], mesh.detail[d + 1], mesh.detail[d + 2], mesh.detail[d + 3]);
     }
     const indices = mesh.indices;
     for (let i = 0; i < indices.length; i += 3) {
@@ -134,6 +141,8 @@ export class MeshBuilder {
       indices: new Uint32Array(this.#indices),
       slots: this.#slots.length > 0 ? [...this.#slots] : ["cream"],
       family: this.family,
+      detail: new Float32Array(this.#detail),
+      bake: this.bake === null ? null : structuredClone(this.bake),
     };
   }
 }

@@ -23,6 +23,7 @@
     "quality.high": "High",
     "quality.low": "Low",
     "quality.medium": "Medium",
+    "quality.ultra": "Ultra",
     "title.name": "Windup Playroom",
     "title.play": "Play",
     "title.pressToStart": "Press {glyph} to start",

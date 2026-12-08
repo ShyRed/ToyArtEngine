@@ -12,6 +12,7 @@
  * @module
  */
 
+import { QUALITY_LEVELS, type QualityLevel } from "@toyart/render";
 import type { StylePresetId } from "@toyart/style";
 import type { GamepadGlyphStyle } from "@toyart/ui";
 import { useBound, useUi } from "@toyart/ui/preact";
@@ -20,7 +21,7 @@ import type { ComponentChildren } from "preact";
 import type { BrowserGame } from "../../game.ts";
 
 /** Quality choices of the panel ("auto" turns the step-down monitor on). */
-const QUALITIES = ["auto", "low", "medium", "high"] as const;
+const QUALITIES: readonly ("auto" | QualityLevel)[] = ["auto", ...QUALITY_LEVELS];
 /** Gamepad Glyph styles of the engine defaults. */
 const GLYPH_STYLES: readonly GamepadGlyphStyle[] = ["position", "numbered"];
 /** Seconds of the Style Preset transition when its checkbox is on. */
@@ -71,7 +72,7 @@ export function DevToolsPanel({ game, stylePresets }: DevToolsPanelProps) {
 
   const changeQuality = (value: string) => {
     game.renderer.autoQuality = value === "auto";
-    if (value !== "auto") void game.renderer.setQuality(value as "low" | "medium" | "high");
+    if (value !== "auto") void game.renderer.setQuality(value as QualityLevel);
   };
   const changeStyle = (preset: string) => {
     setStyle(preset);

@@ -5,9 +5,10 @@
  * effects a Quality Preset drops are absent from its graph.
  *
  * Stages: 0 scene pass (MRT `output`, `normal`, `emissive`, `floor` on medium/high; MSAA samples
- * from the preset) → 1 AO (medium/high) → 2 edge ink (high) → 3 DoF (lite on low) → 4 bloom of
- * the `emissive` channel (medium/high) → 5 Neutral tone mapping → 6 sRGB encode → 7 FXAA (when
- * the preset uses it) → 8 grade → 9 vignette → 10 grain → 11 floor toe. Since M18 (§13.7) the
+ * from the preset) → 1 AO (medium/high) → 1b contact shadows (`ultra`, M21 §8.2) → 2 edge ink
+ * (high) → 2b god rays (`high`/`ultra`, M21 §6.2) → 3 DoF (lite on low) → 4 bloom of the
+ * `emissive` channel (medium/high) → 5 Neutral tone mapping → 6 sRGB encode → 7 FXAA or SMAA
+ * (when the preset uses one, M21 §7) → 8 grade → 9 vignette → 10 grain → 11 floor toe. Since M18 (§13.7) the
  * grade also mixes the Screen Flash and applies the Luminance Guard, and a small probe quad
  * ({@link LuminanceProbe}) measures the mean lightness for the guard.
  *
@@ -32,6 +33,9 @@ import { buildAoStage } from "./ao_stage.ts";
 import { buildBloomStage } from "./bloom_stage.ts";
 import { buildDofStage } from "./dof_stage.ts";
 import { buildFxaaStage } from "./fxaa_stage.ts";
+import { buildContactShadowsStage } from "./contact_shadows_stage.ts";
+import { buildGodRaysStage } from "./god_rays_stage.ts";
+import { buildSmaaStage } from "./smaa_stage.ts";
 import { buildGradeStage, buildToneMapAndEncode } from "./grade_stage.ts";
 import type { PostUniforms } from "./post_uniforms.ts";
 import { LuminanceProbe } from "../flash/luminance_probe.ts";
@@ -55,7 +59,7 @@ export interface PostPipelineOptions {
   readonly level: QualityLevel;
   readonly backend: "webgpu" | "webgl2";
   readonly uniforms: PostUniforms;
-  /** The shared `toyart_tickTime` uniform (grain, U6). */
+  /** The shared `toyart_tickTime` uniform, written from the render clock (grain, U6, M21 §16). */
   readonly tickTime: PostInput;
   /**
    * The scene pass's `floor` MRT output (medium/high): toy materials write their shadow floor with
@@ -133,6 +137,19 @@ export class PostPipeline implements PostPipelineApi {
     }
     this.#aoNode = aoNode;
 
+    // Stage 1b (M21 §8.2): screen-space contact shadows (ultra).
+    if (stages.contactShadows) {
+      const contact = buildContactShadowsStage({
+        tsl,
+        color,
+        scenePass,
+        camera: options.camera,
+        uniforms,
+      });
+      color = contact.color;
+      this.#disposables.push(...contact.disposables);
+    }
+
     // Stage 2: environment edge ink (high).
     const edgePass = stages.edgePass;
     if (edgePass) {
@@ -143,6 +160,19 @@ export class PostPipeline implements PostPipelineApi {
         weight: uniforms.edgeWeight,
         ink: uniforms.ink,
       });
+    }
+
+    // Stage 2b (M21 §6.2): god rays (high, ultra).
+    if (stages.godRayResolution > 0) {
+      const godRays = buildGodRaysStage({
+        tsl,
+        color,
+        viewZ: scenePass.getViewZNode(),
+        uniforms,
+        resolution: stages.godRayResolution,
+      });
+      color = godRays.color;
+      this.#disposables.push(...godRays.disposables);
     }
 
     // Stage 3: DoF over fixed blur levels.
@@ -167,8 +197,10 @@ export class PostPipeline implements PostPipelineApi {
 
     // Stages 5–11.
     const encoded = buildToneMapAndEncode(tsl, three, color);
-    const antialiased = stages.fxaa
+    const antialiased = stages.antialias === "fxaa"
       ? buildFxaaStage(addons, this.#ownTexture(tsl.convertToTexture(encoded), encoded))
+      : stages.antialias === "smaa"
+      ? buildSmaaStage(addons, this.#ownTexture(tsl.convertToTexture(encoded), encoded))
       : encoded;
     const output = buildGradeStage(tsl, antialiased, uniforms, options.tickTime);
 
@@ -182,7 +214,7 @@ export class PostPipeline implements PostPipelineApi {
       edgePass,
       bloom: stages.bloomResolution > 0,
       dof: stages.dof,
-      antialias: stages.samples > 0 ? "msaa4" : "fxaa",
+      antialias: stages.antialias === "none" ? "msaa4" : stages.antialias,
       outline: "hull",
       hullRoles: HULL_ROLE_SETS[quality.outlineRoles],
       shadowMapSize: quality.shadowMapSize,

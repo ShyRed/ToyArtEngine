@@ -101,6 +101,7 @@ Deno.test("?quality and ?style are parsed (M03 §12.2), also in production build
     });
   }
   assertEquals(parseUrlOptions("?quality=auto", devTools), { quality: "auto" });
+  assertEquals(parseUrlOptions("?quality=ultra", devTools), { quality: "ultra" }, "M21 §3.3");
   assertEquals(parseUrlOptions("?style=diorama:0.7,storybook:0.3", devTools), {
     style: { blend: { diorama: 0.7, storybook: 0.3 } },
   });
@@ -112,7 +113,7 @@ Deno.test("invalid ?quality and ?style values log TAE9004 and are ignored", () =
   try {
     for (
       const query of [
-        "?quality=ultra",
+        "?quality=extreme",
         "?style=",
         "?style=diorama:-1",
         "?style=diorama:abc",
@@ -125,6 +126,20 @@ Deno.test("invalid ?quality and ?style values log TAE9004 and are ignored", () =
       assertEquals(parseUrlOptions(query, devTools), {}, query);
     }
     assertEquals(logs.records.filter((r) => r.code === "TAE9004").length, 8);
+  } finally {
+    logs.dispose();
+  }
+});
+
+Deno.test("?frozen=<seconds> is parsed only where dev tools are allowed (M21 §16)", () => {
+  const logs = captureLogs();
+  try {
+    assertEquals(parseUrlOptions("?frozen=12.5", devTools), { frozen: 12.5 });
+    assertEquals(parseUrlOptions("?frozen=0", devTools), { frozen: 0 });
+    assertEquals(parseUrlOptions("?frozen=-1", devTools), {});
+    assertEquals(parseUrlOptions("?frozen=soon", devTools), {});
+    assertEquals(logs.records.filter((r) => r.code === "TAE9004").length, 2);
+    assertEquals(parseUrlOptions("?frozen=3", { allowDevTools: false }), {});
   } finally {
     logs.dispose();
   }

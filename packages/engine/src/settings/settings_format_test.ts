@@ -48,7 +48,7 @@ Deno.test("out-of-range values, bad locales and bad game keys are problems", () 
     { input: { ...DEFAULT_SETTINGS.input, hapticsIntensity: 1.2 } },
     { accessibility: { ...DEFAULT_SETTINGS.accessibility, cameraShake: -1 } },
     { locale: "German" },
-    { quality: "ultra" },
+    { quality: "extreme" },
     { game: { "Not A Key": "x" } },
   ];
   for (const patch of bad) {

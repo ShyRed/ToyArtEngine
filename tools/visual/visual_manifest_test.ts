@@ -8,15 +8,31 @@
  */
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
+import { QUALITY_LEVELS } from "@toyart/render";
 import { SWIFTSHADER_FLAGS } from "../../apps/sandbox/e2e/browser_flags.ts";
-import { caseThresholds, parseVisualManifest, VISUAL_LEVELS } from "./visual_manifest.ts";
+import {
+  caseThresholds,
+  DEFAULT_FROZEN_TIME_S,
+  frozenTimeS,
+  parseVisualManifest,
+  VISUAL_LEVELS,
+  VISUAL_QUALITY_LEVELS,
+} from "./visual_manifest.ts";
 
 const manifestUrl = new URL("../../apps/sandbox/baselines/manifest.json", import.meta.url);
 const committed = JSON.parse(await Deno.readTextFile(manifestUrl));
 
 Deno.test("the committed manifest parses", () => {
   const manifest = parseVisualManifest(committed);
-  assertEquals(manifest.capture, { width: 640, height: 360, ticks: 30, deviceScaleFactor: 1 });
+  assertEquals(manifest.version, 2);
+  assertEquals(manifest.capture, {
+    width: 640,
+    height: 360,
+    ticks: 30,
+    deviceScaleFactor: 1,
+    frozenTimeS: 12.5,
+  });
+  assertEquals(Object.keys(manifest.programBudget), [...QUALITY_LEVELS]);
   assertEquals(manifest.backends.required, ["webgl2-swiftshader-linux"]);
 });
 
@@ -61,7 +77,7 @@ Deno.test("case thresholds override the manifest's", () => {
 
 Deno.test("broken manifests throw with every problem listed", () => {
   const broken = structuredClone(committed);
-  broken.version = 2;
+  broken.version = 3;
   broken.capture.width = 0;
   broken.cases[1].id = "diorama-low"; // duplicate
   broken.cases[2].id = "Not Kebab";
@@ -71,7 +87,7 @@ Deno.test("broken manifests throw with every problem listed", () => {
   const error = assertThrows(() => parseVisualManifest(broken), Error);
   for (
     const expected of [
-      "version: must be 1",
+      "version: must be 2",
       "capture.width: must be a positive integer",
       'duplicate id "diorama-low"',
       "cases[2].id: must be a kebab-case string",
@@ -111,4 +127,53 @@ Deno.test("every negative control bounds its difference; bounds belong to negati
   ) {
     assert(error.message.includes(text), text);
   }
+});
+
+Deno.test("a version 1 manifest throws TAE9723 with the migration hint", () => {
+  const v1 = { ...structuredClone(committed), version: 1 };
+  const error = assertThrows(() => parseVisualManifest(v1));
+  assertEquals((error as { code?: string }).code, "TAE9723");
+});
+
+Deno.test("v2 cases: ultra, frozen, waitFor, and thresholds only with a reason", () => {
+  const manifest = structuredClone(committed);
+  manifest.cases.push({
+    id: "ultra-frozen",
+    level: "referenceDiorama",
+    quality: "ultra",
+    frozen: true,
+    waitFor: "generation",
+    thresholds: { maxTileFraction: 0.08 },
+    thresholdReason: "god rays dither on SwiftShader",
+  });
+  assertEquals(parseVisualManifest(manifest).cases.at(-1)?.quality, "ultra");
+  const broken = structuredClone(committed);
+  broken.cases[0].thresholds = { maxTileFraction: 0.08 };
+  broken.cases[1].thresholdReason = "no thresholds";
+  broken.cases[2].frozen = "yes";
+  broken.cases[3].waitFor = "assets";
+  delete broken.programBudget.ultra;
+  const error = assertThrows(() => parseVisualManifest(broken), Error);
+  for (
+    const text of [
+      "cases[0].thresholdReason: is required (a non-empty string) with thresholds",
+      "cases[1].thresholdReason: is only allowed with thresholds",
+      "cases[2].frozen: must be a boolean",
+      'cases[3].waitFor: must be "generation"',
+      "programBudget.ultra: must be a positive integer",
+    ]
+  ) {
+    assert(error.message.includes(text), text);
+  }
+});
+
+Deno.test("frozen captures default to 12.5 s of render time", () => {
+  const manifest = parseVisualManifest(committed);
+  assertEquals(frozenTimeS(manifest), 12.5);
+  const { frozenTimeS: _omitted, ...capture } = manifest.capture;
+  assertEquals(frozenTimeS({ ...manifest, capture }), DEFAULT_FROZEN_TIME_S);
+});
+
+Deno.test("the visual Quality levels equal @toyart/render's QUALITY_LEVELS", () => {
+  assertEquals([...VISUAL_QUALITY_LEVELS], [...QUALITY_LEVELS]);
 });

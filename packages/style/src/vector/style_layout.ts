@@ -7,10 +7,10 @@
  * as a field of view or an elevation is a `scalar`, so blends and transitions agree); hex
  * colors are `color` (3 OKLab floats); Style Colors (`field.color`) are `color` plus a discrete
  * reference string (listed in `colorRefs`); booleans are one `weight`; enums one `weight` per member
- * (`path=member`), except `camera.projection`, which is discrete and not blendable; lists of enums
- * one membership `weight` per member; strings and string lists are discrete; ranges and number lists
- * expand to `.0`, `.1`, ...; the `post.dof` variant has one-hot tag weights plus every case's fields
- * under `post.dof.<case>.*` with `branch` set; optional objects contribute their fields; keyed
+ * (`path=member`), except `camera.projection` and the Material Family bake recipes, which are
+ * discrete; lists of enums one membership `weight` per member; strings and string lists are
+ * discrete; ranges and number lists expand to `.0`, `.1`, ...; the `post.dof` variant has one-hot
+ * tag weights plus every case's fields under `post.dof.<case>.*` with `branch` set; optional objects contribute their fields; keyed
  * records (`materials`, `ui.colors`) expand per key; `palette.slots` lives in the Palette Vector.
  *
  * @module
@@ -46,7 +46,8 @@ export interface StyleLayout {
   /** Total floats. Test: <= 1024. */
   readonly size: number;
   /** Paths of discrete (string-valued) fields: fonts, musicStyle, microDetail recipes, vfx.palette,
-   *  living.awakenTags, camera.projection, id. (lighting.key.space is NOT discrete: weights.) */
+   *  living.awakenTags, camera.projection, bake recipes, mood, id. (lighting.key.space is NOT
+   *  discrete: weights.) */
   readonly discrete: readonly string[];
   /** Paths of StyleColor fields (each has a color channel and a discrete reference). */
   readonly colorRefs: readonly string[];
@@ -79,8 +80,17 @@ export interface StyleChannelSource {
   readonly optional: boolean;
 }
 
-/** The one discrete enum (three.js keys render objects by camera type, §4.1). */
+/** The discrete enum of M03 (three.js keys render objects by camera type, §4.1). */
 const NON_BLENDABLE_ENUMS: ReadonlySet<string> = new Set(["camera.projection"]);
+/**
+ * Material Family Bake Recipes (Style v3, M21 §11.1) are discrete too: a recipe names which baked
+ * texture a material samples, so blends never mix two recipes; strengths blend.
+ */
+const BAKE_RECIPE_PATH = /^materials\.[^.]+\.bake\.recipe$/;
+
+function isNonBlendableEnum(path: string): boolean {
+  return NON_BLENDABLE_ENUMS.has(path) || BAKE_RECIPE_PATH.test(path);
+}
 
 interface WalkContext {
   readonly channels: StyleChannel[];
@@ -160,7 +170,7 @@ function walkField(context: WalkContext, def: FieldDef, scope: WalkScope): void 
       context.colorRefs.push(path);
       return;
     case "enum":
-      if (NON_BLENDABLE_ENUMS.has(path)) {
+      if (isNonBlendableEnum(path)) {
         context.discrete.push(path);
         return;
       }

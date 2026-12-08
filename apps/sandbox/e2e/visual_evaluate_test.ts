@@ -21,7 +21,7 @@ const SIZE = 64;
 
 const manifest: VisualManifest = {
   format: "toyart-visual-manifest",
-  version: 1,
+  version: 2,
   capture: { width: SIZE, height: SIZE, ticks: 30, deviceScaleFactor: 1 },
   browser: { playwright: "1.63.0", flags: [] },
   thresholds: {
@@ -30,7 +30,7 @@ const manifest: VisualManifest = {
     maxTileFraction: 0.06,
     maxMeanDeltaE: 0.006,
   },
-  programBudget: { low: 64, medium: 96, high: 128 },
+  programBudget: { low: 64, medium: 96, high: 128, ultra: 160 },
   drawCallBudget: { low: 120, high: 300 },
   backends: { required: [REQUIRED_KEY] },
   cases: [],

@@ -14,6 +14,7 @@
 
 import { formatDocument } from "@toyart/assets";
 import { getLogger, type ValidationProblem } from "@toyart/core";
+import type { QualityLevel } from "@toyart/render";
 import { engineErrors } from "../engine_errors.ts";
 import {
   createSettingsApplier,
@@ -46,7 +47,7 @@ export type SettingsPatch =
     /** A locale, or null to remove it (follow the browser again). */
     readonly locale?: string | null;
     /** A Quality Preset or "auto", or null to remove the Player's choice (follow the Game again). */
-    readonly quality?: "auto" | "low" | "medium" | "high" | null;
+    readonly quality?: "auto" | QualityLevel | null;
   };
 
 /** The `settings` Resource (`game.settings`). */

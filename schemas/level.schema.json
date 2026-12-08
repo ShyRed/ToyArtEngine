@@ -130,6 +130,16 @@
             }
           ]
         },
+        "contactShadow": {
+          "anyOf": [
+            {
+              "$ref": "components/contactShadow.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "cutoutMotion": {
           "anyOf": [
             {
@@ -164,6 +174,26 @@
           "anyOf": [
             {
               "$ref": "components/followThrough.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grassBender": {
+          "anyOf": [
+            {
+              "$ref": "components/grassBender.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grassField": {
+          "anyOf": [
+            {
+              "$ref": "components/grassField.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -440,6 +470,16 @@
             }
           ]
         },
+        "shaftCard": {
+          "anyOf": [
+            {
+              "$ref": "components/shaftCard.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "spawnPoint": {
           "anyOf": [
             {
@@ -484,6 +524,26 @@
           "anyOf": [
             {
               "$ref": "components/styleZone.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyFigure": {
+          "anyOf": [
+            {
+              "$ref": "components/toyFigure.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyFigureFace": {
+          "anyOf": [
+            {
+              "$ref": "components/toyFigureFace.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -649,6 +709,16 @@
             }
           ]
         },
+        "contactShadow": {
+          "anyOf": [
+            {
+              "$ref": "components/contactShadow.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "cutoutMotion": {
           "anyOf": [
             {
@@ -683,6 +753,26 @@
           "anyOf": [
             {
               "$ref": "components/followThrough.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grassBender": {
+          "anyOf": [
+            {
+              "$ref": "components/grassBender.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grassField": {
+          "anyOf": [
+            {
+              "$ref": "components/grassField.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -959,6 +1049,16 @@
             }
           ]
         },
+        "shaftCard": {
+          "anyOf": [
+            {
+              "$ref": "components/shaftCard.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "spawnPoint": {
           "anyOf": [
             {
@@ -1003,6 +1103,26 @@
           "anyOf": [
             {
               "$ref": "components/styleZone.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyFigure": {
+          "anyOf": [
+            {
+              "$ref": "components/toyFigure.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toyFigureFace": {
+          "anyOf": [
+            {
+              "$ref": "components/toyFigureFace.schema.json#/$defs/patch"
             },
             {
               "type": "null"
@@ -1089,6 +1209,9 @@
         "collider": {
           "$ref": "components/collider.schema.json"
         },
+        "contactShadow": {
+          "$ref": "components/contactShadow.schema.json"
+        },
         "cutoutMotion": {
           "$ref": "components/cutoutMotion.schema.json"
         },
@@ -1100,6 +1223,12 @@
         },
         "followThrough": {
           "$ref": "components/followThrough.schema.json"
+        },
+        "grassBender": {
+          "$ref": "components/grassBender.schema.json"
+        },
+        "grassField": {
+          "$ref": "components/grassField.schema.json"
         },
         "groupCamera": {
           "$ref": "components/groupCamera.schema.json"
@@ -1182,6 +1311,9 @@
         "rigidBody": {
           "$ref": "components/rigidBody.schema.json"
         },
+        "shaftCard": {
+          "$ref": "components/shaftCard.schema.json"
+        },
         "spawnPoint": {
           "$ref": "components/spawnPoint.schema.json"
         },
@@ -1196,6 +1328,12 @@
         },
         "styleZone": {
           "$ref": "components/styleZone.schema.json"
+        },
+        "toyFigure": {
+          "$ref": "components/toyFigure.schema.json"
+        },
+        "toyFigureFace": {
+          "$ref": "components/toyFigureFace.schema.json"
         },
         "toyLocomotion": {
           "$ref": "components/toyLocomotion.schema.json"

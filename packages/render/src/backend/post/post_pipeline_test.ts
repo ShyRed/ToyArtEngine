@@ -7,7 +7,7 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import type { QualityLevel } from "../../quality.ts";
+import { QUALITY_LEVELS, type QualityLevel } from "../../quality.ts";
 import type { Scene, WebGPURenderer } from "../three_types.ts";
 import { PostPipeline } from "./post_pipeline.ts";
 import { createPostUniforms } from "./post_uniforms.ts";
@@ -45,7 +45,7 @@ function build(level: QualityLevel, backend: "webgpu" | "webgl2" = "webgpu") {
 }
 
 Deno.test("post graph: one RenderPipeline per build with outputColorTransform false", () => {
-  for (const level of ["low", "medium", "high"] as const) {
+  for (const level of QUALITY_LEVELS) {
     const { recording } = build(level);
     assertEquals(recording.pipelines.length, 1);
     assertEquals(recording.pipelines[0].outputColorTransform, false);
@@ -103,7 +103,7 @@ Deno.test("post graph: the floor MRT channel is the toy floor output, not a cons
 
 Deno.test("post graph: every render-to-texture node it creates is disposed with it", () => {
   for (const backend of ["webgpu", "webgl2"] as const) {
-    for (const level of ["low", "medium", "high"] as const) {
+    for (const level of QUALITY_LEVELS) {
       const recording = recordingThree();
       const disposed: string[] = [];
       const created: unknown[] = [];
@@ -198,15 +198,24 @@ Deno.test("post graph: high has the edge pass (with ink and weight uniforms), me
   assertEquals(build("medium").edgeCalls.length, 0);
 });
 
-Deno.test("post graph: WebGL2 medium uses FXAA instead of MSAA", () => {
+Deno.test("post graph: WebGL2 medium uses SMAA instead of MSAA (M21 §7)", () => {
   const { recording, output, pipeline } = build("medium", "webgl2");
   assertEquals(recording.passes[0].options, { samples: 0 });
+  // Seed: the SMAA stage renders through the FXAA addon until stream I builds SMAANode.
   assert(opsOf(output).has("fxaa"));
-  assertEquals(pipeline.effects.antialias, "fxaa");
+  assertEquals(pipeline.effects.antialias, "smaa");
+});
+
+Deno.test("post graph: ultra builds like high with MSAA (M21 §3.2)", () => {
+  const { recording, pipeline } = build("ultra");
+  assertEquals(recording.passes[0].options, { samples: 4 });
+  assertEquals(pipeline.effects.antialias, "msaa4");
+  assertEquals(pipeline.stages.godRayResolution, 1);
+  assertEquals(pipeline.stages.contactShadows, true);
 });
 
 Deno.test("post graph: no wall-clock nodes (time, deltaTime, frameId, film)", () => {
-  for (const level of ["low", "medium", "high"] as const) {
+  for (const level of QUALITY_LEVELS) {
     const { recording, output } = build(level);
     for (const name of ["time", "deltaTime", "frameId", "film"]) {
       assert(!recording.tslReads.has(name), `${level} reads TSL ${name}`);

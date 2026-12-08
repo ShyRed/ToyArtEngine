@@ -34,7 +34,7 @@ export interface RenderEffectsInfo {
   readonly edgePass: boolean;
   readonly bloom: boolean;
   readonly dof: "lite" | "medium" | "high";
-  readonly antialias: "fxaa" | "msaa4";
+  readonly antialias: "fxaa" | "smaa" | "msaa4";
   readonly outline: "hull";
   readonly hullRoles: readonly string[];
   readonly shadowMapSize: number;

@@ -22,11 +22,14 @@ export type {
   BlobShadowStyle,
   CameraStyle,
   CutoutFeel,
+  EnvironmentLightStyle,
   FeelSpringName,
   FogStyle,
   Hex,
+  LightingMood,
   LightingStyle,
   LivingStyle,
+  MaterialBakeStyle,
   MaterialFamilyStyle,
   OutlineStyle,
   OutlineTarget,
@@ -35,10 +38,12 @@ export type {
   PostStyle,
   RimStyle,
   ShadingStyle,
+  ShaftStyle,
   SideScrollerCameraStyle,
   SkyStyle,
   SpringParams,
   SquashFeel,
+  StyleBakeRecipe,
   StyleOverride,
   StylePalette,
   StylePreset,
@@ -92,6 +97,10 @@ export type { PaletteVectorView } from "./src/vector/palette_vector.ts";
 export { MISSING_COLOR } from "./src/vector/palette_vector.ts";
 export type { StyleBlendSpec, StyleSpec } from "./src/style_spec.ts";
 export { completeStylePreset, resolveStyleSpec } from "./src/style_spec.ts";
+// M21 §4 (STY-14): Lighting Moods and the Style v3 bake recipe list.
+export { MOOD_SECTIONS } from "./src/moods/lighting_mood.ts";
+export { expandMood } from "./src/moods/expand_mood.ts";
+export { STYLE_BAKE_RECIPES } from "./src/style_preset_sections/materials.ts";
 export type { StyleRegistry } from "./src/style_registry.ts";
 export { createStyleRegistry } from "./src/style_registry.ts";
 export type {

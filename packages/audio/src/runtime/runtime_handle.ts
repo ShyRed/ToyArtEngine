@@ -45,8 +45,13 @@ import type {
   SynthApi,
 } from "./runtime_types.ts";
 
-/** Quality levels the runtime maps to the voice cap and the panning model (render's names). */
-export type AudioQualityLevel = "low" | "medium" | "high";
+/**
+ * Quality levels the runtime maps to the voice cap and the panning model: render's
+ * `QualityLevel`, repeated because audio does not import render (M14 §2 layering;
+ * `packages/engine/src/quality/quality_level_copies_test.ts` keeps them equal). M21 adds `ultra`,
+ * which audio treats like `high`.
+ */
+export type AudioQualityLevel = "low" | "medium" | "high" | "ultra";
 
 /** The settings v2 `audio` section the engine glue applies (§15). */
 export interface AudioSettingsInput {

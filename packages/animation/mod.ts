@@ -58,6 +58,17 @@ export {
 } from "./src/animator/animator_api.ts";
 export type { CompiledGraph } from "./src/animator/seams.ts";
 export { animationPlugin } from "./src/animation_plugin.ts";
+// M21 §15.3, §15.4 (ANI-16): the Toy Figure clip set, retargeting, graph id and face Component.
+export type {
+  RetargetedClip,
+  RetargetedTrack,
+  ToyClipData,
+  ToyClipTrack,
+  ToyFigureClipName,
+} from "./src/figures/toy_figure_clips.ts";
+export { retargetClip, TOY_FIGURE_CLIPS } from "./src/figures/toy_figure_clips.ts";
+export { TOY_FIGURE_GRAPH_ID } from "./src/figures/toy_figure_graph.ts";
+export { TOY_FIGURE_FACE_EXPRESSIONS, ToyFigureFace } from "./src/figures/face_expression.ts";
 /** The animation error catalog (TAE5xxx), for sibling engine packages and tools. */
 export { animationErrors } from "./src/animation_errors.ts";
 export { animationInfo } from "./src/package_info.ts";

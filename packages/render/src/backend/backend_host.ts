@@ -11,6 +11,7 @@ import type { FlashSource } from "./flash/flash_frame.ts";
 import type { GpuMsSink } from "./gpu_timing.ts";
 import type { AdaptiveQualityMemory } from "./quality/adaptive_quality.ts";
 import type { DynamicResolutionState } from "./quality/dynamic_resolution.ts";
+import type { RenderClock } from "./render_time.ts";
 
 /** The Renderer side of a browser backend (see the module doc). */
 export interface BackendHost extends FlashSource {
@@ -25,6 +26,8 @@ export interface BackendHost extends FlashSource {
    * `unfocused` or `idle`): Adaptive Quality counts no step-up headroom against it (§8.3).
    */
   readonly targetRelaxed: boolean;
+  /** Since M21 (§16): `renderer.time`, which outlives a backend like the rest of this state. */
+  readonly renderTime: RenderClock;
   /** The Simulation profiler when the engine attached one (§5.3). */
   readonly gpuSink: GpuMsSink | null;
   /**

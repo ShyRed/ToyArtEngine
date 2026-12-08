@@ -8,6 +8,7 @@
  * - M04: `model` (an imported glTF mesh Asset, visual).
  * - M13: `water` (a stylized toon water surface, visual; `water/water_component.ts`).
  * - M20: `groupCamera`, `groupCameraTarget` (the Group Camera, `components/group_camera.ts`).
+ * - M21: `grassField`, `grassBender` (§12), `shaftCard` (§6.3), `contactShadow` (§8.2), visual.
  *
  * @module
  */
@@ -24,3 +25,6 @@ export { FeltTufts } from "./components/felt_tufts.ts";
 export { Model } from "./components/model.ts";
 export { Water } from "./water/water_component.ts";
 export { GroupCamera, GroupCameraTarget } from "./components/group_camera.ts";
+export { GrassBender, GrassField } from "./components/grass_field.ts";
+export { ShaftCard } from "./components/shaft_card.ts";
+export { ContactShadow } from "./components/contact_shadow.ts";

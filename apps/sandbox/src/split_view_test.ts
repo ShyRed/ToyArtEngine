@@ -63,7 +63,7 @@ Deno.test("page options read only valid ?renderer and ?quality values", () => {
     renderer: "webgl2",
     quality: "medium",
   });
-  assertEquals(pageOptionsFrom(new URLSearchParams("renderer=vulkan&quality=ultra")), {});
+  assertEquals(pageOptionsFrom(new URLSearchParams("renderer=vulkan&quality=extreme")), {});
 });
 
 Deno.test("the slider maps 0..1 to a Diorama-Storybook blend, clamped", () => {

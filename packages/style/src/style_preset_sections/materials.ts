@@ -28,4 +28,44 @@ export interface MaterialFamilyStyle {
   specularWeight: number;
   /** Glaze pooling in creases and toward the bottom, 0..1 (ceramic 1, others 0; principles.md §5). */
   glazePooling: number;
+  /**
+   * The family's default Texture Bake (M21 §11.1, the pattern scale; microDetail stays the micro
+   * scale). A mesh part's own bake overrides recipe, seed and params; strengths stay from style.
+   */
+  bake: MaterialBakeStyle;
+  /** Edge-wear band from the mesh detail's wear channel, 0..1 (M21 §10); absent = 0. */
+  wear?: number;
+}
+
+/**
+ * The Bake Recipe ids (`BAKE_RECIPES` of `@toyart/procgen`, M21 §11.1), in the same order. Style
+ * imports only core (layering), so the list is kept here as well;
+ * `packages/render/src/bake_recipes_sync_test.ts` keeps the two equal.
+ */
+export const STYLE_BAKE_RECIPES = Object.freeze(
+  [
+    "stitching",
+    "grain",
+    "ripples",
+    "layerLines",
+    "glaze",
+    "paintedStrokes",
+    "speckle",
+    "lumps",
+  ] as const,
+);
+
+/** A Bake Recipe a Material Family may bake (`BakeRecipeId` of `@toyart/procgen`). */
+export type StyleBakeRecipe = typeof STYLE_BAKE_RECIPES[number];
+
+/** A Material Family's default Texture Bake. */
+export interface MaterialBakeStyle {
+  /** The Bake Recipe, or "none" (no bake: the neutral 1×1 texture). */
+  recipe: StyleBakeRecipe | "none";
+  /** Albedo modulation strength, 0–1; 0 = the bake does not change the colour. */
+  strength: number;
+  /** Normal perturbation strength, 0–1. */
+  normalStrength: number;
+  /** Metres per texture tile, 0.05–16. */
+  tileM: number;
 }

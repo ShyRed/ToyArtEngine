@@ -10,6 +10,11 @@
  * counters) never see its warm-up builds. Headless Games never attach a renderer: every call is a
  * no-op.
  *
+ * Since M21 (§9.1) the prewarm runs in Loading Phases the loading Screen can show: `baking`
+ * (Texture Bakes and Impostor atlases) and `warmingUp` (the Pipeline Warm-up). The attached run
+ * reports each phase as it enters it ({@link LevelPrewarm.phase}); stream I adds the warm-up steps
+ * inside the phases without changing this schedule.
+ *
  * Internal module.
  *
  * @module
@@ -20,14 +25,28 @@ import { getLogger, isToyArtError } from "@toyart/core";
 /** Longest wait of {@link LevelPrewarm.idle} for the Frame that starts a pending prewarm (ms). */
 export const FIRST_FRAME_WAIT_MS = 2_000;
 
+/** A progress phase of the loading Screen while a Level prewarms (M21 §9.1). */
+export type GameLoadingPhase = "baking" | "warmingUp";
+
+/** The String Table key of each loading phase (`loading.baking`, `loading.warmingUp`). */
+export const GAME_LOADING_PHASE_KEYS: Readonly<Record<GameLoadingPhase, string>> = {
+  baking: "engine.loading.baking",
+  warmingUp: "engine.loading.warmingUp",
+};
+
+/** One prewarm run; it calls `enter` when it enters each phase, in order. */
+export type LevelPrewarmRun = (enter: (phase: GameLoadingPhase) => void) => Promise<void>;
+
 /** The prewarm schedule of one Game. */
 export interface LevelPrewarm {
   /** A Level finished loading (called by every Level load). */
   levelLoaded(): void;
   /** A browser Frame finished rendering: starts a pending prewarm. Allocation-free when idle. */
   frameRendered(): void;
-  /** The browser handle attaches `renderer.prewarm` once the renderer started; null detaches. */
-  attach(prewarm: (() => Promise<void>) | null): void;
+  /** The browser handle attaches its prewarm run once the renderer started; null detaches. */
+  attach(prewarm: LevelPrewarmRun | null): void;
+  /** The phase of the running prewarm, or null when none runs (M21 §9.1). */
+  readonly phase: GameLoadingPhase | null;
   /**
    * Resolves when no prewarm is pending or running. A pending one waits for its Frame at most
    * {@link FIRST_FRAME_WAIT_MS} (a hidden page renders no Frames), then resolves anyway; a failed
@@ -40,7 +59,8 @@ const log = getLogger("engine");
 
 /** Create the prewarm schedule of one Game. */
 export function createLevelPrewarm(): LevelPrewarm {
-  let prewarm: (() => Promise<void>) | null = null;
+  let prewarm: LevelPrewarmRun | null = null;
+  let phase: GameLoadingPhase | null = null;
   let pending = false;
   let running: Promise<void> | null = null;
   let frameWaiters: (() => void)[] = [];
@@ -48,19 +68,26 @@ export function createLevelPrewarm(): LevelPrewarm {
   const start = (): void => {
     if (prewarm === null) return;
     pending = false;
-    const done = prewarm().catch((error: unknown) => {
+    const done = prewarm((next) => {
+      phase = next;
+    }).catch((error: unknown) => {
       log.warn(
         isToyArtError(error)
           ? error
           : `Renderer prewarm failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     }).finally(() => {
-      if (running === done) running = null;
+      if (running !== done) return;
+      running = null;
+      phase = null;
     });
     running = done;
   };
 
   return {
+    get phase(): GameLoadingPhase | null {
+      return phase;
+    },
     levelLoaded(): void {
       pending = true;
     },
@@ -71,7 +98,7 @@ export function createLevelPrewarm(): LevelPrewarm {
       frameWaiters = [];
       for (const wake of waiters) wake();
     },
-    attach(next: (() => Promise<void>) | null): void {
+    attach(next: LevelPrewarmRun | null): void {
       prewarm = next;
     },
     async idle(): Promise<void> {

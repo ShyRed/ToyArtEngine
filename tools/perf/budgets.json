@@ -15,6 +15,7 @@
     }
   },
   "limits": {
+    "compileHitchMs": 50,
     "frame": {
       "desktopHigh": {
         "drawCalls": 300,
@@ -33,6 +34,16 @@
         "mobileLow": 15
       }
     },
+    "generation": {
+      "levelGzipBytes": 153600,
+      "warmCacheRatio": 0.5
+    },
+    "grassBlades": {
+      "high": 150000,
+      "low": 20000,
+      "medium": 60000,
+      "ultra": 300000
+    },
     "load": {
       "coreGzipBytes": 1572864,
       "firstPlayableMs": 5000,
@@ -44,6 +55,12 @@
       "desktopTextureMb": 1024,
       "mobileHeapMb": 256,
       "mobileTextureMb": 256
+    },
+    "pipelines": {
+      "high": 128,
+      "low": 64,
+      "medium": 96,
+      "ultra": 160
     },
     "server": {
       "criticalChunkMs": 20,

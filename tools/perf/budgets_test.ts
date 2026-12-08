@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
+import { QUALITY_LEVELS, qualitySettings } from "@toyart/render";
 import { ToolchainError } from "../toolchain/toolchain_errors.ts";
 import {
   budgetProblems,
@@ -59,5 +60,13 @@ Deno.test("readBudgets throws TAE9722 for an invalid or unreadable file", async 
     assertEquals(missing.code, "TAE9722");
   } finally {
     await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("the pipeline and grass blade limits equal the Quality table (M21 §18.2)", () => {
+  for (const level of QUALITY_LEVELS) {
+    const settings = qualitySettings(level);
+    assertEquals(DEFAULT_PERF_LIMITS.pipelines[level], settings.pipelineBudget, level);
+    assertEquals(DEFAULT_PERF_LIMITS.grassBlades[level], settings.grassBlades, level);
   }
 });

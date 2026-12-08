@@ -106,6 +106,13 @@ const TABLE: Readonly<Record<string, FlagRow>> = {
   decal: { visual: true, authored: true, persist: false, runtime: [] },
   // M18 §12.6 (engine): authored and persisted; Target Assist reads it.
   assistTarget: plain(false),
+  // M21 §6.3, §8.2, §12.1 (render), §15.2 (engine) and §15.4 (animation): visual, authored.
+  grassField: plain(true),
+  grassBender: plain(true),
+  shaftCard: plain(true),
+  contactShadow: plain(true),
+  toyFigure: plain(true),
+  toyFigureFace: plain(true, ["holdS"]),
 };
 
 /** Every field of a schema with its path ("a.b", "list[].x", "rec{}.y", variant cases by name). */

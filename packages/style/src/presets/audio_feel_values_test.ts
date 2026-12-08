@@ -15,7 +15,7 @@ import { storybookPreset } from "./storybook.ts";
 
 Deno.test("Audio Feel values of M14 §13, Diorama column", () => {
   const audio = dioramaPreset.audio;
-  assertEquals(dioramaPreset.version, 2);
+  assertEquals(dioramaPreset.version, 3);
   assertEquals([audio.listener, audio.stereoWidth, audio.sfx.pitchSemitones], ["target", 1, 0]);
   assertEquals(audio.sfx.roles, {
     jump: "sfx.boing",
@@ -31,7 +31,7 @@ Deno.test("Audio Feel values of M14 §13, Diorama column", () => {
 
 Deno.test("Audio Feel values of M14 §13, Storybook column", () => {
   const audio = storybookPreset.audio;
-  assertEquals(storybookPreset.version, 2);
+  assertEquals(storybookPreset.version, 3);
   assertEquals(
     [audio.listener, audio.stereoWidth, audio.sfx.pitchSemitones],
     ["cameraPlane", 0.5, 0],

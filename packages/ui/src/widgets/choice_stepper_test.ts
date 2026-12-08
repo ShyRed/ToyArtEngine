@@ -273,3 +273,33 @@ Deno.test("many choices work; each arrow button is named with the stepper's labe
     test.game.stop();
   }
 });
+
+Deno.test("a choice's hintKey shows a hint and aria-describedby while it is selected (M21)", () => {
+  const test = createScreenTestUi();
+  try {
+    const state = { value: "resume" as Choice };
+    test.ui.screens.push(
+      stepperScreen(state, {
+        choices: [
+          { value: "resume", key: "menu.resume" },
+          { value: "language", key: "menu.language", hintKey: "menu.paused" },
+        ],
+      }).screen,
+    );
+    test.game.step(1);
+    const slot = test.ui.slot("modal") as FakeUiElement;
+    const { control } = parts(test.ui);
+    const hint = slot.querySelector(".toy-stepper__hint")!;
+    assert(hint.hasAttribute("hidden"));
+    assertEquals(control.getAttribute("aria-describedby"), null);
+    pressFor(test, "menuRight");
+    assertEquals(hint.hasAttribute("hidden"), false);
+    assertEquals(hint.getAttribute("data-toy-text"), "menu.paused");
+    assertEquals(control.getAttribute("aria-describedby"), hint.id);
+    pressFor(test, "menuRight");
+    assert(hint.hasAttribute("hidden"));
+    assertEquals(control.getAttribute("aria-describedby"), null);
+  } finally {
+    test.game.stop();
+  }
+});

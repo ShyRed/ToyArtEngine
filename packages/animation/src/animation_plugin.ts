@@ -17,6 +17,7 @@ import { AnimatorPose, installAnimatorHooks } from "./animator/animator_pose_com
 import { animatorSystem } from "./animator/animator_system.ts";
 import { AnimationGraphsResource, graphLibraryOf } from "./animator/graph_library.ts";
 import { FEEL_COMPONENTS } from "./feel/feel_components.ts";
+import { ToyFigureFace } from "./figures/face_expression.ts";
 import { installFeelPoseHooks } from "./feel/feel_pose_hooks.ts";
 import { feelSystem } from "./feel/feel_system.ts";
 import { TweenFinished } from "./tween_finished_event.ts";
@@ -34,7 +35,7 @@ export const animationPlugin: Plugin = definePlugin({
   name: "animation",
   doc:
     "Tweens on numeric Component fields, the toy feel (squash, lean, idle, locomotion) and skeletal animation (animator, Animation Graphs).",
-  components: [Tweens, ...FEEL_COMPONENTS, Animator, AnimatorPose],
+  components: [Tweens, ...FEEL_COMPONENTS, Animator, AnimatorPose, ToyFigureFace],
   events: [TweenFinished, AnimationEvent],
   resources: [AnimationGraphsResource],
   systems: { tweens: tweenSystem, animator: animatorSystem, feel: feelSystem },

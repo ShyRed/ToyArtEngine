@@ -162,7 +162,7 @@ Deno.test("help lists every built-in and explains one; headless-only commands sa
       (await game.commands.run("quality low")).output,
       "No renderer in a headless Game.",
     );
-    assertEquals((await game.commands.run("quality ultra")).error?.code, "TAE9017");
+    assertEquals((await game.commands.run("quality extreme")).error?.code, "TAE9017");
     assert((await game.commands.run("physicsDebug on")).ok);
     assertEquals(game.physics.debugView, true);
     unregister();
