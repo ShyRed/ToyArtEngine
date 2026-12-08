@@ -108,6 +108,24 @@ Deno.test("the Toy Figure code loads lazily without changing the schedule (M21 Â
   }
 });
 
+Deno.test("a toyFigure on a Character stands on the capsule bottom and faces forward", async () => {
+  const game = await startedGame();
+  try {
+    const hero = game.world.spawn({
+      transform: { position: { y: 0.6 } },
+      characterController: { height: 1.2, movement: { mode: "thirdPerson" } },
+      toyFigure: { archetype: "humanoid", seed: 3 },
+    });
+    assertEquals(hero.model?.asset, "mesh.toy-figure");
+    assertEquals(hero.model?.offset.position, { x: 0, y: -0.6, z: 0 });
+    assertEquals(hero.model?.offset.rotationDeg, { x: 0, y: 180, z: 0 });
+    const prop = game.world.spawn({ transform: {}, toyFigure: { seed: 4 } });
+    assertEquals(prop.model?.offset.position, { x: 0, y: 0, z: 0 }, "no Character, no offset");
+  } finally {
+    game.stop();
+  }
+});
+
 Deno.test("characterState feeds speed, grounded and verticalSpeed of the built-in graph", async () => {
   const game = await startedGame();
   try {

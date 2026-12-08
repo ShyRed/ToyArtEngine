@@ -39,7 +39,9 @@ Deno.test("a frozen case freezes the page at capture.frozenTimeS; an M03 case do
 });
 
 Deno.test("a pending case is skipped with a message naming its Level and stream", () => {
-  const note = pendingNote(find("look-meadow-low"));
+  // Stream T removed every pending marker of the repository's manifest once its Level existed.
+  assertEquals(manifest.cases.filter((c) => c.pending !== undefined), []);
+  const note = pendingNote({ ...find("look-meadow-low"), pending: "M21 stream T" });
   assert(note !== null);
   assertStringIncludes(note, "lookMeadow");
   assertStringIncludes(note, "M21 stream T");

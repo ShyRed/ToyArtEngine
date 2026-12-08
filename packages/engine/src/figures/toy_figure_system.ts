@@ -4,7 +4,9 @@
  *
  * - Hooks: a new `toyFigure` gets `model { asset: "mesh.toy-figure" }`, `animator { graph }` and
  *   `toyFigureFace { blinkSeed: seed }` (values given at spawn are kept); a removed one is
- *   forgotten in `toyFigureModels`.
+ *   forgotten in `toyFigureModels`. On a Character (`characterController`) the model is offset so
+ *   the figure's feet meet the capsule's bottom and turned 180° so it faces the Character's
+ *   forward (-z), like a glTF model on a Character ({@link toyFigureModelOf}).
  * - System `engine.toyFigures` (postTick): requests a figure for every Entity whose figure was not
  *   requested at the current detail (`QualitySettings.figureDetail` of the renderer's Quality;
  *   2 without a renderer), so a Quality switch regenerates the figures whose detail changes. The
@@ -58,13 +60,35 @@ export function reserveToyFigureAnimation(world: World): void {
   reserveBuiltInAnimation(world, [TOY_FIGURE_GRAPH_ID]);
 }
 
+/** The `model` a new `toyFigure` Entity gets: feet on the capsule bottom and facing -z on a Character. */
+export function toyFigureModelOf(
+  entity: { readonly characterController?: { readonly height: number } },
+): { asset: string; offset?: { position: Vec3Like; rotationDeg: Vec3Like } } {
+  const controller = entity.characterController;
+  if (controller === undefined) return { asset: TOY_FIGURE_MESH_ID };
+  return {
+    asset: TOY_FIGURE_MESH_ID,
+    offset: {
+      position: { x: 0, y: -controller.height / 2, z: 0 },
+      rotationDeg: { x: 0, y: 180, z: 0 },
+    },
+  };
+}
+
+/** A plain vector of the `model.offset` fields. */
+interface Vec3Like {
+  x: number;
+  y: number;
+  z: number;
+}
+
 /** Installs the `toyFigure` hooks (see the module doc); returns their removal. */
 export function installToyFigureHooks(world: World): Unsubscribe {
   const figures = world.query({ with: ["toyFigure"] });
   const unsubscribers = [
     figures.onEntityAdded((entity) => {
       const figure = entity.toyFigure;
-      world.ensure(entity, "model", { asset: TOY_FIGURE_MESH_ID });
+      world.ensure(entity, "model", toyFigureModelOf(entity));
       world.ensure(entity, "animator", { graph: figure.graph });
       world.ensure(entity, "toyFigureFace", { blinkSeed: figure.seed });
     }),

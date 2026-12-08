@@ -7,7 +7,7 @@
  * ```text
  * along  = smoothstep(0, 0.15, uv.y) · mix(0.35, 1, uv.y) · (1 − smoothstep(0.85, 1, uv.y))
  * edge   = smoothstep(0, 0.4, min(uv.x, 1 − uv.x))
- * fade   = saturate((viewZ(fragment) − viewZ(scene behind)) / DEPTH_FADE_M)   soft against geometry
+ * fade   = saturate((−viewZ(fragment) − NEAR_FADE_M) / NEAR_FADE_M)          out near the camera
  * color  = shafts.color · shafts.strength · CARD_GAIN · instanceStrength · along · edge · fade
  * ```
  *
@@ -31,15 +31,14 @@ import type {
   Scene,
   ThreeModule,
   Tsl,
-  TslInput,
   TslNode,
   TslUniform,
 } from "../three_types.ts";
 import { rotatedUp, SHAFT_MATRIX_FLOATS, writeShaftCardMatrix } from "./shaft_card_layout.ts";
 import "../../components/shaft_card.ts"; // declares the shaftCard Component type
 
-/** Soft fade against the geometry behind a card, m (TUNED). */
-export const SHAFT_DEPTH_FADE_M = 1.5;
+/** A card fades in over this distance beyond this distance from the camera, m (TUNED). */
+export const SHAFT_NEAR_FADE_M = 1.5;
 /** Brightness of a card at `shafts.strength` 1 (TUNED). */
 export const SHAFT_CARD_GAIN = 0.35;
 /** Instances allocated at first (grows by doubling). */
@@ -50,13 +49,8 @@ const STRENGTH_ATTRIBUTE = "shaftStrength";
 /** An Entity with a Shaft Card. */
 export type ShaftCardEntity = EntityWith<"transform" | "shaftCard">;
 
-/** The TSL members the card graph uses beyond `Tsl` (three 0.187 `TSL`). */
-interface ShaftTsl extends Tsl {
-  viewportDepthTexture(): TslNode;
-  perspectiveDepthToViewZ(depth: TslInput, near: TslInput, far: TslInput): TslNode;
-  readonly cameraNear: TslNode;
-  readonly cameraFar: TslNode;
-}
+/** The TSL members the card graph uses (three 0.187 `TSL`). */
+type ShaftTsl = Tsl;
 
 /** The uniforms of the card material (one set per backend). */
 export interface ShaftCardUniforms {
@@ -210,12 +204,10 @@ function cardMaterial(
     .mul(tsl.mix(0.35, 1, uv.y))
     .mul(tsl.smoothstep(0.85, 1, uv.y).oneMinus());
   const edge = tsl.smoothstep(0, 0.4, tsl.min(uv.x, uv.x.oneMinus()));
-  const sceneZ = tsl.perspectiveDepthToViewZ(
-    tsl.viewportDepthTexture().x,
-    tsl.cameraNear,
-    tsl.cameraFar,
-  );
-  const fade = tsl.positionView.z.sub(sceneZ).div(SHAFT_DEPTH_FADE_M).saturate();
+  // Fades out near the camera (view z is negative in front of it). No scene-depth fade: a
+  // viewport depth texture is copied in a before-update that breaks compileAsync on WebGL2.
+  const fade = tsl.positionView.z.negate().sub(SHAFT_NEAR_FADE_M).div(SHAFT_NEAR_FADE_M)
+    .saturate();
   const strength = tsl.attribute(STRENGTH_ATTRIBUTE, "float");
   material.colorNode = (u.color as unknown as TslNode).mul(strength).mul(along).mul(edge).mul(fade);
   material.transparent = true;

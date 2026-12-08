@@ -658,6 +658,12 @@ to 0 and keeps them visible.
   index)`. They spawn through two new `ParticleSystem` members, `extraEmitter` and `spawnOne`, and
   read the camera one Frame late. Reduced motion is read from the resolved style:
   `animation.motionScale ≤ 0.5` (what the "reduceMotion" layer sets) stills them.
+- Implementation note (T): the cards have no depth fade against the scene. Its
+  `viewportDepthTexture` copies the framebuffer in a before-update that runs inside
+  `renderer.compileAsync` with no render target on the WebGL2 backend ("Invalid value used as
+  weak map key"), so the Level warm-up and every deterministic capture of a Level with cards
+  failed. A card now fades out within `SHAFT_NEAR_FADE_M` (1.5 m) to 3 m of the camera instead.
+  The water material of M13 reads the same node; it is not in a Look Target.
 
 ---
 
@@ -1325,6 +1331,10 @@ attaches an `animator` driven by `graph`. A Quality switch regenerates figures w
 - Implementation note (G): `anim.toy-figure` is reserved by the engine Plugin and registered by
   the glue on the first request (§2.3), so an animator on it waits in `loading` for a Tick or two
   and Character params reach it once the glue loaded.
+- Implementation note (T): on an Entity with a `characterController` the glue's `model` carries
+  `offset { position.y: -height / 2, rotationDeg.y: 180 }` (`toyFigureModelOf`), so a figure on a
+  Character stands on the capsule bottom (the transform is the capsule centre) and faces the
+  controller's forward (−z; figures are built facing +z). Without a Character the offset is zero.
 
 ### 15.3 Clip set and retargeting (animation)
 
@@ -1467,6 +1477,14 @@ export interface RenderTime {
 - Size: `look_target_size_test.ts` fails when a Level JSON plus the Recipes it references exceed
   **150 kB gzip** (153 600 bytes).
 - Each matches its table in `look-targets.md`; tuned numbers go back into that file.
+- Implementation note (T): the desert's grade temperature is tuned to +0.19. The follow rig's FOV
+  is fixed at 50°, so `lookGlade` shows LT-2 at 50° (not 45°), and `camera.pitchDeg: -5` lowers
+  the rig's 20° pitch to 15°. The viewpoint markers are `name`d Entities with a `transform`:
+  `godrays-view`, `mood-blend-50` (inside a 16 m `diorama` Style Zone at weight 0.5, which blends
+  `misty-morning` halfway to `warm-afternoon`) and `impostor-fade-0..3` in `lookGlade`,
+  `pcss-view` in `lookVillage`. An Impostor species is a Recipe and a seed, and each species
+  bakes one atlas, so the Levels reuse two or three seeds per Recipe. The Levels are generated
+  once and then kept as documents; `look_target_levels_test.ts` loads each headless.
 
 ### 17.2 Visual manifest v2
 

@@ -53,7 +53,7 @@ export function toyFigureCrowd(): LevelDefinition {
         mesh: {
           shape: "box",
           size: { x: size, y: 0.2, z: size },
-          color: "grass",
+          color: "felt-grass",
           family: "felt",
         },
       },

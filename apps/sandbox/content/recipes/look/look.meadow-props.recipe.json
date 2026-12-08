@@ -1,0 +1,63 @@
+{
+  "$schema": "../../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.look-meadow-props",
+  "doc": "LT-1 Mushroom Meadow: small mushrooms, lobed gourds and flower clusters along the play strip, two to four per screen width.",
+  "extends": null,
+  "generator": null,
+  "generatorVersion": null,
+  "name": "look.meadow-props",
+  "params": {},
+  "seed": 11,
+  "steps": [
+    {
+      "id": "props",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "clumpScale": 8,
+        "clumping": 0.2,
+        "density": 0.8,
+        "margin": 0.3,
+        "minDistance": 2.6
+      },
+      "place": [
+        {
+          "recipe": "mushroom.small-cluster",
+          "variants": 3,
+          "variation": {
+            "yawDegrees": 180
+          },
+          "weight": 3
+        },
+        {
+          "recipe": "flower.cluster",
+          "variants": 3,
+          "variation": {
+            "yawDegrees": 180
+          },
+          "weight": 3
+        },
+        {
+          "recipe": "gourd.lobed",
+          "variants": 3,
+          "variation": {
+            "scale": 0.2,
+            "yawDegrees": 180
+          },
+          "weight": 2
+        }
+      ],
+      "side": "cosmetic"
+    }
+  ],
+  "tags": [
+    "look",
+    "decor"
+  ]
+}

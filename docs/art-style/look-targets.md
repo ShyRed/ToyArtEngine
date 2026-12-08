@@ -51,7 +51,7 @@ silhouettes dissolve into amber haze.
 | Aspect     | Target                                                                                                                                                                                                                                            |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Preset     | `storybook`, Lighting Mood `golden-backlight`                                                                                                                                                                                                     |
-| Camera     | Storybook side rig, FOV 20°, play strip at 18 m                                                                                                                                                                                                   |
+| Camera     | Storybook side rig, FOV 20°, play strip at 30 m (tuned from 18 m: the side rig's distance)                                                                                                                                                        |
 | Light      | Key low and behind the scene: elevation 25°, azimuth 155°, warm `#FFD9A0`; strong rim (Storybook back light ≥ 0.8); environment light from a warm sky so caps glow at their edges                                                                 |
 | Haze       | Amber haze `#F2C27A`; parallax layers L2–L5 tinted toward it by 25 / 45 / 65 / 80 %; diagonal light shafts from the upper right at `high`, Shaft Cards at `low`                                                                                   |
 | Shapes     | Mushroom platforms with scalloped cap rims and white spots; ground ledges whose front face is a wall of rounded, bevelled stone lumps with a rolled grass lip; glossy gourd and pumpkin props with deep lobes                                     |
@@ -68,7 +68,7 @@ morning light falls through the canopy in visible shafts; a stepping-stone path 
 | Aspect     | Target                                                                                                                                                                                |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Preset     | `diorama` with the third-person rig, Lighting Mood `misty-morning`                                                                                                                    |
-| Camera     | Third-person follow, FOV 45°, 6 m behind the hero, slight downward pitch (15°); no tilt-shift, depth haze instead                                                                     |
+| Camera     | Third-person follow, FOV 50° (the follow rig's fixed FOV; 45° planned), 6 m behind the hero, pitch 15° (`camera.pitchDeg: -5`); no tilt-shift, depth haze instead                     |
 | Light      | Key elevation 50°, azimuth 130° (ahead and to the left, so shafts slant toward the viewer), soft warm-white; cool green hemisphere fill; environment light from a pale green-grey sky |
 | Haze       | Height fog plus distance haze `#C9D8C0`, trees at 40 m half-faded; light shafts through canopy gaps (god rays at `high`, Shaft Cards at `low`); glowing motes                         |
 | Shapes     | Flat, rounded stepping stones with soft rims; mossy stumps and roots as bevelled tubes; a house in a hollow trunk with a round door and hanging lanterns                              |
@@ -99,13 +99,29 @@ bleached bones and fan palms in the blurred foreground.
 
 | Aspect     | Target                                                                                                                                                                                 |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Preset     | `diorama`, Lighting Mood `warm-afternoon` with a hotter grade (temperature +0.15)                                                                                                      |
+| Preset     | `diorama`, Lighting Mood `warm-afternoon` with a hotter grade (temperature +0.19, tuned from +0.15)                                                                                    |
 | Camera     | As LT-3, with foreground palm fronds inside the near blur                                                                                                                              |
 | Light      | Key elevation 60°, strong; shadows tinted warm violet; high environment light so the sand stays bright without washing out                                                             |
 | Shapes     | Rock walls as stacks and tiers of rounded, bevelled blocks (PROC-36 rock stacks and cliff tiers); segmented cacti with flower crowns and soft spikes; sand with long soft wind ripples |
 | Materials  | `clay` sandstone with Texture Bake layer lines and cavity AO, `vinyl` cacti, sand with a ripple normal bake, `ceramic` bones                                                           |
 | Density    | Sparse on purpose: clusters of cacti and spiky plants, pebbles along the walls, wind streaks in the sand; emptiness has texture, never flat colour                                     |
 | Characters | Toy humanoid hero, a round-critter cactus enemy                                                                                                                                        |
+
+## Tuned values (M21)
+
+The Look Target Levels as built and tuned in M21 against `high` and `low` captures (SwiftShader
+WebGL2, 960 × 540). Frame numbers are `high` on that backend and stay inside the `desktopHigh`
+budget (300 draws, 1.5 M triangles, 128 pipelines).
+
+| Level         | Built from                                                                                                                                                                                                                                                                                                   | `high` frame                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| `lookMeadow`  | `kit.rounded-stone-ledge` Kit Grid 61 × 3 cells; lip Grass Field 60 × 1.2 m, 0.14 m blades, cleared 1.6 m around the three lane mushrooms; L2 mushroom Recipes at z −6; L3–L5 paper cutouts (hills 6 / 15 / 30 m high at z −25 / −80 / −150); parallax tint 25 / 45 / 65 / 80 %; three Shaft Cards and motes | 134 draws, 405 k triangles                     |
+| `lookGlade`   | 32 × 32 m Grass Field with the path cleared; 18 stepping stones; hollow-trunk house with two lanterns; 46 trees on a golden-angle spiral (five Impostor species); `look.glade-understory` and `look.glade-clearing`; three Shaft Cards; a 16 m `diorama` Style Zone at weight 0.5                            | 209 draws, 1.33 M triangles (`low`: 81, 243 k) |
+| `lookVillage` | 44 × 32 m lawn, three sand paths, three cottages, a picket-fence garden, five fence posts, four soft-edged Grass Field patches (0.2–0.26 m blades), `look.village-garden`, five trees, three critters                                                                                                        | 106 draws, 293 k triangles                     |
+| `lookDesert`  | 48 × 36 m sand; eight cliff tiers, five rock stacks, two `look.desert-scatter` Recipes, five wind streaks 0.16 m wide, four foreground fan palms, a cactus critter                                                                                                                                           | 83 draws, 73 k triangles                       |
+
+Impostor species are a Recipe and a seed, and every species costs one Impostor atlas bake. The
+Levels therefore reuse two or three seeds per Recipe instead of one seed per instance.
 
 ## Showcase mapping
 
