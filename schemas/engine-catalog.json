@@ -4646,6 +4646,164 @@
       "version": 1
     },
     {
+      "doc": "A skinned toy character (humanoid or critter) on the shared 14-bone Toy Rig.",
+      "name": "toyFigure",
+      "output": "figure",
+      "params": {
+        "archetype": {
+          "default": "humanoid",
+          "doc": "Body plan.",
+          "kind": "enum",
+          "values": [
+            "humanoid",
+            "critter"
+          ]
+        },
+        "bodyRoundness": {
+          "default": 0.5,
+          "doc": "Body roundness around 0.5.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "colors": {
+          "doc": "Palette Slot ids.",
+          "fields": {
+            "accent": {
+              "default": "hero-accent",
+              "doc": "Accent Palette Slot.",
+              "kind": "string",
+              "maxLength": 64
+            },
+            "body": {
+              "default": "hero-primary",
+              "doc": "Body Palette Slot.",
+              "kind": "string",
+              "maxLength": 64
+            },
+            "face": {
+              "default": "ink",
+              "doc": "Face Palette Slot.",
+              "kind": "string",
+              "maxLength": 64
+            },
+            "skin": {
+              "default": "cream",
+              "doc": "Skin Palette Slot.",
+              "kind": "string",
+              "maxLength": 64
+            }
+          },
+          "kind": "object"
+        },
+        "detail": {
+          "default": 2,
+          "doc": "0–3 (QualitySettings.figureDetail).",
+          "kind": "integer",
+          "max": 3,
+          "min": 0
+        },
+        "face": {
+          "doc": "Face style.",
+          "fields": {
+            "eyes": {
+              "default": "dot",
+              "doc": "Eye shape.",
+              "kind": "enum",
+              "values": [
+                "dot",
+                "oval",
+                "button"
+              ]
+            },
+            "mouth": {
+              "default": "smile",
+              "doc": "Mouth set.",
+              "kind": "enum",
+              "values": [
+                "smile",
+                "line",
+                "open"
+              ]
+            }
+          },
+          "kind": "object"
+        },
+        "headScale": {
+          "default": 0.5,
+          "doc": "Head size around the archetype default 0.5.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "height": {
+          "default": 1,
+          "doc": "Figure height.",
+          "kind": "number",
+          "max": 2,
+          "min": 0.4,
+          "unit": "m"
+        },
+        "legLength": {
+          "default": 0.5,
+          "doc": "Leg length around 0.5.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "limbThickness": {
+          "default": 0.5,
+          "doc": "Limb thickness around 0.5.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "parts": {
+          "doc": "Swappable parts by slot.",
+          "fields": {
+            "backpack": {
+              "field": {
+                "default": "",
+                "doc": "Backpack from FIGURE_PARTS.backpack; absent = none.",
+                "kind": "string",
+                "maxLength": 64
+              },
+              "kind": "optional"
+            },
+            "hair": {
+              "field": {
+                "default": "",
+                "doc": "Hair from FIGURE_PARTS.hair; absent = none.",
+                "kind": "string",
+                "maxLength": 64
+              },
+              "kind": "optional"
+            },
+            "hat": {
+              "field": {
+                "default": "",
+                "doc": "Hat from FIGURE_PARTS.hat; absent = none.",
+                "kind": "string",
+                "maxLength": 64
+              },
+              "kind": "optional"
+            },
+            "tool": {
+              "field": {
+                "default": "",
+                "doc": "Tool from FIGURE_PARTS.tool; absent = none.",
+                "kind": "string",
+                "maxLength": 64
+              },
+              "kind": "optional"
+            }
+          },
+          "kind": "object"
+        }
+      },
+      "version": 1
+    },
+    {
       "doc": "One toy primitive (rounded box, cylinder, pill, blob, lathe) fitting a size box.",
       "name": "toyPrimitive",
       "output": "mesh",
@@ -5452,6 +5610,17 @@
     },
     {
       "after": [
+        "animation.animator"
+      ],
+      "before": [],
+      "doc": "Switches Toy Figure Face Decals on face.* animation events, blinks them on a seed and flaps the mouth while talking.",
+      "name": "animation.faceExpression",
+      "order": 12,
+      "phase": "postTick",
+      "plugin": "animation"
+    },
+    {
+      "after": [
         "world.levelSettings"
       ],
       "before": [
@@ -5459,7 +5628,7 @@
       ],
       "doc": "Teleports the physics body of an Entity that fell below the Level's kill plane to the spawn point world.levelSettings moved it to.",
       "name": "engine.levelFellOut",
-      "order": 12,
+      "order": 13,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -5472,7 +5641,7 @@
       ],
       "doc": "Holds the characters this client simulates until the Level's Critical Data colliders exist, and lifts them out of the ground after a regeneration.",
       "name": "engine.criticalHold",
-      "order": 13,
+      "order": 14,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -5485,7 +5654,7 @@
       ],
       "doc": "Holds owned Entities at the border of a Chunk without colliders (a soft wall) and spawns in place until their Chunk has colliders, re-requests it, shows the loading hint, and clamps owned Entities into the Open World's bounds.",
       "name": "engine.openWorldHold",
-      "order": 14,
+      "order": 15,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -5494,7 +5663,7 @@
       "before": [],
       "doc": "Computes child transforms from their parent's transform and local offsets.",
       "name": "core.hierarchy",
-      "order": 15,
+      "order": 16,
       "phase": "postTick",
       "plugin": "core"
     },
@@ -5505,7 +5674,7 @@
       "before": [],
       "doc": "Forwards physics contactImpact events to the audio runtime for impactSound Entities and warns TAE9028 for impactSound colliders without impact events.",
       "name": "engine.audioImpacts",
-      "order": 16,
+      "order": 17,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -5516,7 +5685,7 @@
       "before": [],
       "doc": "Target Assist sticky aim: slows slot 0's look Axis while an Assist Target sits near the canvas centre.",
       "name": "engine.targetAssistAim",
-      "order": 17,
+      "order": 18,
       "phase": "postTick",
       "plugin": "engine"
     },
