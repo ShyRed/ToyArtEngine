@@ -11,7 +11,7 @@
  *
  * With `TOYART_E2E_FORCE_WEBGL2=1` every page gets `?renderer=webgl2` and each case asserts the
  * backend is `webgl2`. When Firefox or WebKit cannot create any WebGL2 context on the runner
- * (§0.1), the page shows the engine's TAE2001 error and the run fails, unless
+ * (§0.1), the page logs the engine's TAE2001 error and the run fails, unless
  * `TOYART_E2E_ALLOW_NO_WEBGL` lists the browser (a recorded decision, with the open issue on the
  * milestone page): then it logs the open issue and reports the five cases as ignored steps.
  *
@@ -62,7 +62,10 @@ function assertBackend(backend: string): void {
   else assert(backend === "webgpu" || backend === "webgl2", `backend ${backend}`);
 }
 
-/** Whether the browser could not create a renderer at all: the page shows TAE2001. */
+/**
+ * Whether the browser could not create a renderer at all: the page logs TAE2001 (the sandbox
+ * logs a failed start; it draws no error text on the page).
+ */
 async function showsNoRendererError(browser: Browser): Promise<boolean> {
   const context = await browser.newContext();
   try {
@@ -71,18 +74,19 @@ async function showsNoRendererError(browser: Browser): Promise<boolean> {
     const messages: string[] = [];
     page.on("console", (m) => messages.push(`${m.type()}: ${m.text()}`));
     page.on("pageerror", (error) => messages.push(`pageerror: ${error.message}`));
-    await page.goto(sandboxUrl("level=hello&quality=low&automation=1"));
+    // Listening before the navigation: the failed start can be logged before `goto` returns.
     // The losers of the race reject when the context closes; that rejection is expected.
+    const failed = page.waitForEvent("console", {
+      predicate: (message) => message.type() === "error" && message.text().includes("TAE2001"),
+      timeout: 90_000,
+    }).then(() => "TAE2001", () => null);
+    await page.goto(sandboxUrl("level=hello&quality=low&automation=1"));
     const ready = page.waitForFunction(
       // deno-lint-ignore no-window
       () => window.__toyart?.state().ready === true,
       undefined,
       { timeout: 90_000 },
     ).then(() => "ready", () => null);
-    const failed = page.getByText("TAE2001").first().waitFor({ timeout: 90_000 }).then(
-      () => "TAE2001",
-      () => null,
-    );
     const outcome = await new Promise<string>((resolve) => {
       for (const wait of [ready, failed]) wait.then((value) => value !== null && resolve(value));
       Promise.all([ready, failed]).then(() => resolve("neither"));
@@ -145,7 +149,7 @@ Deno.test({
     try {
       if (browserName !== "chromium" && await showsNoRendererError(browser)) {
         const issue = `${browserName} ${browser.version()} cannot create a WebGL2 context on ` +
-          "this runner; the page shows TAE2001";
+          "this runner; the page logs TAE2001";
         if (!noWebglAllowedForRun()) {
           throw new Error(
             `${issue}. If that is accepted for now, record it on the milestone page as an open ` +

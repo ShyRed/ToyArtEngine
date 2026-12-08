@@ -24,10 +24,12 @@ Deno.test("e2eBrowserName: chromium by default, the three Playwright browsers, n
   assertThrows(() => e2eBrowserName("safari"), Error, "chromium, firefox, webkit");
 });
 
-Deno.test("launchOptionsFor: SwiftShader flags on Chromium only", () => {
+Deno.test("launchOptionsFor: SwiftShader flags on Chromium only, WebGL forced on Firefox", () => {
   assertEquals(launchOptionsFor("chromium", ["--x"]).args, [...SWIFTSHADER_FLAGS, "--x"]);
+  assertEquals(launchOptionsFor("chromium").firefoxUserPrefs, undefined);
   assertEquals(launchOptionsFor("firefox").args, []);
-  assertEquals(launchOptionsFor("webkit", ["--y"]).args, ["--y"]);
+  assertEquals(launchOptionsFor("firefox").firefoxUserPrefs, { "webgl.force-enabled": true });
+  assertEquals(launchOptionsFor("webkit", ["--y"]), { args: ["--y"] });
 });
 
 Deno.test("withRenderer forces webgl2 only when asked", () => {

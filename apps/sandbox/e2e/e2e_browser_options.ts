@@ -41,12 +41,24 @@ export function noWebglAllowed(name: E2eBrowserName, value: string | undefined):
   return (value ?? "").split(",").map((entry) => entry.trim()).includes(name);
 }
 
-/** Launch options of `name`: the SwiftShader flags on Chromium only, plus `args`. */
+/**
+ * Firefox preferences of the e2e runs. A CI runner has no GPU, and Firefox blocklists WebGL2 on
+ * its software GL ("AllowWebgl2:false restricts context creation on this system"), so every page
+ * would show TAE2001; `webgl.force-enabled` lifts the blocklist, as `--enable-unsafe-swiftshader`
+ * does for Chromium.
+ */
+export const FIREFOX_E2E_PREFS: Readonly<Record<string, boolean>> = {
+  "webgl.force-enabled": true,
+};
+
+/** Launch options of `name`: the SwiftShader flags on Chromium, the WebGL prefs on Firefox, plus `args`. */
 export function launchOptionsFor(
   name: E2eBrowserName,
   args: readonly string[] = [],
 ): LaunchOptions {
-  return { args: name === "chromium" ? [...SWIFTSHADER_FLAGS, ...args] : [...args] };
+  if (name === "chromium") return { args: [...SWIFTSHADER_FLAGS, ...args] };
+  if (name === "firefox") return { args: [...args], firefoxUserPrefs: { ...FIREFOX_E2E_PREFS } };
+  return { args: [...args] };
 }
 
 /** `query` with `renderer=webgl2` when `forced`, replacing any renderer it names. */

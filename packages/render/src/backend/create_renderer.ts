@@ -4,18 +4,14 @@
  * The renderer is created with `antialias: false` and no renderer tone mapping: the post pipeline
  * (M03 §8.1) owns MSAA (the scene pass's samples), Neutral tone mapping and the sRGB encode.
  *
- * - `"auto"`: WebGPU, and three.js falls back to WebGL2 by itself when WebGPU is unavailable. A
- *   WebGPU start that does not settle within {@link WEBGPU_INIT_TIMEOUT_MS} (a browser whose
- *   `requestAdapter()` or `requestDevice()` never answers, as headless Firefox without a GPU) is
- *   abandoned for a WebGL2 renderer on the same canvas.
+ * - `"auto"`: WebGPU, and three.js falls back to WebGL2 by itself when WebGPU is unavailable.
  * - `"webgl2"`: `forceWebGL: true`.
- * - `"webgpu"`: never falls back; TAE2001 when WebGPU is unavailable or its start does not settle
- *   within {@link WEBGPU_INIT_TIMEOUT_MS}.
+ * - `"webgpu"`: never falls back; TAE2001 when WebGPU is unavailable.
  *
  * @module
  */
 
-import { getLogger, isToyArtError } from "@toyart/core";
+import { getLogger } from "@toyart/core";
 import { renderErrors } from "../render_errors.ts";
 import type { QualitySettings } from "../quality.ts";
 import type { RendererPreference } from "../renderer.ts";
@@ -35,34 +31,6 @@ interface NavigatorWithGpu {
 }
 
 const log = getLogger("render");
-
-/**
- * Longest wait for a WebGPU renderer's `init()`, ms (TUNED): a start normally takes well under a
- * second; past this the browser is taken to have no working WebGPU.
- */
-export const WEBGPU_INIT_TIMEOUT_MS = 8000;
-
-/** What {@link initWithin} resolves to when `init()` did not settle in time. */
-const TIMED_OUT = Symbol("timed out");
-
-/**
- * `renderer.init()` raced against `timeoutMs`. A timed-out init keeps running; its later
- * rejection (three cannot take a canvas that already has another context) is swallowed.
- */
-async function initWithin(renderer: WebGPURenderer, timeoutMs: number): Promise<unknown> {
-  const init = renderer.init();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<typeof TIMED_OUT>((resolve) => {
-    timer = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
-  });
-  try {
-    const outcome = await Promise.race([init, timeout]);
-    if (outcome === TIMED_OUT) Promise.resolve(init).catch(() => {});
-    return outcome;
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /**
  * Dispose a renderer without awaiting it. three.js's `dispose()` is async and rejects after a failed
@@ -105,7 +73,6 @@ export async function createRenderer(
   canvas: HTMLCanvasElement,
   preference: RendererPreference,
   quality: QualitySettings,
-  initTimeoutMs: number = WEBGPU_INIT_TIMEOUT_MS,
 ): Promise<CreatedRenderer> {
   if (preference === "webgpu") await assertWebGpuAvailable();
 
@@ -119,20 +86,9 @@ export async function createRenderer(
       // writes on while profiling or the Adaptive Quality step-up probe runs.
       trackTimestamp: true,
     });
-    if (preference === "webgl2") await renderer.init();
-    else if (await initWithin(renderer, initTimeoutMs) === TIMED_OUT) {
-      const stalled = renderer;
-      renderer = undefined;
-      disposeRenderer(stalled);
-      if (preference === "webgpu") {
-        throw new Error(`WebGPU did not start within ${initTimeoutMs} ms`);
-      }
-      log.warn(`WebGPU did not start within ${initTimeoutMs} ms; using WebGL2`);
-      return await createRenderer(three, canvas, "webgl2", quality);
-    }
+    await renderer.init();
   } catch (cause) {
     if (renderer !== undefined) disposeRenderer(renderer);
-    if (isToyArtError(cause, "TAE2001")) throw cause;
     throw noBackend(preference, cause instanceof Error ? cause.message : String(cause));
   }
 
