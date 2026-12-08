@@ -31,6 +31,7 @@ Deno.test("launchOptionsFor: SwiftShader flags on Chromium only, WebGL forced on
   assertEquals(launchOptionsFor("firefox").firefoxUserPrefs, {
     "webgl.force-enabled": true,
     "gfx.blocklist.all": -1,
+    "gfx.x11-egl.force-enabled": true,
   });
   assertEquals(launchOptionsFor("webkit", ["--y"]), { args: ["--y"] });
 });

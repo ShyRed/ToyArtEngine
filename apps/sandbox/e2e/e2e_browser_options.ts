@@ -46,11 +46,14 @@ export function noWebglAllowed(name: E2eBrowserName, value: string | undefined):
  * its software GL ("AllowWebgl2:false restricts context creation on this system"), so every page
  * would show TAE2001. `webgl.force-enabled` alone did not lift it on the runner, so
  * `gfx.blocklist.all: -1` also allows every blocklisted graphics feature (WebGL2 among them), as
- * `--enable-unsafe-swiftshader` does for Chromium.
+ * `--enable-unsafe-swiftshader` does for Chromium. Headless Firefox then found no native GL
+ * ("tryNativeGL", GLX needs an X display), so `gfx.x11-egl.force-enabled` makes it use EGL, where
+ * Mesa's llvmpipe serves a context without a display.
  */
 export const FIREFOX_E2E_PREFS: Readonly<Record<string, boolean | number>> = {
   "webgl.force-enabled": true,
   "gfx.blocklist.all": -1,
+  "gfx.x11-egl.force-enabled": true,
 };
 
 /** Launch options of `name`: the SwiftShader flags on Chromium, the WebGL prefs on Firefox, plus `args`. */
