@@ -38,8 +38,13 @@ export interface LevelWarmUpHost {
   /** Opens and closes the recompile-guard exemption (steps 3–5). */
   beginExemption(): void;
   endExemption(): void;
-  /** Step 2 (renderer side): Impostor atlases and other renderer bakes are resident. */
+  /** Step 2 (renderer side): the Texture Bakes are resident. */
   visualsIdle(): Promise<void>;
+  /**
+   * Step 2 (renderer side), inside the exemption: bakes the Impostor atlas of every species whose
+   * meshes are drawn (their bake renders build pipelines, like the compile).
+   */
+  bakeImpostors(): void;
   /** Step 3: the shadow mode for the Level's rig class and an environment regeneration. */
   prepareLevel(): void;
   /** Step 4: `scenePass.compileAsync(renderer)`. */
@@ -59,8 +64,8 @@ export interface LevelWarmUpHost {
 }
 
 /**
- * Runs the Level warm-up: renderer-side bakes, then (inside the guard exemption) the Level's
- * shadow mode and environment, the scene pass compile and the hidden Frames with frustum culling
+ * Runs the Level warm-up: renderer-side bakes, then (inside the guard exemption) the Impostor
+ * atlases, the Level's shadow mode and environment, the scene pass compile and the hidden Frames with frustum culling
  * off; then records the pipeline count and checks the budget. Returns the pipeline count.
  *
  * - Implementation note (stream I): the hidden Frames render at the drawing-buffer size, not into
@@ -71,6 +76,7 @@ export async function runLevelWarmUp(host: LevelWarmUpHost): Promise<number> {
   await host.visualsIdle();
   host.beginExemption();
   try {
+    host.bakeImpostors();
     host.prepareLevel();
     await host.compile();
     if (host.current()) {

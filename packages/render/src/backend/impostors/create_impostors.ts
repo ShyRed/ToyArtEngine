@@ -22,6 +22,7 @@ export function createBackendImpostors(context: VisualMemberContext): BackendImp
   impostors.start();
   return {
     stats: impostors.stats,
+    bakePending: () => impostors.bakePending(),
     applyQuality(settings) {
       impostors.applyQuality(settings);
     },

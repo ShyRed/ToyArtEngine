@@ -49,6 +49,9 @@ export function createLevelWarmUpHost(deps: LevelWarmUpDeps): LevelWarmUpHost {
     beginExemption: () => deps.counters.beginQualitySwitch(),
     endExemption: () => deps.counters.endQualitySwitch(),
     visualsIdle: () => visualMembersIdle(deps.visual),
+    bakeImpostors() {
+      deps.visual.impostors.bakePending();
+    },
     prepareLevel() {
       deps.shadows.apply(deps.settings()); // a changed rig class rebuilds the shadow nodes here
       deps.visual.environment.invalidate();

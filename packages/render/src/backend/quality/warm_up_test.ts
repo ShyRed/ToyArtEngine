@@ -32,6 +32,7 @@ function recordingHost(options: { current?: boolean; compileFails?: boolean } = 
       await Promise.resolve();
       steps.push(`visualsIdle exempt=${exempt}`);
     },
+    bakeImpostors: () => steps.push(`bakeImpostors exempt=${exempt}`),
     prepareLevel: () => steps.push(`prepareLevel exempt=${exempt}`),
     compile: async () => {
       await Promise.resolve();
@@ -54,12 +55,13 @@ function recordingHost(options: { current?: boolean; compileFails?: boolean } = 
   return { host, steps };
 }
 
-Deno.test("runLevelWarmUp: the §9.1 order, steps 3–5 inside the exemption", async () => {
+Deno.test("runLevelWarmUp: the §9.1 order, Impostor atlases and steps 3–5 inside the exemption", async () => {
   const { host, steps } = recordingHost();
   assertEquals(await runLevelWarmUp(host), 42);
   assertEquals(steps, [
     "visualsIdle exempt=0",
     "begin",
+    "bakeImpostors exempt=1",
     "prepareLevel exempt=1",
     "compile exempt=1",
     "cullingOff",
