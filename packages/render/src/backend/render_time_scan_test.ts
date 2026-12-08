@@ -16,6 +16,7 @@ import { assertEquals } from "@std/assert";
 
 /** Files that read the wall clock for CPU timing only (frame work, apply budgets), with why. */
 const CPU_TIMING_FILES: Readonly<Record<string, string>> = {
+  "bakes/create_bakes.ts": "Texture Bake time (`renderer.bakes.stats.totalMs`)",
   "browser_render_backend.ts": "frame work timing for Adaptive Quality and the profiler",
   "generated/apply_queue.ts": "the per-Frame apply budget of generated content",
   "generated/generated_content.ts": "apply budgets and debouncing",

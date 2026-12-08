@@ -4,7 +4,7 @@
   "doc": "A 2 × 2 m three-floor tower with a cone roof.",
   "extends": null,
   "generator": "building",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "house.tower",
   "params": {
     "chimney": false,

@@ -207,7 +207,10 @@ export function buildToyGraph(
   const detail = buildDetailNodes(tsl, key.recipe, key.materialClass, context);
   // M21 seams (bake, mesh detail, environment light): a null member adds no node.
   const terms = { tsl, shared, material: m, key };
-  const bake = bakeTerm(terms);
+  const bake = bakeTerm(terms, {
+    position: context.position,
+    normal: detail.normal ?? tsl.normalView,
+  });
   const meshDetail = detailTerm(terms);
   const environment = environmentTerm(terms);
 

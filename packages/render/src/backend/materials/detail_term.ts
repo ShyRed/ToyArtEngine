@@ -1,19 +1,19 @@
 /**
  * The mesh detail term of the toy material (M21 contract §10, PROC-34): reads the `toyDetail`
- * attribute (ao, curvature, wear) for cavity darkening (× `shadows.aoStrength`, tinted `aoTint`,
- * floored), a soft edge highlight from curvature (`shading.edgeHighlight`) and a lighter, less
- * glossy wear band (`materials[family].wear`).
+ * attribute (ao, curvature, wear) for cavity darkening (× `shadows.aoStrength`, floored), a soft
+ * edge highlight from curvature (`shading.edgeHighlight`) and a lighter, less glossy wear band
+ * (`materials[family].wear`).
  *
- * - Implementation note (Seed): the seam. It returns no contribution (every member null) and does
- *   not read `toyDetail` yet, so the graphs are unchanged until stream S lands the term. Every
- *   non-instanced toy geometry already carries the attribute (neutral `(1, 0, 0, 0)` outside
- *   generated meshes); instanced generated draws do not (`INSTANCED_OMITTED_ATTRIBUTES`).
+ * Only the `generated` kind reads it: generated meshes are the ones with computed detail; every
+ * other geometry carries the neutral `(1, 0, 0, 0)` or (primitives, tufts, particles, instanced
+ * generated draws) no attribute at all, and a missing attribute would read as a closed cavity.
  *
  * @module
  */
 
 import type { TslNode } from "../three_types.ts";
 import type { MaterialTermContext } from "./material_terms.ts";
+import { TOY_DETAIL_ATTRIBUTE } from "./toy_attributes.ts";
 
 /** The mesh detail's contribution to the toy graph; null = none. */
 export interface DetailTerm {
@@ -26,7 +26,29 @@ export interface DetailTerm {
 /** The neutral detail term: no contribution. */
 export const NEUTRAL_DETAIL_TERM: DetailTerm = Object.freeze({ lightness: null, roughness: null });
 
+/** OKLab lightness a fully occluded vertex loses at `aoStrength` 1 (TUNED). */
+export const DETAIL_AO_L = 0.22;
+/** The most lightness cavity darkening may take (the floor, TUNED). */
+export const DETAIL_AO_FLOOR_L = 0.16;
+/** Curvature (tanh-scaled, `mesh_curvature.ts`) where the edge highlight starts and is full. */
+export const DETAIL_EDGE_CURVATURE: readonly [number, number] = [0.15, 0.6];
+/** OKLab lightness of a full wear band at `wear` 1 (TUNED). */
+export const DETAIL_WEAR_L = 0.1;
+/** Roughness a full wear band adds at `wear` 1 (TUNED). */
+export const DETAIL_WEAR_ROUGHNESS = 0.2;
+
 /** The mesh detail term of one toy graph. */
-export function detailTerm(_context: MaterialTermContext): DetailTerm {
-  return NEUTRAL_DETAIL_TERM;
+export function detailTerm(context: MaterialTermContext): DetailTerm {
+  const { key, material: m, shared, tsl } = context;
+  if (key.kind !== "generated") return NEUTRAL_DETAIL_TERM;
+  const detail = tsl.attribute(TOY_DETAIL_ATTRIBUTE, "vec4");
+  const cavity = detail.x.oneMinus().mul(m.meshAoStrength).mul(DETAIL_AO_L)
+    .min(DETAIL_AO_FLOOR_L);
+  const [edgeLow, edgeHigh] = DETAIL_EDGE_CURVATURE;
+  const edge = shared.edgeHighlight.mul(tsl.smoothstep(edgeLow, edgeHigh, detail.y));
+  const wear = detail.z.mul(m.wear);
+  return {
+    lightness: edge.add(wear.mul(DETAIL_WEAR_L)).sub(cavity),
+    roughness: wear.mul(DETAIL_WEAR_ROUGHNESS),
+  };
 }

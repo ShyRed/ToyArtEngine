@@ -728,6 +728,21 @@ export function computeMeshDetail(mesh: GeneratedMesh, options?: MeshDetailOptio
   (they are not toy-material surfaces). The material hooks (`bake_term.ts`, `detail_term.ts`,
   `environment_term.ts`) return null members, which add no node, so the graphs are unchanged
   until the streams land them.
+- Implementation note (S): `finishMesh(parts, sockets?, detail?)` (`mesh/finish_mesh.ts`,
+  exported from `@toyart/procgen/generators`) builds the `GeneratedMesh` and fills fresh `detail`
+  arrays; `toyPrimitive`, `kitPiece`, `building`, `plant` and `rock` are version 2 and call it with
+  their seed (shipped and sandbox Recipes now pin version 2). `terrainDressing@1` is unchanged and
+  keeps neutral detail: its meshes are per Chunk, and per-Chunk AO would seam at Chunk borders.
+- Implementation note (S): the voxel march uses a 3D chamfer distance field over the voxel shell
+  (`mesh_voxels.ts`) with sphere-traced steps, plus a ground plane at the bounds' minimum y; a
+  vertex whose first 8 rays all escape takes AO 1 without the rest. Curvature (`mesh_curvature.ts`)
+  is `tanh(0.1 · mean dot(Δn, Δp)/|Δp|²)` over welded (1 mm) neighbours. The bench
+  (`mesh_detail_bench.ts`, 6 000 vertices) measures about 6.5 ms on the development machine, above
+  the 4 ms budget; the next steps are fewer rays on flat faces or a coarser grid for large meshes.
+- Implementation note (S): the material reads `toyDetail` only in the `generated` kind (the meshes
+  with computed detail); primitives carry no `toyDetail` attribute, and a missing attribute would
+  read as a closed cavity. Instanced generated draws keep omitting it (no mesh detail on instanced
+  decor). The cavity darkening is not tinted (`aoTint` is not applied), only floored.
 
 ---
 
@@ -775,6 +790,11 @@ is the pattern scale.
 - Implementation note (Seed): each recipe's params, ranges, defaults and default `tileM` are in
   `BAKE_RECIPE_INFO` (`packages/procgen/src/bakes/bake_recipes.ts`; first values, TUNED by stream
   S). `bakeCacheKey` fills every default, so specs that bake the same pixels share one key.
+- Implementation note (S): a family's default bake is its style recipe seeded with
+  `familyDetailSeed(family)`, baked at the recipe's default `tileM`; the style's `tileM` is the
+  sampling scale (`bakeFrequency = 1 / tileM`), so a style tweak never re-bakes. A part's own bake
+  samples at its own `tileM`. Shipped presets now carry first strengths, normal strengths, `tileM`
+  and `wear` per family (Storybook equals Diorama, as its test requires).
 
 ### 11.2 Runner (render)
 
@@ -804,6 +824,19 @@ export interface TextureBakeStats {
 - No half-float targets; `EXT_color_buffer_half_float` is never needed.
 - Bakes are cosmetic and may differ by GPU vendor; the backend kind is in the key; baselines are
   captured only on the pinned CI backend.
+- Implementation note (S): the runner (`backend/bakes/bake_runner.ts`) bakes one slot at a time;
+  rendered and cached pixels alike become a mipmapped RGBA8 `DataTexture` (`bake_textures.ts`),
+  so a warm load shows the cold pixels exactly. The first bake of a backend renders every recipe
+  once into a 64 px target to compile all eight pipelines. All bake textures share type, filters
+  and wrapping, so swapping one for another (or the neutral one) is a binding change only. Bakes
+  are sampled triplanar over the object-space position in metres (`full`: 3 taps blended by the
+  object normal; `lite`: the dominant tap, no normal); G/B hold the height gradient (not a packed
+  normal), applied as a surface-gradient perturbation of the detail recipe's normal. A family's
+  default bake is resolved from `style.preset` only when `style.version` changes
+  (`materials/family_bakes.ts`). Without a GPU source (stand-ins) a cache miss stays neutral
+  silently. The halving re-bakes the halved slot (from cache when present). `totalMs` restarts
+  when `level.currentId` changes. `VisualMemberContext` gained an optional `materials` member
+  (the toy material cache, where the binder installs `ToyMaterialBakeHooks`).
 
 ### 11.3 Generation Cache (procgen, DOM-only, lazy)
 
@@ -834,6 +867,12 @@ export const GENERATION_CACHE_MAX_BYTES: number; // 96 MiB (TUNED)
 
 - Implementation note (Seed): `openGenerationCache` returns a no-op cache until stream S lands
   the IndexedDB store.
+- Implementation note (S): the IndexedDB database has one object store per namespace plus an
+  `entries` metadata store (key, bytes, last use) for the LRU, so eviction never reads the
+  payloads. `GenerationCacheOptions` gained `engineVersion` (default `"0.0"`): the render backend
+  does not know `ENGINE_VERSION` (`@toyart/engine` depends on render, not the reverse), so bakes
+  key on the recipe versions only. `?nocache=1` gives the bake runner the no-op cache
+  (`createNoopGenerationCache`, now exported); `game.generation.cache = false` is not wired yet.
 
 ---
 

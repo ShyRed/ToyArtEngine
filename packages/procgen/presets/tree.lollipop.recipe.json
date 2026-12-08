@@ -4,7 +4,7 @@
   "doc": "A lollipop tree: a straight trunk under a single felt ball.",
   "extends": null,
   "generator": "plant",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "tree.lollipop",
   "params": {
     "accentSlot": "mint",

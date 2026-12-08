@@ -1,19 +1,19 @@
 /**
- * Generator `kitPiece@1` (PROC-06; M11 contract §9): every Kit Piece kind from one Generator.
- * Kit Sets are its Generator Presets.
+ * Generator `kitPiece@2` (PROC-06; M11 contract §9; version 2 adds Mesh Detail, M21 §10): every Kit
+ * Piece kind from one Generator. Kit Sets are its Generator Presets.
  *
  * @module
  */
 
 import { defineGenerator } from "../generator.ts";
 import type { GeneratedMesh } from "../mesh/mesh_data.ts";
-import { boundsOf } from "../mesh/mesh_ops.ts";
+import { finishMesh } from "../mesh/finish_mesh.ts";
 import { kitPieceMesh } from "./kit_piece_meshes.ts";
 import { KIT_PIECE_PARAMS, type KitPieceParams } from "./kit_piece_params.ts";
 import { kitSockets } from "./kit_sockets.ts";
 
 /**
- * `kitPiece@1`: one Kit Piece, pivot bottom center of the cell, fitting `cellSize` exactly, one
+ * `kitPiece@2`: one Kit Piece, pivot bottom center of the cell, fitting `cellSize` exactly, one
  * part in `family`, sway 0, sockets north/east/south/west/top/bottom (+ opening).
  *
  * Params (default, range):
@@ -33,13 +33,13 @@ import { kitSockets } from "./kit_sockets.ts";
  */
 export const kitPiece = defineGenerator({
   name: "kitPiece",
-  version: 1,
+  version: 2,
   doc: "One Kit Piece (floor, wall, corner, ramp, stair, roof, fence, path) of a Kit Set.",
   output: "mesh",
   params: KIT_PIECE_PARAMS,
   run(seed, params): GeneratedMesh {
     const p = params as KitPieceParams;
     const part = kitPieceMesh(p, seed);
-    return { parts: [part], sockets: kitSockets(p), bounds: boundsOf([part]) };
+    return finishMesh([part], kitSockets(p), { seed });
   },
 });

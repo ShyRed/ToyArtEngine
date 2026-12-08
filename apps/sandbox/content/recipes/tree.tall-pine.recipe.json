@@ -6,7 +6,7 @@
   "doc": "A tall fir: tree.cone-fir with a longer trunk, more cones and a thicker base. No code.",
   "extends": "tree.cone-fir",
   "generator": "plant",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "tree.tall-pine",
   "params": {
     "canopyCount": 4,

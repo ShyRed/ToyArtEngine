@@ -1,6 +1,6 @@
 /**
- * Generator `rock@1` (PROC-09; M11 contract §8): boulders, pebble clusters and flat stones made
- * of squashed noisy blobs.
+ * Generator `rock@2` (PROC-09; M11 contract §8; version 2 adds Mesh Detail, M21 §10): boulders,
+ * pebble clusters and flat stones made of squashed noisy blobs.
  *
  * @module
  */
@@ -8,7 +8,8 @@
 import { deriveSeed, field, SeededRandom } from "@toyart/core";
 import { defineGenerator } from "../generator.ts";
 import type { GeneratedMesh, MeshData } from "../mesh/mesh_data.ts";
-import { generatedMesh, mergeMeshes, transformMesh } from "../mesh/mesh_ops.ts";
+import { finishMesh } from "../mesh/finish_mesh.ts";
+import { mergeMeshes, transformMesh } from "../mesh/mesh_ops.ts";
 import { blob } from "../mesh/primitives/blob.ts";
 import { applyToyShading } from "../mesh/shading.ts";
 
@@ -16,7 +17,7 @@ import { applyToyShading } from "../mesh/shading.ts";
 const SINK = 0.06;
 
 /**
- * `rock@1`. Params (default, range): `size` m 0.05..4 (0.8; the largest rock's diameter),
+ * `rock@2`. Params (default, range): `size` m 0.05..4 (0.8; the largest rock's diameter),
  * `count` 1..12 (1), `spread` m 0..3 (0.6; cluster radius), `noise` 0..0.4 (0.15),
  * `chunkiness` 0..1 (0.5; coarser facets: fewer subdivisions above 0.33 and 0.66, and up to
  * 60 % stronger displacement),`squash` 0.3..1 (0.75; Y scale), `flatShaded` (false; one normal per face),
@@ -27,7 +28,7 @@ const SINK = 0.06;
  */
 export const rock = defineGenerator({
   name: "rock",
-  version: 1,
+  version: 2,
   doc: "Boulders, pebble clusters and flat stones from squashed noisy blobs.",
   output: "mesh",
   params: {
@@ -80,6 +81,6 @@ export const rock = defineGenerator({
       }));
     }
     const merged = rocks.length === 1 ? rocks[0] : mergeMeshes(rocks);
-    return generatedMesh([applyToyShading(merged)]);
+    return finishMesh([applyToyShading(merged)], [], { seed });
   },
 });

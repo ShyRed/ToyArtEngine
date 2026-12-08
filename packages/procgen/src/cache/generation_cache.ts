@@ -3,8 +3,10 @@
  * Figure meshes kept across sessions in IndexedDB `toyart-generation`, so a second load of a
  * Level skips the GPU and Generation Pool work.
  *
- * - Implementation note (Seed): `openGenerationCache` returns the no-op cache (every `get` misses,
- *   `put` keeps nothing) until the IndexedDB store lands (stream S); the interface is final.
+ * `openGenerationCache` loads the store and the least-recently-used cache lazily
+ * (`stored_cache.ts`, `indexed_db_store.ts`), so neither is in the eager bundle. Without
+ * IndexedDB (Deno, some private modes) or when the database cannot open, it returns the no-op cache
+ * with one failure counted. Tests use the in-memory store of `memory_cache.ts`.
  *
  * @module
  */
@@ -37,21 +39,35 @@ export interface GenerationCacheOptions {
   maxBytes?: number;
   /** Clock for least-recently-used order, ms (injected: no wall clock in generation code). */
   now?: () => number;
+  /**
+   * The engine version (`ENGINE_VERSION` of `@toyart/engine`); its major.minor goes into every
+   * key, so another release never reads these entries. Default `"0.0"`.
+   */
+  engineVersion?: string;
 }
 
 /** Default size cap of the Generation Cache: 96 MiB (TUNED). */
 export const GENERATION_CACHE_MAX_BYTES: number = 96 * 1024 * 1024;
 
 /** Opens IndexedDB `toyart-generation` v1 (one store per namespace); falls back to a no-op cache. */
-export function openGenerationCache(
-  _options: GenerationCacheOptions = {},
+export async function openGenerationCache(
+  options: GenerationCacheOptions = {},
 ): Promise<GenerationCache> {
-  return Promise.resolve(createNoopGenerationCache());
+  if (typeof globalThis.indexedDB === "undefined") return createNoopGenerationCache(1);
+  try {
+    const [{ openIndexedDbStore }, { createStoredGenerationCache }] = await Promise.all([
+      import("./indexed_db_store.ts"),
+      import("./stored_cache.ts"),
+    ]);
+    return await createStoredGenerationCache(await openIndexedDbStore(), options);
+  } catch {
+    return createNoopGenerationCache(1);
+  }
 }
 
-/** A cache that stores nothing: every `get` is a miss. */
-export function createNoopGenerationCache(): GenerationCache {
-  const stats = { hits: 0, misses: 0, bytes: 0, failures: 0 };
+/** A cache that stores nothing: every `get` is a miss. `failures` starts at the given count. */
+export function createNoopGenerationCache(failures = 0): GenerationCache {
+  const stats = { hits: 0, misses: 0, bytes: 0, failures };
   return {
     get() {
       stats.misses++;

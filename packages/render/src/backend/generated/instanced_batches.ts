@@ -266,7 +266,7 @@ export class InstancedBatches {
       INSTANCE_ORIGIN_ATTRIBUTE,
       new three.InstancedBufferAttribute(data.origins, 3),
     );
-    const material = this.#materials.acquire(part.family, true);
+    const material = this.#materials.acquire(part.family, true, part.part.bake);
     const mesh = new three.InstancedMesh(geometry, material, Math.max(1, data.count));
     mesh.instanceMatrix.array.set(data.matrices);
     mesh.instanceMatrix.needsUpdate = true;

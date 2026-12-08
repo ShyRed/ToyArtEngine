@@ -177,10 +177,11 @@
       "glazePooling": 0,
       "bake": {
         "recipe": "speckle",
-        "strength": 0,
-        "normalStrength": 0,
+        "strength": 0.2,
+        "normalStrength": 0.15,
         "tileM": 1
-      }
+      },
+      "wear": 0.15
     },
     "glossyPlastic": {
       "roughness": 0.25,
@@ -199,10 +200,11 @@
       "glazePooling": 0,
       "bake": {
         "recipe": "speckle",
-        "strength": 0,
-        "normalStrength": 0,
+        "strength": 0.15,
+        "normalStrength": 0.1,
         "tileM": 1
-      }
+      },
+      "wear": 0.1
     },
     "clay": {
       "roughness": 0.825,
@@ -222,10 +224,11 @@
       "glazePooling": 0,
       "bake": {
         "recipe": "lumps",
-        "strength": 0,
-        "normalStrength": 0,
-        "tileM": 1
-      }
+        "strength": 0.5,
+        "normalStrength": 0.5,
+        "tileM": 2
+      },
+      "wear": 0.3
     },
     "felt": {
       "roughness": 0.95,
@@ -245,9 +248,9 @@
       "glazePooling": 0,
       "bake": {
         "recipe": "paintedStrokes",
-        "strength": 0,
-        "normalStrength": 0,
-        "tileM": 1
+        "strength": 0.35,
+        "normalStrength": 0.3,
+        "tileM": 2
       }
     },
     "wood": {
@@ -267,10 +270,11 @@
       "glazePooling": 0,
       "bake": {
         "recipe": "grain",
-        "strength": 0,
-        "normalStrength": 0,
+        "strength": 0.45,
+        "normalStrength": 0.35,
         "tileM": 1
-      }
+      },
+      "wear": 0.4
     },
     "ceramic": {
       "roughness": 0.225,
@@ -289,10 +293,11 @@
       "glazePooling": 1,
       "bake": {
         "recipe": "glaze",
-        "strength": 0,
-        "normalStrength": 0,
+        "strength": 0.3,
+        "normalStrength": 0.2,
         "tileM": 1
-      }
+      },
+      "wear": 0.2
     },
     "fabric": {
       "roughness": 0.9,
@@ -312,8 +317,8 @@
       "glazePooling": 0,
       "bake": {
         "recipe": "stitching",
-        "strength": 0,
-        "normalStrength": 0,
+        "strength": 0.4,
+        "normalStrength": 0.5,
         "tileM": 1
       }
     },
@@ -418,10 +423,11 @@
       "glazePooling": 0,
       "bake": {
         "recipe": "speckle",
-        "strength": 0,
-        "normalStrength": 0,
+        "strength": 0.25,
+        "normalStrength": 0.2,
         "tileM": 1
-      }
+      },
+      "wear": 0.5
     },
     "glassMarble": {
       "roughness": 0.08,

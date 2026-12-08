@@ -4,7 +4,7 @@
   "doc": "A 0.25 m daisy: cream petals around a yellow center on a felt stem.",
   "extends": null,
   "generator": "plant",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "flower.daisy",
   "params": {
     "accentSlot": "cream",

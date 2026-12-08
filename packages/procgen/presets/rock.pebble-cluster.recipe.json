@@ -4,7 +4,7 @@
   "doc": "A cluster of 5–9 small pebbles.",
   "extends": null,
   "generator": "rock",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "rock.pebble-cluster",
   "params": {
     "chunkiness": 0.5,

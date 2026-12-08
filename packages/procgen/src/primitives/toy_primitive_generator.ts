@@ -1,6 +1,7 @@
 /**
- * Generator `toyPrimitive@1` (PROC-05; M11 contract §8): one toy-like primitive (rounded box,
- * cylinder, pill, blob or lathed spinning-top shape) sized by a box.
+ * Generator `toyPrimitive@2` (PROC-05; M11 contract §8; version 2 adds Mesh Detail, M21 §10): one
+ * toy-like primitive (rounded box, cylinder, pill, blob or lathed spinning-top shape) sized by a
+ * box.
  *
  * @module
  */
@@ -8,7 +9,8 @@
 import { field } from "@toyart/core";
 import { defineGenerator } from "../generator.ts";
 import type { GeneratedMesh, MeshData } from "../mesh/mesh_data.ts";
-import { generatedMesh, transformMesh } from "../mesh/mesh_ops.ts";
+import { finishMesh } from "../mesh/finish_mesh.ts";
+import { transformMesh } from "../mesh/mesh_ops.ts";
 import { bevelledCylinder } from "../mesh/primitives/bevelled_cylinder.ts";
 import { blob } from "../mesh/primitives/blob.ts";
 import { lathe } from "../mesh/primitives/lathe.ts";
@@ -29,14 +31,14 @@ const LATHE_PROFILE = [
 ] as const;
 
 /**
- * `toyPrimitive@1`. Params (default, range): `shape` roundedBox/cylinder/pill/blob/lathe
+ * `toyPrimitive@2`. Params (default, range): `shape` roundedBox/cylinder/pill/blob/lathe
  * (roundedBox), `size` vec3 m ({x:1,y:1,z:1}; the bounding box, every axis > 0, else TAE7910),
  * `bevel` m 0..0.5 (0.08), `noise` 0..0.4 (0.1; blob only), `slot` (tomato), `family` (vinyl).
  * Pivot bottom-center, one part, sway 0.
  */
 export const toyPrimitive = defineGenerator({
   name: "toyPrimitive",
-  version: 1,
+  version: 2,
   doc: "One toy primitive (rounded box, cylinder, pill, blob, lathe) fitting a size box.",
   output: "mesh",
   params: {
@@ -85,6 +87,6 @@ export const toyPrimitive = defineGenerator({
         });
         break;
     }
-    return generatedMesh([applyToyShading(mesh)]);
+    return finishMesh([applyToyShading(mesh)], [], { seed });
   },
 });

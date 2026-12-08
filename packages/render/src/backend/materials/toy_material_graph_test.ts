@@ -84,19 +84,24 @@ Deno.test("every graph sets color, emissive, roughness and metalness nodes", () 
     const material = handle.material as MeshStandardNodeMaterial;
     assert(material.colorNode !== null, kind);
     assert(material.emissiveNode !== null, `${kind}: emissive goes to the emissive node`);
-    assertStrictEquals(material.roughnessNode, handle.uniforms.roughness, kind);
+    if (kind.startsWith("particle")) {
+      assertStrictEquals(material.roughnessNode, handle.uniforms.roughness, kind);
+    } else {
+      // M21 §10, §11: the bake (and, on generated kinds, the wear band) add to the roughness.
+      assert(material.roughnessNode !== handle.uniforms.roughness, kind);
+    }
     assertStrictEquals(material.metalnessNode, handle.uniforms.metalness, kind);
   }
 });
 
-Deno.test("the lite class drops the detail normal; full keeps it for normal recipes", () => {
+Deno.test("the lite class has no normal node; full perturbs it by the bake", () => {
   const { create } = factory();
   const full = create(graphKeyOf("clay", "solid", "full")).material as MeshStandardNodeMaterial;
   const lite = create(graphKeyOf("clay", "solid", "lite")).material as MeshStandardNodeMaterial;
   assert(full.normalNode !== null, "bumps perturb the normal on full");
   assertEquals(lite.normalNode, null);
   const speckle = create(graphKeyOf("vinyl", "solid", "full")).material as MeshStandardNodeMaterial;
-  assertEquals(speckle.normalNode, null, "speckle has albedo detail only");
+  assert(speckle.normalNode !== null, "the bake's normal, even without a detail normal");
 });
 
 Deno.test("setMaterialClass swaps the graph and marks the material for one rebuild", () => {

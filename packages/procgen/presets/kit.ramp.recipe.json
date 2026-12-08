@@ -4,7 +4,7 @@
   "doc": "Kit Set: a clay ramp, rotated by the brush.",
   "extends": null,
   "generator": "kitPiece",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "kit.ramp",
   "params": {
     "bevel": 0.05,
