@@ -9,7 +9,7 @@
 import { createSimulation } from "@toyart/core";
 import { assertNoAllocation, canMeasureAllocation } from "@toyart/core/testing";
 import { createStylePlugin } from "@toyart/style";
-import { decodeGrassDensity } from "../../grass/grass_density.ts";
+import { decodeGrassDensity } from "@toyart/procgen";
 import { qualitySettings } from "../../quality.ts";
 import { createRenderPlugin } from "../../render_plugin.ts";
 import { GrassBenders } from "./grass_benders.ts";

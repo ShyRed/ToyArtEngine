@@ -6,7 +6,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { HeadlessGame } from "@toyart/engine";
-import { decodeGrassDensity } from "@toyart/render";
+import { decodeGrassDensity } from "@toyart/procgen";
 import { entityByUid } from "../commands/entity_values.ts";
 import { spawnEntitiesCommand } from "../commands/entity_commands.ts";
 import type { EditorPointerEvent, EditorTool } from "../extensions/define_extension.ts";

@@ -7,7 +7,7 @@
  * @module
  */
 
-import { decodeGrassDensity } from "../../grass/grass_density.ts";
+import { decodeGrassDensity } from "@toyart/procgen";
 import { QUALITY_LEVELS, qualitySettings } from "../../quality.ts";
 import { grassFieldTiles, GrassTilePlan, planGrassTiles } from "./grass_tiles.ts";
 

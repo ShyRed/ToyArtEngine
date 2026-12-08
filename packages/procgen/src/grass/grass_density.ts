@@ -1,7 +1,8 @@
 /**
  * Grass Field density grids (REN-38; M21 contract §12.1, §12.4): decoding a `grassField`'s
  * base64 density bytes, encoding them back, and painting them with a soft round brush. Pure and
- * three-free; the editor's grass brush and the Grass Field renderer share it.
+ * three-free; the editor's grass brush and the Grass Field renderer share it, which is why it
+ * lives in procgen (the editor never loads a render module, E7) and `@toyart/render` re-exports it.
  *
  * A grid is row-major: cell (column, row) covers field-local x ∈ [−size.x / 2 + column · cellM, …)
  * and z ∈ [−size.y / 2 + row · cellM, …), so row 0 is the field's −Z edge.

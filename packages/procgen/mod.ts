@@ -184,4 +184,17 @@ export {
 } from "./src/figures/face_atlas_spec.ts";
 export { faceQuadOf, faceSurfacePoint, HEAD_SCALE } from "./src/figures/face_quad.ts";
 
+// Since M21 (§12.1, §12.4): Grass Field density grids, shared by the grass renderer and the editor.
+export type {
+  GrassDensityDecode,
+  GrassDensityGrid,
+  GrassDensitySource,
+} from "./src/grass/grass_density.ts";
+export {
+  decodeGrassDensity,
+  densityCoverage,
+  encodeGrassDensity,
+  grassGridSize,
+  paintDensity,
+} from "./src/grass/grass_density.ts";
 export { procgenInfo } from "./src/package_info.ts";

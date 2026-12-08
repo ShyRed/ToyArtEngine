@@ -1,5 +1,5 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
-import { decodeGrassDensity } from "../../grass/grass_density.ts";
+import { decodeGrassDensity } from "@toyart/procgen";
 import { GRASS_TILE_M } from "../../grass/grass_types.ts";
 import { QUALITY_LEVELS, qualitySettings } from "../../quality.ts";
 import {

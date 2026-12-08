@@ -162,18 +162,15 @@ export type { TextureBakes, TextureBakeStats } from "./src/bakes.ts";
 export type { GrassStats, RenderGrass } from "./src/grass/grass_types.ts";
 export { GRASS_MAX_BENDERS, GRASS_TILE_M } from "./src/grass/grass_types.ts";
 export { GRASS_BENDER_STRIDE, GRASS_MAX_BEND, grassBendOffset } from "./src/grass/grass_bend.ts";
+// The Grass Field density helpers live in @toyart/procgen (three-free, so the editor can load them).
 export {
   decodeGrassDensity,
   densityCoverage,
   encodeGrassDensity,
   grassGridSize,
   paintDensity,
-} from "./src/grass/grass_density.ts";
-export type {
-  GrassDensityDecode,
-  GrassDensityGrid,
-  GrassDensitySource,
-} from "./src/grass/grass_density.ts";
+} from "@toyart/procgen";
+export type { GrassDensityDecode, GrassDensityGrid, GrassDensitySource } from "@toyart/procgen";
 export type { ImpostorStats, RenderImpostors } from "./src/impostors/impostor_types.ts";
 export { IMPOSTOR_FADE_M } from "./src/impostors/impostor_types.ts";
 export { WARM_UP_FRAMES } from "./src/pipeline_warm_up.ts";

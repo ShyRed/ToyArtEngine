@@ -5,7 +5,7 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { decodeGrassDensity } from "@toyart/render";
+import { decodeGrassDensity } from "@toyart/procgen";
 import { createCommandStack } from "../commands/command_stack.ts";
 import { entityByUid } from "../commands/entity_values.ts";
 import { spawnEntitiesCommand } from "../commands/entity_commands.ts";

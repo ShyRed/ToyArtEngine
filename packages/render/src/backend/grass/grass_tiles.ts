@@ -13,7 +13,7 @@
  * @module
  */
 
-import { densityCoverage, type GrassDensityGrid } from "../../grass/grass_density.ts";
+import { densityCoverage, type GrassDensityGrid } from "@toyart/procgen";
 import { GRASS_TILE_M } from "../../grass/grass_types.ts";
 import { type QualitySettings, qualitySettings } from "../../quality.ts";
 

@@ -25,7 +25,7 @@ import {
   type World,
 } from "@toyart/core";
 import "../../components.ts";
-import { decodeGrassDensity, type GrassDensityGrid } from "../../grass/grass_density.ts";
+import { decodeGrassDensity, type GrassDensityGrid } from "@toyart/procgen";
 import type { CameraPhysics } from "../../render_plugin.ts";
 import { visualFidelityErrors } from "../../visual_fidelity_errors.ts";
 import { criticalStoreOf } from "../generated/critical_job_input.ts";

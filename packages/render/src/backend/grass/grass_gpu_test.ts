@@ -9,7 +9,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { createSimulation } from "@toyart/core";
 import { createStylePlugin } from "@toyart/style";
-import { encodeGrassDensity } from "../../grass/grass_density.ts";
+import { encodeGrassDensity } from "@toyart/procgen";
 import { qualitySettings } from "../../quality.ts";
 import { createRenderPlugin } from "../../render_plugin.ts";
 import type { Any } from "./grass_material.ts";

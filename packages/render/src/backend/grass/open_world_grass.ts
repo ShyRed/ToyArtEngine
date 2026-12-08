@@ -7,7 +7,7 @@
  */
 
 import type { TerrainField } from "@toyart/core";
-import type { GrassDensityGrid } from "../../grass/grass_density.ts";
+import type { GrassDensityGrid } from "@toyart/procgen";
 import { type GrassGroundSampler, terrainHeightAt } from "./grass_heights.ts";
 
 /** Edge of an Open World Chunk, m. */
