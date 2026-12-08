@@ -8263,7 +8263,8 @@
                   "smoke",
                   "sparkle",
                   "hitStars",
-                  "dustMotes"
+                  "dustMotes",
+                  "shaftMotes"
                 ]
               },
               "rate": {

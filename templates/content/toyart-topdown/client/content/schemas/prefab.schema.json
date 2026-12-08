@@ -3385,7 +3385,8 @@
             "smoke",
             "sparkle",
             "hitStars",
-            "dustMotes"
+            "dustMotes",
+            "shaftMotes"
           ]
         },
         "rate": {
@@ -8474,7 +8475,8 @@
             "smoke",
             "sparkle",
             "hitStars",
-            "dustMotes"
+            "dustMotes",
+            "shaftMotes"
           ]
         },
         "rate": {
