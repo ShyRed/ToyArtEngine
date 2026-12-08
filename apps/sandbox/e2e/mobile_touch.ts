@@ -175,8 +175,19 @@ export async function recordPointerEvents(page: Page): Promise<void> {
   await page.evaluate(() => {
     const events: RecordedPointerEvent[] = [];
     Object.assign(globalThis, { __pointerEvents: events });
-    const describe = (element: Element | null) =>
-      element === null ? "none" : `${element.tagName.toLowerCase()}.${element.className}`;
+    // Tag, class and the nearest Overlay marker (`data-toy-*` / `data-sandbox-*`), so an element
+    // that takes the touch instead of the canvas is named.
+    const describe = (element: Element | null) => {
+      if (element === null) return "none";
+      const marked = element.closest("[data-toy-text], [data-sandbox-prompt], [data-toy-layer]");
+      const marker = marked === null
+        ? ""
+        : ` in ${
+          [...marked.attributes].filter((a) => a.name.startsWith("data-"))
+            .map((a) => `${a.name}=${a.value}`).join(" ")
+        }`;
+      return `${element.tagName.toLowerCase()}.${element.className}${marker}`;
+    };
     for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) {
       addEventListener(type, (event) => {
         const pointer = event as PointerEvent;

@@ -93,7 +93,9 @@ async function withPhone(
 /**
  * A point in the upper look zone covered by a meshed Entity, with that Entity, or null. The centre
  * of a screen rect is not always on the mesh (a Collectible gear has a hole in the middle), so the
- * point must pick the Entity itself.
+ * point must pick the Entity itself. The canvas must also be the element at the point: the touch
+ * zones listen on the canvas, and a world-anchored Overlay element over the Entity (the yard's goal
+ * prompt once the Player Character walks near the flag) takes the touch instead, as it should.
  */
 function lookZoneTarget(page: Page): Promise<{ entity: number; x: number; y: number } | null> {
   return page.evaluate((size) => {
@@ -111,7 +113,8 @@ function lookZoneTarget(page: Page): Promise<{ entity: number; x: number; y: num
         const y = rect.y + rect.height * fy;
         const inZone = x > size.width * 0.6 && x < size.width * 0.95 && y > 40 &&
           y < size.height * 0.5;
-        if (inZone && renderer.pick(x, y)?.entity.id === entity) return { entity, x, y };
+        if (!inZone || !(document.elementFromPoint(x, y) instanceof HTMLCanvasElement)) continue;
+        if (renderer.pick(x, y)?.entity.id === entity) return { entity, x, y };
       }
     }
     return null;
