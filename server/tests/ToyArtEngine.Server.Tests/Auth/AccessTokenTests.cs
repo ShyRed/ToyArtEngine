@@ -12,8 +12,10 @@ namespace ToyArtEngine.Server.Tests.Auth;
 public sealed class AccessTokenTests(ToyArtTestHost host) : IClassFixture<ToyArtTestHost>
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
-    private static readonly byte[] KeyA = RandomNumberGenerator.GetBytes(32);
-    private static readonly byte[] KeyB = RandomNumberGenerator.GetBytes(32);
+    // Fixed keys keep every run on the same MACs, so a tamper assertion cannot pass or fail by the
+    // luck of a random key.
+    private static readonly byte[] KeyA = [.. Enumerable.Range(1, 32).Select(i => (byte)i)];
+    private static readonly byte[] KeyB = [.. Enumerable.Range(101, 32).Select(i => (byte)i)];
 
     [Fact]
     public void AnIssuedTokenValidatesWithItsClaims()
@@ -86,7 +88,11 @@ public sealed class AccessTokenTests(ToyArtTestHost host) : IClassFixture<ToyArt
 
         Assert.Null(tokens.Validate($"tae1.{adminPayload}.{parts[2]}", Now));
         Assert.Null(tokens.Validate($"tae2.{parts[1]}.{parts[2]}", Now));
-        Assert.Null(tokens.Validate($"tae1.{parts[1]}.{parts[2][..^2]}AA", Now));
+        // Flip one bit of the MAC itself. Rewriting its last characters is no tamper when they
+        // already decode to the same bits (the final character carries only 4 of them).
+        var macBytes = Base64Url.DecodeFromChars(parts[2]);
+        macBytes[0] ^= 0x01;
+        Assert.Null(tokens.Validate($"tae1.{parts[1]}.{Base64Url.EncodeToString(macBytes)}", Now));
         Assert.Null(tokens.Validate($"tae1.{parts[1]}", Now));
         Assert.Null(tokens.Validate(token + ".extra", Now));
         Assert.Null(tokens.Validate("", Now));
