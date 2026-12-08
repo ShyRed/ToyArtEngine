@@ -4,10 +4,19 @@ import { animatorSimulation } from "../animator/animator_test_support.ts";
 import { graphLibraryOf, registerBuiltInAnimation } from "../animator/graph_library.ts";
 import { ToyFigureFace } from "./face_expression.ts";
 import { ANIMATED_BONES, quaternionFromDegrees } from "./toy_figure_clip_keys.ts";
+import { TOY_FIGURE_CLIP_DURATIONS } from "./toy_figure_clip_durations.ts";
 import { retargetClip, TOY_FIGURE_CLIPS, type ToyClipData } from "./toy_figure_clips.ts";
 import { TOY_FIGURE_GRAPH_ID } from "./toy_figure_graph.ts";
 import { TOY_FIGURE_GRAPH, toyFigureMeshMeta } from "./toy_figure_graph_document.ts";
 import { TOY_FIGURE_MESH_ID, TOY_FIGURE_RIG_BONES } from "./toy_figure_rig.ts";
+
+Deno.test("TOY_FIGURE_CLIP_DURATIONS repeats every clip's length, in clip order", () => {
+  const fromClips = Object.fromEntries(
+    Object.entries(TOY_FIGURE_CLIPS).map(([name, clip]) => [name, clip.durationS]),
+  );
+  assertEquals(Object.keys(TOY_FIGURE_CLIP_DURATIONS), Object.keys(TOY_FIGURE_CLIPS));
+  assertEquals({ ...TOY_FIGURE_CLIP_DURATIONS }, fromClips);
+});
 
 Deno.test("the Toy Figure clip set has the eleven contract clips", () => {
   assertEquals(Object.keys(TOY_FIGURE_CLIPS), [

@@ -299,6 +299,19 @@ rise, it rises to at most **82 kB** with the measured growth per app and the rea
 comment of `ENTRY_GROWTH_CAP_BYTES`. The bundle baselines in `budgets.json` are re-accepted once
 at the end of M21 (`perf:accept`).
 
+- Implementation note (integration): after merging the six streams the sandbox's eager growth
+  was 98.7 kB (demo 96.2 kB). `toyartVite()` now marks the re-exported, lazily used modules free
+  of side effects (`SIDE_EFFECT_FREE_MODULES`: procgen's Mesh Detail, Generation Cache, Toy Rig,
+  Bake Recipe table and error catalog, the Toy Figure clip keyframes, render's Style Binding
+  tables), and the built-in mesh meta takes the clip lengths from `TOY_FIGURE_CLIP_DURATIONS`
+  instead of `TOY_FIGURE_CLIPS`. Measured after that: sandbox 86.7 kB, demo 84.1 kB, so
+  `check:bundle` still fails the 80 kB cap and 82 kB would not suffice either. What M21 still
+  adds eagerly (about 8.8 kB gzip): the Quality rows, Style v3 Moods, schema and migration, the
+  new error templates of render and style, the Components `grassField`, `contactShadow`,
+  `shaftCard` and `toyFigure`, the Toy Figure Systems and Resource, the `anim.toy-figure` graph
+  document and the `animation.faceExpression` System. Open for review: register the Toy Figure
+  graph and Systems lazily, or decide on the cap.
+
 ---
 
 ## 3. The `ultra` Quality and the Quality table (REN-40)

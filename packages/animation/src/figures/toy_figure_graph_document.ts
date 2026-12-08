@@ -1,7 +1,8 @@
 /**
  * The built-in Toy Figure Animation Graph `anim.toy-figure` and the built-in mesh meta
- * `mesh.toy-figure` it compiles against (M21 contract §15.3, §15.4). Loaded with the Toy Figure
- * glue, not eagerly: it carries the clip durations of `TOY_FIGURE_CLIPS`.
+ * `mesh.toy-figure` it compiles against (M21 contract §15.3, §15.4). The mesh meta takes the clip
+ * lengths from `TOY_FIGURE_CLIP_DURATIONS`, so registering the graph at setup does not load the
+ * keyframe data of `TOY_FIGURE_CLIPS`.
  *
  * Layers:
  *
@@ -27,7 +28,7 @@
 
 import type { MeshMeta } from "@toyart/assets";
 import type { AnimationGraphDocument } from "../animator/animation_graph_document.ts";
-import { TOY_FIGURE_CLIPS } from "./toy_figure_clips.ts";
+import { TOY_FIGURE_CLIP_DURATIONS } from "./toy_figure_clip_durations.ts";
 import { TOY_FIGURE_GRAPH_ID } from "./toy_figure_graph.ts";
 import { TOY_FIGURE_MESH_ID, TOY_FIGURE_RIG_BONES } from "./toy_figure_rig.ts";
 
@@ -37,8 +38,8 @@ export type ToyFigureMeshMeta = Pick<MeshMeta, "bones" | "clips" | "morphs">;
 /** The built-in mesh meta `mesh.toy-figure`: the Toy Rig, every shared clip, no morphs. */
 export function toyFigureMeshMeta(): ToyFigureMeshMeta {
   const clips: Record<string, { durationS: number }> = {};
-  for (const [name, clip] of Object.entries(TOY_FIGURE_CLIPS)) {
-    clips[name] = { durationS: clip.durationS };
+  for (const [name, durationS] of Object.entries(TOY_FIGURE_CLIP_DURATIONS)) {
+    clips[name] = { durationS };
   }
   return { bones: [...TOY_FIGURE_RIG_BONES], clips, morphs: [] };
 }
