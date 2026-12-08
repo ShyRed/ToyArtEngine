@@ -45,9 +45,11 @@ export function lookUrl(level: string, quality: string, options: LookQueryOption
 /**
  * How long a Look Target page may take to become ready, ms. A cold open at `high` generates and
  * bakes every Texture Bake, Impostor atlas and Toy Figure and compiles every pipeline behind the
- * loading Screen; SwiftShader does all of it on the CPU, which takes minutes for the glade.
+ * loading Screen; SwiftShader does all of it on the CPU. Measured cold at `high` on a desktop
+ * CPU: desert 93 s, village 140 s, meadow 172 s, glade 350 s (147 s Texture Bakes, 158 s
+ * warm-up).
  */
-export const LOOK_READY_TIMEOUT_MS = 300_000;
+export const LOOK_READY_TIMEOUT_MS = 600_000;
 
 /** Opens a Level page and waits until it is ready and its generated content is applied. */
 export async function openLookPage(
