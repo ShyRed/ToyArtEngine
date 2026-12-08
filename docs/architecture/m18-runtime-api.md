@@ -114,6 +114,18 @@ How to read the signatures (same rules as M06–M17):
   `TOYART_E2E_ALLOW_NO_WEBGL=<browser>` (the recorded decision that goes with the open issue on the
   milestone page): then it asserts TAE2001, logs the open issue and reports its five cases as
   ignored steps, so a green shard never hides a browser without WebGL2.
+- Implementation note (fix): §0.1. Firefox on the CI runner neither became ready nor showed
+  TAE2001: under `auto`, three's `WebGPURenderer.init()` falls back to WebGL2 only when the WebGPU
+  start throws, and a WebGPU start that never settles (an adapter that is offered but never
+  answers) hangs the Game before its first Frame. `createRenderer` now gives the WebGPU start
+  `WEBGPU_INIT_TIMEOUT_MS` (8000, TUNED): under `auto` it then disposes the stalled renderer and
+  starts a WebGL2 one, logging a warning; with `renderer: "webgpu"` it fails with TAE2001. The
+  test's wait reports "neither ready nor TAE2001" with the page's console instead of a bare
+  timeout.
+- Implementation note (fix): §0.1, §7. The suspected cause of the CI-only timing failures, the
+  frame rate rule's 30 fps for a visible page without focus, was ruled out: Playwright's Chromium
+  emulates focus, so `document.hasFocus()` is true on every e2e page and the target stays at the
+  display rate. The `unfocused` reason is unchanged.
 - Implementation note (r): §0.1. The three.js call names were confirmed against 0.187:
   `new WebGPURenderer({ trackTimestamp: true })`, `renderer.resolveTimestampsAsync("render")`
   (resolves to the last Frame's GPU ms) and `renderer.backend.trackTimestamp` to switch the queries
@@ -1813,10 +1825,10 @@ Every 10 s: `GET /api/admin/rooms/{id}` (tick and tick profile), `GET /api/admin
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Server tick             | every sample's `tick.p95Ms` ≤ `limits.server.tickMs` (10)                                                                        |
 | Downstream              | mean over bots of received bytes ÷ seconds ≤ `limits.server.downstreamKBps` (16 KB/s)                                            |
-| Server memory           | `gcHeapBytes` at the end ≤ value at 25 % of the run × 1.10 + 16 MB                                                               |
+| Server memory           | live heap (`POST /api/admin/gc`) at the end ≤ live heap at 25 % of the run × 1.10 + 16 MB                                        |
 | Desync                  | every 10 s, 8 seeded bot pairs: A's latest Snapshot position of B for server Tick t is within 0.1 m (TUNED) of what B sent for t |
 | Connections             | no unexpected disconnect and no refused join                                                                                     |
-| Browser (when not none) | heap max ≤ the device class budget; heap at the end ≤ value at 25 % × 1.10 + 16 MB; no console error                             |
+| Browser (when not none) | heap max ≤ the device class budget; live heap at the end ≤ live heap at 25 % × 1.10 + 16 MB; no console error                   |
 
 `--browser desktop|mobile`: one headless Chromium page (`--enable-precise-memory-info`; mobile:
 390 × 844, touch, 4× CPU throttle, `quality=low`) joins the same Room through the sandbox page
@@ -1831,6 +1843,20 @@ failures exit 2 with TAE9721.
   is at 0 s), not before the browser starts. The warm-up, `--minutes`, the report's `durationS`
   and the 25 % growth reference all count from there, so a slow browser join (a throttled phone)
   neither uses up the warm-up nor moves the heap reference onto the join.
+- Implementation note (fix): §16.3. The growth checks compare live heaps, not sampled heaps.
+  `gcHeapBytes` is the heap after the last collection of any generation and `usedJSHeapSize` is
+  whatever V8 has not swept yet; both include garbage that only a full collection frees. In a
+  2-minute run the server never needed a full (gen2) collection, so its sampled heap rose linearly
+  with garbage (CI: 58.7 MB against a 56.9 MB limit; locally 47.5 MB at 30 s, 25.0 MB live), and
+  the browser heap swung by tens of MB between samples (CI: 309.7 → 340.1 MB in one run, 358.2 MB
+  in the next). So the soak measures the live heap twice, at 25 % of the run and at the end: the
+  server through `POST /api/admin/gc` (a forced, blocking, compacting full collection, then
+  `gcHeapBytes`; admin role or Admin API Key, audited as `server.gc`), the browser through CDP
+  `HeapProfiler.collectGarbage`, then `usedJSHeapSize`. The limit is unchanged (× 1.10 + 16 MB);
+  over the 90 s between the two measurements it fails a leak of about 0.2 MB/s, which a real
+  per-Tick or per-message leak at 64 Players exceeds. The absolute budgets (tick, downstream, the
+  PERF-02 browser heap maximum over every sample) are always enforced. A live heap that could not
+  be measured fails the check.
 - Implementation note (s): §16.3. A desync round compares A's latest Snapshot position of B with
   the positions B sent in the window [T − 3 s, T + 0.5 s] of estimated server time T. A pair in
   which A has not seen B yet (B outside A's interest) is recorded with a null distance and
@@ -1908,6 +1934,17 @@ New e2e shards in `ci.yml`: `firefox`, `webkit` (each installs its browser), `we
 - Implementation note (q): §17 `memory.e2e.ts`. The memory session is `deno task soak --browser
   desktop|mobile --minutes 2` run as a child process, so the spec is self-served (in
   `SELF_SERVED_E2E`) and needs the .NET SDK like the other server shards.
+- Implementation note (fix): §17 `frame_budget.e2e.ts`. The `perf-e2e` shard hit its 10-minute
+  `timeout-minutes`: each frame budget case opens a fresh page whose shader compile on SwiftShader
+  takes most of its time. The cases run in three shards `frame-budget-1/2/3`
+  (`TOYART_E2E_FRAME_BUDGET_SHARD=i/3`, `frameBudgetCases`), and `perf-e2e` keeps `load_budget`,
+  `device_loss`, `flash_limiter` and `accessibility`. `e2e_shards_test.ts` checks that every case
+  runs in exactly one shard.
+- Implementation note (fix): §17. The timing-sensitive specs (`mobile`, `music`, `rooms` and the
+  platformer case of `crossbrowser`) record a main-thread log (`apps/sandbox/e2e/main_thread_log.ts`:
+  long animation frames with their scripts, Dynamic Resolution scale changes and the frame rate
+  target) and append it to a failed assertion, so a CI-only timing failure names what held the
+  page up.
 - Implementation note (q): §17 `crossbrowser.e2e.ts`. "Settings" is the sandbox Controls Screen
   opened from pause; text size 200 % is checked through the Overlay's `--toy-text-scale`.
 

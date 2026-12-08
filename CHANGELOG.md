@@ -28,6 +28,10 @@ Each version section uses the headings `Added`, `Changed`, `Fixed`, `Removed`, `
 - Local Settings move to version 4 and the Asset Manifest to version 5; both migrate on load.
 - The realtime message codec is generated into `protocol_codec.g.ts` and loads when a socket
   opens, so offline Games never download it; `@toyart/net` still exports it.
+- Under `renderer: "auto"`, a WebGPU start that has not settled after 8 s falls back to WebGL2
+  (with `renderer: "webgpu"` it fails with TAE2001) instead of hanging before the first Frame.
+- The soak's memory checks compare live heaps after a full collection; the admin API gains
+  `POST /api/admin/gc` (audited as `server.gc`).
 
 ## [0.1.0-preview.1] - 2026-12-07
 
