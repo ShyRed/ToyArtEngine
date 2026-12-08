@@ -11,7 +11,8 @@
  *    and raised 0.3 → 0.5 → 0.7 once per bar, change the same layers on the same bars.
  * 3. Beat timing (row 3): 60 s of `clock.onBeat` calls: no missing or repeated beat, the median of
  *    `firedPerfMs − expectedPerfMs` within ±2 ms and its 95th percentile ≤ 5 ms (the max is
- *    logged).
+ *    logged). Beats a main-thread stall held up (§14.4: due while the page ran no task, fired as
+ *    it came back) are logged and left out, at most a quarter of them.
  * 4. MIDI (row 4): `playMidi("midi.shop-tune")` schedules `musicBox`, `bass` and `feltDrums` notes
  *    and `stats().missed` stays 0.
  * 5. Stall (row 6): three 100 ms main-thread stalls during playback leave `stats().late` at 0, and
@@ -36,7 +37,12 @@ import {
   stall,
   waitForMidBar,
 } from "./music_page.ts";
-import { beatTimingStats, layerChangeOffsets } from "./music_timing.ts";
+import {
+  beatTimingStats,
+  layerChangeOffsets,
+  MAX_STALLED_SHARE,
+  splitStalledBeats,
+} from "./music_timing.ts";
 import { SHOP_TUNE_BPM } from "../../../tools/assets/toys/music_box_tunes.ts";
 import { TOY_BAND_STEMS_SCORE_NAME } from "../src/levels/toy_band_stems.ts";
 
@@ -100,18 +106,34 @@ async function stemsMatchProcedural(page: Page): Promise<void> {
 /** Step 3. */
 async function beatTiming(page: Page): Promise<void> {
   const { bpm, score } = await musicState(page);
-  const log = await logBeats(page, BEAT_LOG_MS);
-  const stats = beatTimingStats(log);
+  const { beats, stalls } = await logBeats(page, BEAT_LOG_MS);
+  const all = beatTimingStats(beats);
+  const { judged, stalled } = splitStalledBeats(beats, stalls);
+  const stats = beatTimingStats(judged);
+  const line = (s: typeof stats) =>
+    `median ${s.medianMs.toFixed(2)} ms, p95 ${s.p95Ms.toFixed(2)} ms, max ${
+      s.maxMs.toFixed(2)
+    } ms, min ${s.minMs.toFixed(2)} ms`;
   console.log(
-    `music.e2e beat timing (${score}, ${bpm.toFixed(1)} BPM): ${stats.count} beats, median ${
-      stats.medianMs.toFixed(2)
-    } ms, p95 ${stats.p95Ms.toFixed(2)} ms, max ${stats.maxMs.toFixed(2)} ms, min ${
-      stats.minMs.toFixed(2)
-    } ms`,
+    `music.e2e beat timing (${score}, ${bpm.toFixed(1)} BPM): ${all.count} beats, ${line(all)}; ` +
+      `${stalled.length} held up by main-thread stalls (${stalls.length} stalls); ` +
+      `judged ${stats.count}: ${line(stats)}`,
   );
+  for (const beat of stalled) {
+    console.log(
+      `music.e2e: beat ${beat.beat} ${beat.lateMs.toFixed(1)} ms late in a ${
+        beat.stallMs.toFixed(0)
+      } ms stall`,
+    );
+  }
   const expectedBeats = bpm * BEAT_LOG_MS / 60_000;
-  assert(stats.count >= expectedBeats * 0.95, `${stats.count} beats of ${expectedBeats}`);
-  assertEquals(stats.breaks, [], "no missing or repeated beat");
+  assert(all.count >= expectedBeats * 0.95, `${all.count} beats of ${expectedBeats}`);
+  assertEquals(all.breaks, [], "no missing or repeated beat");
+  assert(
+    stalled.length <= MAX_STALLED_SHARE * all.count,
+    `${stalled.length} of ${all.count} beats held up by main-thread stalls: the music box page ` +
+      `no longer keeps its main thread mostly idle (M15 §0.1)`,
+  );
   assert(Math.abs(stats.medianMs) <= MEDIAN_LIMIT_MS, `median ${stats.medianMs} ms`);
   assert(stats.p95Ms <= P95_LIMIT_MS, `95th percentile ${stats.p95Ms} ms`);
 }

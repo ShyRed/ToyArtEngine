@@ -1,8 +1,9 @@
 /**
  * Pure checks of the M15 music e2e test (`music.e2e.ts`, contract §14.1): the beat timing
  * statistic over a beat log (gaps, duplicates, median, 95th percentile and maximum of
- * `firedPerfMs − expectedPerfMs`), and the bar offsets of the layer changes an intensity script
- * caused, so the stems score and a procedural song can be compared. Not a test file.
+ * `firedPerfMs − expectedPerfMs`), the beats a main-thread stall held up (§14.4), and the bar
+ * offsets of the layer changes an intensity script caused, so the stems score and a procedural
+ * song can be compared. Not a test file.
  *
  * @module
  */
@@ -62,6 +63,68 @@ export function beatTimingStats(log: readonly BeatTiming[]): BeatTimingStats {
     maxMs: lateness.length === 0 ? Number.NaN : lateness[lateness.length - 1],
     minMs: lateness.length === 0 ? Number.NaN : lateness[0],
   };
+}
+
+/**
+ * A stretch of `performance.now()` time in which the page ran no task at all, as the stall watch
+ * of `music_page.ts` (`logBeats`) records it: `[lastTickMs, nextTickMs]` of two heartbeat ticks
+ * further apart than {@link STALL_GAP_MS}.
+ */
+export type StallWindow = readonly [number, number];
+
+/**
+ * TUNED (M15 §14.4): a heartbeat interval longer than this is a stall window, ms. The heartbeat is
+ * a `setInterval` of 1 ms, which browsers clamp to 4 ms; 2 ms more is timer jitter.
+ */
+export const STALL_GAP_MS = 6;
+
+/**
+ * TUNED (M15 §14.4): a late beat that fired at most this long after the end of the stall window
+ * its expected time fell in was held up by that stall, ms: the beat timer and the heartbeat were
+ * both due during the stall and run back to back when it ends.
+ */
+export const STALL_RELEASE_SLACK_MS = 3;
+
+/**
+ * TUNED (M15 §14.4): the largest share of beats that stalls may explain. More means the music box
+ * page no longer keeps its main thread mostly idle (M15 §0.1), which the test reports as such.
+ */
+export const MAX_STALLED_SHARE = 0.25;
+
+/** A beat {@link splitStalledBeats} took out of the statistic, for the test's log. */
+export interface StalledBeat {
+  readonly beat: number;
+  readonly lateMs: number;
+  /** Length of the stall window its expected time fell in, ms. */
+  readonly stallMs: number;
+}
+
+/**
+ * Splits a beat log into the beats the statistic judges and the beats a main-thread stall held
+ * up. A beat is stalled when it fired late, its expected time lies inside a stall window (the page
+ * ran no task then, so no timer could fire) and it fired within {@link STALL_RELEASE_SLACK_MS} of
+ * the window's end (it ran as soon as the page did). Such a beat measures what blocked the page,
+ * not the dispatcher (M15 §0.1: a busy main thread delays every timer). A beat that fired later
+ * than that, or late with no stall around its expected time, is judged.
+ */
+export function splitStalledBeats(
+  log: readonly BeatTiming[],
+  stalls: readonly StallWindow[],
+): { readonly judged: BeatTiming[]; readonly stalled: StalledBeat[] } {
+  const judged: BeatTiming[] = [];
+  const stalled: StalledBeat[] = [];
+  for (const entry of log) {
+    const lateMs = entry.firedPerfMs - entry.expectedPerfMs;
+    const window = lateMs <= 0
+      ? undefined
+      : stalls.find(([start, end]) =>
+        start <= entry.expectedPerfMs && entry.expectedPerfMs <= end &&
+        entry.firedPerfMs <= end + STALL_RELEASE_SLACK_MS
+      );
+    if (window === undefined) judged.push(entry);
+    else stalled.push({ beat: entry.beat, lateMs, stallMs: window[1] - window[0] });
+  }
+  return { judged, stalled };
 }
 
 /** One layer change or section switch (`__toyart.audio.music.changes()`). */

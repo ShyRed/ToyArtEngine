@@ -1436,6 +1436,21 @@ minutes; `e2e_shards_test.ts` updated), with the Chromium flags of `audio_page.t
   `e2e/music_page.ts`): at 640×360 SwiftShader Frames took about 35 ms of main thread, so plain
   timers fired up to 15 ms late and the 95th percentile came out at 5.9 ms; the test reads no
   pixels, and at 320×180 Frames are vsync-bound and the main thread is mostly idle (§0.1).
+- Implementation note (fix, §14.1, §0.1): since M18 the music box page no longer keeps its main
+  thread idle on a SwiftShader runner. The Luminance Guard (M18 §13.7) reads its probe back every
+  1–3 Frames, and on WebGL2 three.js finishes that read with `getBufferSubData`, which waits until
+  the GPU process has drawn everything queued before it: 100–140 ms rAF callbacks in the CI log,
+  up to 18 ms on a loaded desktop, nothing measurable on a real GPU. A beat due during such a wait
+  fires when it ends. CI's music shard went from a max of ≤ 9 ms over 17 runs before M18 to
+  35–66 ms after it, with a p95 above 5 ms in 4 of 8 runs. These beats measure the page, not the
+  dispatcher, so `music.e2e.ts` records stall windows over the same 60 s (a 1 ms `setInterval`
+  heartbeat; an interval over `STALL_GAP_MS` = 6 ms is a window in which no task ran) and leaves out
+  a late beat whose expected time lies in a window and that fired within
+  `STALL_RELEASE_SLACK_MS` (3 ms) of its end. Every other beat is judged against the unchanged ±2 ms
+  median and ≤ 5 ms p95. At most `MAX_STALLED_SHARE` (a quarter) of the beats may be left out,
+  else the test fails because the page is not idle; it logs both statistics and every beat it
+  left out. A dispatcher that fires late on a free main thread still fails, because those beats
+  fall in no window or fire after it ends.
 - Implementation note (D3, §4.4): a beat more than `BEAT_TIMER_COARSE_LEAD_MS` (20 ms, TUNED) away
   is first aimed 20 ms ahead and then re-armed for the rest, because Chromium on Windows runs
   timeouts of 32 ms or more on the 15.6 ms system tick (beats were 6 ms late at the median), and

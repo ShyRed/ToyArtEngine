@@ -15,7 +15,13 @@ import {
   MUSIC_BOX_QUERY,
   openAudioPage,
 } from "./audio_page.ts";
-import { type BeatTiming, type ChangeRecord, newChanges } from "./music_timing.ts";
+import {
+  type BeatTiming,
+  type ChangeRecord,
+  newChanges,
+  STALL_GAP_MS,
+  type StallWindow,
+} from "./music_timing.ts";
 
 /** One scheduled note (`recentNotes()`). */
 export interface NoteRecord {
@@ -181,13 +187,45 @@ export async function runIntensityScript(
   return { stepBars, changes: newChanges(before, await musicChanges(page)) };
 }
 
-/** Starts the beat log, waits `ms`, and returns the log. */
-export async function logBeats(page: Page, ms: number): Promise<BeatTiming[]> {
-  await page.evaluate(() =>
-    (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.startBeatLog()
-  );
+/** What {@link logBeats} returns. */
+export interface BeatLog {
+  readonly beats: BeatTiming[];
+  /** The stretches in which the page ran no task, recorded over the same time (§14.4). */
+  readonly stalls: StallWindow[];
+}
+
+/** The stall watch's page-side state while {@link logBeats} runs. */
+interface StallWatch {
+  readonly stalls: [number, number][];
+  readonly stop: () => void;
+}
+
+/**
+ * Starts the beat log and a stall watch, waits `ms`, and returns both. The stall watch is a 1 ms
+ * `setInterval` heartbeat (4 ms after the browser's clamp, a few microseconds of work per tick)
+ * that records every interval longer than {@link STALL_GAP_MS} as a {@link StallWindow}: a time
+ * in which the page ran no task, so no beat timer could fire either.
+ */
+export async function logBeats(page: Page, ms: number): Promise<BeatLog> {
+  await page.evaluate((gapMs) => {
+    const stalls: [number, number][] = [];
+    let last = performance.now();
+    const heartbeat = setInterval(() => {
+      const now = performance.now();
+      if (now - last > gapMs) stalls.push([last, now]);
+      last = now;
+    }, 1);
+    const watch: StallWatch = { stalls, stop: () => clearInterval(heartbeat) };
+    Object.assign(globalThis, { __beatStallWatch: watch });
+    (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.startBeatLog();
+  }, STALL_GAP_MS);
   await page.waitForTimeout(ms);
-  return await page.evaluate(() => [
-    ...(globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.stopBeatLog(),
-  ]);
+  return await page.evaluate(() => {
+    const beats = [
+      ...(globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.stopBeatLog(),
+    ];
+    const watch = (globalThis as unknown as { __beatStallWatch: StallWatch }).__beatStallWatch;
+    watch.stop();
+    return { beats, stalls: watch.stalls };
+  });
 }
