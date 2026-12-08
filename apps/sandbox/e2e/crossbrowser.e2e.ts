@@ -37,6 +37,7 @@ import {
   waitFrames,
 } from "./perf_page.ts";
 import { EXPECTED_CONSOLE_ERROR } from "./assets_page.ts";
+import { describeMainThread, startMainThreadLog } from "./main_thread_log.ts";
 
 /** The five cases, in order (also the names of the steps a recorded TAE2001 skips). */
 const CASES = [
@@ -66,14 +67,33 @@ async function showsNoRendererError(browser: Browser): Promise<boolean> {
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
+    // Neither outcome within the wait is a hang: report what the page logged, not a timeout alone.
+    const messages: string[] = [];
+    page.on("console", (m) => messages.push(`${m.type()}: ${m.text()}`));
+    page.on("pageerror", (error) => messages.push(`pageerror: ${error.message}`));
     await page.goto(sandboxUrl("level=hello&quality=low&automation=1"));
-    const outcome = await Promise.race([
+    // The losers of the race reject when the context closes; that rejection is expected.
+    const ready = page.waitForFunction(
       // deno-lint-ignore no-window
-      page.waitForFunction(() => window.__toyart?.state().ready === true, undefined, {
-        timeout: 90_000,
-      }).then(() => "ready"),
-      page.getByText("TAE2001").first().waitFor({ timeout: 90_000 }).then(() => "TAE2001"),
-    ]);
+      () => window.__toyart?.state().ready === true,
+      undefined,
+      { timeout: 90_000 },
+    ).then(() => "ready", () => null);
+    const failed = page.getByText("TAE2001").first().waitFor({ timeout: 90_000 }).then(
+      () => "TAE2001",
+      () => null,
+    );
+    const outcome = await new Promise<string>((resolve) => {
+      for (const wait of [ready, failed]) wait.then((value) => value !== null && resolve(value));
+      Promise.all([ready, failed]).then(() => resolve("neither"));
+    });
+    if (outcome === "neither") {
+      throw new Error(
+        `the page neither became ready nor showed TAE2001 within 90 s; console:\n${
+          messages.slice(-40).join("\n")
+        }`,
+      );
+    }
     return outcome === "TAE2001";
   } finally {
     await context.close();
@@ -150,6 +170,7 @@ Deno.test({
           "level=platformerCourse&quality=low&automation=1",
           async (page) => {
             assertBackend((await automationState(page)).backend);
+            if (browserName === "chromium") await startMainThreadLog(page);
             const start = await playerPosition(page);
             await hold(page, "KeyD", 800);
             const moved = await playerPosition(page);
@@ -161,7 +182,13 @@ Deno.test({
               highest = Math.max(highest, (await playerPosition(page)).y);
             }
             await page.keyboard.up("Space");
-            assert(highest - moved.y > 0.3, `jumped ${highest - moved.y} m`);
+            if (!(highest - moved.y > 0.3)) {
+              assert(
+                false,
+                `jumped ${highest - moved.y} m
+${await describeMainThread(page)}`,
+              );
+            }
           },
         );
       });

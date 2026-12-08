@@ -160,3 +160,26 @@ Deno.test("a failed renderer init rejects with TAE2001 and leaves no unhandled r
   // Let the dispose() rejection settle; Deno fails the test on an unhandled rejection.
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
+
+Deno.test("a WebGPU start that never settles falls back to a WebGL2 renderer (auto)", async () => {
+  const { three, members } = standInThree();
+  const forced: boolean[] = [];
+  members.WebGPURenderer = function (parameters: { forceWebGL: boolean }) {
+    forced.push(parameters.forceWebGL);
+    const renderer = standIn();
+    // A browser whose requestAdapter() never answers: WebGPU init hangs; WebGL2 starts.
+    renderer.init = () => parameters.forceWebGL ? Promise.resolve() : new Promise(() => {});
+    renderer.dispose = () => {};
+    renderer.backend = { isWebGPUBackend: !parameters.forceWebGL };
+    return renderer;
+  };
+  const created = await createRenderer(
+    three,
+    {} as HTMLCanvasElement,
+    "auto",
+    qualitySettings("low"),
+    10,
+  );
+  assertEquals(created.backend, "webgl2");
+  assertEquals(forced, [false, true]);
+});
