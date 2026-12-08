@@ -19,7 +19,7 @@ import {
   SERVED_APPS,
 } from "./serve_and_test.ts";
 import { parseVisualShard, shardCases, type VisualShard } from "./visual_runner.ts";
-import { FRAME_BUDGET_CASES, frameBudgetCases } from "./frame_budget.e2e.ts";
+import { FRAME_BUDGET_CASES, frameBudgetCases } from "./frame_budget_cases.ts";
 
 Deno.test("parsePrefixes splits a comma list and treats empty as unset", () => {
   assertEquals(parsePrefixes(undefined), undefined);

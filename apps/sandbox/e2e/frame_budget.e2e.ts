@@ -10,7 +10,8 @@
  * `TOYART_E2E_FRAME_BUDGET_SHARD=<index>/<count>` runs every `count`-th case starting at `index`
  * (the `frame-budget-*` CI shards: each case is a fresh page whose SwiftShader shader compile
  * takes up to about two minutes on a CI runner, so all eleven would not fit one 10-minute job);
- * unset runs them all.
+ * unset runs them all. The cases live in `frame_budget_cases.ts`, which imports no browser, so
+ * `e2e_shards_test.ts` can check the shards under the unit test permissions.
  *
  * @module
  */
@@ -20,38 +21,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { type PerfBudgets, readBudgets } from "../../../tools/perf/budgets.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { openAutomationPage, SANDBOX_URL, waitFrames } from "./perf_page.ts";
-import { parseVisualShard, shardCases } from "./visual_runner.ts";
-
-/** The Levels of the frame budget. */
-export const FRAME_BUDGET_LEVELS = [
-  "referenceDiorama",
-  "referenceStorybook",
-  "platformerCourse",
-  "topdownYard",
-  "thirdpersonPark",
-] as const;
-
-/** The cases in order: every Level at `high`, then at `low`, then the remote Players case. */
-export const FRAME_BUDGET_CASES: readonly (
-  | { readonly kind: "level"; readonly level: string; readonly quality: "high" | "low" }
-  | { readonly kind: "remotePlayers" }
-)[] = [
-  ...(["high", "low"] as const).flatMap((quality) =>
-    FRAME_BUDGET_LEVELS.map((level) => ({ kind: "level" as const, level, quality }))
-  ),
-  { kind: "remotePlayers" },
-];
-
-/** The cases of this run (`TOYART_E2E_FRAME_BUDGET_SHARD`, the `<index>/<count>` syntax of QA-04). */
-export function frameBudgetCases(shard: string | undefined): typeof FRAME_BUDGET_CASES {
-  try {
-    return shardCases(FRAME_BUDGET_CASES, parseVisualShard(shard));
-  } catch {
-    throw new Error(
-      `TOYART_E2E_FRAME_BUDGET_SHARD must be <index>/<count> with 1 <= index <= count, got "${shard}"`,
-    );
-  }
-}
+import { frameBudgetCases } from "./frame_budget_cases.ts";
 
 /** The Prefab spawned as stand-ins for Remote Copies. */
 const REMOTE_PREFAB = "prefab.windup-toy";
