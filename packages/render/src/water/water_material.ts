@@ -108,12 +108,16 @@ export function writeWaterUniforms(u: WaterUniforms, water: WaterFields): void {
   u.waveDrift.value = water.waveSpeed / water.waveLength;
 }
 
-/** Assigns the water graph to a basic node material and sets its draw state. */
+/**
+ * Assigns the water graph to a basic node material and sets its draw state. `ambient` (since M21,
+ * §5.2) multiplies the colour: the environment probe's hue (`probeTintNode`), null = none.
+ */
 export function buildWaterMaterial(
   tsl: WaterTsl,
   material: MeshBasicNodeMaterial,
   u: WaterUniforms,
   tickTime: TslNode,
+  ambient: TslNode | null = null,
 ): void {
   const { dot, floor, fract, max, mix, normalize, pow, smoothstep, step, vec3, vec4 } = tsl;
   const twoPi = 2 * Math.PI;
@@ -153,6 +157,7 @@ export function buildWaterMaterial(
   color = mix(color, u.skyColor, fresnel.mul(u.reflection));
   color = mix(color, u.foamColor, step(0.7, fresnel).mul(WATER_RIM_STRENGTH));
   color = mix(color, u.foamColor, foam);
+  if (ambient !== null) color = color.mul(ambient); // M21 §5.2: the probe's hue
 
   material.colorNode = color;
   material.opacityNode = max(

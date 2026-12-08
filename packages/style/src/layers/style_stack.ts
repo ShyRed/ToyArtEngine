@@ -112,6 +112,15 @@ export class StyleStack {
     return transition.fade.eased[0] >= 0.5 ? transition.to.template : transition.from.template;
   }
 
+  /** The presets a `mood` layer takes its Lighting Mood from (switches with {@link baseTemplate}). */
+  get baseMoodSources(): readonly Readonly<StylePreset>[] {
+    const transition = this.transition;
+    if (transition === null) return this.base.moodSources;
+    return transition.fade.eased[0] >= 0.5
+      ? transition.to.moodSources
+      : transition.from.moodSources;
+  }
+
   /** Replaces the base at once (style.set): previous = current, version bumps. */
   setBase(base: StyleBase): void {
     if (this.transition !== null) this.transition.done = true;

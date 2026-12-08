@@ -19,17 +19,28 @@
         "hemisphere": {
           "sky": "#CFE3D2",
           "ground": "#D9D2B0"
+        },
+        "environment": {
+          "intensity": 0.9,
+          "reflection": 0.5
         }
       },
       "fog": {
         "color": "#C9D8C0",
-        "near": 10,
+        "near": 0,
         "far": 80,
-        "maxOpacity": 0.5,
+        "maxOpacity": 1,
+        "heightDensity": 0.25,
+        "heightFalloff": 0.6,
         "skyAmount": 0.6
+      },
+      "palette": {
+        "sky": "#D3E2D6",
+        "horizon": "#E2EADF"
       },
       "shafts": {
         "strength": 1,
+        "color": "#FFF4DC",
         "motes": 0.4
       }
     },
@@ -46,13 +57,15 @@
         }
       },
       "fog": {
-        "maxOpacity": 0.15
+        "maxOpacity": 0.15,
+        "skyAmount": 0.05
       },
       "palette": {
         "sky": "#BFE0FF"
       },
       "shafts": {
-        "strength": 0
+        "strength": 0,
+        "motes": 0
       }
     }
   },
@@ -135,8 +148,8 @@
       "radiusScale": 0.6
     },
     "environment": {
-      "intensity": 0,
-      "reflection": 0
+      "intensity": 0.8,
+      "reflection": 0.6
     }
   },
   "shading": {
@@ -779,7 +792,7 @@
     "heightDensity": 0,
     "heightFalloff": 1,
     "baseHeight": 0,
-    "skyAmount": 0
+    "skyAmount": 0.25
   },
   "parallax": {
     "l0": {
@@ -814,10 +827,10 @@
     }
   },
   "shafts": {
-    "strength": 0,
+    "strength": 0.3,
     "color": "#FFF2D0",
     "decay": 0.95,
     "length": 0.5,
-    "motes": 0
+    "motes": 0.2
   }
 }

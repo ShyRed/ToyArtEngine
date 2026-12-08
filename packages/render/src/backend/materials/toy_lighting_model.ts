@@ -13,6 +13,8 @@
  *   color  = diffuse · mix(1, shadowTint, shadowStrength · s)
  *   color  = max(color, litReference · minBrightness)          shadows never drop below the floor
  *   color += specular + sheen + rimColor · rim · rimScale · smoothstep(maskLow, maskHigh, keyN·L)
+ * Indirect (M21 §5.2, `environment_term.ts`): three's hemisphere + ambient irradiance mixed toward
+ * the SH probe by `lighting.environment.intensity`; mesh kinds add the environment reflection.
  * The floor (`litReference · minBrightness`) is also written to the `toyartFloor` property, which
  * the post pipeline's `floor` MRT channel reads (§8.1).
  *
@@ -26,6 +28,12 @@ import type { DirectLightData, LightingBuilder, LightingModel, TslNode } from ".
 import type { ToyMaterialUniforms } from "./toy_material_uniforms.ts";
 import type { ToyThreeModule } from "./toy_three.ts";
 import type { ToySharedUniforms } from "./toy_uniforms.ts";
+import type { ToyGraphKind } from "./toy_material.ts";
+import {
+  environmentIrradianceNode,
+  environmentReflectionNode,
+  reflectsEnvironment,
+} from "./environment_term.ts";
 
 /** `userData` flag that marks the key light for the lighting model. */
 export const KEY_LIGHT_FLAG = "toyartKeyLight";
@@ -38,6 +46,8 @@ export const KEEPS_FLOOR_BELOW = "toyartKeepsFloorBelow";
 export type ToyLightingModelClass = new (
   material: ToyMaterialUniforms,
   materialClass: "lite" | "full",
+  /** The graph kind (M21: only mesh kinds reflect the environment map). Default `solid`. */
+  kind?: ToyGraphKind,
 ) => LightingModel;
 
 /** Defines the toy lighting model class for one three.js module and shared uniform set. */
@@ -78,14 +88,21 @@ export function defineToyLightingModel(
   class ToyLightingModel extends three.LightingModel implements LightingModel {
     readonly #m: ToyMaterialUniforms;
     readonly #full: boolean;
+    /** Whether the environment map reflects in this graph (meshes; not cutouts or particles). */
+    readonly #reflects: boolean;
     #keyLit: TslNode = float(1);
     #keyNdotL: TslNode = float(1);
     #litReference: TslNode = vec3(0);
 
-    constructor(material: ToyMaterialUniforms, materialClass: "lite" | "full") {
+    constructor(
+      material: ToyMaterialUniforms,
+      materialClass: "lite" | "full",
+      kind: ToyGraphKind = "solid",
+    ) {
       super();
       this.#m = material;
       this.#full = materialClass === "full";
+      this.#reflects = reflectsEnvironment(kind);
     }
 
     override start(builder: LightingBuilder): void {
@@ -162,10 +179,23 @@ export function defineToyLightingModel(
 
     override indirect(builder: LightingBuilder): void {
       const { irradiance, reflectedLight, ambientOcclusion } = builder.context;
+      // M21 §5.2: hemisphere + ambient mixed toward the SH probe by uniforms (environment_term.ts).
       reflectedLight.indirectDiffuse.addAssign(
-        irradiance.mul(BRDF_Lambert({ diffuseColor: diffuseColor.rgb })),
+        environmentIrradianceNode(three, irradiance).mul(
+          BRDF_Lambert({ diffuseColor: diffuseColor.rgb }),
+        ),
       );
       reflectedLight.indirectDiffuse.mulAssign(ambientOcclusion);
+      if (this.#reflects) {
+        const m = this.#m;
+        const coat = this.#full ? m.clearcoatAmount.saturate() : null;
+        reflectedLight.indirectSpecular.addAssign(environmentReflectionNode(three, {
+          roughness: coat === null ? null : mix(m.roughness, m.clearcoatRoughness, coat),
+          specularWeight: m.specularWeight,
+          metalness: m.metalness,
+          albedo: diffuseColor.rgb,
+        }));
+      }
     }
 
     override finish(builder: LightingBuilder): void {

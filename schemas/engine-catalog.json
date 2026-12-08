@@ -3658,7 +3658,8 @@
             "smoke",
             "sparkle",
             "hitStars",
-            "dustMotes"
+            "dustMotes",
+            "shaftMotes"
           ]
         },
         "seed": {

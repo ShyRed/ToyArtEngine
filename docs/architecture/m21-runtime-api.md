@@ -454,6 +454,14 @@ export interface ShaftStyle {
   registration or Level load and is ignored at runtime (logged once).
 - Moods never touch `camera`, `materials`, `outline`, `shading`, `animation`, `ui` or `audio`.
 
+- Implementation note (L): a shipped preset's own values are its default Mood (`moods.default`
+  stays `{}`), so the tuned default Moods of §4.4 live in the preset body. The base keeps its
+  contributors' presets heaviest first (`StyleBase.moodSources`, ties: the later key), and a layer,
+  zone or Level override takes its Mood from the first of them that defines it. TAE4016 throws from
+  `resolveStyle`, `game.style.push` and `registry.registerLayer` (a registered layer's `mood` must
+  exist in a registered preset); a Style Zone whose layer names an unknown Mood is skipped and
+  warned once per Entity.
+
 ### 4.3 Migration v2 → v3 and fixture
 
 `upgradeStylePresetV2(preset)` (pure) adds `mood: "default"`, `moods: { default: {} }`,
@@ -530,6 +538,29 @@ export const ENVIRONMENT_CHANGE_DELTA_E = 0.02;
 - **Paper Cutouts, particles, water** read the probe for ambient only.
 - `environment.weight = 0` is the Negative Control `negctl-environment-off` (§17.2).
 
+- Implementation note (L, §0.1): confirmed on three 0.187: `PMREMGenerator.fromCubemap(cube,
+  target)` renders into a passed target laid out like `_allocateTarget` and returns it, so one
+  persistent target (`environment_uniforms.ts`) serves every regeneration and the
+  `pmremTexture` node never rebuilds; `env_pmrem.ts` throws (TAE2021) if a call ever returns
+  another target. The PMREM is always 256 px (three's minimum); `mapSize` sizes the sky cube that
+  feeds it. The probe is 9 `vec3` uniforms (`toyart_env_sh0..8`) rather than `LightProbe`, so it
+  needs no light in the scene.
+- Implementation note (L): the probe and the reflection join the toy lighting model's `indirect`
+  step (`toy_lighting_model.ts`, `environment_term.ts`), lit like three's hemisphere light; the
+  colour-node `environmentTerm` seam stays neutral. Diffuse is
+  `hemisphere·(1 − t) + probe·t` with `t = intensity × weight` (above 1 it extrapolates, up to the
+  schema's 2). The shader coefficients are scaled by `1/π` (`SH_SHADER_SCALE`), so intensity 1
+  matches a hemisphere light of intensity 1 under the same sky. The reflection reaches meshes and
+  generated content (`reflectsEnvironment`); Paper Cutouts and particles take the probe through the
+  same lighting model with no reflection; water multiplies its colour by the probe's hue
+  (`probeTintNode`, `WATER_PROBE_TINT`). The map draws clouds where `environmentReflections` is
+  `full`.
+- Implementation note (L): a frozen render clock regenerates as soon as the light inputs move (the
+  interval cannot elapse); `stats.lastRegenerationMs` is the one wall-clock read of the member
+  (listed in `render_time_scan_test.ts`). The `renderer.environment` member also drives the light
+  shafts of §6 from the same hook (`create_environment.ts`); its factory context gained `parts` and
+  `activeCamera` (`visual_members.ts`).
+
 ---
 
 ## 6. Light shafts and haze (REN-34)
@@ -550,6 +581,14 @@ more than 0.5 screen widths outside). Present in the `high` and `ultra` graphs o
 uniforms. When the key light is in `space: "camera"`, the sun position comes from the same
 `sunDirection` as the sky.
 
+- Implementation note (L, §0.1): `GodraysNode` ray-marches the shadow map of its light, which would
+  tie the rays to the shadow mode and cost a march per pixel; the radial blur needs only the scene
+  depth and has 32 taps fixed at build time. The rays, the Shaft Cards and the motes all use the
+  sky's `sunDirection` in every key-light space. The mask's sun weight is a soft glow of radius
+  `GOD_RAY_GLOW_RADIUS` (0.6 screen heights) around the sun's screen position rather than the
+  disc itself, so a small sun still casts rays; the stage adds
+  `shafts.color × rays × strength × GOD_RAY_GAIN × sunInView`.
+
 ### 6.3 Shaft Cards (`low`, `medium`)
 
 ```ts
@@ -569,6 +608,15 @@ against the scene, no depth write); at `high` and `ultra` their instance count i
 particle preset `shaftMotes` (new, in `PARTICLE_PRESETS`) spawns `motes` density inside each card
 (cards) or near the camera in the shaft direction (god rays); reduced motion sets their velocity
 to 0 and keeps them visible.
+
+- Implementation note (L): a card's transform is the lit spot on the ground; the card extends
+  `size.y` along its axis (toward the light, or the transform's +Y) and turns around it to face the
+  camera (`shaft_card_layout.ts`). At `strength` 0 the instance count is 0 too. Motes: about
+  `24 × motes × strength × card.strength` live per card, and `motes × strength × sunInView` per
+  10 m² of a 400 m² area in front of the camera with god rays; seeded by `(card.seed, tick,
+  index)`. They spawn through two new `ParticleSystem` members, `extraEmitter` and `spawnOne`, and
+  read the camera one Frame late. Reduced motion is read from the resolved style:
+  `animation.motionScale ≤ 0.5` (what the "reduceMotion" layer sets) stills them.
 
 ---
 

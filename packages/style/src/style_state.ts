@@ -13,6 +13,7 @@
 import type { EaseName } from "@toyart/core";
 import { deepFreeze } from "./deep_freeze.ts";
 import { expandPaletteOverride } from "./resolve_style.ts";
+import { expandMood } from "./moods/expand_mood.ts";
 import { styleErrors } from "./style_errors.ts";
 import type { StyleOverride, StylePreset } from "./style_preset.ts";
 import type { StyleRegistry } from "./style_registry.ts";
@@ -230,7 +231,11 @@ export function createStyleState(
       throw styleErrors.unknownStyleLayer({ id, reason: "duplicate", candidates: [] });
     }
     const contribution = withIndexRollback(stack.index, () => {
-      const expanded = expandPaletteOverride(override, stack.lookup);
+      // M21 §4.2: a layer's Lighting Mood (TAE4016 when no base preset defines it).
+      const expanded = expandMood(
+        expandPaletteOverride(override, stack.lookup),
+        stack.baseMoodSources,
+      );
       const encoded = encodeOverride(expanded, stack.baseTemplate, stack.index);
       checkProjection(`push("${id}")`, encoded.projection);
       return encoded;

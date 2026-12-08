@@ -70,6 +70,21 @@ export interface ParticleQuality {
   readonly scatterDensity: number;
 }
 
+/** One particle spawned by render code (`ParticleSystem.spawnOne`; M21 shaft motes). Reused. */
+export interface ParticleSpawnRequest {
+  preset: ParticlePresetName;
+  /** World position, m. */
+  x: number;
+  y: number;
+  z: number;
+  /** Birth time, seconds of Tick time. */
+  birthS: number;
+  /** Seed of the particle's randomness. */
+  seed: number;
+  /** Multiplies the launch velocity (0 = still). */
+  velocityScale: number;
+}
+
 /** One particleBurst event. */
 type ParticleBurstData = EventData<typeof ParticleBurst>;
 
@@ -121,6 +136,13 @@ export class ParticleSystem implements ParticleSystemApi {
    * show the same age at the frozen render time as they would at Tick time.
    */
   renderTimeOffsetS = 0;
+  /**
+   * Since M21 (§6.3): render code that spawns particles of its own (the shaft motes), run inside
+   * `update` after the emitters and before the upload. Null: none.
+   */
+  extraEmitter: ((world: World, frame: SyncFrame) => void) | null = null;
+  /** Multiplies spawned velocities (`spawnOne`; 1 otherwise). */
+  #velocityScale = 1;
 
   constructor(
     three: ThreeModule,
@@ -166,6 +188,7 @@ export class ParticleSystem implements ParticleSystemApi {
     this.#followOrigin(frame.origin);
     this.#spawnBursts(world);
     this.#stepEmitters(world, frame.tick);
+    this.extraEmitter?.(world, frame);
     this.meshes.upload(ZERO);
     this.tufts.sync(frame);
   }
@@ -263,6 +286,27 @@ export class ParticleSystem implements ParticleSystemApi {
     }
   }
 
+  /**
+   * Since M21 (§6.3): spawns one particle of `request.preset` at a world point (shaft motes),
+   * born at `request.birthS` of Tick time, its randomness from `request.seed`, its velocity times
+   * `request.velocityScale` (0 under reduced motion: the mote stays where it is born, visible).
+   * Call from {@link extraEmitter} (inside `update`, before the upload). Allocation-free.
+   */
+  spawnOne(world: World, request: Readonly<ParticleSpawnRequest>): void {
+    const preset = PARTICLE_PRESETS[request.preset];
+    const origin = this.#origin;
+    origin.birth = request.birthS + this.renderTimeOffsetS;
+    if (this.#now - origin.birth > preset.lifeS) return;
+    origin.x = request.x - this.#recordOrigin.x;
+    origin.y = request.y - this.#recordOrigin.y;
+    origin.z = request.z - this.#recordOrigin.z;
+    origin.headingRad = 0;
+    this.#random.reseedFrom(this.#seeds.set(request.seed).deriveString(request.preset).value);
+    this.#velocityScale = request.velocityScale;
+    this.#spawn(world, request.preset, 1);
+    this.#velocityScale = 1;
+  }
+
   #spawn(world: World, preset: ParticlePresetName, count: number): void {
     const now = this.#now;
     const ring = this.meshes.meshForPreset(preset).ring;
@@ -274,6 +318,11 @@ export class ParticleSystem implements ParticleSystemApi {
     for (let index = 0; index < count; index++) {
       this.#random.fill(this.#draws, SPAWN_DRAWS);
       writeSpawnRecord(record, preset, this.#draws, index, count, this.#origin, this.#vfx);
+      if (this.#velocityScale !== 1) {
+        record.vx *= this.#velocityScale;
+        record.vy *= this.#velocityScale;
+        record.vz *= this.#velocityScale;
+      }
       this.#palette.colorOf(style, preset, index, color);
       overwrote = ring.write(record, color) || overwrote;
     }

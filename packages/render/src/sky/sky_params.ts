@@ -6,6 +6,7 @@
  * world  = mix(mix(horizon, ground, smoothstep(0, −0.3, dirY)), zenith, smoothstep(0, 0.6, dirY))
  * screen = mix(horizon, zenith, smoothstep(0.15, 0.95, 1 − screenUV.y))     screenUV.y = 0 at the TOP
  * sky    = mix(world, screen, w(sky.screenSpace)) + sun disc; clouds mixed on top
+ * sky    = mix(sky, fogColor, fog.skyAmount · horizonFactor)       M21 §6.1, `sky_haze.ts`
  * ```
  *
  * The sun direction is relative to the Used Camera's yaw, like `lighting.key.space` "camera".
@@ -42,6 +43,10 @@ export interface SkyParams {
   cloudScale: number;
   cloudSpeed: number;
   readonly cloudColor: LinearRgb;
+  /** Since M21 (§6.1): the fog colour the sky hazes toward at the horizon (`sky_haze.ts`). */
+  readonly fogColor: LinearRgb;
+  /** Since M21 (§6.1): `fog.skyAmount` clamped to 0..1. */
+  skyAmount: number;
 }
 
 const OFFSETS = channelOffsets({
@@ -59,6 +64,8 @@ const OFFSETS = channelOffsets({
   scale: "sky.clouds.scale",
   speed: "sky.clouds.speed",
   cloudColor: "sky.clouds.color",
+  fogColor: "fog.color",
+  skyAmount: "fog.skyAmount",
 });
 
 /** Fresh parameters (setup only). */
@@ -76,6 +83,8 @@ export function createSkyParams(): SkyParams {
     cloudScale: 25,
     cloudSpeed: 0,
     cloudColor: createLinearRgb(1, 1, 1),
+    fogColor: createLinearRgb(1, 1, 1),
+    skyAmount: 0,
   };
 }
 
@@ -107,6 +116,8 @@ export function skyParamsFromVector(
   out.cloudScale = Math.max(vector[OFFSETS.scale], 1e-3);
   out.cloudSpeed = vector[OFFSETS.speed];
   readLinearRgb(vector, OFFSETS.cloudColor, out.cloudColor);
+  readLinearRgb(vector, OFFSETS.fogColor, out.fogColor);
+  out.skyAmount = readWeight(vector, OFFSETS.skyAmount);
   return out;
 }
 

@@ -16,6 +16,7 @@ import { styleErrors } from "../style_errors.ts";
 import type { StyleOverride, StylePreset } from "../style_preset.ts";
 import type { StyleRegistry } from "../style_registry.ts";
 import { isStyleBlendSpec, normalizeBlend, overridesOf } from "../style_blend.ts";
+import { expandMood } from "../moods/expand_mood.ts";
 import type { StyleSpec } from "../style_spec.ts";
 import { blendWeight, weightedMean } from "../vector/blend_vectors.ts";
 import { encodeOverrideResolved, type StyleContribution } from "../vector/encode_override.ts";
@@ -33,6 +34,11 @@ import { applyContribution, type RefResolver, type StyleFrame } from "./apply_co
 export interface StyleBase extends StyleFrame {
   /** Discrete source of the materialized preset: heaviest preset plus the static overrides. */
   readonly template: Readonly<StylePreset>;
+  /**
+   * The presets a `mood` override takes its Lighting Mood from (M21 §4.2): the blend's presets,
+   * heaviest first.
+   */
+  readonly moodSources: readonly Readonly<StylePreset>[];
   /** Normalized blend weights by preset id. */
   readonly blend: Readonly<Record<string, number>>;
   /** Number of static overrides. */
@@ -80,9 +86,13 @@ export function buildStyleBase(
       });
     }
   }
+  // M21 §4.2: every contributor's Lighting Mood is expanded before it is blended.
+  const moodSources = moodSourcesOf(contributors);
   const overrides = [...(isStyleBlendSpec(spec) ? overridesOf(spec) : []), ...extraOverrides]
-    .map((override) => expandPaletteOverride(override, lookup));
-  let template: Readonly<StylePreset> = heaviest.preset;
+    .map((override) => expandMood(expandPaletteOverride(override, lookup), moodSources));
+  const expanded = contributors.map((contributor) => expandMood(contributor.preset));
+  const heaviestExpanded = expanded[contributors.indexOf(heaviest)];
+  let template: Readonly<StylePreset> = heaviestExpanded;
   const contributions: StyleContribution[] = [];
   for (const override of overrides) {
     const overrideProjection = override?.camera?.projection;
@@ -99,10 +109,10 @@ export function buildStyleBase(
   }
   const weights = contributors.map((contributor) => contributor.weight);
   const vector = new Float64Array(STYLE_LAYOUT.size);
-  weightedMean(vector, contributors.map((c) => encodeStyle(c.preset)), weights);
+  weightedMean(vector, expanded.map((preset) => encodeStyle(preset)), weights);
   const entries = contributors.map((c) => paletteEntries(c.preset.palette.slots, index));
   const palette: DensePalette = meanPalette(entries, weights, index.size);
-  const refs = STYLE_LAYOUT.colorRefs.map((path) => refAt(heaviest.preset, path));
+  const refs = STYLE_LAYOUT.colorRefs.map((path) => refAt(heaviestExpanded, path));
   const frame: StyleFrame = { vector, palette, refs };
   for (const contribution of contributions) {
     applyContribution(frame, contribution, FULL_WEIGHT, resolver);
@@ -110,6 +120,7 @@ export function buildStyleBase(
   return {
     ...frame,
     template,
+    moodSources,
     blend: Object.fromEntries(contributors.map((c) => [c.id, c.weight])),
     overrides: overrides.length,
     projection,
@@ -131,13 +142,14 @@ export function withIndexRollback<T>(index: PaletteSlotIndex, build: () => T): T
 /** A frozen copy of an evaluated base (a transition's `fromBase`, a cancelled transition). */
 export function snapshotBase(
   frame: Readonly<StyleFrame>,
-  summary: Pick<StyleBase, "template" | "blend" | "overrides" | "projection">,
+  summary: Pick<StyleBase, "template" | "moodSources" | "blend" | "overrides" | "projection">,
 ): StyleBase {
   return {
     vector: frame.vector.slice(),
     palette: { values: frame.palette.values.slice(), defined: frame.palette.defined.slice() },
     refs: frame.refs.slice(),
     template: summary.template,
+    moodSources: summary.moodSources,
     blend: summary.blend,
     overrides: summary.overrides,
     projection: summary.projection,
@@ -175,6 +187,14 @@ function heaviestOf(contributors: readonly Contributor[]): Contributor {
     if (contributor.weight >= best.weight) best = contributor;
   }
   return best;
+}
+
+/** The contributors' presets, heaviest first (ties: the later key first, like {@link heaviestOf}). */
+function moodSourcesOf(contributors: readonly Contributor[]): Readonly<StylePreset>[] {
+  return contributors
+    .map((contributor, index) => ({ contributor, index }))
+    .sort((a, b) => b.contributor.weight - a.contributor.weight || b.index - a.index)
+    .map((entry) => entry.contributor.preset);
 }
 
 function refAt(preset: Readonly<StylePreset>, path: string): string {

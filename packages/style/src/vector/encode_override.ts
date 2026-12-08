@@ -11,7 +11,7 @@
  */
 
 import type { Hex } from "@toyart/core";
-import { resolveStyle } from "../resolve_style.ts";
+import { mergeAndValidateStyle } from "../resolve_style.ts";
 import type { StyleOverride, StylePreset } from "../style_preset.ts";
 import { PALETTE_KEYS } from "../style_color.ts";
 import { FLOAT_IS_COLOR_REF } from "./channel_tables.ts";
@@ -56,7 +56,8 @@ export function encodeOverrideResolved(
   template: Readonly<StylePreset>,
   index: PaletteSlotIndex,
 ): { readonly contribution: StyleContribution; readonly resolved: StylePreset } {
-  const resolved = resolveStyle(template as StylePreset, [override as StyleOverride]);
+  // The template already carries its Mood, and the caller expanded the override's (M21 §4.2).
+  const resolved = mergeAndValidateStyle(template, [override as StyleOverride]);
   const values = encodeStyle(resolved);
   const mask = new Uint8Array(STYLE_LAYOUT.size);
   for (const source of STYLE_CHANNEL_SOURCES) {

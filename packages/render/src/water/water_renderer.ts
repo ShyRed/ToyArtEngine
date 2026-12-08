@@ -43,6 +43,7 @@ import {
   writeWaterUniforms,
 } from "./water_material.ts";
 import { reflectionStrength, snapToWaterGrid, waterGridSegments } from "./water_params.ts";
+import { probeTintNode } from "../backend/materials/environment_term.ts";
 
 /** The three.js members water uses beyond the shared module type. */
 interface WaterThree {
@@ -146,7 +147,7 @@ export class WaterRenderer {
     const material = new extras.MeshBasicNodeMaterial();
     material.name = "toyart:water";
     const uniforms = createWaterUniforms(tsl, () => new three.Color("#ffffff"));
-    buildWaterMaterial(tsl, material, uniforms, this.#options.tickTime);
+    buildWaterMaterial(tsl, material, uniforms, this.#options.tickTime, probeTintNode(three));
     writeWaterUniforms(uniforms, entity.water);
     const mesh = new three.Mesh(this.#geometry(entity.water.size), material);
     mesh.name = `toyart:water:${entity.id}`;
