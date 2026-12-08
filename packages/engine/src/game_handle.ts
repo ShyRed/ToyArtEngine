@@ -59,6 +59,7 @@ import { type UploadsManifestWatch, watchUploadsManifest } from "./net/uploads_m
 import { registerStyleDocuments } from "./glue/style_documents.ts";
 import { registerProjectRecipesOf } from "./generation/generation_wiring.ts";
 import { createGenerationFacade, type GenerationFacade } from "./generation/generation_facade.ts";
+import type { GenerationLoadReport } from "./generation/load_report.ts";
 import { createCriticalFacade, type GameCriticalFacade } from "./critical/critical_facade.ts";
 import { createOpenWorldFacade } from "./open_world/open_world_facade.ts";
 import { type GameAssetBundles, withAssetBundles } from "./open_world/asset_bundles.ts";
@@ -174,6 +175,7 @@ export abstract class GameHandle implements GameBase {
       logBook,
       firstPlayableMs: () => this.firstPlayableMs(),
       activity: () => this.automationActivity(),
+      generationLoadReport: () => this.generationLoadReport(),
     };
     this.automation = createAutomation(host);
   }
@@ -286,6 +288,11 @@ export abstract class GameHandle implements GameBase {
 
   /** ms from navigation start to the first playable Frame (M18 §5.2); browser Games measure it. */
   protected firstPlayableMs(): number | null {
+    return null;
+  }
+
+  /** The generation load report of the last Level load (M21 §18.1); browser Games record it. */
+  protected generationLoadReport(): GenerationLoadReport | null {
     return null;
   }
 

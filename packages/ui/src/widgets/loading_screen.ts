@@ -9,6 +9,11 @@
  * re-focused, `engine.loading.done` announced. Timers are counted in the flush by `realDelta` (no
  * timers; tests use `game.advance`). Ticks are not held for the extra visible time.
  *
+ * Since M21 (§9.1) the source may name a Loading Phase (`LoadingProgress.phase`, a String Table
+ * key such as `engine.loading.baking` or `engine.loading.warmingUp`); the default view shows its
+ * text under the progress bar, and the screen stays up through the phases after the Assets
+ * loaded.
+ *
  * A Game replaces the view with `createGame({ ui: { loadingScreen: factory } })` (stacking,
  * `blocked` and `inert` still apply) or disables it with `loadingScreen: false`.
  *
@@ -22,10 +27,19 @@ import { PlayerContextHold } from "../screens/player_context_hold.ts";
 import { screensInternal } from "../screens/screens_internal.ts";
 import type { UiPartDeps, UiRuntime } from "../ui_runtime.ts";
 
+/** What the loading source reports: Asset progress and, since M21 (§9.1), a Loading Phase. */
+export interface LoadingProgress extends LoadProgress {
+  /**
+   * String Table key of the running Loading Phase after the Assets loaded (`engine.loading.baking`,
+   * `engine.loading.warmingUp`); absent while Assets load.
+   */
+  readonly phase?: string;
+}
+
 /** A loading view built by a factory. */
 export interface LoadingView {
-  /** Called in the write pass whenever progress changed (fraction 0..1, items, bytes). */
-  update(progress: Readonly<LoadProgress>): void;
+  /** Called in the write pass whenever progress changed (fraction 0..1, items, bytes, phase). */
+  update(progress: Readonly<LoadingProgress>): void;
   dispose(): void;
 }
 
@@ -35,7 +49,7 @@ export type LoadingScreenFactory = (element: UiElement, ui: UiRuntime) => Loadin
 /** The loading screen part. */
 export interface UiLoadingPart extends UiFramePart {
   /** The only loading input (ui never reads LevelControl). */
-  setSource(read: () => Readonly<LoadProgress> | null): void;
+  setSource(read: () => Readonly<LoadingProgress> | null): void;
   /** True while the loading view is shown. */
   readonly visible: boolean;
 }
@@ -45,7 +59,10 @@ export const LOADING_SCREEN_DELAY_S = 0.2;
 /** Seconds the screen stays at least once shown (TUNED). */
 export const LOADING_SCREEN_MIN_VISIBLE_S = 0.3;
 
-/** The default view: a `.toy-loading` panel with a heading, a progress bar and the percentage. */
+/**
+ * The default view: a `.toy-loading` panel with a heading, a progress bar, the percentage and the
+ * Loading Phase's text.
+ */
 export function defaultLoadingView(element: UiElement, ui: UiRuntime): LoadingView {
   const document = ui.document as UiDocument;
   const create = (tag: string, className: string) => {
@@ -69,10 +86,20 @@ export function defaultLoadingView(element: UiElement, ui: UiRuntime): LoadingVi
   fill.setAttribute("aria-hidden", "true");
   bar.append(fill);
   const percent = create("p", "toy-text toy-loading__percent");
-  element.append(title, bar, percent);
+  const phase = create("p", "toy-text toy-loading__phase");
+  phase.setAttribute("aria-live", "polite");
+  element.append(title, bar, percent, phase);
   let shown = -1;
+  let shownPhase = "";
   return {
     update(progress) {
+      const phaseKey = progress.phase ?? "";
+      if (phaseKey !== shownPhase) {
+        shownPhase = phaseKey;
+        if (phaseKey === "") phase.removeAttribute("data-toy-text");
+        else phase.setAttribute("data-toy-text", phaseKey);
+        phase.textContent = phaseKey === "" ? "" : ui.localization.t(phaseKey);
+      }
       const fraction = Number.isFinite(progress.fraction)
         ? Math.min(1, Math.max(0, progress.fraction))
         : 0;
@@ -90,9 +117,9 @@ export function defaultLoadingView(element: UiElement, ui: UiRuntime): LoadingVi
 /** Creates the loading screen part of one runtime. */
 export function createLoadingScreen(deps: UiPartDeps): UiLoadingPart {
   const factory = deps.options.loadingScreen;
-  let source: () => Readonly<LoadProgress> | null = () => null;
-  let progress: Readonly<LoadProgress> | null = null;
-  let updated: Readonly<LoadProgress> | null = null;
+  let source: () => Readonly<LoadingProgress> | null = () => null;
+  let progress: Readonly<LoadingProgress> | null = null;
+  let updated: Readonly<LoadingProgress> | null = null;
   let loadingFor = 0;
   let visibleFor = 0;
   /** What the write pass must do: show, hide, or nothing. */

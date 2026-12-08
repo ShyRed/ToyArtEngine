@@ -2,7 +2,8 @@
  * Resource `toyFigureModels` (M21 contract §15.2): the generated Toy Figures by Entity, filled by
  * the lazy glue (`toy_figure_glue.ts`) and read by render's model slots through
  * `ToyFigureModelSource`. It also counts figures being generated, so tests and the warm-up can
- * wait for them (`whenIdle`).
+ * wait for them (`whenIdle`), and the wall time any figure was being generated (`busyMs`, the
+ * load report's `figuresMs`, M21 §18.1).
  *
  * Internal module.
  *
@@ -21,6 +22,14 @@ export class ToyFigureModels implements ToyFigureModelSource {
   #pending = 0;
   #idle: (() => void)[] = [];
   #version = 0;
+  readonly #now: () => number;
+  #busySince = 0;
+  #busyMs = 0;
+
+  /** `now`: the wall clock of {@link busyMs}, ms. */
+  constructor(now: () => number = () => performance.now()) {
+    this.#now = now;
+  }
 
   model(entity: EntityId): ToyFigureModel | undefined {
     return this.#models.get(entity);
@@ -46,13 +55,20 @@ export class ToyFigureModels implements ToyFigureModelSource {
 
   /** Counts a generation in; call {@link finished} when it settles. */
   started(): void {
-    this.#pending++;
+    if (this.#pending++ === 0) this.#busySince = this.#now();
+  }
+
+  /** Wall time, ms, during which at least one figure was being generated (since start). */
+  get busyMs(): number {
+    return this.#pending > 0 ? this.#busyMs + this.#now() - this.#busySince : this.#busyMs;
   }
 
   /** Counts a generation out; resolves `whenIdle` waiters at 0. */
   finished(): void {
-    this.#pending = Math.max(0, this.#pending - 1);
+    if (this.#pending === 0) return;
+    this.#pending--;
     if (this.#pending > 0) return;
+    this.#busyMs += this.#now() - this.#busySince;
     const waiters = this.#idle;
     this.#idle = [];
     for (const resolve of waiters) resolve();

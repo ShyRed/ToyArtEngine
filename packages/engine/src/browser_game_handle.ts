@@ -17,6 +17,11 @@
  * rate estimate, and the target fps goes to the renderer. The first worked Frame after start()
  * resolved is the first playable Frame (`__toyart.state().firstPlayableMs`).
  *
+ * M21: the Level warm-up runs in the Loading Phases `baking` and `warmingUp` (§9.1), shown by the
+ * loading Screen for Level loads after start(); with automation on, every Level load records a
+ * generation load report (§18.1, `__toyart.generation.loadReport()`, its recorder loaded through
+ * `import()`); `?nocache=1` starts with the Generation Cache off (§11.3).
+ *
  * Internal module.
  *
  * @module
@@ -32,7 +37,10 @@ import { engineErrors } from "./engine_errors.ts";
 import type { BrowserGame } from "./game.ts";
 import { GameHandle } from "./game_handle.ts";
 import type { BrowserGameOptions } from "./game_options.ts";
-import { createLevelWarmUpRun, type LevelPrewarm } from "./level_prewarm.ts";
+import { createLevelWarmUpRun, createLoadingSource, type LevelPrewarm } from "./level_prewarm.ts";
+import type { GenerationLoadRecorder, GenerationLoadReport } from "./generation/load_report.ts";
+import { toyFigureModelsOf } from "./figures/toy_figure_models.ts";
+import { uiRuntimeInternal } from "@toyart/ui";
 import { levelWiringOf } from "./level_wiring.ts";
 import { createLevelFade, type FadeElement, type LevelFade } from "./glue/level_fade.ts";
 import { createUiProjector } from "./glue/ui_projector.ts";
@@ -100,6 +108,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   /** The first worked Frame after start() is the first playable one (M18 §5.2). */
   #awaitingFirstPlayable = false;
   #firstPlayableMs: number | null = null;
+  /** The generation load report of each Level load (M21 §18.1); automation only. */
+  #loadRecorder: GenerationLoadRecorder | null = null;
   #stopWatchingVisibility: (() => void) | null = null;
   /** The in-game editor wiring (M08 §3). */
   readonly #editor: BrowserEditor;
@@ -185,6 +195,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
 
   protected override firstPlayableMs(): number | null {
     return this.#firstPlayableMs;
+  }
+
+  protected override generationLoadReport(): GenerationLoadReport | null {
+    return this.#loadRecorder?.report() ?? null;
   }
 
   protected async startPlatform(): Promise<void> {
@@ -385,13 +399,33 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     });
 
     const renderer = this.renderer;
-    // M21 §9.1: generation and bakes first, then the Pipeline Warm-up through the renderer.
+    // M21 §11.3: ?nocache=1 starts the session with the Generation Cache off.
+    if (this.#resolved.generationCache === false) this.generation.cache = false;
+    // M21 §9.1: generation, figures and bakes first, then the Pipeline Warm-up through the
+    // renderer; each Level load is timed for its load report (§18.1).
     const generation = this.generation;
-    this.#prewarm.attach(createLevelWarmUpRun({
-      generationIdle: () => generation.whenIdle(),
-      bakesIdle: () => renderer.bakes.whenIdle(),
-      warmUp: () => renderer.prewarm(),
-    }));
+    const figures = toyFigureModelsOf(this.world);
+    if (this.#resolved.automation) {
+      const { createGameLoadRecorder } = await import("./generation/load_report_wiring.ts");
+      this.#loadRecorder = createGameLoadRecorder(
+        this.world,
+        renderer,
+        () => this.#firstPlayableMs,
+      );
+    }
+    const recorder = this.#loadRecorder ?? undefined;
+    this.#prewarm.attach(
+      createLevelWarmUpRun(
+        {
+          generationIdle: () => generation.whenIdle(),
+          figuresIdle: () => figures.whenIdle(),
+          bakesIdle: () => renderer.bakes.whenIdle(),
+          warmUp: () => renderer.prewarm(),
+        },
+        recorder === undefined ? undefined : { recorder, now: () => performance.now() },
+      ),
+      recorder,
+    );
     await this.loadInitialLevel();
     // M06 §13.3: the Account's settings apply before Frame 1 (bounded by restoreTimeoutMs).
     await this.awaitAccountRestore();
@@ -400,6 +434,14 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
     await this.#prewarm.idle();
     this.#awaitingFirstPlayable = this.#firstPlayableMs === null;
+    // Later Level loads show their Loading Phases until the warm-up is done (M21 §9.1); the
+    // start-up load never shows the loading Screen (M05 §12.5).
+    if (!this.isStopped) {
+      const level = this.world.resource("level");
+      uiRuntimeInternal(this.ui).setLoadingSource(
+        createLoadingSource(() => level.progress, this.#prewarm),
+      );
+    }
   }
 
   /** Undo what start() attached, the renderer and its canvas included; a retry recreates them. */

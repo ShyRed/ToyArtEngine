@@ -12,7 +12,6 @@
  */
 
 import type { Entity, QuerySpec, World } from "@toyart/core";
-import type { LoadProgress } from "@toyart/assets";
 import {
   type Anchor,
   type AnchorOptions,
@@ -41,7 +40,11 @@ import { createTheme, type UiTheme, type UiThemePart } from "./theme/theme_write
 import type { SoundCuesWidget, SubtitlesWidget } from "./widgets/caption_widget_types.ts";
 import { createDialogs, type DialogOptions, type UiDialogsPart } from "./widgets/dialog.ts";
 import { createCaptionWidgets, type UiCaptionWidgetsPart } from "./widgets/lazy_caption_widgets.ts";
-import { createLoadingScreen, type UiLoadingPart } from "./widgets/loading_screen.ts";
+import {
+  createLoadingScreen,
+  type LoadingProgress,
+  type UiLoadingPart,
+} from "./widgets/loading_screen.ts";
 import type { SpeechHandle, SpeechOptions } from "./widgets/speech.ts";
 import { createToasts, type UiToasts, type UiToastsPart } from "./widgets/toasts.ts";
 
@@ -266,7 +269,7 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     this.#anchors.setProjector(projector);
   }
 
-  setLoadingSource(read: () => Readonly<LoadProgress> | null): void {
+  setLoadingSource(read: () => Readonly<LoadingProgress> | null): void {
     this.#loading.setSource(read);
   }
 
