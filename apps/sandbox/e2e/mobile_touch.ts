@@ -152,3 +152,52 @@ export async function collectTouchTaps(page: Page): Promise<void> {
 export function touchTaps(page: Page): Promise<TouchTap[]> {
   return page.evaluate(() => (globalThis as unknown as { __touchTaps: TouchTap[] }).__touchTaps);
 }
+
+/** One pointer event as {@link recordPointerEvents} keeps it. */
+export interface RecordedPointerEvent {
+  readonly type: string;
+  readonly pointerType: string;
+  readonly pointerId: number;
+  /** `event.timeStamp` and `performance.now()` when the page handled it, ms. */
+  readonly timeStamp: number;
+  readonly handledAt: number;
+  /** The element the event went to and the one under its point. */
+  readonly target: string;
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * Starts recording the page's pointer events (window, capture phase) into
+ * `window.__pointerEvents`, so a missed tap can say what the page received.
+ */
+export async function recordPointerEvents(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const events: RecordedPointerEvent[] = [];
+    Object.assign(globalThis, { __pointerEvents: events });
+    const describe = (element: Element | null) =>
+      element === null ? "none" : `${element.tagName.toLowerCase()}.${element.className}`;
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) {
+      addEventListener(type, (event) => {
+        const pointer = event as PointerEvent;
+        events.push({
+          type,
+          pointerType: pointer.pointerType,
+          pointerId: pointer.pointerId,
+          timeStamp: Math.round(pointer.timeStamp),
+          handledAt: Math.round(performance.now()),
+          target: describe(pointer.target as Element | null),
+          x: pointer.clientX,
+          y: pointer.clientY,
+        });
+      }, { capture: true, passive: true });
+    }
+  });
+}
+
+/** The pointer events recorded since {@link recordPointerEvents}. */
+export function recordedPointerEvents(page: Page): Promise<RecordedPointerEvent[]> {
+  return page.evaluate(() =>
+    (globalThis as unknown as { __pointerEvents?: RecordedPointerEvent[] }).__pointerEvents ?? []
+  );
+}

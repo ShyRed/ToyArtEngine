@@ -24,10 +24,13 @@ import { clippedTexts } from "./a11y_page.ts";
 import {
   collectTouchTaps,
   nearestControl,
+  recordedPointerEvents,
+  recordPointerEvents,
   touchControls,
   TouchDriver,
   touchTaps,
 } from "./mobile_touch.ts";
+import { describeMainThread, startMainThreadLog } from "./main_thread_log.ts";
 import {
   type AutomationPage,
   openAutomationPage,
@@ -173,15 +176,21 @@ Deno.test({
             assert(Math.hypot(moved.x - start.x, moved.z - start.z) > 0.5, "the stick moves");
 
             await collectTouchTaps(page);
+            await startMainThreadLog(page);
             const target = await settledLookZoneTarget(page);
             assert(target !== null, "an Entity under the look zone");
+            await recordPointerEvents(page);
             await touch.tap(target);
             await waitFrames(page, 4);
             const taps = await touchTaps(page);
-            assert(
-              taps.some((tap) => tap.entity === target.entity),
-              JSON.stringify({ target, taps }),
-            );
+            if (!taps.some((tap) => tap.entity === target.entity)) {
+              assert(
+                false,
+                `${JSON.stringify({ target, taps })}
+pointer events: ${JSON.stringify(await recordedPointerEvents(page))}
+${await describeMainThread(page)}`,
+              );
+            }
             const fps = (await perf(page)).stats.fps;
             console.log(`mobile emulation fps (logged, not asserted): ${fps.toFixed(1)}`);
           });

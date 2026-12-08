@@ -56,6 +56,7 @@ import {
   waitForRoom,
 } from "./rooms_page.ts";
 import { jitterProblems } from "./rooms_jitter.ts";
+import { describeMainThread, startMainThreadLog } from "./main_thread_log.ts";
 import { checkNetworkPanel } from "./rooms_network_panel.ts";
 
 /** Steps 1–4 on two tab-scoped guests. */
@@ -95,6 +96,8 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
     // pages settle before the walk, so a compile stall does not slow A's simulation mid-walk.
     await remoteCopyOf(a.page, stateB.playerId!);
     await a.page.waitForTimeout(1_500);
+    await startMainThreadLog(a.page);
+    await startMainThreadLog(b.page);
     await startSampling(b.page, copyOfA);
     const ownA = await ownPlayerCharacter(a.page);
     const startX = await entityX(a.page, ownA);
@@ -108,13 +111,17 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
     const samples = await stopSampling(b.page);
     // B shows A 100 ms (the interpolation delay) behind: until then A was still walking.
     const { problems, travelled } = jitterProblems(samples, releasedAt + 100);
-    assertEquals(
-      problems,
-      [],
-      `${samples.length} samples: ${
-        JSON.stringify(samples.map((sample) => [sample.tick, sample.x]))
-      }`,
-    );
+    if (problems.length > 0) {
+      assertEquals(
+        problems,
+        [],
+        `${samples.length} samples: ${
+          JSON.stringify(samples.map((sample) => [sample.tick, sample.x]))
+        }
+${await describeMainThread(a.page, "A")}
+${await describeMainThread(b.page, "B")}`,
+      );
+    }
     assert(travelled > 5, `B saw A's copy move ${travelled} m`);
 
     // 2. toyBadge: a Game Component with no C# type replicates as an opaque blob.
