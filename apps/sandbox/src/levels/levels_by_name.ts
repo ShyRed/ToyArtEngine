@@ -58,6 +58,14 @@ export const sandboxDocumentLevels: Readonly<Record<string, string>> = {
   musicBox: "level.music-box",
   /** The M20 co-op yard: a Group Camera for up to four Local Players and its panel (`?level=coopYard`). */
   coopYard: "level.coop-yard",
+  /** M21 Look Target LT-1 Mushroom Meadow (side view, Storybook golden-backlight). */
+  lookMeadow: "level.look-meadow",
+  /** M21 Look Target LT-2 Forest Glade (third person, Diorama misty-morning). */
+  lookGlade: "level.look-glade",
+  /** M21 Look Target LT-3 Toy Village (three-quarter, Diorama warm-afternoon). */
+  lookVillage: "level.look-village",
+  /** M21 Look Target LT-4 Desert Diorama (three-quarter, warm-afternoon with a hotter grade). */
+  lookDesert: "level.look-desert",
 };
 
 /** Every sandbox Level name, code Levels first. */

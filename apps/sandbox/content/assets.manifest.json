@@ -212,6 +212,34 @@
       "hash": "sha256-fc6ea5cd01280724564fbdd02b01d6ab17d99f814015598ea5f04aab0f1a382a",
       "size": 970
     },
+    "level.look-desert": {
+      "type": "level",
+      "deps": [],
+      "file": "levels/look-desert.level.json",
+      "hash": "sha256-a9eb705ced51f0358a5dd4fbd91f2a9ff343e8f794ee4926ade8e881908b42fb",
+      "size": 15212
+    },
+    "level.look-glade": {
+      "type": "level",
+      "deps": [],
+      "file": "levels/look-glade.level.json",
+      "hash": "sha256-1c60f32e3d7282e6f5056feab1fc926dc74867f3db1ad3a29079fa48bea70434",
+      "size": 50118
+    },
+    "level.look-meadow": {
+      "type": "level",
+      "deps": [],
+      "file": "levels/look-meadow.level.json",
+      "hash": "sha256-13baea7a0e13d95dc3dfb9f554f84826d3c4f04b592ff19dd275d9bce1d8d8c8",
+      "size": 148407
+    },
+    "level.look-village": {
+      "type": "level",
+      "deps": [],
+      "file": "levels/look-village.level.json",
+      "hash": "sha256-40e9c3435d679fe13bf19a97d682f8bc821646d715b2594b2d30cf9d4c9407d9",
+      "size": 14872
+    },
     "level.music-box": {
       "type": "level",
       "deps": [
@@ -568,6 +596,41 @@
       "file": "recipes/grass.field-10k.recipe.json",
       "hash": "sha256-b055de90264d673ebf913c7a50fdc18debb49898b756c971d65f6f6e2f883bc8",
       "size": 900
+    },
+    "recipe.look-desert-scatter": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/look/look.desert-scatter.recipe.json",
+      "hash": "sha256-51f241f0312437c4e0134e7e701e87dc4924063dc73e8b87b5825e20d1c82881",
+      "size": 2141
+    },
+    "recipe.look-glade-clearing": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/look/look.glade-clearing.recipe.json",
+      "hash": "sha256-9c2e222c6f0092adadc8c3872f2c982ec50944803627a924627d6f061bfec7da",
+      "size": 1360
+    },
+    "recipe.look-glade-understory": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/look/look.glade-understory.recipe.json",
+      "hash": "sha256-34b52d94e45fd39e612aa10788eec34d46dc5e6d65e2276197b61f9bec2a2f67",
+      "size": 1597
+    },
+    "recipe.look-meadow-props": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/look/look.meadow-props.recipe.json",
+      "hash": "sha256-de5a32389363869e5244dd1bfdb49ebccabe540838c4cd54c76407dbe1af0643",
+      "size": 1375
+    },
+    "recipe.look-village-garden": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/look/look.village-garden.recipe.json",
+      "hash": "sha256-cb87d4d8839ad6fd20165895330959273e5641d92b2a93cfa2c992497c83c24a",
+      "size": 1567
     },
     "recipe.openworld-sample": {
       "type": "recipe",

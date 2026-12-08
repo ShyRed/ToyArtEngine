@@ -1,0 +1,799 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 5,
+  "id": "level.look-desert",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "characterController": 1,
+    "collider": 1,
+    "lean": 1,
+    "mesh": 1,
+    "name": 1,
+    "playerInput": 2,
+    "readability": 1,
+    "recipe": 1,
+    "respawn": 1,
+    "rigidBody": 1,
+    "squash": 1,
+    "styleAnchor": 1,
+    "toyFigure": 1,
+    "transform": 1
+  },
+  "doc": "LT-4 Desert Diorama (M21 §17.1, look-targets.md): a sand basin enclosed by tiers and stacks of soft sandstone blocks, cactus clusters, pebbles, toy bones and wind streaks, fan palms in the near blur and a cactus critter, under Diorama warm-afternoon with a hotter grade.",
+  "entities": [
+    {
+      "id": "sand",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 48,
+            "y": 0.5,
+            "z": 36
+          }
+        }
+      },
+      "mesh": {
+        "color": "sand-path",
+        "cornerRadius": 0.1,
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 48,
+          "y": 0.5,
+          "z": 36
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "cliff-n-1",
+      "recipe": {
+        "overrides": {
+          "lipSlot": {
+            "kind": "string",
+            "value": "sand-path"
+          },
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "cliff.tier",
+        "seed": 400
+      },
+      "transform": {
+        "position": {
+          "x": -10,
+          "y": 0,
+          "z": -5.9
+        }
+      }
+    },
+    {
+      "id": "cliff-n-2",
+      "recipe": {
+        "overrides": {
+          "lipSlot": {
+            "kind": "string",
+            "value": "sand-path"
+          },
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "cliff.tier",
+        "seed": 401
+      },
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0,
+          "z": -6.4
+        }
+      }
+    },
+    {
+      "id": "cliff-n-3",
+      "recipe": {
+        "overrides": {
+          "lipSlot": {
+            "kind": "string",
+            "value": "sand-path"
+          },
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "cliff.tier",
+        "seed": 400
+      },
+      "transform": {
+        "position": {
+          "x": -2,
+          "y": 0,
+          "z": -5.9
+        }
+      }
+    },
+    {
+      "id": "cliff-n-4",
+      "recipe": {
+        "overrides": {
+          "lipSlot": {
+            "kind": "string",
+            "value": "sand-path"
+          },
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "cliff.tier",
+        "seed": 401
+      },
+      "transform": {
+        "position": {
+          "x": 2,
+          "y": 0,
+          "z": -6.4
+        }
+      }
+    },
+    {
+      "id": "cliff-n-5",
+      "recipe": {
+        "overrides": {
+          "lipSlot": {
+            "kind": "string",
+            "value": "sand-path"
+          },
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "cliff.tier",
+        "seed": 400
+      },
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0,
+          "z": -5.9
+        }
+      }
+    },
+    {
+      "id": "cliff-n-6",
+      "recipe": {
+        "overrides": {
+          "lipSlot": {
+            "kind": "string",
+            "value": "sand-path"
+          },
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "cliff.tier",
+        "seed": 401
+      },
+      "transform": {
+        "position": {
+          "x": 10,
+          "y": 0,
+          "z": -6.4
+        }
+      }
+    },
+    {
+      "id": "cliff-w",
+      "recipe": {
+        "overrides": {
+          "lipSlot": {
+            "kind": "string",
+            "value": "sand-path"
+          },
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "cliff.tier",
+        "seed": 400
+      },
+      "transform": {
+        "position": {
+          "x": -11.2,
+          "y": 0,
+          "z": -1.5
+        },
+        "rotation": {
+          "w": 0.707,
+          "x": 0,
+          "y": 0.707,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "cliff-e",
+      "recipe": {
+        "overrides": {
+          "lipSlot": {
+            "kind": "string",
+            "value": "sand-path"
+          },
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "cliff.tier",
+        "seed": 401
+      },
+      "transform": {
+        "position": {
+          "x": 11.4,
+          "y": 0,
+          "z": -1
+        },
+        "rotation": {
+          "w": 0.707,
+          "x": 0,
+          "y": -0.707,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "wall-north",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 26,
+            "y": 3,
+            "z": 2
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.5,
+          "z": -6.2
+        }
+      }
+    },
+    {
+      "id": "stack-1",
+      "recipe": {
+        "overrides": {
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "rock.stack",
+        "seed": 441
+      },
+      "transform": {
+        "position": {
+          "x": -9.4,
+          "y": 0,
+          "z": -4.6
+        },
+        "scale": {
+          "x": 1.1,
+          "y": 1.1,
+          "z": 1.1
+        }
+      }
+    },
+    {
+      "id": "stack-2",
+      "recipe": {
+        "overrides": {
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "rock.stack",
+        "seed": 440
+      },
+      "transform": {
+        "position": {
+          "x": 9.2,
+          "y": 0,
+          "z": -5
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      }
+    },
+    {
+      "id": "stack-3",
+      "recipe": {
+        "overrides": {
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "rock.stack",
+        "seed": 441
+      },
+      "transform": {
+        "position": {
+          "x": -10.5,
+          "y": 0,
+          "z": 1.5
+        },
+        "scale": {
+          "x": 0.9,
+          "y": 0.9,
+          "z": 0.9
+        }
+      }
+    },
+    {
+      "id": "stack-4",
+      "recipe": {
+        "overrides": {
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "rock.stack",
+        "seed": 440
+      },
+      "transform": {
+        "position": {
+          "x": 10,
+          "y": 0,
+          "z": 1
+        },
+        "scale": {
+          "x": 1.2,
+          "y": 1.2,
+          "z": 1.2
+        }
+      }
+    },
+    {
+      "id": "stack-5",
+      "recipe": {
+        "overrides": {
+          "slot": {
+            "kind": "string",
+            "value": "cliff-stone"
+          }
+        },
+        "recipe": "rock.stack",
+        "seed": 441
+      },
+      "transform": {
+        "position": {
+          "x": 3.4,
+          "y": 0,
+          "z": -5.6
+        },
+        "scale": {
+          "x": 0.7,
+          "y": 0.7,
+          "z": 0.7
+        }
+      }
+    },
+    {
+      "id": "scatter-west",
+      "recipe": {
+        "avoid": "none",
+        "recipe": "look.desert-scatter",
+        "seed": 9,
+        "size": {
+          "x": 8,
+          "y": 7
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -5.5,
+          "y": 0,
+          "z": -1.5
+        }
+      }
+    },
+    {
+      "id": "scatter-east",
+      "recipe": {
+        "avoid": "none",
+        "recipe": "look.desert-scatter",
+        "seed": 10,
+        "size": {
+          "x": 8,
+          "y": 8
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0,
+          "z": -0.5
+        }
+      }
+    },
+    {
+      "id": "streak-1",
+      "mesh": {
+        "color": "warm-paper",
+        "cornerRadius": 0.005,
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 4.2,
+          "y": 0.01,
+          "z": 0.16
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.004,
+          "z": 2.6
+        },
+        "rotation": {
+          "w": 0.996,
+          "x": 0,
+          "y": 0.087,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "streak-2",
+      "mesh": {
+        "color": "warm-paper",
+        "cornerRadius": 0.005,
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 3.4,
+          "y": 0.01,
+          "z": 0.16
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -2.5,
+          "y": 0.004,
+          "z": -3.8
+        },
+        "rotation": {
+          "w": 0.994,
+          "x": 0,
+          "y": 0.113,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "streak-3",
+      "mesh": {
+        "color": "warm-paper",
+        "cornerRadius": 0.005,
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 4.8,
+          "y": 0.01,
+          "z": 0.16
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 3.5,
+          "y": 0.004,
+          "z": 3.2
+        },
+        "rotation": {
+          "w": 0.99,
+          "x": 0,
+          "y": 0.139,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "streak-4",
+      "mesh": {
+        "color": "warm-paper",
+        "cornerRadius": 0.005,
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 3,
+          "y": 0.01,
+          "z": 0.16
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 7.5,
+          "y": 0.004,
+          "z": -2.8
+        },
+        "rotation": {
+          "w": 0.996,
+          "x": 0,
+          "y": 0.087,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "streak-5",
+      "mesh": {
+        "color": "warm-paper",
+        "cornerRadius": 0.005,
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 2.6,
+          "y": 0.01,
+          "z": 0.16
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -8.5,
+          "y": 0.004,
+          "z": -1
+        },
+        "rotation": {
+          "w": 0.994,
+          "x": 0,
+          "y": 0.113,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "palm-1",
+      "recipe": {
+        "recipe": "tree.fan-palm",
+        "seed": 461
+      },
+      "transform": {
+        "position": {
+          "x": -7.5,
+          "y": 0,
+          "z": 5.4
+        },
+        "rotation": {
+          "w": 0.819,
+          "x": 0,
+          "y": 0.574,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "palm-2",
+      "recipe": {
+        "recipe": "tree.fan-palm",
+        "seed": 460
+      },
+      "transform": {
+        "position": {
+          "x": -5,
+          "y": 0,
+          "z": 6.4
+        },
+        "rotation": {
+          "w": 0.342,
+          "x": 0,
+          "y": 0.94,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "palm-3",
+      "recipe": {
+        "recipe": "tree.fan-palm",
+        "seed": 461
+      },
+      "transform": {
+        "position": {
+          "x": 6.5,
+          "y": 0,
+          "z": 5.8
+        },
+        "rotation": {
+          "w": -0.259,
+          "x": 0,
+          "y": 0.966,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "palm-4",
+      "recipe": {
+        "recipe": "tree.fan-palm",
+        "seed": 460
+      },
+      "transform": {
+        "position": {
+          "x": 9,
+          "y": 0,
+          "z": 6.6
+        },
+        "rotation": {
+          "w": -0.766,
+          "x": 0,
+          "y": 0.643,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "cactus-critter",
+      "name": {
+        "value": "cactus-critter"
+      },
+      "toyFigure": {
+        "archetype": "critter",
+        "seed": 31,
+        "spec": {
+          "archetype": "critter",
+          "bodyRoundness": 0.75,
+          "colors": {
+            "accent": "bubblegum",
+            "body": "canopy",
+            "face": "ink",
+            "skin": "felt-grass-light"
+          },
+          "detail": 2,
+          "face": {
+            "eyes": "dot",
+            "mouth": "open"
+          },
+          "headScale": 0.5,
+          "height": 0.65,
+          "legLength": 0.35,
+          "limbThickness": 0.6,
+          "parts": {
+            "hat": "crown"
+          }
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 3,
+          "y": 0,
+          "z": -2.2
+        },
+        "rotation": {
+          "w": 0.966,
+          "x": 0,
+          "y": -0.259,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "hero",
+      "characterController": {
+        "movement": {
+          "mode": "topDown"
+        }
+      },
+      "lean": {},
+      "name": {
+        "value": "hero"
+      },
+      "playerInput": {},
+      "readability": {
+        "role": "player"
+      },
+      "respawn": {
+        "belowY": -10,
+        "position": {
+          "x": -0.6,
+          "y": 0.5,
+          "z": 1
+        }
+      },
+      "squash": {},
+      "styleAnchor": {},
+      "toyFigure": {
+        "archetype": "humanoid",
+        "seed": 4,
+        "spec": {
+          "archetype": "humanoid",
+          "bodyRoundness": 0.6,
+          "colors": {
+            "accent": "hero-accent",
+            "body": "hero-primary",
+            "face": "ink",
+            "skin": "cream"
+          },
+          "detail": 2,
+          "face": {
+            "eyes": "oval",
+            "mouth": "smile"
+          },
+          "headScale": 0.62,
+          "height": 1,
+          "legLength": 0.42,
+          "limbThickness": 0.55,
+          "parts": {
+            "hat": "straw-hat",
+            "tool": "flag"
+          }
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -0.6,
+          "y": 0.5,
+          "z": 1
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "hero",
+        "rig": "threeQuarter"
+      }
+    }
+  ],
+  "name": "lookDesert",
+  "settings": {
+    "cameraRig": "threeQuarter",
+    "perspective": "topDown",
+    "style": {
+      "blend": {
+        "diorama": 1
+      },
+      "overrides": {
+        "mood": "warm-afternoon",
+        "post": {
+          "grade": {
+            "temperature": 0.19
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,791 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 5,
+  "id": "level.look-village",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "characterController": 1,
+    "collider": 1,
+    "grassField": 1,
+    "kitGrid": 1,
+    "lean": 1,
+    "mesh": 1,
+    "name": 1,
+    "playerInput": 2,
+    "readability": 1,
+    "recipe": 1,
+    "respawn": 1,
+    "rigidBody": 1,
+    "squash": 1,
+    "styleAnchor": 1,
+    "toyFigure": 1,
+    "transform": 1
+  },
+  "doc": "LT-3 Toy Village (M21 §17.1, look-targets.md): a lawn yard of glazed-roof cottages, a fenced garden, round fence posts, a soft dirt path, Grass Field patches and flowers, with critter villagers, under the Diorama tilt-shift camera and warm-afternoon; marker pcss-view for the PCSS case.",
+  "entities": [
+    {
+      "id": "lawn",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 44,
+            "y": 0.5,
+            "z": 32
+          }
+        }
+      },
+      "mesh": {
+        "color": "felt-grass",
+        "cornerRadius": 0.1,
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 44,
+          "y": 0.5,
+          "z": 32
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.25,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "path-main",
+      "mesh": {
+        "color": "sand-path",
+        "cornerRadius": 0.02,
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 1.8,
+          "y": 0.04,
+          "z": 22
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0.4,
+          "y": 0.01,
+          "z": 0
+        },
+        "rotation": {
+          "w": 0.999,
+          "x": 0,
+          "y": 0.052,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "path-west",
+      "mesh": {
+        "color": "sand-path",
+        "cornerRadius": 0.02,
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 5.2,
+          "y": 0.04,
+          "z": 1.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -3.2,
+          "y": 0.012,
+          "z": -2.6
+        },
+        "rotation": {
+          "w": 0.988,
+          "x": 0,
+          "y": 0.156,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "path-east",
+      "mesh": {
+        "color": "sand-path",
+        "cornerRadius": 0.02,
+        "family": "clay",
+        "shape": "roundedBox",
+        "size": {
+          "x": 5,
+          "y": 0.04,
+          "z": 1.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 3.6,
+          "y": 0.012,
+          "z": -3
+        },
+        "rotation": {
+          "w": 0.993,
+          "x": 0,
+          "y": -0.122,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "cottage-1",
+      "recipe": {
+        "recipe": "house.cottage",
+        "seed": 51
+      },
+      "transform": {
+        "position": {
+          "x": -6.4,
+          "y": 0,
+          "z": -4.6
+        },
+        "rotation": {
+          "w": 0.995,
+          "x": 0,
+          "y": 0.105,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "cottage-1-body",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 3.4,
+            "y": 2.8,
+            "z": 3.4
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -6.4,
+          "y": 1.4,
+          "z": -4.6
+        },
+        "rotation": {
+          "w": 0.995,
+          "x": 0,
+          "y": 0.105,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "cottage-2",
+      "recipe": {
+        "recipe": "house.cottage",
+        "seed": 52
+      },
+      "transform": {
+        "position": {
+          "x": 6.6,
+          "y": 0,
+          "z": -5
+        },
+        "rotation": {
+          "w": 0.988,
+          "x": 0,
+          "y": -0.156,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "cottage-2-body",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 3.4,
+            "y": 2.8,
+            "z": 3.4
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": 6.6,
+          "y": 1.4,
+          "z": -5
+        },
+        "rotation": {
+          "w": 0.988,
+          "x": 0,
+          "y": -0.156,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "cottage-3",
+      "recipe": {
+        "recipe": "house.cottage",
+        "seed": 53
+      },
+      "transform": {
+        "position": {
+          "x": -7.6,
+          "y": 0,
+          "z": 4.2
+        },
+        "rotation": {
+          "w": 0.105,
+          "x": 0,
+          "y": 0.995,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "cottage-3-body",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 3.4,
+            "y": 2.8,
+            "z": 3.4
+          }
+        }
+      },
+      "rigidBody": {
+        "kind": "fixed"
+      },
+      "transform": {
+        "position": {
+          "x": -7.6,
+          "y": 1.4,
+          "z": 4.2
+        },
+        "rotation": {
+          "w": 0.105,
+          "x": 0,
+          "y": 0.995,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "garden-fence",
+      "kitGrid": {
+        "cells": [
+          {
+            "x": 3,
+            "z": 1
+          },
+          {
+            "x": 4,
+            "z": 1
+          },
+          {
+            "x": 5,
+            "z": 1
+          },
+          {
+            "x": 6,
+            "z": 1
+          },
+          {
+            "x": 7,
+            "z": 1
+          },
+          {
+            "x": 8,
+            "z": 1
+          },
+          {
+            "x": 3,
+            "z": 2
+          },
+          {
+            "x": 8,
+            "z": 2
+          },
+          {
+            "x": 3,
+            "z": 3
+          },
+          {
+            "x": 8,
+            "z": 3
+          },
+          {
+            "x": 3,
+            "z": 4
+          },
+          {
+            "x": 8,
+            "z": 4
+          },
+          {
+            "x": 3,
+            "z": 5
+          },
+          {
+            "x": 4,
+            "z": 5
+          },
+          {
+            "x": 5,
+            "z": 5
+          },
+          {
+            "x": 6,
+            "z": 5
+          },
+          {
+            "x": 7,
+            "z": 5
+          },
+          {
+            "x": 8,
+            "z": 5
+          }
+        ],
+        "kit": "kit.picket-fence",
+        "seed": 6
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "garden-grass",
+      "grassField": {
+        "density": {
+          "cellM": 0.25,
+          "data": "AAAAAAAFSXeCZjAAAAAAAAAAAAAAAAIqXJC1vqZzOAkAAAAAAAAAIT9PY4Sy3vr53LCFaFpROQQAEkhkcYSr5v///////9yxi18dAAhMep3D/P//////////zI1WFwAAYK/u/////////////8mEUygAG5P3///////////////bnHVXLkC5/////////////////8mcdkY5oPf////////////////UkFYaAEug5P//////////////nkYBAAAAU63x////////////rkMAAAAAACyR3f/////////wrVYAAAAAAAAIY6O+uKKNhIeLgmEpAAAAAAAAAAAsQDYeCQUVLj84EQAAAAAAAAAAAAAAAAAAAAAFAAAAAAAA"
+        },
+        "height": 0.26,
+        "seed": 3,
+        "size": {
+          "x": 4.6,
+          "y": 3.6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 5.5,
+          "y": 0,
+          "z": 3
+        }
+      }
+    },
+    {
+      "id": "post-1",
+      "recipe": {
+        "recipe": "post.round-fence",
+        "seed": 60
+      },
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": 0,
+          "z": -1
+        }
+      }
+    },
+    {
+      "id": "post-2",
+      "recipe": {
+        "recipe": "post.round-fence",
+        "seed": 61
+      },
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": 0,
+          "z": 0.3
+        }
+      }
+    },
+    {
+      "id": "post-3",
+      "recipe": {
+        "recipe": "post.round-fence",
+        "seed": 60
+      },
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": 0,
+          "z": 1.6
+        }
+      }
+    },
+    {
+      "id": "post-4",
+      "recipe": {
+        "recipe": "post.round-fence",
+        "seed": 61
+      },
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": 0,
+          "z": 2.9
+        }
+      }
+    },
+    {
+      "id": "post-5",
+      "recipe": {
+        "recipe": "post.round-fence",
+        "seed": 60
+      },
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": 0,
+          "z": 4.2
+        }
+      }
+    },
+    {
+      "id": "grass-west",
+      "grassField": {
+        "density": {
+          "cellM": 0.5,
+          "data": "AAAAB0Gitk8AAAAAAETi//v///+tjn4JI43/////////6Y0hAWX/////////3Z97J4L//////////Iw9AAAmqf/////2VQAAAAAAJH5ZBwAAAAAA"
+        },
+        "height": 0.22,
+        "seed": 4,
+        "size": {
+          "x": 6,
+          "y": 3.4
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -6.5,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "grass-north",
+      "grassField": {
+        "density": {
+          "cellM": 0.5,
+          "data": "AAAAO2w6G1WMc0pRPAAAACo+Poz0////////s6l4EgAqaZX//////////////5IANMP0/////////////9loAABQXWDC////////r3OGawAAAAAAMYWWTSJSe0gAAAAA"
+        },
+        "height": 0.2,
+        "seed": 5,
+        "size": {
+          "x": 8,
+          "y": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 1,
+          "y": 0,
+          "z": -7.5
+        }
+      }
+    },
+    {
+      "id": "grass-east",
+      "grassField": {
+        "density": {
+          "cellM": 0.5,
+          "data": "AAAkaoUfAAAQgZW6+eNbAATJ/////9oAVP///////ytE////////eQCs/////94QAGT9/8d3VgAAAAFnWhwAAA=="
+        },
+        "height": 0.2,
+        "seed": 6,
+        "size": {
+          "x": 4,
+          "y": 4
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 9.5,
+          "y": 0,
+          "z": -1
+        }
+      }
+    },
+    {
+      "id": "garden-flowers",
+      "recipe": {
+        "avoid": "none",
+        "recipe": "look.village-garden",
+        "seed": 8,
+        "size": {
+          "x": 26,
+          "y": 16
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "tree-1",
+      "recipe": {
+        "recipe": "tree.round-oak",
+        "seed": 70
+      },
+      "transform": {
+        "position": {
+          "x": -10.5,
+          "y": 0,
+          "z": -6.5
+        }
+      }
+    },
+    {
+      "id": "tree-2",
+      "recipe": {
+        "recipe": "tree.lollipop",
+        "seed": 71
+      },
+      "transform": {
+        "position": {
+          "x": 10.5,
+          "y": 0,
+          "z": -7
+        }
+      }
+    },
+    {
+      "id": "tree-3",
+      "recipe": {
+        "recipe": "tree.round-oak",
+        "seed": 70
+      },
+      "transform": {
+        "position": {
+          "x": 11,
+          "y": 0,
+          "z": 4.6
+        }
+      }
+    },
+    {
+      "id": "tree-4",
+      "recipe": {
+        "recipe": "tree.lollipop",
+        "seed": 71
+      },
+      "transform": {
+        "position": {
+          "x": -11.5,
+          "y": 0,
+          "z": 1.5
+        }
+      }
+    },
+    {
+      "id": "tree-5",
+      "recipe": {
+        "recipe": "tree.round-oak",
+        "seed": 70
+      },
+      "transform": {
+        "position": {
+          "x": 2,
+          "y": 0,
+          "z": -9.5
+        }
+      }
+    },
+    {
+      "id": "critter-1",
+      "name": {
+        "value": "critter-1"
+      },
+      "toyFigure": {
+        "archetype": "critter",
+        "seed": 21
+      },
+      "transform": {
+        "position": {
+          "x": -2.6,
+          "y": 0,
+          "z": 1.6
+        },
+        "rotation": {
+          "w": 0.94,
+          "x": 0,
+          "y": 0.342,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "critter-2",
+      "name": {
+        "value": "critter-2"
+      },
+      "toyFigure": {
+        "archetype": "critter",
+        "seed": 22
+      },
+      "transform": {
+        "position": {
+          "x": 5.2,
+          "y": 0,
+          "z": 3
+        },
+        "rotation": {
+          "w": 0.866,
+          "x": 0,
+          "y": -0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "critter-3",
+      "name": {
+        "value": "critter-3"
+      },
+      "toyFigure": {
+        "archetype": "critter",
+        "seed": 23
+      },
+      "transform": {
+        "position": {
+          "x": -4.2,
+          "y": 0,
+          "z": -1.6
+        },
+        "rotation": {
+          "w": 0.174,
+          "x": 0,
+          "y": 0.985,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "pcss-view",
+      "name": {
+        "value": "pcss-view"
+      },
+      "transform": {
+        "position": {
+          "x": -4.6,
+          "y": 0.5,
+          "z": -2.2
+        }
+      }
+    },
+    {
+      "id": "hero",
+      "characterController": {
+        "movement": {
+          "mode": "topDown"
+        }
+      },
+      "lean": {},
+      "name": {
+        "value": "hero"
+      },
+      "playerInput": {},
+      "readability": {
+        "role": "player"
+      },
+      "respawn": {
+        "belowY": -10,
+        "position": {
+          "x": 0.4,
+          "y": 0.5,
+          "z": 0.4
+        }
+      },
+      "squash": {},
+      "styleAnchor": {},
+      "toyFigure": {
+        "archetype": "humanoid",
+        "seed": 3,
+        "spec": {
+          "archetype": "humanoid",
+          "bodyRoundness": 0.6,
+          "colors": {
+            "accent": "hero-accent",
+            "body": "hero-primary",
+            "face": "ink",
+            "skin": "cream"
+          },
+          "detail": 2,
+          "face": {
+            "eyes": "oval",
+            "mouth": "smile"
+          },
+          "headScale": 0.62,
+          "height": 1,
+          "legLength": 0.42,
+          "limbThickness": 0.55,
+          "parts": {
+            "backpack": "basket",
+            "hat": "straw-hat"
+          }
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0.4,
+          "y": 0.5,
+          "z": 0.4
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "hero",
+        "rig": "threeQuarter"
+      }
+    }
+  ],
+  "name": "lookVillage",
+  "settings": {
+    "cameraRig": "threeQuarter",
+    "perspective": "topDown",
+    "style": {
+      "blend": {
+        "diorama": 1
+      },
+      "overrides": {
+        "mood": "warm-afternoon"
+      }
+    }
+  }
+}
