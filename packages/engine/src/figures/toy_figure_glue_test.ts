@@ -79,6 +79,35 @@ Deno.test("a detail change regenerates the figure; the newest request wins", asy
   }
 });
 
+Deno.test("the Toy Figure code loads lazily without changing the schedule (M21 §2.3)", async () => {
+  const game = await startedGame();
+  try {
+    const world = game.world;
+    const names = () => world.registry.systems().map((system) => system.name);
+    const before = names();
+    const at = (name: string) => before.indexOf(name);
+    for (
+      const name of ["engine.toyFigures", "engine.toyFigureMotion", "animation.faceExpression"]
+    ) {
+      assert(at(name) >= 0, `${name} is registered before any toyFigure exists`);
+    }
+    assert(at("engine.toyFigureMotion") < at("animation.animator"));
+    assert(at("animation.animator") < at("animation.faceExpression"));
+    const graphs = world.resource("animationGraphs");
+    const figure = world.spawn({ transform: {}, toyFigure: { seed: 4 } });
+    game.step(1);
+    assertEquals(graphs.status("anim.toy-figure"), "loading", "reserved, not failed");
+    assertEquals(graphs.error("anim.toy-figure"), undefined);
+    await toyFigureModelsOf(world).whenIdle();
+    game.step(1);
+    assertEquals(graphs.status("anim.toy-figure"), "ready");
+    assertEquals(names(), before, "the schedule is the one resolved at start");
+    assertExists(figure.toyFigureFace);
+  } finally {
+    game.stop();
+  }
+});
+
 Deno.test("characterState feeds speed, grounded and verticalSpeed of the built-in graph", async () => {
   const game = await startedGame();
   try {
@@ -87,6 +116,9 @@ Deno.test("characterState feeds speed, grounded and verticalSpeed of the built-i
       toyFigure: { seed: 2 },
       characterState: { velocity: { x: 3, y: 1.5, z: 4 }, grounded: false },
     });
+    // The graph registers with the lazy glue on the first request (M21 §2.3).
+    game.step(1);
+    await toyFigureModelsOf(game.world).whenIdle();
     game.step(2);
     const params = figure.animatorPose!.params;
     assertEquals(params.speed, 5);

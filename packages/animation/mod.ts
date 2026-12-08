@@ -74,6 +74,7 @@ export {
   FACE_HOLD_S,
   FACE_TALK_HZ,
   faceExpressionSystem,
+  loadFaceExpressionSystem,
   TOY_FIGURE_FACE_EXPRESSIONS,
   ToyFigureFace,
   type ToyFigureFaceExpression,
@@ -84,7 +85,7 @@ export {
   type ToyFigureMeshMeta,
   toyFigureMeshMeta,
 } from "./src/figures/toy_figure_graph_document.ts";
-export { registerBuiltInAnimation } from "./src/animator/graph_library.ts";
+export { registerBuiltInAnimation, reserveBuiltInAnimation } from "./src/animator/graph_library.ts";
 /** The animation error catalog (TAE5xxx), for sibling engine packages and tools. */
 export { animationErrors } from "./src/animation_errors.ts";
 export { animationInfo } from "./src/package_info.ts";

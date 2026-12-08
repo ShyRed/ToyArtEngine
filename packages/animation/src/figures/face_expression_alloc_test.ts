@@ -11,6 +11,7 @@ import { assertNoAllocation, canMeasureAllocation } from "@toyart/core/testing";
 import { setAnimatorParam } from "../animator/animator_api.ts";
 import { animatorSimulation } from "../animator/animator_test_support.ts";
 import { registerBuiltInAnimation } from "../animator/graph_library.ts";
+import { loadFaceExpressionSystem } from "./face_expression.ts";
 import { TOY_FIGURE_GRAPH_ID } from "./toy_figure_graph.ts";
 import { TOY_FIGURE_GRAPH, toyFigureMeshMeta } from "./toy_figure_graph_document.ts";
 import { TOY_FIGURE_MESH_ID } from "./toy_figure_rig.ts";
@@ -19,6 +20,7 @@ Deno.test({
   name: "animation.faceExpression with 20 Toy Figures (blink, talk) does not allocate",
   ignore: !canMeasureAllocation,
   async fn() {
+    await loadFaceExpressionSystem();
     const { sim } = animatorSimulation({ graphs: [], style: "storybook" });
     registerBuiltInAnimation(sim.world, [TOY_FIGURE_GRAPH], {
       [TOY_FIGURE_MESH_ID]: toyFigureMeshMeta(),
