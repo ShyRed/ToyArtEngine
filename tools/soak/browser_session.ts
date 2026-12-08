@@ -2,14 +2,16 @@
  * The browser session of a soak (`--browser desktop|mobile`, M18 contract §16.3): one headless
  * Chromium page (`--enable-precise-memory-info`, SwiftShader WebGL2) opens the sandbox Open World
  * through the server as a tab-scoped guest, joins the bots' Room and walks its Player Character
- * in a loop with the keyboard. Every 10 s it reads `performance.memory.usedJSHeapSize`; console
- * errors are collected. Mobile: 390 × 844, touch, device scale 3, a 4× CPU throttle, `low`.
+ * in a loop with the keyboard. Every 10 s it reads `performance.memory.usedJSHeapSize`;
+ * {@link BrowserSession.collect} reads it right after a full collection (CDP
+ * `HeapProfiler.collectGarbage`), the live heap the growth check compares; console errors are
+ * collected. Mobile: 390 × 844, touch, device scale 3, a 4× CPU throttle, `low`.
  *
  * @module
  */
 
 import { type Browser, chromium, type Page } from "playwright";
-import type { BrowserHeapSample, BrowserSessionResult } from "./soak_report.ts";
+import type { BrowserHeapSample, BrowserSessionResult, LiveHeap } from "./soak_report.ts";
 
 /** Chromium flags: deterministic WebGL2 on SwiftShader plus precise heap sizes. */
 export const SOAK_BROWSER_FLAGS: readonly string[] = [
@@ -38,6 +40,8 @@ export interface BrowserSessionOptions {
 
 /** A running browser session. */
 export interface BrowserSession {
+  /** Measures the live JS heap now (a full collection first) and keeps it for the result. */
+  collect(): Promise<LiveHeap>;
   /** Stops walking and sampling, closes the browser and returns what it measured. */
   stop(): Promise<BrowserSessionResult>;
 }
@@ -55,6 +59,7 @@ export async function startBrowserSession(options: BrowserSessionOptions): Promi
   const browser = await chromium.launch({ args: [...SOAK_BROWSER_FLAGS] });
   try {
     const page = await openPage(browser, options);
+    const cdp = await page.context().newCDPSession(page);
     const consoleErrors: string[] = [];
     page.on("console", (message) => {
       if (message.type() === "error") consoleErrors.push(message.text());
@@ -74,17 +79,27 @@ export async function startBrowserSession(options: BrowserSessionOptions): Promi
       { timeout: 180_000 },
     );
     const samples: BrowserHeapSample[] = [];
-    const sample = async () => {
-      const used = await page.evaluate(() =>
+    const liveHeap: LiveHeap[] = [];
+    const usedHeap = () =>
+      page.evaluate(() =>
         (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory
           ?.usedJSHeapSize ?? -1
       ).catch(() => -1);
+    const sample = async () => {
+      const used = await usedHeap();
       if (used >= 0) samples.push({ atS: options.elapsedS(), usedJSHeapSize: used });
     };
     await sample();
     const timer = setInterval(() => void sample(), options.intervalMs ?? 10_000);
     const walking = walkInLoop(page);
     return {
+      async collect() {
+        await cdp.send("HeapProfiler.collectGarbage");
+        const live = { atS: options.elapsedS(), bytes: await usedHeap() };
+        if (live.bytes < 0) throw new Error("the page reported no heap size");
+        liveHeap.push(live);
+        return live;
+      },
       async stop() {
         clearInterval(timer);
         walking.stop();
@@ -97,6 +112,7 @@ export async function startBrowserSession(options: BrowserSessionOptions): Promi
             ? options.budgets.mobileHeapMb
             : options.budgets.desktopHeapMb,
           samples,
+          liveHeap,
           consoleErrors: consoleErrors.filter((text) => !/Failed to load resource/.test(text)),
         };
       },

@@ -9,6 +9,7 @@ namespace ToyArtEngine.Server.Admin;
 /// </summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(AdminStatusDto))]
+[JsonSerializable(typeof(AdminProcessDto))]
 [JsonSerializable(typeof(AdminRoomListDto))]
 [JsonSerializable(typeof(AdminRoomDetailDto))]
 [JsonSerializable(typeof(AdminKickRequest))]

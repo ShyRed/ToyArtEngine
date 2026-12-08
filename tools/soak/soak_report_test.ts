@@ -3,8 +3,9 @@ import {
   DESYNC_TOLERANCE_M,
   evaluateSoak,
   formatSoakSummary,
-  growthOf,
   KB,
+  liveGrowthOf,
+  liveReferenceAtS,
   MB,
   soakFailure,
   type SoakLimits,
@@ -58,6 +59,7 @@ function run(overrides: Partial<SoakRunData> = {}): SoakRunData {
     durationS: 120,
     warmupS: 60,
     samples: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120].map((atS) => sample(atS)),
+    serverLiveHeap: [{ atS: 30, bytes: 30 * MB }, { atS: 120, bytes: 32 * MB }],
     samplerErrors: [],
     desync: [{ atS: 70, observer: 0, observed: 1, distanceM: 0.02 }],
     connections: { unexpectedDisconnects: 0, resumes: 0, refusedJoins: 0, corrections: 0 },
@@ -135,23 +137,21 @@ Deno.test("a run shorter than the warm-up fails the window checks with the reaso
   assertStringIncludes(check(short, "Downstream").detail, "fewer than 2 samples");
 });
 
-Deno.test("server memory may grow 10 % plus 16 MB from the value at a quarter of the run", () => {
-  // 25 % of 120 s is 30 s: the reference is 40 MB, the limit 40 × 1.1 + 16 = 60 MB.
-  const fine = run().samples.map((s) => s.atS === 120 ? sample(120, { heapMb: 60 }) : s);
-  assert(check(run({ samples: fine }), "Server memory").passed);
-  const leak = run().samples.map((s) => s.atS === 120 ? sample(120, { heapMb: 61 }) : s);
-  const failed = check(run({ samples: leak }), "Server memory");
-  assertEquals(failed.passed, false);
-  assertStringIncludes(failed.detail, "61.0 MB (limit 60.0 MB)");
-  assertEquals(growthOf([], 100, LIMITS), null);
-  assertEquals(
-    growthOf(
-      [{ atS: 0, bytes: MB }, { atS: 30, bytes: 2 * MB }, { atS: 100, bytes: 3 * MB }],
-      100,
-      LIMITS,
-    )?.reference,
-    2 * MB,
-  );
+Deno.test("the server's live heap may grow 10 % plus 16 MB from a quarter of the run", () => {
+  // The live heap at 25 % is 40 MB: the limit is 40 × 1.1 + 16 = 60 MB.
+  const live = (endMb: number) => [{ atS: 30, bytes: 40 * MB }, { atS: 120, bytes: endMb * MB }];
+  assert(check(run({ serverLiveHeap: live(60) }), "Server memory").passed);
+  const leak = check(run({ serverLiveHeap: live(61) }), "Server memory");
+  assertEquals(leak.passed, false);
+  assertStringIncludes(leak.detail, "61.0 MB (limit 60.0 MB)");
+  // Heaps read after whatever collection ran last (the samples) do not count: only live heaps.
+  const garbage = run().samples.map((s) => sample(s.atS, { heapMb: 30 + s.atS }));
+  assert(check(run({ samples: garbage }), "Server memory").passed);
+  const unmeasured = check(run({ serverLiveHeap: [{ atS: 30, bytes: MB }] }), "Server memory");
+  assertEquals(unmeasured.passed, false);
+  assertStringIncludes(unmeasured.detail, "not measured");
+  assertEquals(liveGrowthOf([], LIMITS), null);
+  assertEquals(liveReferenceAtS(120), 30);
 });
 
 Deno.test("desync fails over 0.1 m and when no pair ever saw each other", () => {
@@ -189,6 +189,7 @@ Deno.test("the browser session checks heap, growth and console errors", () => {
       device: "mobile",
       heapBudgetMb: 256,
       samples: [{ atS: 30, usedJSHeapSize: 100 * MB }, { atS: 120, usedJSHeapSize: 120 * MB }],
+      liveHeap: [{ atS: 30, bytes: 60 * MB }, { atS: 120, bytes: 70 * MB }],
       consoleErrors: [],
     },
   });
@@ -205,6 +206,7 @@ Deno.test("the browser session checks heap, growth and console errors", () => {
         device: "mobile",
         heapBudgetMb: 256,
         samples: [{ atS: 30, usedJSHeapSize: 100 * MB }, { atS: 120, usedJSHeapSize: 300 * MB }],
+        liveHeap: [{ atS: 30, bytes: 60 * MB }, { atS: 120, bytes: 90 * MB }],
         consoleErrors: ["boom"],
       },
     }),

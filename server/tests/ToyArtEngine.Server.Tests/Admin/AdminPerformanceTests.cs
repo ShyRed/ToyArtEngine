@@ -25,6 +25,26 @@ public sealed class AdminPerformanceTests
     }
 
     [Fact]
+    public async Task AFullCollectionAnswersTheLiveHeapAndIsAudited()
+    {
+        await using var app = await StartAsync();
+        using var admin = WithKey(app);
+        using var before = await GetAsync(admin, "/api/admin/status");
+        var collectionsBefore = (await JsonAsync(before)).GetProperty("process").GetProperty("gcCollections").GetInt64();
+
+        using var response = await PostAsync(admin, "/api/admin/gc");
+        var process = await JsonAsync(response);
+
+        Assert.True(response.IsSuccessStatusCode);
+        Assert.True(process.GetProperty("gcHeapBytes").GetInt64() > 0);
+        Assert.True(process.GetProperty("gcCollections").GetInt64() >= collectionsBefore + 2, "two full collections ran");
+        using var audit = await GetAsync(admin, "/api/admin/audit");
+        Assert.Contains(
+            (await JsonAsync(audit)).GetProperty("entries").EnumerateArray(),
+            entry => entry.GetProperty("action").GetString() == "server.gc");
+    }
+
+    [Fact]
     public async Task TheRoomDetailShowsItsTickAndEveryTickPhase()
     {
         await using var app = await StartAsync();

@@ -34,12 +34,18 @@ const STATUS = {
 };
 
 Deno.test("the Admin API client sends the key and parses status, rooms and the Room detail", async () => {
-  const seen: { url: string; key: string | null }[] = [];
+  const seen: { url: string; key: string | null; method: string }[] = [];
   const fetchImpl: typeof fetch = (input, init) => {
     const url = String(input);
-    seen.push({ url, key: new Headers(init?.headers).get(ADMIN_KEY_HEADER) });
+    seen.push({
+      url,
+      key: new Headers(init?.headers).get(ADMIN_KEY_HEADER),
+      method: init?.method ?? "GET",
+    });
     const body = url.endsWith("/api/admin/status")
       ? STATUS
+      : url.endsWith("/api/admin/gc")
+      ? { ...STATUS.process, gcHeapBytes: 20_000_000 }
       : url.endsWith("/api/admin/rooms")
       ? { rooms: [{ roomId: "rabc", kind: "openWorld", level: "level.open-world", players: 2 }] }
       : roomDetail();
@@ -58,8 +64,19 @@ Deno.test("the Admin API client sends the key and parses status, rooms and the R
   assertEquals(room.players, 2);
   assertEquals(room.tick, STATS);
   assertEquals(room.tickProfile?.snapshots.maxMs, 2);
-  assertEquals(seen.map((entry) => entry.key), ["secret-key", "secret-key", "secret-key"]);
+  assertEquals((await api.collect()).gcHeapBytes, 20_000_000);
+  assertEquals(seen.map((entry) => entry.key), [
+    "secret-key",
+    "secret-key",
+    "secret-key",
+    "secret-key",
+  ]);
   assertEquals(seen[2].url, "http://127.0.0.1:5080/api/admin/rooms/rabc");
+  assertEquals(seen[3], {
+    url: "http://127.0.0.1:5080/api/admin/gc",
+    key: "secret-key",
+    method: "POST",
+  });
 });
 
 Deno.test("a refused Admin API request rejects with its status", async () => {
@@ -99,6 +116,7 @@ Deno.test("an unanswered Room has no tick and no profile", () => {
 Deno.test("a sample holds the Room's tick, the process memory and every bot's bytes", async () => {
   const api: SoakAdminApi = {
     status: () => Promise.resolve(STATUS.process),
+    collect: () => Promise.resolve(STATUS.process),
     rooms: () => Promise.resolve([]),
     room: (roomId) => Promise.resolve(parseRoomDetail(roomDetail({ roomId }))),
   };
@@ -132,6 +150,7 @@ Deno.test("timed sampling records failures instead of throwing and stops cleanly
   let calls = 0;
   const api: SoakAdminApi = {
     status: () => Promise.resolve(STATUS.process),
+    collect: () => Promise.resolve(STATUS.process),
     rooms: () => Promise.resolve([]),
     room: () => {
       calls++;

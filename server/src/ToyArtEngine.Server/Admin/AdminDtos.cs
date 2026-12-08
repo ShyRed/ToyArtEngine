@@ -39,6 +39,19 @@ internal sealed record AdminProcessDto(long WorkingSetBytes, long GcHeapBytes, l
     /// <returns>Its memory now.</returns>
     public static AdminProcessDto Current() =>
         new(System.Environment.WorkingSet, GC.GetGCMemoryInfo().HeapSizeBytes, GC.CollectionCount(0));
+
+    /// <summary>
+    /// The current process after a full, blocking, compacting collection (finalizers run, then a
+    /// second collection frees what they released), so <c>GcHeapBytes</c> is the live heap.
+    /// </summary>
+    /// <returns>Its memory after the collection.</returns>
+    public static AdminProcessDto AfterFullCollection()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        return Current();
+    }
 }
 
 /// <summary>Mean, p95 and max of a duration over a Room's last Ticks, in ms (M18 contract §5.4).</summary>

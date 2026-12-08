@@ -7,10 +7,15 @@
  * | ------------ | ----------------------------------------------------------------------------- |
  * | Server tick  | every sample after the warm-up has `tick.p95Ms` ≤ `limits.server.tickMs`      |
  * | Downstream   | mean over bots of received bytes ÷ seconds after the warm-up ≤ 16 KB/s        |
- * | Server memory| `gcHeapBytes` at the end ≤ the value at 25 % of the run × 1.10 + 16 MB        |
+ * | Server memory| live heap at the end ≤ the live heap at 25 % of the run × 1.10 + 16 MB       |
  * | Desync       | every compared pair within 0.1 m                                              |
  * | Connections  | no unexpected disconnect and no refused join                                  |
- * | Browser      | heap max ≤ the device budget, no growth (as memory), no console error         |
+ * | Browser      | heap max ≤ the device budget, live heap growth as memory, no console error    |
+ *
+ * A live heap is measured right after a full collection (`POST /api/admin/gc` on the server,
+ * CDP `HeapProfiler.collectGarbage` in the browser), so garbage that no full collection reclaimed
+ * yet, which dominates a heap read after whatever collection ran last in a 2-minute run, does not
+ * count as growth.
  *
  * @module
  */
@@ -64,12 +69,21 @@ export interface BrowserHeapSample {
   readonly usedJSHeapSize: number;
 }
 
+/** A heap measured right after a full collection (the live heap). */
+export interface LiveHeap {
+  /** Seconds since the soak started. */
+  readonly atS: number;
+  readonly bytes: number;
+}
+
 /** What the browser session measured (§16.3, `--browser`). */
 export interface BrowserSessionResult {
   readonly device: "desktop" | "mobile";
   /** The device class's heap budget, MB (`limits.memory.desktopHeapMb` / `mobileHeapMb`). */
   readonly heapBudgetMb: number;
   readonly samples: readonly BrowserHeapSample[];
+  /** The live JS heap at 25 % of the run and at the end, oldest first. */
+  readonly liveHeap: readonly LiveHeap[];
   readonly consoleErrors: readonly string[];
 }
 
@@ -91,6 +105,8 @@ export interface SoakRunData {
   readonly durationS: number;
   readonly warmupS: number;
   readonly samples: readonly SoakSample[];
+  /** The server's live heap at 25 % of the run and at the end, oldest first. */
+  readonly serverLiveHeap: readonly LiveHeap[];
   readonly samplerErrors: readonly string[];
   readonly desync: readonly DesyncObservation[];
   readonly connections: ConnectionCounts;
@@ -125,7 +141,7 @@ export function evaluateSoak(data: SoakRunData, limits: SoakLimits): SoakReport 
     memoryCheck(data, limits),
     desyncCheck(data, limits),
     connectionsCheck(data),
-    ...(data.browser === null ? [] : browserChecks(data, data.browser, limits)),
+    ...(data.browser === null ? [] : browserChecks(data.browser, limits)),
   ];
   return {
     type: "soakReport",
@@ -225,21 +241,24 @@ function downstreamCheck(data: SoakRunData, limits: SoakLimits): SoakCheck {
 }
 
 function memoryCheck(data: SoakRunData, limits: SoakLimits): SoakCheck {
-  const limitText = `end ≤ 25 % × ${1 + limits.heapGrowthRatio} + ${limits.heapGrowthSlackMb} MB`;
-  const growth = growthOf(
-    data.samples.map((sample) => ({ atS: sample.atS, bytes: sample.process.gcHeapBytes })),
-    data.durationS,
-    limits,
-  );
+  const limitText = `live end ≤ live 25 % × ${
+    1 + limits.heapGrowthRatio
+  } + ${limits.heapGrowthSlackMb} MB`;
+  const growth = liveGrowthOf(data.serverLiveHeap, limits);
   if (growth === null) {
-    return failed("Server memory", "no samples", limitText, "no server memory was sampled");
+    return failed(
+      "Server memory",
+      "no live heap",
+      limitText,
+      "the live heap was not measured at 25 % of the run and at the end",
+    );
   }
-  const value = `${mb(growth.reference)} → ${mb(growth.end)} MB GC heap`;
+  const value = `${mb(growth.reference)} → ${mb(growth.end)} MB live heap`;
   return growth.end <= growth.limit ? passed("Server memory", value, limitText) : failed(
     "Server memory",
     value,
     limitText,
-    `the GC heap grew to ${mb(growth.end)} MB (limit ${mb(growth.limit)} MB)`,
+    `the live heap grew to ${mb(growth.end)} MB (limit ${mb(growth.limit)} MB)`,
   );
 }
 
@@ -275,7 +294,6 @@ function connectionsCheck(data: SoakRunData): SoakCheck {
 }
 
 function browserChecks(
-  data: SoakRunData,
   browser: BrowserSessionResult,
   limits: SoakLimits,
 ): SoakCheck[] {
@@ -283,11 +301,7 @@ function browserChecks(
   const heaps = browser.samples.map((sample) => sample.usedJSHeapSize);
   const budget = browser.heapBudgetMb * MB;
   const max = heaps.length === 0 ? 0 : Math.max(...heaps);
-  const growth = growthOf(
-    browser.samples.map((sample) => ({ atS: sample.atS, bytes: sample.usedJSHeapSize })),
-    data.durationS,
-    limits,
-  );
+  const growth = liveGrowthOf(browser.liveHeap, limits);
   const checks: SoakCheck[] = [];
   checks.push(
     heaps.length === 0
@@ -306,13 +320,25 @@ function browserChecks(
         `the JS heap reached ${mb(max)} MB`,
       ),
   );
-  if (growth !== null) {
-    const value = `${mb(growth.reference)} → ${mb(growth.end)} MB`;
+  if (growth === null) {
+    checks.push(
+      failed(
+        `${name} heap growth`,
+        "no live heap",
+        `live end ≤ live 25 % × ${1 + limits.heapGrowthRatio} + ${limits.heapGrowthSlackMb} MB`,
+        "the live JS heap was not measured at 25 % of the run and at the end",
+      ),
+    );
+  } else {
+    const value = `${mb(growth.reference)} → ${mb(growth.end)} MB live`;
     const limit = `≤ ${mb(growth.limit)} MB`;
     checks.push(
-      growth.end <= growth.limit
-        ? passed(`${name} heap growth`, value, limit)
-        : failed(`${name} heap growth`, value, limit, `the JS heap grew to ${mb(growth.end)} MB`),
+      growth.end <= growth.limit ? passed(`${name} heap growth`, value, limit) : failed(
+        `${name} heap growth`,
+        value,
+        limit,
+        `the live JS heap grew to ${mb(growth.end)} MB`,
+      ),
     );
   }
   const errors = browser.consoleErrors.length;
@@ -325,23 +351,23 @@ function browserChecks(
 }
 
 /**
- * The memory growth rule of §16.3: the value at the end against the sample nearest 25 % of the run
- * × (1 + ratio) + slack. Null without samples.
+ * The memory growth rule of §16.3 on live heaps: the last one (the end) against the first (25 % of
+ * the run) × (1 + ratio) + slack. Null with fewer than two measurements.
  */
-export function growthOf(
-  samples: readonly { readonly atS: number; readonly bytes: number }[],
-  durationS: number,
+export function liveGrowthOf(
+  live: readonly LiveHeap[],
   limits: Pick<SoakLimits, "heapGrowthRatio" | "heapGrowthSlackMb">,
 ): { reference: number; end: number; limit: number } | null {
-  if (samples.length === 0) return null;
-  const quarter = durationS * 0.25;
-  let reference = samples[0];
-  for (const sample of samples) {
-    if (Math.abs(sample.atS - quarter) < Math.abs(reference.atS - quarter)) reference = sample;
-  }
-  const end = samples[samples.length - 1].bytes;
-  const limit = reference.bytes * (1 + limits.heapGrowthRatio) + limits.heapGrowthSlackMb * MB;
-  return { reference: reference.bytes, end, limit };
+  if (live.length < 2) return null;
+  const reference = live[0].bytes;
+  const end = live[live.length - 1].bytes;
+  const limit = reference * (1 + limits.heapGrowthRatio) + limits.heapGrowthSlackMb * MB;
+  return { reference, end, limit };
+}
+
+/** When the reference live heap is measured: a quarter of the run, s (§16.3). */
+export function liveReferenceAtS(durationS: number): number {
+  return durationS * 0.25;
 }
 
 function noSampleAfterWarmup(data: SoakRunData, needed = 1): string {

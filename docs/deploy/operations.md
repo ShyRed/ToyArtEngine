@@ -97,6 +97,7 @@ running; the admin API is then unreachable.
 | `GET /api/admin/projects/{projectId}/export`                        | Downloads a Project Archive                                                     |
 | `POST /api/admin/projects/{projectId}/import?mode=`                 | Imports a Project Archive                                                       |
 | `GET /api/admin/audit`                                              | The Audit Log, newest first                                                     |
+| `POST /api/admin/gc`                                                | Runs a full garbage collection and answers the live heap (used by the soak)     |
 | `PUT /api/admin/accounts/{accountId}/roles`                         | Sets an Account's roles (M06)                                                   |
 | `PUT`, `DELETE /api/admin/projects/{projectId}/members/{accountId}` | Project membership (M06)                                                        |
 
@@ -295,6 +296,7 @@ at start and once a day). Each entry has the time, the actor (an Account's usern
 | `room.kick`               | A Player was kicked                                      |
 | `broadcast`               | A Server Notice was sent                                 |
 | `backup.create`           | A Backup was taken (`system` for the scheduler)          |
+| `server.gc`               | A full garbage collection was run through the admin API  |
 
 Refused and failed requests (4xx) and conflicting saves write no entry. Reading routes (`status`,
 `metrics`, `rooms`, `backups` lists, `audit`) are not recorded.

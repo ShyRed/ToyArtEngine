@@ -17,7 +17,7 @@ Every limit lives in one file, `tools/perf/budgets.json` (read by `readBudgets` 
   - Load: `core` ≤ 1.5 MB gzip; first playable Frame ≤ 5 s at 20 Mbit/s.
   - Server: tick ≤ 10 ms at 64 Players, ≤ 16 KB/s downstream per client, a Critical Chunk
     ≤ 20 ms.
-  - Soak: heap growth ≤ 10 % plus 16 MB slack.
+  - Soak: live heap growth ≤ 10 % plus 16 MB slack.
 - `bundles`: gzip bytes per app (`sandbox`, `demo`) and group (`eager`, `core`, `total`) from the
   last accepted build.
 - `benchmarks`: the Calibrated Ratio per bench id from the last accepted CI run.
@@ -121,6 +121,12 @@ literal substring; a filter that matches nothing fails.
 protocol-level bots on one Open World with simulated latency and jitter, samples the server
 through the Admin API and checks tick time, downstream per client, memory growth, desync and
 disconnects (**TAE9720** on a failed check, **TAE9721** on a failed setup).
+
+Memory growth compares live heaps, measured after a full garbage collection at 25 % of the run
+and at its end: the server's through `POST /api/admin/gc`, the browser's through CDP
+`HeapProfiler.collectGarbage`. A sampled heap still holds garbage that no collection has freed
+yet, so in a short run it grows without any leak. The end may exceed the 25 % value by 10 % plus
+16 MB; the absolute budgets (tick, downstream, the browser heap maximum) apply to every sample.
 
 - PR CI: job `soak-smoke` (64 bots, 2 minutes) and the `memory-desktop` and `memory-mobile` e2e
   shards (one 2-minute browser session each).

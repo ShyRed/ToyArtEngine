@@ -42,6 +42,8 @@ export interface AdminRoomSummary {
 /** The Admin API calls of a soak. */
 export interface SoakAdminApi {
   status(): Promise<ProcessMemory>;
+  /** `POST /api/admin/gc`: a full collection, then the process memory (the live heap). */
+  collect(): Promise<ProcessMemory>;
   rooms(): Promise<readonly AdminRoomSummary[]>;
   room(roomId: string): Promise<AdminRoomDetail>;
 }
@@ -58,16 +60,19 @@ export function createSoakAdminApi(
   adminKey: string,
   fetchImpl: typeof fetch = (input, init) => globalThis.fetch(input, init),
 ): SoakAdminApi {
-  const get = async (path: string): Promise<unknown> => {
+  const call = async (method: "GET" | "POST", path: string): Promise<unknown> => {
     const response = await fetchImpl(new URL(path, origin), {
+      method,
       headers: { [ADMIN_KEY_HEADER]: adminKey, accept: "application/json" },
     });
     const text = await response.text();
-    if (!response.ok) throw new Error(`GET ${path} answered ${response.status}: ${text}`);
+    if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}: ${text}`);
     return JSON.parse(text);
   };
+  const get = (path: string) => call("GET", path);
   return {
     status: async () => parseProcessMemory(await get("/api/admin/status")),
+    collect: async () => parseProcessFields(await call("POST", "/api/admin/gc"), "gc"),
     rooms: async () => parseRoomList(await get("/api/admin/rooms")),
     room: async (roomId) =>
       parseRoomDetail(await get(`/api/admin/rooms/${encodeURIComponent(roomId)}`)),
@@ -77,11 +82,16 @@ export function createSoakAdminApi(
 /** `status.process` of `GET /api/admin/status`; throws naming the missing field. */
 export function parseProcessMemory(body: unknown): ProcessMemory {
   const process = field(objectOf(body, "status"), "process", "status");
-  const value = objectOf(process, "status.process");
+  return parseProcessFields(process, "status.process");
+}
+
+/** The process memory fields of `body` (named `where` in errors). */
+function parseProcessFields(body: unknown, where: string): ProcessMemory {
+  const value = objectOf(body, where);
   return {
-    workingSetBytes: numberField(value, "workingSetBytes", "status.process"),
-    gcHeapBytes: numberField(value, "gcHeapBytes", "status.process"),
-    gcCollections: numberField(value, "gcCollections", "status.process"),
+    workingSetBytes: numberField(value, "workingSetBytes", where),
+    gcHeapBytes: numberField(value, "gcHeapBytes", where),
+    gcCollections: numberField(value, "gcCollections", where),
   };
 }
 

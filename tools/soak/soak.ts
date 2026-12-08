@@ -25,6 +25,8 @@ import {
   type DesyncObservation,
   evaluateSoak,
   formatSoakSummary,
+  type LiveHeap,
+  liveReferenceAtS,
   soakFailure,
   type SoakLimits,
   type SoakReport,
@@ -160,6 +162,24 @@ export async function runSoak(options: SoakOptions): Promise<number> {
         desync.push(...compareBotPairs(bots, options.seed, round++, elapsedS()));
       }
     }, SAMPLE_INTERVAL_MS);
+    // §16.3: live heaps (each after a full collection) at a quarter of the run and at the end.
+    const serverLiveHeap: LiveHeap[] = [];
+    const measureLiveHeaps = async () => {
+      const atS = elapsedS();
+      try {
+        const process = await api.collect();
+        serverLiveHeap.push({ atS, bytes: process.gcHeapBytes });
+      } catch (error) {
+        console.warn(`The server live heap was not measured: ${describe(error)}`);
+      }
+      await browser?.collect().catch((error) =>
+        console.warn(`The browser live heap was not measured: ${describe(error)}`)
+      );
+    };
+    let referenceMeasured: Promise<void> = Promise.resolve();
+    const referenceTimer = setTimeout(() => {
+      referenceMeasured = measureLiveHeaps();
+    }, liveReferenceAtS(durationS) * 1000);
     const progress = setInterval(() => {
       const last = sampler.samples.at(-1);
       console.log(
@@ -172,10 +192,13 @@ export async function runSoak(options: SoakOptions): Promise<number> {
     await new Promise((resolve) => setTimeout(resolve, durationS * 1000));
     clearInterval(desyncTimer);
     clearInterval(progress);
+    clearTimeout(referenceTimer);
+    await referenceMeasured;
     await sampler.stop();
     await sampler.sample().catch((error) =>
       console.warn(`The last sample failed: ${describe(error)}`)
     );
+    await measureLiveHeaps();
     const browserResult = browser === null ? null : await browser.stop();
     browser = null;
 
@@ -195,6 +218,7 @@ export async function runSoak(options: SoakOptions): Promise<number> {
       durationS: elapsedS(),
       warmupS,
       samples: sampler.samples,
+      serverLiveHeap,
       samplerErrors: sampler.errors,
       desync,
       connections: {
