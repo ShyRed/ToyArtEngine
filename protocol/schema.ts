@@ -347,7 +347,7 @@ export const KitPieceEdit = struct("KitPieceEdit", "One Kit Piece cell edit in a
   y: t.int32({ min: -4096, max: 4095 }),
   z: t.int32({ min: -4096, max: 4095 }),
   /** "auto" or a Kit Piece kind. */
-  piece: t.string(16),
+  piece: t.string(24),
   rotation: t.int32({ min: 0, max: 3 }),
   remove: "bool",
 });

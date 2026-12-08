@@ -276,6 +276,9 @@ Components follow the M18 note: PascalCase constants over camelCase registered n
   `neutralMeshDetail`, `GENERATION_CACHE_MAX_BYTES`, the cache option and stats types,
   `TOY_FIGURE_ARCHETYPES`, `FigurePartSlot` and `FigureBone`; `@toyart/render` exports
   `RenderGrass`, `RenderImpostors`, `ENVIRONMENT_CHANGE_DELTA_E` and the grass bend constants.
+- Implementation note (N): `@toyart/render` also exports the density grid helpers the editor
+  shares (§12.4): `decodeGrassDensity`, `encodeGrassDensity`, `paintDensity`, `densityCoverage`,
+  `grassGridSize` and the types `GrassDensityDecode`, `GrassDensityGrid`, `GrassDensitySource`.
 
 ### 2.3 Bundle
 
@@ -1006,6 +1009,17 @@ unless the Entity already has one.
   packed as `GRASS_BENDER_STRIDE` = 5 floats (x, y, z, radius, strength), the layout of the
   uniform array, and writes the tip offset in metres per metre of blade height, capped at
   `GRASS_MAX_BEND` = 0.7.
+- Implementation note (N): the blades and cards are lit node materials (they take the scene's
+  lights and shadows like the ground). A field's heights are a 33 × 33 float (R32F) texture read
+  with four `textureLoad`s and a bilinear blend, since R16 float is not filterable everywhere. The
+  plan reaches the shader as a tile records texture (two rows per tile: local origin, first
+  instance, width, depth, fade) that the vertex stage binary-searches by instance index, so no
+  per-instance buffers exist; a tile's instance count is its blade count divided by its density
+  coverage so that the kept blades match the budget. Fields are axis-aligned (the transform's
+  rotation is ignored). Open World fields come from the Chunks of `criticalInput` Entities
+  outside the low-detail ring and follow the Critical Data revision; Edit Layer sculpting is not
+  followed until the Chunk's Critical Data changes. An invalid density grid logs TAE2025 each
+  time the field changes and the field draws nothing until it is valid.
 
 ### 12.3 Budgets
 
@@ -1022,6 +1036,12 @@ create a field covering the brush area (`editor.grass.createField`). In an Open 
 brush's existing `paint` mode with material `grass` is the way to grow grass (server ops,
 unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` live in
 `render/src/grass/grass_density.ts` and are shared by the editor.
+
+- Implementation note (N): `editor.grass.createField` is the id of the confirm dialog; on yes the
+  same gesture adds a `grassField` Entity (its side `max(2, ceil(2 × radius))` m, `cellM` 0.5,
+  density all zero) and the stroke paints into it, so the creation and the stroke undo together.
+  The Kit brush gets the mode as a third `KitBrushMode` (`"grass"`); the Terrain brush gets a
+  `grass` toggle beside its existing modes. Editor code lives in `packages/editor/src/grass_brush/`.
 
 ---
 
@@ -1041,6 +1061,18 @@ unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` liv
 - Impostors re-bake when the Mood's key direction moves more than 15° (shading is baked).
 - `renderer.impostors.stats: ImpostorStats { species; instances; atlasBytes; bakedMs }`.
 
+- Implementation note (N): an instance is an Entity with an Impostor Recipe, and its drawn meshes
+  swap as one. Over the fade band the card dithers in (`impostorCardCovers`) while the mesh stays
+  whole, and the mesh is hidden once the card covers fully; dithering the mesh side
+  (`impostorMeshCovers`, already pure and tested) needs a fade input in the generated content's
+  toy material graph, owned by another stream. Atlases are baked on the GPU after the species'
+  meshes first draw (one species per Frame) and kept per backend, not stored in the Generation
+  Cache. Card batches are keyed by 64 m cell rather than Chunk Key, which is the same grid. Pure
+  helpers: `render/src/impostors/impostor_fade.ts` (`impostorStartM`, `impostorFade`,
+  `impostorDraw`, the Bayer 4 × 4 dither) and `impostor_rebake.ts` (`impostorsNeedRebake`). The
+  card shader flips each cell's rows on the WebGPU backend only (its render targets are top row
+  first); the WebGL2 path is not covered by a GPU test yet.
+
 ---
 
 ## 14. Nature Recipes v2 (PROC-36)
@@ -1057,6 +1089,21 @@ unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` liv
 
 Each output part names its bake (`MeshData.bake`) and its Material Family; meshes stay within the
 M11 part and slot limits.
+
+- Implementation note (N): the Generator registry holds one version per name, so `plant@1` and
+  `kitPiece@1` cannot stay registered next to their successors. `plant@2` and `kitPiece@2` are
+  supersets instead: the `plant@1` forms (with the new params `scallops: 0`, `clusterCount: 1`,
+  the defaults) and the `kitPiece@1` kinds produce the `kitPiece@1`/`plant@1` output unchanged,
+  and every Recipe pinning version 1 moved to version 2 (shipped presets, the sandbox's
+  `tree.tall-pine`, test fixtures). The ledges join `KIT_PIECE_KINDS` (area tiling; a set side
+  bit is a neighbour, so that edge gets no face and no lip) and the server's
+  `KitPieceRules.Kinds`; `KitPieceEdit.piece` widens from 16 to 24 characters because
+  `roundedStoneLedge` has 17. The ledge lips are a second part in `felt`.
+- Implementation note (N): `bones.toy` needs a Generator and §14.1 names none, so `rockStack@1`
+  has a third form `bones` (rounded shafts with knobbed ends lying on the ground). `post.round-fence`
+  is a `toyPrimitive@1` cylinder and `gourd.lobed` a `cactus@1` barrel with a stem crown. The
+  `plant@1` forms and `toyPrimitive@1` keep the family bake from style (`bush.clump`,
+  `flower.cluster`, `post.round-fence`); every other part of the new Generators names its bake.
 
 ### 14.2 Shipped Recipes
 

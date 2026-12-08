@@ -36,6 +36,11 @@ export const TERRAIN_BRUSH_PERCENT_STRENGTH = { min: 5, max: 100, default: 50 } 
 /** The brush settings and feedback of one session. */
 export interface TerrainBrushState {
   readonly mode: Signal<TerrainBrushMode>;
+  /**
+   * True while the brush is in `grass` mode (M21 §12.4): it paints a Level's Grass Field density
+   * (`grass_brush/`) instead of sending terrain brushes; `mode` keeps the terrain mode to return to.
+   */
+  readonly grass: Signal<boolean>;
   /** Radius, m (1..32). */
   readonly radius: Signal<number>;
   /** raise/lower strength, m (0.05..2). */
@@ -62,6 +67,7 @@ export function terrainBrushState(session: object): TerrainBrushState {
   if (state === undefined) {
     state = {
       mode: signal<TerrainBrushMode>("raise"),
+      grass: signal(false),
       radius: signal<number>(TERRAIN_BRUSH_RADIUS.default),
       heightStrength: signal<number>(TERRAIN_BRUSH_HEIGHT_STRENGTH.default),
       percentStrength: signal<number>(TERRAIN_BRUSH_PERCENT_STRENGTH.default),

@@ -15,11 +15,19 @@ const STYLE_DIR = new URL("../../../style/presets/", import.meta.url);
 /** Reserved gameplay slots decor never uses (art-style invariant 8). */
 const RESERVED_SLOTS = ["hero-primary", "collectible", "hazard", "hazard-stripe"];
 
-/** The §8 table of the M11 contract. */
+/** The §8 table of the M11 contract and the Nature Recipes v2 of M21 §14.2. */
 const EXPECTED_NAMES = [
+  "bones.toy",
   "bridge.plank",
+  "bush.clump",
   "bush.round",
+  "cactus.barrel",
+  "cactus.column",
+  "cliff.tier",
+  "fern.clump",
+  "flower.cluster",
   "flower.daisy",
+  "gourd.lobed",
   "grass.tuft",
   "house.cottage",
   "house.tower",
@@ -28,15 +36,25 @@ const EXPECTED_NAMES = [
   "kit.hedge",
   "kit.picket-fence",
   "kit.ramp",
+  "kit.rounded-stone-ledge",
+  "kit.scalloped-ledge",
   "kit.stairs",
   "kit.stone-path",
   "kit.stone-wall",
   "kit.wood-floor",
+  "mushroom.giant",
+  "mushroom.small-cluster",
+  "post.round-fence",
   "rock.boulder",
   "rock.flat-stone",
   "rock.pebble-cluster",
+  "rock.stack",
+  "rock.stepping-stone",
   "scatter.meadow",
   "tree.cone-fir",
+  "tree.fan-palm",
+  "tree.layered-birch",
+  "tree.layered-oak",
   "tree.lollipop",
   "tree.round-oak",
 ];

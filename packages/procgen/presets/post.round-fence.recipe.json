@@ -1,0 +1,27 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A round wooden fence post with a bevelled top.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "post.round-fence",
+  "params": {
+    "bevel": 0.04,
+    "family": "wood",
+    "shape": "cylinder",
+    "size": {
+      "x": 0.16,
+      "y": 0.9,
+      "z": 0.16
+    },
+    "slot": "wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "post",
+    "fence",
+    "decor"
+  ]
+}

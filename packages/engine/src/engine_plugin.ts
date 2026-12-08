@@ -51,6 +51,7 @@ import { engineCatalogFormat } from "./catalog/engine_catalog_format.ts";
 import { tableFormat } from "./net/table_format.ts";
 import { createLevelPortalsSystem } from "./glue/level_portals.ts";
 import { installAnimatorLint } from "./glue/animator_lint.ts";
+import { installDefaultGrassBenders } from "./glue/default_grass_benders.ts";
 import { installLevelWiring } from "./level_wiring.ts";
 import { createLevelPrewarm, type LevelPrewarm } from "./level_prewarm.ts";
 import { PlayerInput } from "./player_input.ts";
@@ -244,6 +245,8 @@ export function createEnginePlugin(
       }
       wiring.cameraPhysics.bind(world);
       const removeLint = installAnimatorLint(world);
+      // M21 §12.1: Characters part the grass.
+      const removeGrassBenders = installDefaultGrassBenders(world);
       const content = installLevelWiring(world);
       // M11 §12.2: Project Recipes follow manifest changes.
       const unwatchRecipes = installGenerationWiring(world);
@@ -257,6 +260,7 @@ export function createEnginePlugin(
         unwatchRecipes();
         wiring.cameraPhysics.unbind();
         removeLint();
+        removeGrassBenders();
         content.dispose();
       };
     },

@@ -1,0 +1,42 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A giant mushroom: a scalloped red cap with cream spots on a bulging stem.",
+  "extends": null,
+  "generator": "mushroom",
+  "generatorVersion": 1,
+  "impostor": true,
+  "name": "mushroom.giant",
+  "params": {
+    "capRadius": [
+      1,
+      1.3
+    ],
+    "capSlot": "tomato",
+    "count": 1,
+    "height": [
+      2.2,
+      3
+    ],
+    "scallopDepth": 0.08,
+    "scallops": 10,
+    "spotSlot": "cream",
+    "spots": [
+      6,
+      9
+    ],
+    "stemBulge": 0.3,
+    "stemCurve": [
+      0.05,
+      0.15
+    ],
+    "stemShare": 0.28,
+    "stemSlot": "cream"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "mushroom",
+    "foliage"
+  ]
+}

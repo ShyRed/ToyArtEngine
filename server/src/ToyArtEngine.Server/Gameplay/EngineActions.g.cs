@@ -331,7 +331,7 @@ public sealed class EngineActions : IGameProtocol
     public const int Version = 6;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description.</summary>
-    public const string Hash = "22433f8c830e9351";
+    public const string Hash = "a8e0bed3042ba1bd";
 
     /// <inheritdoc/>
     public int ProtocolVersion => Version;
@@ -607,7 +607,7 @@ internal static class EngineActionsCodecs
             at = "z";
             var v5 = count > 5 ? GamePayloadRuntime.ReadInt32(ref reader, -4096L, 4095L) : 0;
             at = "piece";
-            var v6 = count > 6 ? GamePayloadRuntime.ReadString(ref reader, 16) : "";
+            var v6 = count > 6 ? GamePayloadRuntime.ReadString(ref reader, 24) : "";
             at = "rotation";
             var v7 = count > 7 ? GamePayloadRuntime.ReadInt32(ref reader, 0L, 3L) : 0;
             at = "remove";
@@ -664,7 +664,7 @@ internal static class EngineActionsCodecs
             GamePayloadRuntime.CheckInt(value.Z, -4096L, 4095L);
             writer.Write(value.Z);
             at = "piece";
-            GamePayloadRuntime.CheckString(value.Piece, 16);
+            GamePayloadRuntime.CheckString(value.Piece, 24);
             writer.Write(value.Piece);
             at = "rotation";
             GamePayloadRuntime.CheckInt(value.Rotation, 0L, 3L);
@@ -2930,7 +2930,7 @@ internal static class EngineActionsCodecs
                         v5 = GamePayloadRuntime.JsonInt32(ref reader, -4096L, 4095L);
                         break;
                     case "piece":
-                        v6 = GamePayloadRuntime.JsonString(ref reader, 16);
+                        v6 = GamePayloadRuntime.JsonString(ref reader, 24);
                         break;
                     case "rotation":
                         v7 = GamePayloadRuntime.JsonInt32(ref reader, 0L, 3L);

@@ -50,7 +50,7 @@ import {
 export const PROTOCOL_VERSION = 6;
 
 /** First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only). */
-export const PROTOCOL_SCHEMA_HASH = "22433f8c830e9351";
+export const PROTOCOL_SCHEMA_HASH = "a8e0bed3042ba1bd";
 
 /** Stable numeric message ids. */
 export const MessageId = {
@@ -1737,7 +1737,7 @@ function checkKitPieceEdit(value: KitPieceEdit): void {
     at = "z";
     checkInt(value.z, -4096, 4095);
     at = "piece";
-    checkString(value.piece, 16);
+    checkString(value.piece, 24);
     at = "rotation";
     checkInt(value.rotation, 0, 3);
     at = "remove";

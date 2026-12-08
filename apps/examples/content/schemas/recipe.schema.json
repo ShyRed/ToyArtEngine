@@ -53,6 +53,10 @@
       ],
       "minimum": 1
     },
+    "impostor": {
+      "type": "boolean",
+      "description": "Marks the output as an Impostor species: distant instances draw as baked cards (optional, default false)."
+    },
     "name": {
       "type": "string",
       "description": "<kind>.<name>; equals the file name.",

@@ -44,7 +44,7 @@ export interface KitBrushCellKey {
 export interface KitBrushTestState {
   /** The Kit Set painted with, or null before one is chosen. */
   readonly kit: string | null;
-  readonly mode: "paint" | "erase";
+  readonly mode: "paint" | "erase" | "grass";
   /** Height layer of `xz` grids. */
   readonly layer: number;
   readonly plane: "xz" | "xy";

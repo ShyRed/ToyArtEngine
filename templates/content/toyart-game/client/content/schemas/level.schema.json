@@ -2154,7 +2154,9 @@
                   "stair",
                   "roof",
                   "fence",
-                  "path"
+                  "path",
+                  "scallopedLedge",
+                  "roundedStoneLedge"
                 ]
               },
               "rotation": {
@@ -6755,7 +6757,9 @@
                   "stair",
                   "roof",
                   "fence",
-                  "path"
+                  "path",
+                  "scallopedLedge",
+                  "roundedStoneLedge"
                 ]
               },
               "rotation": {

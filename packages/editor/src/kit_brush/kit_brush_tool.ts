@@ -9,7 +9,9 @@
  *   one with `allocateStableId(world, "kit-<kit name>")`.
  * - `Alt` while pressing erases; `R` cycles the rotation; `[` and `]` change the height layer.
  *
- * The brush edits `kitGrid` Component data only, never render state.
+ * - Mode `grass` (M21 §12.4) delegates to the grass brush (`grass_brush/grass_brush_stroke.ts`).
+ *
+ * The brush edits `kitGrid` and `grassField` Component data only, never render state.
  *
  * @module
  */
@@ -34,6 +36,12 @@ import {
 import { type KitBrushState, kitBrushState, kitCellSize } from "./kit_brush_state.ts";
 import { cellKey, cellLine, type KitCell, type KitPlane, sortedCellKeys } from "./kit_cells.ts";
 import { kitGridEntry, setKitCellsCommand } from "./kit_commands.ts";
+import {
+  grassBrushOverlay,
+  grassPointerDown,
+  grassPointerMove,
+  grassPointerUp,
+} from "../grass_brush/grass_brush_stroke.ts";
 
 /** Colour of the hover outline while erasing. */
 const ERASE_COLOR = "#E5484D";
@@ -170,6 +178,10 @@ export const KIT_BRUSH_TOOL: EditorTool = {
   onPointerDown(event, context) {
     const internals = sessionInternals(context.session);
     const state = kitBrushState(context.session);
+    if (state.mode.value === "grass") {
+      void grassPointerDown(event, context);
+      return;
+    }
     const kit = state.kit.value;
     const cell = cellAt(internals, state, event.x, event.y);
     state.hover.value = cell;
@@ -188,6 +200,10 @@ export const KIT_BRUSH_TOOL: EditorTool = {
   onPointerMove(event, context) {
     const internals = sessionInternals(context.session);
     const state = kitBrushState(context.session);
+    if (state.mode.value === "grass") {
+      grassPointerMove(event, context);
+      return;
+    }
     const cell = cellAt(internals, state, event.x, event.y);
     state.hover.value = cell;
     const stroke = strokes.get(internals);
@@ -198,6 +214,7 @@ export const KIT_BRUSH_TOOL: EditorTool = {
     applyCells(context, internals, state, stroke, line);
   },
   onPointerUp(_event, context) {
+    grassPointerUp(context);
     const internals = sessionInternals(context.session);
     const stroke = strokes.get(internals);
     if (stroke === undefined) return;
@@ -222,7 +239,10 @@ export const KIT_BRUSH_TOOL: EditorTool = {
         return false;
     }
   },
-  overlay: hoverOutline,
+  overlay: (context) =>
+    kitBrushState(context.session).mode.value === "grass"
+      ? grassBrushOverlay(context)
+      : hoverOutline(context),
 };
 
 /** The plane the brush paints on in `context`'s Edit State (the test hook reports it). */

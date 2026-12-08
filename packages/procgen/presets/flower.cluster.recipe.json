@@ -1,0 +1,29 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A cluster of three daisies on felt stems.",
+  "extends": null,
+  "generator": "plant",
+  "generatorVersion": 2,
+  "name": "flower.cluster",
+  "params": {
+    "accentSlot": "bubblegum",
+    "canopyCount": 2,
+    "canopySlot": "felt-grass",
+    "clusterCount": 3,
+    "form": "flower",
+    "height": [
+      0.22,
+      0.3
+    ],
+    "trunkRadius": 0.012,
+    "trunkSlot": "sunflower"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "flower",
+    "plant",
+    "decor"
+  ]
+}

@@ -23,6 +23,7 @@ const CPU_TIMING_FILES: Readonly<Record<string, string>> = {
   "generated/generated_content.ts": "apply budgets and debouncing",
   "generated/generated_drawables.ts": "apply budgets and debouncing",
   "gpu_test_harness.ts": "GPU test timeouts (test support, never in a Game)",
+  "impostors/impostor_renderer.ts": "Impostor bake time (renderer.impostors.stats.bakedMs)",
 };
 
 const WALL_CLOCK = /\bperformance\.now\s*\(|\bDate\.now\s*\(|\bnew Date\s*\(/;

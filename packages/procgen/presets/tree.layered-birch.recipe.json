@@ -1,0 +1,38 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A slim layered birch: a pale trunk under small scalloped clumps.",
+  "extends": null,
+  "generator": "plant",
+  "generatorVersion": 2,
+  "impostor": true,
+  "name": "tree.layered-birch",
+  "params": {
+    "accentSlot": "felt-grass",
+    "canopyCount": [
+      4,
+      5
+    ],
+    "canopyNoise": 0.05,
+    "canopyRadius": [
+      0.7,
+      0.85
+    ],
+    "canopySlot": "mint",
+    "form": "layeredTree",
+    "height": [
+      3,
+      4
+    ],
+    "scallops": 9,
+    "trunkRadius": 0.12,
+    "trunkSlot": "cream"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "tree",
+    "plant",
+    "foliage"
+  ]
+}

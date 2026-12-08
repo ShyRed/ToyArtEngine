@@ -224,6 +224,7 @@ export class BrowserRenderBackend implements RenderBackend {
       materials: parts.materials,
       parts,
       activeCamera: () => this.editor.activeCamera(),
+      cameraPhysics: options.cameraPhysics,
     });
     this.#stats = new FrameStats(options.stats);
     this.#shadows = new ShadowModeControl({

@@ -1,0 +1,40 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A column cactus with two or three arms and soft bumps on its ribs.",
+  "extends": null,
+  "generator": "cactus",
+  "generatorVersion": 1,
+  "impostor": true,
+  "name": "cactus.column",
+  "params": {
+    "arms": [
+      1,
+      3
+    ],
+    "bodySlot": "felt-grass",
+    "crown": "none",
+    "crownSlot": "bubblegum",
+    "family": "felt",
+    "form": "column",
+    "height": [
+      1.4,
+      2.2
+    ],
+    "radius": [
+      0.22,
+      0.3
+    ],
+    "ribDepth": 0.14,
+    "ribs": 7,
+    "spikes": 0.6
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "cactus",
+    "plant",
+    "foliage",
+    "desert"
+  ]
+}

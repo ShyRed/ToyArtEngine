@@ -12,10 +12,25 @@ import type { MeshData } from "../mesh/mesh_data.ts";
 import { transformMesh } from "../mesh/mesh_ops.ts";
 import { bevelledCylinder } from "../mesh/primitives/bevelled_cylinder.ts";
 import { blob } from "../mesh/primitives/blob.ts";
+import { scallopRim } from "../nature/scallop.ts";
 
-/** Resolved `plant@1` params. */
+/** Every `plant@2` form; the first four are `plant@1`'s. */
+export const PLANT_FORMS = [
+  "tree",
+  "bush",
+  "flower",
+  "tuft",
+  "layeredTree",
+  "fanPalm",
+  "fern",
+] as const;
+
+/** One `plant@2` form. */
+export type PlantForm = typeof PLANT_FORMS[number];
+
+/** Resolved `plant@2` params. */
 export interface PlantParams {
-  readonly form: "tree" | "bush" | "flower" | "tuft";
+  readonly form: PlantForm;
   readonly height: number;
   readonly trunkRadius: number;
   readonly branchLevels: number;
@@ -27,6 +42,10 @@ export interface PlantParams {
   readonly trunkSlot: string;
   readonly canopySlot: string;
   readonly accentSlot: string;
+  /** Rim lobes of leaf clumps (`layeredTree`, `bush`); 0 = smooth (the `plant@1` bush). */
+  readonly scallops: number;
+  /** Flowers of a `flower` cluster; 1 = the single `plant@1` flower. */
+  readonly clusterCount: number;
   /** Mesh level of detail from `input.lod` (M13 §10.2); absent = 0. */
   readonly lod?: 0 | 1 | 2;
 }
@@ -124,8 +143,9 @@ export function canopyBlob(
   slot: string,
   detail: 1 | 2 | 3,
   squash = 0.9,
+  scallops = 0,
 ): MeshData {
-  const mesh = blob({
+  const round = blob({
     slot,
     family: PLANT_FAMILIES.leaves,
     radius,
@@ -134,6 +154,10 @@ export function canopyBlob(
     detail: lodDetail(detail, p.lod),
     stretch: { x: 1, y: squash, z: 1 },
   });
+  const half = radius * squash;
+  const mesh = scallops > 0
+    ? scallopRim(round, { count: scallops, depth: 0.14, rimY: half * 0.85, band: half * 0.45 })
+    : round;
   return transformMesh(mesh, {
     position: { x: center.x, y: center.y - radius * squash, z: center.z },
   });

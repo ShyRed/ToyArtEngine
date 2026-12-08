@@ -1,0 +1,33 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A two-tier cliff with rolled grass lips.",
+  "extends": null,
+  "generator": "rockStack",
+  "generatorVersion": 1,
+  "impostor": true,
+  "name": "cliff.tier",
+  "params": {
+    "bevel": 0.3,
+    "depth": 2,
+    "family": "clay",
+    "form": "cliffTier",
+    "height": [
+      1.8,
+      2.4
+    ],
+    "lipSlot": "felt-grass",
+    "slot": "pebble-blue-gray",
+    "tiers": 2,
+    "width": [
+      3.5,
+      4.5
+    ]
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "rock",
+    "cliff"
+  ]
+}

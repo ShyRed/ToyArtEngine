@@ -1,0 +1,31 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A cairn of three or four rounded stone blocks.",
+  "extends": null,
+  "generator": "rockStack",
+  "generatorVersion": 1,
+  "impostor": true,
+  "name": "rock.stack",
+  "params": {
+    "bevel": 0.35,
+    "count": [
+      3,
+      4
+    ],
+    "family": "clay",
+    "form": "stack",
+    "size": [
+      0.6,
+      0.9
+    ],
+    "slot": "pebble-blue-gray",
+    "squash": 0.45
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "rock",
+    "decor"
+  ]
+}

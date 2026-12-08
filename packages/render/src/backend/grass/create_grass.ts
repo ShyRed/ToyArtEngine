@@ -1,23 +1,36 @@
 /**
- * Factory seam of `renderer.grass` (REN-38; M21 contract §12). Stream N replaces the inert object
- * below with the Grass Field renderer; the backend only calls this factory and the hooks of
- * `visual_members.ts`.
- *
- * Inert behaviour: `grassField` Entities draw nothing and every count stays 0.
+ * Factory seam of `renderer.grass` (REN-38; M21 contract §12): the Grass Field renderer
+ * (`grass_renderer.ts`) behind the backend's visual member hooks; tiles are planned around the
+ * Frame's active camera.
  *
  * @module
  */
 
-import type { GrassStats } from "../../grass/grass_types.ts";
 import type { BackendGrass, VisualMemberContext } from "../visual_members.ts";
+import type { Any } from "./grass_material.ts";
+import { GrassRenderer } from "./grass_renderer.ts";
 
-/** Creates the backend's Grass Fields (inert until stream N fills them). */
-export function createBackendGrass(_context: VisualMemberContext): BackendGrass {
-  const stats: GrassStats = { blades: 0, cards: 0, tiles: 0, benders: 0 };
+/** Creates the backend's Grass Fields. */
+export function createBackendGrass(context: VisualMemberContext): BackendGrass {
+  const renderer = new GrassRenderer(
+    context.three as Any,
+    context.scene,
+    context.world,
+    context.settings(),
+    context.cameraPhysics,
+  );
+  renderer.start();
   return {
-    stats,
-    applyQuality() {},
-    beforeDraw() {},
-    dispose() {},
+    stats: renderer.stats,
+    applyQuality(settings) {
+      renderer.applyQuality(settings);
+    },
+    beforeDraw() {
+      const camera = context.activeCamera();
+      renderer.frame(camera.position, context.clock.nowS);
+    },
+    dispose() {
+      renderer.dispose();
+    },
   };
 }

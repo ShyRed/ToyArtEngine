@@ -1,0 +1,40 @@
+{
+  "type": "recipe",
+  "formatVersion": 1,
+  "doc": "A cluster of small spotted mushrooms.",
+  "extends": null,
+  "generator": "mushroom",
+  "generatorVersion": 1,
+  "name": "mushroom.small-cluster",
+  "params": {
+    "capRadius": [
+      0.08,
+      0.12
+    ],
+    "capSlot": "coral",
+    "count": [
+      3,
+      4
+    ],
+    "height": [
+      0.18,
+      0.28
+    ],
+    "scallops": 0,
+    "spotSlot": "cream",
+    "spots": 2,
+    "stemBulge": 0.2,
+    "stemCurve": [
+      0.1,
+      0.3
+    ],
+    "stemShare": 0.35,
+    "stemSlot": "cream"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "mushroom",
+    "decor"
+  ]
+}
