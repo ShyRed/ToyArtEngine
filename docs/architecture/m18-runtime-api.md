@@ -1875,6 +1875,19 @@ failures exit 2 with TAE9721.
   building its Streaming Rings at 25 % (CI: 255.3 MB live, then 329.4 MB at the end; locally
   336.0 → 337.0 MB, settled at 25 %), so the Chunks it keeps counted as growth. The end of a run
   that never settled is logged.
+- Implementation note (fix): §16.3. A settled Open World is not yet a steady heap. `whenSettled`
+  resolves once every simulate and render Chunk has its Entities, but render applies their
+  generated meshes and batches over the following seconds. On CI the browser's live heap rose by
+  64 to 93 MB within 10 to 25 s after `whenSettled` resolved, while every Chunk's Recipe job was
+  already finished (8 parallel diagnostic runs: references of 243 to 272 MB in the 4 that failed,
+  then 324 to 334 MB at the end; the others reached 328 to 336 MB before 25 %). So after the
+  settle the reference also waits for `__toyart.generation.whenIdle()` (no job pending and no
+  result waiting to be applied) within the same deadline (`tools/soak/page_readiness.ts`). The
+  walk keeps generation busy on a slow runner, so there the reference is often taken at the
+  deadline, half the run, when the applied world is steady: in 8 verification runs generation went
+  idle twice (at 41 and 59 s), and all 8 references measured 319 to 340 MB and passed. The log
+  names which of the two took the reference; an Open World that never settled is still warned
+  about. The limit is unchanged.
 - Implementation note (s): §16.3. A desync round compares A's latest Snapshot position of B with
   the positions B sent in the window [T − 3 s, T + 0.5 s] of estimated server time T. A pair in
   which A has not seen B yet (B outside A's interest) is recorded with a null distance and

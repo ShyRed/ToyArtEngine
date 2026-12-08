@@ -371,10 +371,11 @@ export function liveReferenceAtS(durationS: number): number {
 }
 
 /**
- * How long the browser's reference waits past {@link liveReferenceAtS} for its Open World to
- * settle (every Chunk built as its Streaming Ring wants), s: another quarter of the run, so the
- * reference is taken at half the run at the latest (§16.3). A page still building its rings holds
- * the Chunks it will keep; measured then, the steady world would count as growth.
+ * How long the browser's reference waits past {@link liveReferenceAtS} for its page to be ready
+ * (its Open World settled, every Chunk built as its Streaming Ring wants, and then its generated
+ * content applied; `page_readiness.ts`), s: another quarter of the run, so the reference is taken
+ * at half the run at the latest (§16.3). A page still building its rings or applying their meshes
+ * gains the memory it will keep; measured then, the steady world would count as growth.
  */
 export function liveReferenceSettleS(durationS: number): number {
   return durationS * 0.25;
