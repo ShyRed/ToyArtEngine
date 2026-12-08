@@ -69,7 +69,9 @@ export const rockStack = defineGenerator({
   run(seed, params): GeneratedMesh {
     const p = params as RockStackParams;
     const random = new SeededRandom(seed);
-    if (p.form === "bones") return natureMesh(boneParts(p, seed, random), natureBakeOf, [], { seed });
+    if (p.form === "bones") {
+      return natureMesh(boneParts(p, seed, random), natureBakeOf, [], { seed });
+    }
     const parts = p.form === "stack" ? stackParts(p, random) : cliffParts(p, random);
     return natureMesh(
       parts,

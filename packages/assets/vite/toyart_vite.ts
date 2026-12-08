@@ -70,6 +70,7 @@ export const PREBUNDLED_DEPENDENCIES: readonly string[] = [
   "preact/hooks",
   "preact/jsx-dev-runtime",
   "three/webgpu",
+  "three/addons/csm/CSMShadowNode.js",
   "three/addons/libs/meshopt_decoder.module.js",
   "three/addons/loaders/DRACOLoader.js",
   "three/addons/loaders/GLTFLoader.js",
@@ -78,6 +79,7 @@ export const PREBUNDLED_DEPENDENCIES: readonly string[] = [
   "three/addons/tsl/display/FXAANode.js",
   "three/addons/tsl/display/GTAONode.js",
   "three/addons/tsl/display/GaussianBlurNode.js",
+  "three/addons/tsl/display/SMAANode.js",
   "three/addons/utils/SkeletonUtils.js",
 ];
 
