@@ -66,8 +66,11 @@ Deno.test({
           continue;
         }
         await t.step(level.name, async () => {
+          const opening = performance.now();
           const opened = await openLookPage(browser, level.name, "high", { frozen: false });
           try {
+            const readyS = ((performance.now() - opening) / 1000).toFixed(0);
+            console.log(`warm-up ${level.name}: ready at high after ${readyS} s (cold)`);
             const start = await pipelineCounters(opened.page);
             await play(opened.page);
             const end = await pipelineCounters(opened.page);

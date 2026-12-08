@@ -42,6 +42,13 @@ export function lookUrl(level: string, quality: string, options: LookQueryOption
   return `${SANDBOX_URL}/?${lookQuery(level, quality, runBackend(), options)}`;
 }
 
+/**
+ * How long a Look Target page may take to become ready, ms. A cold open at `high` generates and
+ * bakes every Texture Bake, Impostor atlas and Toy Figure and compiles every pipeline behind the
+ * loading Screen; SwiftShader does all of it on the CPU, which takes minutes for the glade.
+ */
+export const LOOK_READY_TIMEOUT_MS = 300_000;
+
 /** Opens a Level page and waits until it is ready and its generated content is applied. */
 export async function openLookPage(
   browser: Browser,
@@ -49,7 +56,10 @@ export async function openLookPage(
   quality: string,
   options: LookQueryOptions = {},
 ): Promise<AutomationPage> {
-  const opened = await openAutomationPage(browser, lookUrl(level, quality, options));
+  const opened = await openAutomationPage(browser, lookUrl(level, quality, options), {
+    readyTimeoutMs: LOOK_READY_TIMEOUT_MS,
+  });
+  opened.page.setDefaultTimeout(LOOK_READY_TIMEOUT_MS);
   await whenGenerated(opened.page);
   return opened;
 }
