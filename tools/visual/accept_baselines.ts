@@ -5,7 +5,7 @@
  * (their reports are merged and must share one backend key; each case is taken from the artifact
  * whose report lists it).
  *
- * Copies `<dir>/<key>/<caseId>/actual.png` of every `expect: "match"` case into
+ * Copies `<dir>/<key>/<caseId>/actual.png` of every `expect: "match"` case (not `pending`) into
  * `apps/sandbox/baselines/<key>/<caseId>.png` for the required backend key
  * (`backends.required`, today `webgl2-swiftshader-linux`), then prints the diff summary from
  * `<dir>/report.json`. Refuses an artifact made on any other backend key: other keys are local
@@ -99,7 +99,10 @@ export async function acceptBaselines(options: AcceptOptions): Promise<AcceptSum
     );
   }
   const key = report.backendKey;
-  const matchCases = manifest.cases.filter((item) => (item.expect ?? "match") === "match");
+  // A pending case (its Level does not exist yet) is skipped by the run, so it has no capture.
+  const matchCases = manifest.cases.filter((item) =>
+    (item.expect ?? "match") === "match" && item.pending === undefined
+  );
   if (options.force !== true) {
     const refused: string[] = [];
     for (const item of matchCases) {

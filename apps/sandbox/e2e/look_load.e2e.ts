@@ -34,7 +34,12 @@ async function loadReport(page: Page, names: readonly string[]): Promise<Generat
     // deno-lint-ignore no-window
     (accepted) => accepted.includes(window.__toyart?.generation.loadReport()?.level ?? ""),
     names,
-  );
+  ).catch((error: unknown) => {
+    throw new Error(
+      `no load report for ${names.join(" / ")}: __toyart.generation.loadReport() must record ` +
+        `the last Level load (M21 contract §18.1) (${error})`,
+    );
+  });
   // deno-lint-ignore no-window
   return (await page.evaluate(() => window.__toyart!.generation.loadReport()))!;
 }

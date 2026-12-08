@@ -243,7 +243,10 @@ Deno.test("pending, viewpoint and series are checked; thresholds may only loosen
       "cases[6].thresholds.maxTileFraction: must not be stricter than the global 0.06",
     ]
   ) {
-    assert(error.message.includes(text), `missing "${text}" in:
-${error.message}`);
+    assert(
+      error.message.includes(text),
+      `missing "${text}" in:
+${error.message}`,
+    );
   }
 });

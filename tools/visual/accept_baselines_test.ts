@@ -72,11 +72,17 @@ Deno.test("accept copies the actual PNG of every match case of the required key,
       manifest,
     });
     const expected = manifest.cases
-      .filter((item) => (item.expect ?? "match") === "match")
+      .filter((item) => (item.expect ?? "match") === "match" && item.pending === undefined)
       .map((item) => `${item.id}.png`)
       .sort();
     assertEquals(await listPngs(`${baselines}/webgl2-swiftshader-linux`), expected);
     assertEquals(result.copied.length, 7);
+    // Pending cases (M21 Look Targets before stream T) have no capture to accept.
+    assert(
+      manifest.cases.some((item) => item.pending !== undefined),
+      "the manifest has pending cases",
+    );
+    assert(!result.copied.some((file) => file.includes("look-meadow-high")));
     assertEquals(result.summary.split("\n")[0], "backend webgl2-swiftshader-linux, three 0.187.0");
   } finally {
     await Deno.remove(artifact, { recursive: true });
