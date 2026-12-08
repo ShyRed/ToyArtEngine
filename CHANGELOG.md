@@ -12,6 +12,25 @@ Each version section uses the headings `Added`, `Changed`, `Fixed`, `Removed`, `
 
 ## [Unreleased]
 
+### Added
+
+- Milestone M18 "Performance, Mobile and Accessibility": the Budget File with bundle and
+  calibrated benchmark checks in CI, `game.profiler`, `game.platform`, `game.frameRate`, Dynamic
+  Resolution and Adaptive Quality, Device Loss Recovery, Animation LOD and `low` asset variants,
+  Touch Layouts per Perspective with Player overrides, tap-to-interact and `game.targetAssist`,
+  accessibility settings (text scale, colour vision, high contrast, reduced motion and flashing,
+  hold-to-toggle, game speed, jump and aim assist), `renderer.flash` with the Flash Limiter, Room
+  tick phases in the admin API, and `deno task soak`. Guides: `docs/mobile.md`,
+  `docs/accessibility.md`, `docs/performance.md`.
+
+### Changed
+
+- Local Settings move to version 4 and the Asset Manifest to version 5; both migrate on load.
+- The realtime message codec is generated into `protocol_codec.g.ts` and loads when a socket
+  opens, so offline Games never download it; `@toyart/net` still exports it.
+- The soak's memory checks compare live heaps after a full collection; the admin API gains
+  `POST /api/admin/gc` (audited as `server.gc`).
+
 ## [0.1.0-preview.1] - 2026-12-07
 
 The first preview of the engine as packages, and the first run of the release pipeline: the five

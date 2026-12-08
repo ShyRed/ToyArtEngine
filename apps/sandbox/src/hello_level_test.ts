@@ -47,7 +47,8 @@ Deno.test("the hello Level spawns the §13 Entities", async () => {
 // world.spatialIndex (M10 §7.2), engine.kitColliders (M11 §12.4), engine.criticalHold and
 // engine.criticalContent (M12 §13.1, §13.4), engine.audioImpacts, audio.sources and audio.frame
 // (M14 §16.3; the audio Plugin runs headless, engine.audioListener and engine.audioCues are browser
-// only), audio.musicTime (M15 §11.2, headless it keeps musicTime silent): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
+// only), audio.musicTime (M15 §11.2, headless it keeps musicTime silent), engine.targetAssistFace
+// and engine.targetAssistAim (M18 §12.6): the M04 §14.2 table (the M03 §11.1 table plus engine.levelPortals
 // and animation.animator) plus ui.navigation, ui.flush and engine.settingsSave, without the browser
 // rows (render.*, engine.overlay). The table's sandboxReference.scheduledBursts
 // row belongs to the sandboxReference Plugin (stream Q), which this Game does not register;
@@ -65,12 +66,13 @@ Deno.test("headless printSystems() matches the M05 §16.2 table", () => {
       "preTick     2   input.latch                input",
       "tick        1   engine.cameraControl       engine",
       "tick        2   engine.playerIntent        engine     after engine.cameraControl",
-      "tick        3   hello.move                 hello",
-      "tick        4   hello.bump                 hello      after hello.move",
-      "tick        5   hello.hop                  hello",
-      "tick        6   physics.sync               physics",
-      "tick        7   physics.controllers        physics    after physics.sync",
-      "tick        8   physics.step               physics    after physics.controllers",
+      "tick        3   engine.targetAssistFace    engine     after engine.playerIntent",
+      "tick        4   hello.move                 hello",
+      "tick        5   hello.bump                 hello      after hello.move",
+      "tick        6   hello.hop                  hello",
+      "tick        7   physics.sync               physics",
+      "tick        8   physics.controllers        physics    after physics.sync",
+      "tick        9   physics.step               physics    after physics.controllers",
       "postTick    1   physics.writeback          physics",
       "postTick    2   physics.debugDraw          physics    after physics.writeback",
       "postTick    3   world.levelSettings        world      after physicsWriteback, before core.hierarchy",
@@ -88,6 +90,7 @@ Deno.test("headless printSystems() matches the M05 §16.2 table", () => {
       "postTick    15  animation.animator         animation  after animation.tweens, before animation.feel",
       "postTick    16  animation.feel             animation  after animation.tweens, before core.hierarchy",
       "postTick    17  core.hierarchy             core",
+      "postTick    18  engine.targetAssistAim     engine     after core.hierarchy",
       "preRender   1   audio.sources              audio",
       "preRender   2   audio.frame                audio      after audio.sources",
       "preRender   3   style.debugDraw            style",

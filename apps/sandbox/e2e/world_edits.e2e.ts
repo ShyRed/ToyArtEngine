@@ -24,11 +24,11 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { Browser, BrowserContext, Page } from "playwright";
+import { type ChunkEdits } from "../../../packages/net/src/generated/protocol.g.ts";
 import {
-  type ChunkEdits,
   decodeMessage,
   decodeMessageJson,
-} from "../../../packages/net/src/generated/protocol.g.ts";
+} from "../../../packages/net/src/generated/protocol_codec.g.ts";
 import { findFreePort } from "../../../tools/server/smoke_checks.ts";
 import { type NetTrace, traceNet, traceSocketCloses } from "./net_trace.ts";
 import {

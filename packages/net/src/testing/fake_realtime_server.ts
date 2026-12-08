@@ -22,11 +22,7 @@
 import {
   type CorrectionReason,
   type CriticalOutput,
-  decodeMessage,
-  decodeMessageJson,
   type DisconnectReason,
-  encodeMessage,
-  encodeMessageJson,
   type Hello,
   messageDirection,
   PROTOCOL_VERSION,
@@ -38,6 +34,12 @@ import {
   type ToServerMessage,
   type Welcome,
 } from "../generated/protocol.g.ts";
+import {
+  decodeMessage,
+  decodeMessageJson,
+  encodeMessage,
+  encodeMessageJson,
+} from "../generated/protocol_codec.g.ts";
 import type { WebSocketFactory } from "../realtime/realtime_types.ts";
 import { FakeAuthority } from "./fake_realtime_authority.ts";
 import { FakeCritical, type FakeCriticalDataOptions } from "./fake_realtime_critical.ts";

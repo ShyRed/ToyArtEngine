@@ -84,6 +84,8 @@ export class GeneratedContent implements GeneratedContentApi {
   readonly #options: GeneratedContentOptions;
   /** `render.sync` calls so far: whenIdle waits for one after it was called. */
   #syncs = 0;
+  /** The Quality Preset's `meshLodBias` (M18 §11), read by Recipe jobs when they are submitted. */
+  #meshLodBias = 0;
 
   constructor(options: GeneratedContentOptions) {
     const { world } = options;
@@ -116,6 +118,7 @@ export class GeneratedContent implements GeneratedContentApi {
       kitInfo: (kit) => kits.kitInfo(kit),
       now,
       generators,
+      meshLodBias: () => this.#meshLodBias,
     });
   }
 
@@ -181,6 +184,7 @@ export class GeneratedContent implements GeneratedContentApi {
   /** Quality switch: decor density (counts only) and the fade distance. */
   applyQuality(settings: QualitySettings): void {
     this.drawables.instanced.setDecorDensity(settings.decorDensity);
+    this.#meshLodBias = settings.meshLodBias;
     this.#setCullDistance(LAYER_CULL_DISTANCE.decor * settings.drawDistanceScale);
   }
 

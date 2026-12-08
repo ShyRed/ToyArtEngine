@@ -12,12 +12,24 @@
 
 import { assetTypeOf, isAssetId, type LevelDefinition, type LevelSource } from "@toyart/engine";
 import { helloLevel } from "../hello_level.ts";
+import { flashTestLevel } from "./flash_test_level.ts";
 import { platformerCourse } from "./platformer_course.ts";
 import { platformerStorybook } from "./platformer_storybook.ts";
 import { referenceDiorama } from "./reference/reference_diorama.ts";
 import { referenceStorybook } from "./reference/reference_storybook.ts";
 import { thirdpersonPark } from "./thirdperson_park.ts";
 import { topdownYard } from "./topdown_yard.ts";
+
+/**
+ * True in dev builds and builds made with `VITE_TOYART_AUTOMATION=true` (the e2e build). A module
+ * constant over the literal `import.meta.env` members: Vite replaces them and the minifier folds
+ * the constant, so a plain production build drops the `flashTest` Level (M18 §13.7).
+ */
+export const FLASH_TEST_IN_BUILD: boolean =
+  // @ts-expect-error: Vite replaces import.meta.env at build time; Deno does not declare it.
+  import.meta.env?.DEV !== false ||
+  // @ts-expect-error: as above.
+  import.meta.env?.VITE_TOYART_AUTOMATION === "true";
 
 /** Every sandbox Level, keyed by its name. */
 export const sandboxLevels: Readonly<Record<string, LevelDefinition>> = {
@@ -28,6 +40,8 @@ export const sandboxLevels: Readonly<Record<string, LevelDefinition>> = {
   referenceDiorama: referenceDiorama(),
   referenceStorybook: referenceStorybook(),
   platformerStorybook: platformerStorybook(),
+  // M18 §13.7: the Flash Limiter fixture, in dev and automation builds only (folded away otherwise).
+  ...(FLASH_TEST_IN_BUILD ? { flashTest: flashTestLevel() } : {}),
 };
 
 /** Sandbox Levels that are Level documents in `content/levels/`: name -> Asset ID. */

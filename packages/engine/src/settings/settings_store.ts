@@ -88,6 +88,11 @@ export interface SettingsStoreInternal extends SettingsStore {
    */
   flushToStorage(): void;
   /**
+   * Resolves when the lazily applied parts of the last change are in place (M18: the Colour Vision
+   * Layer loads on first use). Tests and automation await it.
+   */
+  settled(): Promise<void>;
+  /**
    * Applies the Account's copy of the settings document (M06 §13.3): the same read pipeline as a
    * local load, then applied and marked for local write-back; true when adopted. Unusable text
    * changes nothing, logs TAE8004 and returns false.
@@ -104,8 +109,8 @@ export interface SettingsStoreOptions {
 }
 
 /**
- * Merges `patch` over `base` (objects key by key, `audio.volumes` Bus by Bus; records, arrays and
- * scalars replace; null removes).
+ * Merges `patch` over `base` (objects key by key, `audio.volumes` Bus by Bus and
+ * `input.touchLayout` field by field; records, arrays and scalars replace; null removes).
  */
 function merge(base: Readonly<SettingsDocument>, patch: SettingsPatch): Record<string, unknown> {
   const next: Record<string, unknown> = { ...base };
@@ -121,9 +126,16 @@ function merge(base: Readonly<SettingsDocument>, patch: SettingsPatch): Record<s
           ? { ...base.audio.volumes, ...volumes }
           : (volumes ?? base.audio.volumes),
       };
-    } else if (
-      (key === "input" || key === "accessibility" || key === "graphics") && isObject(value)
-    ) {
+    } else if (key === "input" && isObject(value)) {
+      const touchLayout = (value as { readonly touchLayout?: unknown }).touchLayout;
+      next.input = {
+        ...base.input,
+        ...value,
+        touchLayout: isObject(touchLayout)
+          ? { ...base.input.touchLayout, ...touchLayout }
+          : (touchLayout ?? base.input.touchLayout),
+      };
+    } else if ((key === "accessibility" || key === "graphics") && isObject(value)) {
       next[key] = { ...(base[key] as object), ...(value as object) };
     } else next[key] = value;
   }
@@ -276,6 +288,7 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       }
     },
     flushToStorage,
+    settled: () => applier?.settled() ?? Promise.resolve(),
     adopt(text) {
       const read = readAccountSettings(text, value);
       if ("reason" in read) {

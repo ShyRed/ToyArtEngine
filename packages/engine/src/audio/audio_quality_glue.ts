@@ -32,11 +32,19 @@ export interface AudioGlueTarget {
 export class QualityGlue {
   #last: QualityLevel | null = null;
 
-  /** Forwards `level` when it differs from the last one forwarded. */
-  update(level: QualityLevel, audio: AudioGlueTarget): void {
+  /**
+   * Forwards `level` when it differs from the last one forwarded: to the `audio` Resource and,
+   * since M18 (§11), to the `audio` Asset loader (`low` loads the lowest-bitrate playable file).
+   */
+  update(
+    level: QualityLevel,
+    audio: AudioGlueTarget,
+    loader: Pick<AudioGlueTarget, "setQuality"> | null = null,
+  ): void {
     if (level === this.#last) return;
     this.#last = level;
     audio.setQuality(audioQualityOf(level));
+    loader?.setQuality(audioQualityOf(level));
   }
 }
 

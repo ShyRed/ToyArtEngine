@@ -38,13 +38,14 @@ import {
 import { Decal } from "./decals/decal_component.ts";
 import { GroupFramingResource } from "./camera/group_framing_resource.ts";
 import { ParticleBurst } from "./particles/particle_burst.ts";
+import { RenderDeviceLost, RenderDeviceRestored } from "./device_events.ts";
 import type { QualityLevel } from "./quality.ts";
 import { renderErrors } from "./render_errors.ts";
 import type { Renderer, RendererPreference } from "./renderer.ts";
 import { RendererFacade } from "./renderer_facade.ts";
 import { renderSystems } from "./render_systems.ts";
 import { loadBackend } from "./backend/load_backend.ts";
-import { createRenderBackend } from "./backend/render_backend.ts";
+import { createRenderBackend, type RenderBackend } from "./backend/render_backend.ts";
 import type { GeneratedContentApi } from "./backend/generated/generated_content.ts";
 import { EMPTY_GENERATED_STATS } from "./backend/generated/generated_types.ts";
 
@@ -132,7 +133,7 @@ const RENDER_COMPONENTS = [
 ] as const;
 
 /** Every render event (registered in headless and browser Games alike). */
-const RENDER_EVENTS = [ParticleBurst] as const;
+const RENDER_EVENTS = [ParticleBurst, RenderDeviceLost, RenderDeviceRestored] as const;
 
 /** Plugin "render" for headless or browser Games. */
 export function createRenderPlugin(options: RenderPluginOptions): RenderPlugin {
@@ -154,40 +155,59 @@ function createBrowserRenderPlugin(options: RenderPluginOptions): RenderPlugin {
   let starting = false;
   let stopped = false;
 
+  /** A new backend on `element` with the Renderer's current settings (start and recovery). */
+  const createBackend = async (
+    world: World,
+    container: HTMLElement,
+    element: HTMLCanvasElement,
+    requested: RendererPreference,
+  ): Promise<RenderBackend> => {
+    const three = await loadBackend().catch((cause: unknown) => {
+      throw renderErrors.noRendererBackend({
+        requested,
+        reason: `three.js failed to load: ${cause instanceof Error ? cause.message : cause}`,
+      });
+    });
+    return await createRenderBackend({
+      three,
+      world,
+      container,
+      canvas: element,
+      preference: requested,
+      quality: renderer.configuredLevel,
+      autoQuality: renderer.autoQualityPreference,
+      stats: renderer.stats,
+      debugPreset: () => world.resource("style").preset,
+      cameraPhysics: options.cameraPhysics,
+      shake: renderer,
+      host: renderer, // M18: dynamic resolution, flashes, device loss, engine seams
+      animationLod: renderer.animationLod,
+      accessibility: renderer.accessibility,
+    });
+  };
+
+  /** Makes `created` the running backend drawing to `element`. */
+  const install = (created: RenderBackend, element: HTMLCanvasElement): void => {
+    renderer.backendInstance = created;
+    renderer.canvasElement = element;
+    if (renderer.wireframePreference) created.setWireframe(true);
+    renderer.applyEditorPreference(created); // M08: settings made before start
+  };
+
   const start = async (world: World, container: HTMLElement): Promise<void> => {
     if (starting || renderer.backendInstance !== null) return;
     starting = true;
     stopped = false; // a start after stop() (engine retries a failed start) creates a new backend
     const element = createCanvas(container);
     try {
-      const three = await loadBackend().catch((cause: unknown) => {
-        throw renderErrors.noRendererBackend({
-          requested: preference,
-          reason: `three.js failed to load: ${cause instanceof Error ? cause.message : cause}`,
-        });
-      });
-      const created = await createRenderBackend({
-        three,
-        world,
-        container,
-        canvas: element,
-        preference,
-        quality: renderer.configuredLevel,
-        autoQuality: renderer.autoQualityPreference,
-        stats: renderer.stats,
-        debugPreset: () => world.resource("style").preset,
-        cameraPhysics: options.cameraPhysics,
-        shake: renderer,
-      });
+      const created = await createBackend(world, container, element, preference);
       if (stopped) {
         created.dispose();
         element.remove();
         return;
       }
-      renderer.backendInstance = created;
-      renderer.canvasElement = element;
-      if (renderer.wireframePreference) created.setWireframe(true);
-      renderer.applyEditorPreference(created); // M08: settings made before start
+      install(created, element);
+      renderer.deviceLoss.attach(deviceLossContext(world, container));
     } catch (error) {
       element.remove();
       if (isToyArtError(error)) throw error;
@@ -200,7 +220,42 @@ function createBrowserRenderPlugin(options: RenderPluginOptions): RenderPlugin {
     }
   };
 
+  /** M18 §9: how Device Loss Recovery detaches the lost backend and creates its replacement. */
+  const deviceLossContext = (world: World, container: HTMLElement) => ({
+    world,
+    detach: () => {
+      const lost = renderer.backendInstance;
+      const canvas = renderer.canvasElement;
+      if (lost === null || canvas === null) return null;
+      renderer.configuredLevel = lost.qualityLevel; // the new backend starts at the same level
+      renderer.autoQualityPreference = lost.autoQuality;
+      renderer.backendInstance = null; // the render Systems stop drawing
+      try {
+        lost.dispose();
+      } catch {
+        // A lost device may refuse parts of the disposal; the new backend does not need them.
+      }
+      return { backend: lost.backend, canvas };
+    },
+    create: async (element: HTMLCanvasElement, backend: "webgpu" | "webgl2") => {
+      const created = await createBackend(world, container, element, backend);
+      try {
+        await created.prewarm(); // §9.2 step 2: the Quality warm-up before the first Frame
+      } catch (error) {
+        created.dispose();
+        throw error;
+      }
+      if (stopped) {
+        created.dispose();
+        return;
+      }
+      install(created, element);
+    },
+    simulate: () => renderer.backendInstance?.simulateDeviceLoss?.() ?? false,
+  });
+
   const stop = (): void => {
+    renderer.deviceLoss.attach(null);
     stopped = true;
     renderer.backendInstance?.dispose();
     renderer.backendInstance = null;
@@ -217,7 +272,7 @@ function createBrowserRenderPlugin(options: RenderPluginOptions): RenderPlugin {
       GroupFramingResource,
       generatedContentResource(() => renderer.backendInstance?.generated ?? null),
     ],
-    systems: renderSystems(() => renderer.backendInstance),
+    systems: renderSystems(() => renderer.backendInstance, () => renderer.deviceLoss.frameDrawn()),
   });
 
   return { ...plugin, renderer, start, stop };

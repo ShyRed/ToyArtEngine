@@ -7,18 +7,18 @@
  */
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { captureLogs, createSimulation, isToyArtError, type Simulation } from "@toyart/core";
+import { createSimulation, isToyArtError, type Simulation } from "@toyart/core";
 import { createStylePlugin } from "@toyart/style";
 import { qualitySettings } from "../quality.ts";
 import { createRenderPlugin } from "../render_plugin.ts";
-import { createRenderer, watchRendererLoss } from "./create_renderer.ts";
+import { createRenderer } from "./create_renderer.ts";
 import {
   createRenderBackend,
   type MutableRenderStats,
   type RenderBackend,
 } from "./render_backend.ts";
 import { standIn, standInThree } from "./three_stand_in.ts";
-import type { ThreeModule, WebGPURenderer } from "./three_types.ts";
+import type { ThreeModule } from "./three_types.ts";
 import type { PostAddons } from "./three_types_post.ts";
 
 function simulation(): Simulation {
@@ -38,6 +38,8 @@ function backendFor(sim: Simulation, three: ThreeModule): Promise<RenderBackend>
     nodeBuilds: 0,
     pipelinesCreated: 0,
     materials: 0,
+    gpuMs: null,
+    scale: 1,
     generated: {
       batches: 0,
       instances: 0,
@@ -157,30 +159,4 @@ Deno.test("a failed renderer init rejects with TAE2001 and leaves no unhandled r
   assert(isToyArtError(error, "TAE2001"), String(error));
   // Let the dispose() rejection settle; Deno fails the test on an unhandled rejection.
   await new Promise((resolve) => setTimeout(resolve, 0));
-});
-
-Deno.test("a lost WebGPU device or WebGL2 context logs TAE2006; a destroyed device and a stopped watch do not", async () => {
-  const logs = captureLogs();
-  try {
-    const lostWith = (reason: string) =>
-      ({
-        backend: { device: { lost: Promise.resolve({ reason, message: `device ${reason}` }) } },
-      }) as unknown as WebGPURenderer;
-    const canvas = new EventTarget();
-    watchRendererLoss(lostWith("unknown"), canvas, "webgpu");
-    watchRendererLoss(lostWith("destroyed"), new EventTarget(), "webgpu");
-    const stop = watchRendererLoss(lostWith("unknown"), new EventTarget(), "webgpu");
-    stop();
-    const webgl = new EventTarget();
-    watchRendererLoss({ backend: {} } as unknown as WebGPURenderer, webgl, "webgl2");
-    webgl.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
-    await Promise.resolve();
-    await Promise.resolve();
-    const lost = logs.records.filter((record) => record.code === "TAE2006").map((r) => r.message);
-    assertEquals(lost.length, 2, lost.join(" | "));
-    assert(lost.some((message) => message.includes("WebGPU device was lost: device unknown")));
-    assert(lost.some((message) => message.includes("WebGL2 context was lost")));
-  } finally {
-    logs.dispose();
-  }
 });

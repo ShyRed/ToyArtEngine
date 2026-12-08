@@ -97,6 +97,7 @@ running; the admin API is then unreachable.
 | `GET /api/admin/projects/{projectId}/export`                        | Downloads a Project Archive                                                     |
 | `POST /api/admin/projects/{projectId}/import?mode=`                 | Imports a Project Archive                                                       |
 | `GET /api/admin/audit`                                              | The Audit Log, newest first                                                     |
+| `POST /api/admin/gc`                                                | Runs a full garbage collection and answers the live heap (used by the soak)     |
 | `PUT /api/admin/accounts/{accountId}/roles`                         | Sets an Account's roles (M06)                                                   |
 | `PUT`, `DELETE /api/admin/projects/{projectId}/members/{accountId}` | Project membership (M06)                                                        |
 
@@ -127,11 +128,14 @@ curl -s $ADMIN/api/admin/status -H "X-ToyArt-Admin-Key: $KEY" | jq
     "trigger": "scheduled",
     "databaseBytes": 1040384,
     "blobCount": 42
-  }
+  },
+  "process": { "workingSetBytes": 142606336, "gcHeapBytes": 31457280, "gcCollections": 812 }
 }
 ```
 
 `players` counts Local Players too (a connection with guest seats counts once per seat).
+`process` is the server process: its working set, the managed heap size after the last garbage
+collection and the number of generation-0 collections since start.
 
 ### Rooms and kicks
 
@@ -145,7 +149,9 @@ A Room lists `roomId`, `kind` (`room` or `openWorld`), `level`, `isPrivate`, `jo
 that does not answer within 2 s is listed with `responding: false` and no Players, which points at
 a stuck Rule Handler. The detail lists each Player with `playerId`, `accountId`, `displayName`,
 `guest`, `guestSeats`, `connectionId` (null while the Player is reconnecting), `joinedAt` and
-`rttMs`.
+`rttMs`. `tick` is the Room Tick time over the last 600 Ticks (`meanMs`, `p95Ms`, `maxMs`) and
+`tickProfile` the same per Tick phase (`messages`, `actions`, `simulation`, `interest`,
+`snapshots`, `persistence`, `other`); both are null when the Room does not answer.
 
 ```sh
 curl -s -X POST $ADMIN/api/admin/rooms/<roomId>/players/<playerId>/kick \
@@ -255,6 +261,7 @@ The series an operator watches first:
 | `toyart_players_online`, `toyart_connections_open` | Players (with guest seats) and realtime connections             |
 | `toyart_rooms_active{kind}`                        | Open Rooms (`room`, `openWorld`)                                |
 | `toyart_room_tick_duration_ms_count`, `_sum`       | Room Ticks; `sum / count` is the mean Tick time                 |
+| `toyart_room_tick_phase_duration_ms{phase}`        | Tick time per phase, the same phases as a Room's `tickProfile`  |
 | `toyart_room_tick_late_total`                      | Rooms that fell behind their tick rate                          |
 | `toyart_backups_total{result,trigger}`             | Backups by `success`/`failure` and `scheduled`/`admin`          |
 | `toyart_backup_duration_ms_count`, `_sum`          | Backup durations                                                |
@@ -289,6 +296,7 @@ at start and once a day). Each entry has the time, the actor (an Account's usern
 | `room.kick`               | A Player was kicked                                      |
 | `broadcast`               | A Server Notice was sent                                 |
 | `backup.create`           | A Backup was taken (`system` for the scheduler)          |
+| `server.gc`               | A full garbage collection was run through the admin API  |
 
 Refused and failed requests (4xx) and conflicting saves write no entry. Reading routes (`status`,
 `metrics`, `rooms`, `backups` lists, `audit`) are not recorded.

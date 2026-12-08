@@ -3,13 +3,24 @@
  * system, on, off), readable font, camera shake (0–100 %), subtitles, captions, subtitle size,
  * subtitle background (0–100 %), Sound Cue Indicators and the UI Theme ("style" or a registered
  * Style Preset). Each control writes its `accessibility.*` field (the UI Theme writes `theme`).
+ * Since M18 (§14) the M18 rows follow: Text size, Colour vision, High contrast, Reduce flashing,
+ * Hold to toggle (only when the Game names `input.toggleActions`), Game speed (disabled in a
+ * Room), Jump assist and Aim assist.
  *
  * @module
  */
 
-import { choiceStepper, toggleControl } from "@toyart/ui";
+import type { Input } from "@toyart/input";
+import { COLOR_VISION_MODES, type ColorVisionMode } from "@toyart/style";
+import { choiceStepper, type HudWidget, toggleControl } from "@toyart/ui";
+import { isRoomStatusOnline } from "../../settings/apply_accessibility_settings.ts";
 import { SUBTITLE_SIZES } from "../../settings/settings_format.ts";
-import { percentSlider, type SettingsTabBuilder, widgetContent } from "./settings_tab.ts";
+import {
+  percentSlider,
+  type SettingsTabBuilder,
+  type SettingsTabHost,
+  widgetContent,
+} from "./settings_tab.ts";
 
 /** The UI Theme choices the tab offers (those the Game's style registry knows). */
 export const THEME_CHOICES: readonly { readonly value: string; readonly key: string }[] = [
@@ -26,7 +37,8 @@ const SIZE_KEYS: Readonly<Record<typeof SUBTITLE_SIZES[number], string>> = {
 };
 
 /** Builds the Accessibility tab. */
-export const accessibilityTab: SettingsTabBuilder = ({ ui, settings }) => {
+export const accessibilityTab: SettingsTabBuilder = (host) => {
+  const { ui, settings } = host;
   const a11y = () => settings.value.accessibility;
   const toggle = (labelKey: string, read: () => boolean, write: (on: boolean) => void) =>
     toggleControl(ui, { labelKey, value: read, onChange: write });
@@ -88,5 +100,88 @@ export const accessibilityTab: SettingsTabBuilder = ({ ui, settings }) => {
       onChange: (theme) => settings.update({ theme }),
     }));
   }
+  widgets.push(...m18Rows(host));
   return widgetContent(widgets);
 };
+
+/** The String Table key of each colour vision mode. */
+const COLOR_VISION_KEYS: Readonly<Record<ColorVisionMode, string>> = {
+  off: "engine.settings.colorVision.off",
+  protanopia: "engine.settings.colorVision.protanopia",
+  deuteranopia: "engine.settings.colorVision.deuteranopia",
+  tritanopia: "engine.settings.colorVision.tritanopia",
+};
+
+/** The Game's `input.toggleActions` (the input runtime's resolved options), empty when none. */
+export function toggleActionNames(input: Input): readonly string[] {
+  const options = (input as { readonly options?: { readonly toggleActions?: readonly string[] } })
+    .options;
+  return options?.toggleActions ?? [];
+}
+
+/**
+ * The M18 rows (§14): Text size (100–200 %, step 25), Colour vision, High contrast, Reduce
+ * flashing, Hold to toggle (only when the Game names `toggleActions`), Game speed (50–100 %, step
+ * 10; disabled in a Room with a hint), Jump assist and Aim assist.
+ */
+function m18Rows(host: SettingsTabHost): HudWidget[] {
+  const { ui, settings, input, room } = host;
+  const a11y = () => settings.value.accessibility;
+  const toggle = (labelKey: string, read: () => boolean, write: (on: boolean) => void) =>
+    toggleControl(ui, { labelKey, value: read, onChange: write });
+  const rows: HudWidget[] = [
+    percentSlider(ui, {
+      labelKey: "engine.settings.textScale",
+      min: 100,
+      max: 200,
+      step: 25,
+      value: () => a11y().textScale,
+      onChange: (textScale) => settings.update({ accessibility: { textScale } }),
+    }),
+    choiceStepper<ColorVisionMode>(ui, {
+      labelKey: "engine.settings.colorVision",
+      choices: COLOR_VISION_MODES.map((value) => ({ value, key: COLOR_VISION_KEYS[value] })),
+      value: () => a11y().colorVision,
+      onChange: (colorVision) => settings.update({ accessibility: { colorVision } }),
+    }),
+    toggle(
+      "engine.settings.highContrast",
+      () => a11y().highContrast,
+      (highContrast) => settings.update({ accessibility: { highContrast } }),
+    ),
+    toggle(
+      "engine.settings.reduceFlashing",
+      () => a11y().reduceFlashing,
+      (reduceFlashing) => settings.update({ accessibility: { reduceFlashing } }),
+    ),
+  ];
+  if (toggleActionNames(input).length > 0) {
+    rows.push(toggle(
+      "engine.settings.holdToToggle",
+      () => a11y().holdToToggle,
+      (holdToToggle) => settings.update({ accessibility: { holdToToggle } }),
+    ));
+  }
+  rows.push(
+    percentSlider(ui, {
+      labelKey: "engine.settings.gameSpeed",
+      min: 50,
+      step: 10,
+      value: () => a11y().gameSpeed,
+      onChange: (gameSpeed) => settings.update({ accessibility: { gameSpeed } }),
+      disabled: () => isRoomStatusOnline(room?.status),
+      disabledHintKey: "engine.settings.gameSpeed.onlineHint",
+    }),
+    toggle(
+      "engine.settings.jumpAssist",
+      () => a11y().jumpAssist,
+      (jumpAssist) => settings.update({ accessibility: { jumpAssist } }),
+    ),
+    toggle(
+      "engine.settings.aimAssist",
+      () => a11y().aimAssist,
+      (aimAssist) => settings.update({ accessibility: { aimAssist } }),
+    ),
+  );
+  return rows;
+}

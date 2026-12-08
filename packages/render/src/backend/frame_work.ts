@@ -95,9 +95,12 @@ export class FrameWork {
     this.#parts.generated.sync(frame.origin);
   }
 
-  /** `render.skinning`: samples the skinned model slots (after sync, M04 §12.6). */
-  skinning(): void {
-    this.#parts.sync.sample(this.#syncFrame);
+  /**
+   * `render.skinning`: samples the skinned model slots (after sync, M04 §12.6); Animation LOD
+   * skips some (M18 §10) unless `full` (deterministic captures).
+   */
+  skinning(full = false): void {
+    this.#parts.sync.sample(this.#syncFrame, full);
   }
 
   /** `render.particles`: bursts and emitters (after sync). */
@@ -176,7 +179,7 @@ export class FrameWork {
       frameStyle.saveFocus();
       this.uploadStyle(1);
       this.sync(1);
-      this.skinning();
+      this.skinning(true);
       this.particles();
       this.camera(true);
       this.lights();

@@ -29,6 +29,7 @@ import {
   type RigFrame,
   type RigPose,
 } from "./rig_types.ts";
+import { scaleSpringLag } from "./camera_lag.ts";
 
 /** Seconds over which the look-ahead offset settles (diorama.md: smoothed over 0.4 s). */
 const LOOK_AHEAD_SECONDS = 0.4;
@@ -43,6 +44,8 @@ export class ThreeQuarterRig implements CameraRigBehaviour {
   readonly #lookAhead: Vec3 = vec3.create();
   readonly #previousGoal: Vec3 = vec3.create();
   readonly #aim: Vec3 = vec3.create();
+  /** The style's follow spring with the accessibility lag scale applied (M18 §13.1). */
+  readonly #follow = { stiffness: 0, damping: 0, mass: 1 };
   readonly #saved = {
     springs: createSprings(),
     focus: vec3.create(),
@@ -133,12 +136,13 @@ export class ThreeQuarterRig implements CameraRigBehaviour {
     this.#lookAhead.z = damp(this.#lookAhead.z, velocityZ * lead, lambda, dt);
 
     // Spring toward focus + look-ahead, in sub-steps small enough to stay stable.
+    const follow = scaleSpringLag(this.#follow, cameraStyle.follow, frame);
     const steps = Math.max(1, Math.ceil(dt / MAX_SPRING_STEP));
     const step = dt / steps;
     for (let index = 0; index < steps; index++) {
-      springStep(this.#springs[0], this.#focus.x + this.#lookAhead.x, cameraStyle.follow, step);
-      springStep(this.#springs[1], this.#focus.y, cameraStyle.follow, step);
-      springStep(this.#springs[2], this.#focus.z + this.#lookAhead.z, cameraStyle.follow, step);
+      springStep(this.#springs[0], this.#focus.x + this.#lookAhead.x, follow, step);
+      springStep(this.#springs[1], this.#focus.y, follow, step);
+      springStep(this.#springs[2], this.#focus.z + this.#lookAhead.z, follow, step);
     }
   }
 }

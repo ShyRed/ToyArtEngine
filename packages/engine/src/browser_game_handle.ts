@@ -10,6 +10,13 @@
  * fade in the `fade` layer, end-of-Frame Asset disposal) and prewarms the renderer
  * after Level loads (M03 §11.4; start() resolves once the first Level is compiled).
  *
+ * M18: start() completes the Capability Report (§6) while the renderer starts, corrects the start
+ * Quality to the backend the renderer got (§8.3) and attaches the page side of platform services
+ * (fullscreen, auto-pause, idle activity, memory warnings). The loop runs on every animation frame
+ * but does Frame work only when the Frame Rate Cap says so (§7); every callback feeds the display
+ * rate estimate, and the target fps goes to the renderer. The first worked Frame after start()
+ * resolved is the first playable Frame (`__toyart.state().firstPlayableMs`).
+ *
  * Internal module.
  *
  * @module
@@ -40,6 +47,10 @@ import type { HotGlobals, ProjectHotReload } from "./hot/project_hot_reload.ts";
 import { type ConnectionScreens, installConnectionScreens } from "./net/connection_screens.ts";
 import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
+import { FrameRateController, holdsPause } from "./frame_rate/frame_rate_controller.ts";
+import { DisplayRateEstimator } from "./frame_rate/display_rate_estimator.ts";
+import { installTouchGlue, type TouchGlue } from "./touch/touch_lazy.ts";
+import { attachRenderEngineSeams } from "./glue/render_engine_seams.ts";
 
 const engineLog = getLogger("engine");
 
@@ -56,6 +67,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   readonly renderer: Renderer;
   readonly debug: DebugHandle;
   readonly editor: EditorControl;
+  readonly frameRate: FrameRateController;
 
   readonly #options: BrowserGameOptions;
   readonly #resolved: ResolvedBrowser;
@@ -72,8 +84,22 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   /** The container's window: keyboard target and home of window.__toyart. */
   #view: Window | null = null;
   #detachDevices: (() => void) | null = null;
+  /** M18 §5.3, §9.2: the profiler and the recovery-failed dialog on the renderer's seams. */
+  #detachRenderSeams: (() => void) | null = null;
+  /** The lazy touch controls (M18 §12.3). */
+  #touchGlue: TouchGlue | null = null;
   #frameRequest: number | null = null;
   #lastFrameTime: number | null = null;
+  /** The display rate from every animation frame (M18 §6). */
+  readonly #displayRate = new DisplayRateEstimator();
+  /** The target fps last handed to the renderer (M18 §7). */
+  #rendererTargetFps = 0;
+  #rendererTargetRelaxed = false;
+  /** Removes the page side of platform services (M18 §6). */
+  #detachPlatform: (() => void) | null = null;
+  /** The first worked Frame after start() is the first playable one (M18 §5.2). */
+  #awaitingFirstPlayable = false;
+  #firstPlayableMs: number | null = null;
   #stopWatchingVisibility: (() => void) | null = null;
   /** The in-game editor wiring (M08 §3). */
   readonly #editor: BrowserEditor;
@@ -113,6 +139,21 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#overlayRef = overlayRef;
     this.#prewarm = prewarm;
     this.#hotScripts = hotScripts;
+    // M18 §6, §7: the options were checked by createGame (TAE9047).
+    this.platform.autoPause = options.platform?.autoPause ?? true;
+    this.platform.orientationOption = options.platform?.orientation ?? "any";
+    this.frameRate = new FrameRateController(options.frameRateCap, {
+      displayHz: () => this.platform.displayHz,
+      lowOnCoarsePointer: () =>
+        renderer.quality === "low" && this.platform.capabilities.coarsePointer,
+      paused: () => this.time.paused || holdsPause(this.time.holds),
+      focused: () => this.#view?.document.hasFocus() ?? true,
+      editing: () => this.editor.mode === "edit",
+    });
+    // ?profile (M18 §5.2): the first Frames are measured too.
+    if (resolved.profile !== false) {
+      void this.profiler.enable({ marks: resolved.profile === "marks" });
+    }
     this.debug = createDebugHandle(
       overlayRef,
       resolved.debug,
@@ -137,6 +178,15 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     return this.#editor.control;
   }
 
+  protected override automationActivity(): void {
+    // Undefined while the base constructor runs.
+    (this.frameRate as FrameRateController | undefined)?.noteActivity();
+  }
+
+  protected override firstPlayableMs(): number | null {
+    return this.#firstPlayableMs;
+  }
+
   protected async startPlatform(): Promise<void> {
     const container = resolveContainer(this.#options.container);
     const view = container.ownerDocument.defaultView;
@@ -150,12 +200,26 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     if (start === undefined) throw new Error("render Plugin in browser mode has no start()");
     // The renderer and every Plugin's load (Rapier) start together (M02 contract §10.1). Both are
     // awaited before a failure is rethrown, so the rollback never races a start still running.
+    // The page side of platform services loads and the WebGPU adapter query of the Capability
+    // Report runs alongside (M18 §2.3, §6; the probe never rejects).
+    const platformPage = import("./platform/browser_platform.ts");
+    const gpuProbe = platformPage.then((page) => page.probePageGpu(view));
     const [rendered, loaded] = await Promise.allSettled([
       start(this.world, container),
       this.simulation.load(),
     ]);
     if (rendered.status === "rejected") throw rendered.reason;
     if (loaded.status === "rejected") throw loaded.reason;
+    if (this.isStopped) return;
+    const page = await platformPage;
+    // Requests the start Quality correction without awaiting it: it settles in a Frame (§8.3).
+    page.completeStartCapabilities({
+      platform: this.platform,
+      renderer: this.renderer,
+      probe: await gpuProbe,
+      view,
+      predictedQuality: this.#resolved.quality,
+    });
     if (this.isStopped) return;
     if (!this.#loadersRegistered) {
       registerRenderAssetLoaders(this.assets, this.renderer); // mesh and texture (M04 §12.2)
@@ -197,9 +261,35 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         : undefined,
     });
 
+    // M18 §5.3, §9.2: GPU frame times reach the profiler; a recovery that gave up shows Reload.
+    this.#detachRenderSeams = attachRenderEngineSeams({
+      seams: this.renderer.engineSeams,
+      profiler: this.simulation.profiler,
+      ui: this.ui,
+      reload: () => view.location.reload(),
+    });
+
+    // M18 §12.3: touch controls load lazily once they become visible; §12.6: sticky aim projects
+    // Assist Targets through the renderer.
+    this.#touchGlue = installTouchGlue({
+      world: this.world,
+      canvas: canvas as unknown as HTMLElement,
+      layer: ui.layer("touch") as unknown as HTMLElement,
+      settings: this.settings,
+      ui: this.ui,
+      renderer: this.renderer,
+      haptics: this.haptics,
+      isTouchDevice: isTouchDevice(),
+    });
+    const projector = createUiProjector(this.renderer);
+    this.targetAssist.view = {
+      projectEntity: (entity, offset, out) => projector.projectEntity(entity, offset, out),
+      viewportWidth: () => overlayRoot.clientWidth,
+      viewportHeight: () => overlayRoot.clientHeight,
+    };
+
     // M20 §12.1: the co-op runtime (max > 1) attaches the extra Local Players' devices before the
     // first Frame; the view feeds the Tick framing's aspect and the off-screen arrows.
-    const projector = createUiProjector(this.renderer);
     this.localCoop.setView({
       aspect: () => (canvas.height > 0 ? canvas.width / canvas.height : 16 / 9),
       projector,
@@ -224,6 +314,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         style: this.style,
         rebuilds: () => this.logBook.codeCount("TAE2013"),
         room: this.room,
+        profiler: this.profiler,
       },
       { visible: this.debug.overlay, bindDebugKeys: this.#resolved.debug },
     );
@@ -278,6 +369,16 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#editor.attach({ keyboard: view, container, editorLayer: () => ui.layer("editor") });
 
     if (this.#resolved.automation) installToyartGlobals(view, this.automation);
+    this.#detachPlatform = page.installBrowserPlatform({
+      view,
+      container,
+      platform: this.platform,
+      frameRate: this.frameRate,
+      time: this.time,
+      offline: () => this.room.status === "offline",
+      emitVisibility: (visible) => this.events.emit("pageVisibilityChanged", { visible }),
+      textureBytes: () => this.assets.stats().bytes.texture,
+    });
 
     const renderer = this.renderer;
     this.#prewarm.attach(() => renderer.prewarm());
@@ -288,6 +389,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#startLoop(view.document);
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
     await this.#prewarm.idle();
+    this.#awaitingFirstPlayable = this.#firstPlayableMs === null;
   }
 
   /** Undo what start() attached, the renderer and its canvas included; a retry recreates them. */
@@ -314,12 +416,19 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#frameRequest = null;
     this.#stopWatchingVisibility?.();
     this.#stopWatchingVisibility = null;
+    this.#detachPlatform?.();
+    this.#detachPlatform = null;
     this.#editor.detach();
     this.#removeHotGlobal?.();
     this.#removeHotGlobal = null;
     this.#hot = null;
     this.#devKeys?.dispose();
     this.#devKeys = null;
+    this.#touchGlue?.dispose();
+    this.#touchGlue = null;
+    this.#detachRenderSeams?.();
+    this.#detachRenderSeams = null;
+    this.targetAssist.view = null;
     this.#detachDevices?.();
     this.#detachDevices = null;
     this.#disconnectContent?.();
@@ -341,14 +450,19 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   }
 
   /**
-   * requestAnimationFrame calls advance(rafDelta). The delta is capped at
+   * requestAnimationFrame calls advance(delta) on the callbacks the Frame Rate Cap lets work (M18
+   * §7); the delta is the time since the last worked Frame, capped at
    * {@link MAX_FRAME_DELTA_SECONDS}, and the first Frame after the page becomes visible again gets
    * delta 0, so returning to a background tab neither floods frame Systems with a huge `dt` nor
-   * logs TAE1105. The loop ends when the Game stopped, also when a System called stop().
+   * logs TAE1105. Every callback feeds the display rate estimate. The loop ends when the Game
+   * stopped, also when a System called stop().
    */
   #startLoop(pageDocument: Document): void {
     const onVisibilityChange = () => {
-      if (pageDocument.visibilityState === "visible") this.#lastFrameTime = null;
+      if (pageDocument.visibilityState !== "visible") return;
+      this.#lastFrameTime = null;
+      this.#displayRate.reset();
+      this.frameRate.resetClock();
     };
     pageDocument.addEventListener("visibilitychange", onVisibilityChange);
     this.#stopWatchingVisibility = () =>
@@ -356,6 +470,12 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
 
     const frame = (now: number) => {
       this.#frameRequest = null;
+      if (this.#displayRate.sample(now)) this.platform.setDisplayHz(this.#displayRate.hz);
+      if (!this.frameRate.shouldWork(now)) {
+        this.#frameRequest = requestAnimationFrame(frame);
+        return;
+      }
+      this.#sendTargetFps();
       const elapsed = this.#lastFrameTime === null ? 0 : (now - this.#lastFrameTime) / 1000;
       const delta = Math.min(elapsed, MAX_FRAME_DELTA_SECONDS);
       this.#lastFrameTime = now;
@@ -365,6 +485,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         this.assetSeams.endFrame(); // AST-10: after render.draw
         this.#fade?.update();
         this.#hot?.applyPending(); // M08 §18: at a Frame boundary, never inside a Tick
+        if (this.#awaitingFirstPlayable) {
+          this.#awaitingFirstPlayable = false;
+          this.#firstPlayableMs = performance.now();
+        }
       } catch (error) {
         // Only the "throw" policy gets here (the browser default is "pause"): stop looping.
         failed = true;
@@ -380,6 +504,19 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       this.#frameRequest = requestAnimationFrame(frame);
     };
     this.#frameRequest = requestAnimationFrame(frame);
+  }
+
+  /**
+   * Hands a changed target fps to the renderer, which judges frame times against it (M18 §7, §8).
+   * The seam is optional so renderers without it (test doubles) keep working.
+   */
+  #sendTargetFps(): void {
+    const target = this.frameRate.targetFps;
+    const relaxed = this.frameRate.relaxed;
+    if (target === this.#rendererTargetFps && relaxed === this.#rendererTargetRelaxed) return;
+    this.#rendererTargetFps = target;
+    this.#rendererTargetRelaxed = relaxed;
+    this.renderer.engineSeams?.setTargetFps(target, relaxed);
   }
 }
 

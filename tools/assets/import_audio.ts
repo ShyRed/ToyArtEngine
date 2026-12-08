@@ -5,6 +5,10 @@
  * the meta (TAE7111 unreadable, TAE7112 more than two channels); alternates whose durations differ by
  * more than 50 ms warn (TAE7113). Sidecar settings are checked in `sidecars.ts` (TAE7114).
  *
+ * Since M18 (AST-18, §11, Asset Manifest v5): the `meta` and every alternate record
+ * `bitrateKbps = round(size × 8 / durationS / 1000)` of their own file, so the audio loader can
+ * play the lowest-bitrate file on the `low` Quality Preset ({@link audioBitrateKbps}).
+ *
  * @module
  */
 
@@ -73,6 +77,21 @@ export function audioSidecarCandidates(group: AudioSourceGroup): string[] {
 /** Durations are written with microsecond precision, so manifests stay readable and stable. */
 function roundDuration(seconds: number): number {
   return Math.round(seconds * 1e6) / 1e6;
+}
+
+/**
+ * The average bitrate of an audio file in kbit/s: `round(size × 8 / durationS / 1000)`; undefined
+ * for a file without a positive duration (the bitrate is then unknown and left out).
+ */
+export function audioBitrateKbps(size: number, durationS: number): number | undefined {
+  if (!(durationS > 0)) return undefined;
+  return Math.round((size * 8) / durationS / 1000);
+}
+
+/** `{ bitrateKbps }` when the bitrate is known, else `{}` (spread into meta and alternates). */
+function bitrateField(size: number, durationS: number): { bitrateKbps?: number } {
+  const bitrateKbps = audioBitrateKbps(size, durationS);
+  return bitrateKbps === undefined ? {} : { bitrateKbps };
 }
 
 /** What {@link importAudio} needs. */
@@ -151,6 +170,7 @@ export async function importAudio(input: AudioImportInput): Promise<AudioImportR
       hash: await sha256(output.bytes),
       size: output.bytes.length,
       mime: output.header!.mime,
+      ...bitrateField(output.bytes.length, alternateS),
     });
   }
   const meta: AudioMeta = {
@@ -158,6 +178,7 @@ export async function importAudio(input: AudioImportInput): Promise<AudioImportR
     durationS: roundDuration(header.durationS),
     sampleRate: header.sampleRate,
     channels: header.channels as 1 | 2,
+    ...bitrateField(main.bytes.length, header.durationS),
   };
   const sourceHash = await sha256(main.bytes);
   const entry: AssetManifestEntry = {

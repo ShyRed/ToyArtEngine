@@ -3,7 +3,8 @@
  * after renderer init), PNG, JPG and WebP through an `ImageBitmap` decode. The color space comes
  * from the manifest's `meta.colorSpace`; a KTX2 file whose DFD disagrees fails with TAE7003. Non-KTX2
  * textures generate mipmaps when `meta.mipmaps`; filtering is always linear (no pixel art). glTF UV
- * convention: `flipY` false.
+ * convention: `flipY` false. Since M18 (§11) a KTX2 texture loses its top `textureMipSkip` levels
+ * on `low` (`mip_skip.ts`; read at load time), and `gpuBytes` counts the kept levels.
  *
  * Implementation note: decoding PNG/JPG/WebP from the bytes the registry fetched goes through
  * `createImageBitmap(blob)` directly (what `ImageBitmapLoader` does after its own fetch), so the
@@ -22,6 +23,7 @@ import type { Texture } from "../three_types.ts";
 import { type LoadedTexture, skinningThree } from "../three_types_skinning.ts";
 import type { GltfAddons } from "./load_gltf_addons.ts";
 import type { RenderAssetContextSource } from "./mesh_loader.ts";
+import { type MipSkipTexture, skipTopMips } from "./mip_skip.ts";
 
 /** Decodes image bytes (PNG, JPG, WebP) into something three can upload (test seam). */
 export type ImageDecoder = (bytes: ArrayBuffer, mimeType: string) => Promise<ImageLike>;
@@ -86,6 +88,8 @@ export function createTextureLoader(
               `manifest says "${meta?.colorSpace ?? "srgb"}" (re-run deno task assets:import)`,
           });
         }
+        // M18 (AST-18, §11): `low` drops the top mip of large KTX2 textures before the upload.
+        skipTopMips(texture as unknown as MipSkipTexture, current.textureMipSkip ?? 0);
       } else {
         texture = new t.Texture(await decode(bytes, mimeType));
         texture.generateMipmaps = meta?.mipmaps ?? true;

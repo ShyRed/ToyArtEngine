@@ -9,6 +9,10 @@ import type { ComponentData, Entity, Vec3 } from "@toyart/core";
 import type { Mesh } from "./components/mesh.ts";
 import type { QualityLevel } from "./quality.ts";
 import type { GeneratedContentStats } from "./backend/generated/generated_types.ts";
+import type { RenderAccessibility } from "./accessibility.ts";
+import type { AnimationLodSettings } from "./animation_lod.ts";
+import type { DynamicResolution } from "./dynamic_resolution.ts";
+import type { FlashStats, ScreenFlashOptions } from "./flash.ts";
 
 export type { GeneratedContentStats } from "./backend/generated/generated_types.ts";
 
@@ -35,6 +39,13 @@ export interface RenderStats {
    * generated content.
    */
   readonly generated: GeneratedContentStats;
+  /**
+   * Since M18 (§5.3): GPU ms per Frame from timestamp queries (0.5 s mean) while profiling or the
+   * Adaptive Quality probe runs; null without `timestamp-query` (WebGL2 included) or otherwise.
+   */
+  readonly gpuMs: number | null;
+  /** Since M18 (§5.3): the effective resolution scale, min(resolutionScale, dynamic scale). */
+  readonly scale: number;
 }
 /** Size and mode of a capture. */
 export interface CaptureOptions {
@@ -239,7 +250,35 @@ export interface Renderer {
     readonly skinned: number;
     readonly placeholders: number;
     readonly loading: number;
+    /** Since M18 (§10): skinned Entities sampled in the last Frame (Animation LOD). */
+    readonly skinnedSampled: number;
   };
+
+  // Since M18 (§8–§10, §13): adaptive resolution, device loss, Animation LOD, accessibility knobs
+  // and Screen Flashes.
+
+  /** Dynamic resolution below `resolutionScale` (§8.1); the settings applier sets `enabled`. */
+  readonly dynamicResolution: DynamicResolution;
+  /** Device losses since start, recovered or not (§9.1). */
+  readonly deviceLosses: number;
+  /** True from a device loss until the first Frame drawn by the new backend (§9.1). */
+  readonly recovering: boolean;
+  /** Animation LOD of skinned models (§10). */
+  readonly animationLod: AnimationLodSettings;
+  /** Accessibility knobs (§13.1); values clamped where read; uniform writes only. */
+  readonly accessibility: RenderAccessibility;
+  /**
+   * Full-screen flash overlay (§13.7). False when the Flash Limiter refused it (more than
+   * FLASH_LIMIT_PER_SECOND onsets in 1 s).
+   */
+  flash(options?: ScreenFlashOptions): boolean;
+  /** What the Flash Limiter and the Luminance Guard counted (§13.7). */
+  readonly flashStats: FlashStats;
+  /**
+   * Since M18: the engine's internal seams (target fps, profiler, `__toyart.loseDevice()`, fatal
+   * recovery errors). Browser render Plugins only; Games never call them.
+   */
+  readonly engineSeams?: RendererEngineSeams;
 
   // Since M08 (§6, §8.1, §14.3, §15.3): editor seams, usable by gameplay too (click-to-move).
   // Optional because Renderer test doubles and backend "none" lack them; the browser render
@@ -271,4 +310,34 @@ export interface Renderer {
    * `size` × `size` px (default 96). At most one renders at a time; later calls queue.
    */
   thumbnail?(target: ThumbnailTarget, size?: number): Promise<string>;
+}
+
+/**
+ * The browser Renderer's internal engine seams (M18; not for Games). Implementation note (render):
+ * §5.3, §7, §8.2, §9.2 and §9.4 say what the engine feeds render and asks of it without fixing a
+ * member for it, so these four live here, optional like the M08 seams.
+ */
+export interface RendererEngineSeams {
+  /**
+   * §7, §8.2: the frame rate the loop aims at now (`game.frameRate.state.targetFps`); dynamic
+   * resolution and Adaptive Quality judge frame intervals against `1000 / fps`. Default 60.
+   * `relaxed` is true while the target is lowered for a pause, lost focus or idle Edit Mode
+   * (reason `paused`, `unfocused` or `idle`); Adaptive Quality does not step up then (§8.3).
+   */
+  setTargetFps(fps: number, relaxed?: boolean): void;
+  /**
+   * §5.3: the Simulation profiler; while it is enabled the renderer resolves GPU timestamps and
+   * reports each Frame's GPU ms to `recordGpuMs`. Null detaches it.
+   */
+  setProfiler(profiler: { readonly enabled: boolean; recordGpuMs(ms: number): void } | null): void;
+  /**
+   * §9.4 (`__toyart.loseDevice()`): loses the device or context on purpose and resolves when the
+   * restore finished (`restored` true), failed, or timed out after 10 s; `ms` counts from the loss.
+   */
+  simulateDeviceLoss(): Promise<{ readonly restored: boolean; readonly ms: number }>;
+  /**
+   * §9.2: `listener` runs with TAE2018 or TAE2019 when recovery gave up (drawing stays stopped; the
+   * engine shows its error Screen with a Reload button). Returns the unsubscribe function.
+   */
+  onRecoveryFailed(listener: (error: Error) => void): () => void;
 }

@@ -62,6 +62,16 @@ JSON Schema generation and Tick holds.
 - **Tick holds (M04).** `time.hold(reason)` returns a release function; while any hold is active
   (`time.holds`) Ticks stop and Frames keep running; the last release clears the accumulator; holds
   are separate from `pause()` and ignored by `step()` (ADR 0050).
+- **Profiling (M18, DEV-10).** `simulation.profiler` (`SimulationProfiler`; option
+  `profile: true | "marks"`, injectable `now`) times every System into preallocated rings of
+  `PROFILE_WINDOW_FRAMES` (120) Frames: one branch per System when off, no allocation when on
+  (`"marks"` also writes User Timing measures per phase, which allocate). `report()` returns a
+  `ProfileReport` (`frameMs`, `simulationMs`, `renderCpuMs`, `gpuMs`, `systems` sorted by mean);
+  render reports GPU time through `recordGpuMs`. Contract:
+  [m18-runtime-api.md §5.1](../../docs/architecture/m18-runtime-api.md#51-core-toyartcore).
+- **Game Speed (M18, A11Y-07).** `time.assistScale` (`MIN_ASSIST_SCALE` 0.5 to 1, TAE1116
+  outside) multiplies the time scale from the next Frame; the engine sets it from the Game Speed
+  setting while offline only.
 - **Prototype safety.** Lookups by names taken from data use `Object.hasOwn`; the names
   `__proto__`, `constructor` and `prototype` are rejected for Components, Resources, events and
   fields (TAE1004).

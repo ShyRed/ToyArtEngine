@@ -1030,3 +1030,38 @@ export type { SettingsOptions } from "./src/game_options.ts";
 export type { UiAutomation } from "./src/automation_ui.ts";
 export { settingsFormat } from "./src/settings/settings_format.ts";
 export { localSettingsStorage, memorySettingsStorage } from "./src/settings/settings_store.ts";
+
+// M18 additions (§2.2): platform services, frame rate, profiling, touch, accessibility
+export type {
+  PlatformCapabilities,
+  PlatformOptions,
+  PlatformService,
+} from "./src/platform/platform_service.ts";
+export { PageVisibilityChanged } from "./src/platform/page_visibility_event.ts";
+export type { FrameRateCap } from "./src/frame_rate/frame_rate_cap.ts";
+export { FRAME_RATE_CAPS } from "./src/frame_rate/frame_rate_cap.ts";
+export type { FrameRateControl, FrameRateState } from "./src/frame_rate/frame_rate_controller.ts";
+export type { ProfileReport, ProfileStat, SystemTiming } from "@toyart/core";
+export type { GameProfiler } from "./src/profiling/game_profiler.ts";
+export type { TargetAssist, TargetAssistOptions } from "./src/touch/target_assist.ts";
+export { AssistTarget } from "./src/touch/assist_target_component.ts";
+export { TouchTapped } from "./src/touch/touch_tapped_event.ts";
+export type { PerfAutomationMember, PerfSnapshot } from "./src/automation_perf.ts";
+export type {
+  AnimationLodSettings,
+  DynamicResolution,
+  FlashStats,
+  RenderAccessibility,
+  ScreenFlashOptions,
+} from "@toyart/render";
+export { FLASH_LIMIT_PER_SECOND, RenderDeviceLost, RenderDeviceRestored } from "@toyart/render";
+export type {
+  TouchControlDefinition,
+  TouchControlOverride,
+  TouchLayoutDefinition,
+  TouchLayoutSettings,
+} from "@toyart/input";
+export { DEFAULT_TOUCH_LAYOUTS } from "@toyart/input";
+export type { ColorVisionMode } from "@toyart/style";
+export { COLOR_VISION_MODES } from "@toyart/style";
+export type { PhysicsAssists } from "@toyart/physics";

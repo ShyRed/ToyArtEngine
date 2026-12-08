@@ -49,37 +49,6 @@ export function disposeRenderer(renderer: WebGPURenderer): void {
   }
 }
 
-/**
- * Log TAE2006 when the GPU goes away after a successful start: the WebGPU device's `lost` promise
- * (except when the device was destroyed on purpose by `dispose()`) or the canvas's
- * `webglcontextlost` event. Returns the function that stops watching (call it before disposing).
- */
-export function watchRendererLoss(
-  renderer: WebGPURenderer,
-  canvas: Pick<HTMLCanvasElement, "addEventListener" | "removeEventListener">,
-  backend: "webgpu" | "webgl2",
-): () => void {
-  let watching = true;
-  const report = (reason: string) => {
-    if (watching) log.error(renderErrors.rendererLost({ backend, reason }));
-  };
-  const lost = renderer.backend.device?.lost;
-  if (typeof lost?.then === "function") {
-    lost.then((info) => {
-      if (info.reason !== "destroyed") report(info.message || info.reason || "unknown reason");
-    });
-  }
-  const onContextLost = (event: Event) => {
-    event.preventDefault(); // allows a later webglcontextrestored
-    report("webglcontextlost");
-  };
-  canvas.addEventListener("webglcontextlost", onContextLost);
-  return () => {
-    watching = false;
-    canvas.removeEventListener("webglcontextlost", onContextLost);
-  };
-}
-
 function noBackend(requested: RendererPreference, reason: string): Error {
   return renderErrors.noRendererBackend({ requested, reason });
 }
@@ -113,6 +82,9 @@ export async function createRenderer(
       canvas,
       antialias: false, // MSAA is the scene pass's samples (M03 §8.1)
       forceWebGL: preference === "webgl2",
+      // M18 §5.3: kept only when the device has timestamp-query; `gpu_timing.ts` switches the
+      // writes on while profiling or the Adaptive Quality step-up probe runs.
+      trackTimestamp: true,
     });
     await renderer.init();
   } catch (cause) {
@@ -140,8 +112,9 @@ export async function createRenderer(
 /**
  * Keeps the drawing buffer and the camera aspect in sync with the container's size. The pixel ratio
  * cap is read at every resize: the cap of the Quality Preset shown on the canvas, which a Quality
- * switch changes only at its swap (§8.5 step 6), times the resolution scale (M16 §17.4). Returns the
- * function that stops observing.
+ * switch changes only at its swap (§8.5 step 6), times the resolution scale (M16 §17.4; since M18
+ * the effective scale with dynamic resolution). `onResize` runs after every resize but the first.
+ * Returns the function that stops observing.
  */
 export function observeContainerSize(
   container: HTMLElement,
@@ -149,7 +122,9 @@ export function observeContainerSize(
   camera: PerspectiveCamera,
   pixelRatioCap: () => number,
   resolutionScale: () => number = () => 1,
+  onResize?: () => void,
 ): () => void {
+  let first = true;
   const resize = () => {
     const width = Math.max(1, Math.floor(container.clientWidth));
     const height = Math.max(1, Math.floor(container.clientHeight));
@@ -158,6 +133,8 @@ export function observeContainerSize(
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    if (!first) onResize?.(); // M18 §8.2: dynamic resolution restarts after a resize
+    first = false;
   };
   resize();
   if (typeof ResizeObserver !== "function") return () => {};

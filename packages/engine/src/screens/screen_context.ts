@@ -18,6 +18,7 @@ import type { ScreenDefinition, ScreenHandle, UiElement, UiRuntime } from "@toya
 import { linkedGame } from "../game_link.ts";
 import type { GameRoom } from "../net/game_room.ts";
 import { addOptInStrings } from "../opt_in_strings.ts";
+import type { PlatformService } from "../platform/platform_service.ts";
 import type { SettingsStore } from "../settings/settings_store.ts";
 import type { DefaultScreenName } from "./default_screens.ts";
 
@@ -46,6 +47,8 @@ export interface DefaultScreensHost {
   readonly localPlayers: Pick<LocalPlayers, "player" | "leave">;
   /** Browser Games: the Quality the settings Screen shows while the Player has not chosen one. */
   readonly renderer?: Pick<Renderer, "quality" | "autoQuality">;
+  /** Since M18 (§14): fullscreen for the Graphics tab; absent: no Fullscreen row. */
+  readonly platform?: Pick<PlatformService, "capabilities" | "fullscreen">;
   /** Default: `globalThis`. */
   readonly timers?: ScreenTimers;
 }
@@ -105,6 +108,7 @@ export function hostOfGame(
     readonly net: { readonly auth: NetAuth } | null;
     readonly localPlayers: Pick<LocalPlayers, "player" | "leave">;
     readonly renderer?: Pick<Renderer, "quality" | "autoQuality">;
+    readonly platform?: Pick<PlatformService, "capabilities" | "fullscreen">;
   },
 ): DefaultScreensHost {
   return {
@@ -116,6 +120,7 @@ export function hostOfGame(
     net: game.net,
     localPlayers: game.localPlayers,
     renderer: game.renderer,
+    platform: game.platform,
   };
 }
 

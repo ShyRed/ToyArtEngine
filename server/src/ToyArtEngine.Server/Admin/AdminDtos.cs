@@ -14,6 +14,7 @@ namespace ToyArtEngine.Server.Admin;
 /// <param name="Players">Players with a live connection, guest seats included.</param>
 /// <param name="DatabaseBytes">The size of the database file (and its WAL file).</param>
 /// <param name="LastBackup">The newest complete backup, or null.</param>
+/// <param name="Process">The server process's memory and garbage collections (M18 §5.4).</param>
 internal sealed record AdminStatusDto(
     string EngineVersion,
     int ProtocolVersion,
@@ -25,7 +26,39 @@ internal sealed record AdminStatusDto(
     int Rooms,
     int Players,
     long DatabaseBytes,
-    AdminBackupInfoDto? LastBackup);
+    AdminBackupInfoDto? LastBackup,
+    AdminProcessDto Process);
+
+/// <summary>The server process in <c>GET /api/admin/status</c> (M18 contract §5.4).</summary>
+/// <param name="WorkingSetBytes">The physical memory mapped to the process (<c>Environment.WorkingSet</c>).</param>
+/// <param name="GcHeapBytes">The managed heap size after the last garbage collection (<c>GCMemoryInfo.HeapSizeBytes</c>).</param>
+/// <param name="GcCollections">Garbage collections since the process started (every generation counts generation 0).</param>
+internal sealed record AdminProcessDto(long WorkingSetBytes, long GcHeapBytes, long GcCollections)
+{
+    /// <summary>The current process.</summary>
+    /// <returns>Its memory now.</returns>
+    public static AdminProcessDto Current() =>
+        new(System.Environment.WorkingSet, GC.GetGCMemoryInfo().HeapSizeBytes, GC.CollectionCount(0));
+
+    /// <summary>
+    /// The current process after a full, blocking, compacting collection (finalizers run, then a
+    /// second collection frees what they released), so <c>GcHeapBytes</c> is the live heap.
+    /// </summary>
+    /// <returns>Its memory after the collection.</returns>
+    public static AdminProcessDto AfterFullCollection()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        return Current();
+    }
+}
+
+/// <summary>Mean, p95 and max of a duration over a Room's last Ticks, in ms (M18 contract §5.4).</summary>
+/// <param name="MeanMs">The mean.</param>
+/// <param name="P95Ms">The 95th percentile.</param>
+/// <param name="MaxMs">The maximum.</param>
+internal sealed record AdminTickStatsDto(double MeanMs, double P95Ms, double MaxMs);
 
 /// <summary>A backup as the status route shows it; the same shape as the backup routes' <c>BackupInfoDto</c> (M17 §10.1).</summary>
 /// <param name="Name">The backup folder name.</param>
@@ -62,6 +95,8 @@ internal sealed record AdminRoomListDto(IReadOnlyList<AdminRoomDto> Rooms);
 /// <param name="MaxPlayers">Its seats.</param>
 /// <param name="CreatedAt">When it opened.</param>
 /// <param name="Responding">False when the Room did not answer within 2 s.</param>
+/// <param name="TickProfile">Each Tick phase over the Room's last 600 Ticks, by phase name (M18 §5.4); null when the Room did not answer.</param>
+/// <param name="Tick">The whole Tick over the same Ticks; null when the Room did not answer.</param>
 internal sealed record AdminRoomDetailDto(
     string RoomId,
     string Kind,
@@ -71,7 +106,9 @@ internal sealed record AdminRoomDetailDto(
     IReadOnlyList<AdminPlayerDto> Players,
     int MaxPlayers,
     DateTimeOffset CreatedAt,
-    bool Responding);
+    bool Responding,
+    IReadOnlyDictionary<string, AdminTickStatsDto>? TickProfile,
+    AdminTickStatsDto? Tick);
 
 /// <summary>One Player of a Room.</summary>
 /// <param name="PlayerId">The per-process Player id (what the kick route takes).</param>

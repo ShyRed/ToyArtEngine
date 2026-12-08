@@ -1,7 +1,7 @@
 /**
- * The default Screens (M16 contract §17.1, UI-04): main menu, pause, settings, Room browser and
- * account Screens, installed by `installDefaultScreens`; any of them is replaceable by a Game Screen
- * of the same name (`replace`) or by not installing it.
+ * The default Screens (M16 contract §17.1, UI-04): main menu, pause, settings, Room browser,
+ * account and touch layout (M18 §12.4) Screens, installed by `installDefaultScreens`; any of them
+ * is replaceable by a Game Screen of the same name (`replace`) or by not installing it.
  *
  * Installing registers the Screens for the Game's World (so the menus open each other), opens the
  * pause Screen on the `pause` Action and shows the main menu once when enabled. The main menu and
@@ -31,6 +31,7 @@ import {
   unregisterScreensContext,
 } from "./screen_context.ts";
 import { SETTINGS_SCREEN, type SettingsTab } from "./settings/settings_screen.ts";
+import { TOUCH_LAYOUT_SCREEN } from "./touch_layout_screen.ts";
 
 /** The name of each default Screen. */
 export type DefaultScreenName =
@@ -38,7 +39,8 @@ export type DefaultScreenName =
   | "engine.menu.pause"
   | "engine.menu.settings"
   | "engine.menu.rooms"
-  | "engine.menu.account";
+  | "engine.menu.account"
+  | "engine.menu.touchLayout";
 
 /** Options of {@link installDefaultScreens}. */
 export interface DefaultScreensOptions {
@@ -79,6 +81,7 @@ const DEFAULTS: Readonly<Record<DefaultScreenName, ScreenDefinition<void>>> = {
   "engine.menu.settings": SETTINGS_SCREEN,
   "engine.menu.rooms": ROOM_BROWSER_SCREEN,
   "engine.menu.account": ACCOUNT_SCREEN,
+  "engine.menu.touchLayout": TOUCH_LAYOUT_SCREEN,
 };
 
 /** `screen` with `holdTicks` set to `hold` (the same object when it already matches). */
@@ -132,6 +135,7 @@ export function installDefaultScreensWith(
     "engine.menu.settings": true,
     "engine.menu.rooms": options.roomBrowser ?? online,
     "engine.menu.account": options.account ?? online,
+    "engine.menu.touchLayout": true,
   };
   const screens: Partial<Record<DefaultScreenName, ScreenDefinition<void>>> = {};
   for (const name of Object.keys(DEFAULTS) as DefaultScreenName[]) {

@@ -50,6 +50,16 @@
             }
           ]
         },
+        "assistTarget": {
+          "anyOf": [
+            {
+              "$ref": "components/assistTarget.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "atSpawnPoint": {
           "anyOf": [
             {
@@ -559,6 +569,16 @@
             }
           ]
         },
+        "assistTarget": {
+          "anyOf": [
+            {
+              "$ref": "components/assistTarget.schema.json#/$defs/patch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "atSpawnPoint": {
           "anyOf": [
             {
@@ -1044,6 +1064,9 @@
         },
         "animator": {
           "$ref": "components/animator.schema.json"
+        },
+        "assistTarget": {
+          "$ref": "components/assistTarget.schema.json"
         },
         "atSpawnPoint": {
           "$ref": "components/atSpawnPoint.schema.json"

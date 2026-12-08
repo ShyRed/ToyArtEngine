@@ -41,6 +41,12 @@ export type { OverlayLayerName, OverlaySlotName } from "./src/overlay/slot_names
 export { OVERLAY_SLOTS } from "./src/overlay/slot_names.ts";
 export type { UiTheme } from "./src/theme/theme_writer.ts";
 export { themeVariables, UI_THEME_VARIABLES } from "./src/theme/theme_variables.ts";
+// M18 §13.3 (A11Y-03): Text Scale limits. The High Contrast variant and the per-mode Player
+// Colours load lazily inside the UI Theme and are not exported (§2.3).
+export { UI_TEXT_SCALE_MAX, UI_TEXT_SCALE_MIN } from "./src/theme/theme_accessibility.ts";
+// M18 §12.5 (INP-10): the Touch Controls style sheet (its rules load on demand), mounted by the
+// engine's touch glue.
+export { mountTouchCss } from "./src/overlay/mount_touch_css.ts";
 export type { Anchor, AnchorOptions, OverlayPoint, UiProjector } from "./src/anchors/anchors.ts";
 export type { ScreenDefinition, ScreenHost, ScreenView } from "./src/screens/define_screen.ts";
 export { defineScreen } from "./src/screens/define_screen.ts";
@@ -59,6 +65,7 @@ export type { FocusGroup, FocusGroupOptions } from "./src/screens/focus_group.ts
 export type { DialogAction, DialogOptions } from "./src/widgets/dialog.ts";
 export type { SpeechHandle, SpeechOptions } from "./src/widgets/speech.ts";
 export type { ToastHandle, ToastOptions, UiToasts } from "./src/widgets/toasts.ts";
+export { TOAST_ICONS } from "./src/widgets/toasts.ts";
 export type {
   SoundCue,
   SoundCuesWidget,

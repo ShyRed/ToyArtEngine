@@ -122,6 +122,8 @@ function fakeRenderer(): { renderer: Renderer; calls: string[] } {
       nodeBuilds: 120,
       pipelinesCreated: 40,
       materials: 17,
+      gpuMs: null,
+      scale: 1,
       generated: {
         batches: 0,
         instances: 0,
@@ -161,6 +163,26 @@ function fakeRenderer(): { renderer: Renderer; calls: string[] } {
     autoQuality: true,
     resolutionScale: 1,
     prewarm: () => Promise.resolve(),
+    dynamicResolution: { enabled: true, scale: 1, ceiling: 1 },
+    deviceLosses: 0,
+    recovering: false,
+    animationLod: { enabled: true, nearM: 20, midM: 50 },
+    accessibility: {
+      tiltShiftScale: 1,
+      cameraLagScale: 1,
+      outlineScale: 1,
+      outlineOpacityFloor: 0,
+      flashIntensityScale: 1,
+      bloomScale: 1,
+    },
+    flash: () => true,
+    flashStats: {
+      requested: 0,
+      suppressed: 0,
+      guardOnsets: 0,
+      guardDamped: 0,
+      outputOnsetsMaxPerSecond: 0,
+    },
   } satisfies Renderer;
   return { renderer, calls };
 }

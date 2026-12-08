@@ -1,14 +1,14 @@
 {
   "$schema": "../../../../../schemas/asset-manifest.schema.json",
   "type": "assetManifest",
-  "formatVersion": 4,
+  "formatVersion": 5,
   "assets": {
     "data.strings-en": {
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-42e81e774f6ee14a47a637c76bc9af62d266660c2cd12ae08cab2792bf182a2b",
-      "size": 599
+      "hash": "sha256-519490cace53f4a75013660661bad9600a775bef731aff9af368b6763c94a203",
+      "size": 671
     },
     "level.openworld": {
       "type": "level",
@@ -86,5 +86,5 @@
       "size": 322
     }
   },
-  "importer": 3
+  "importer": 4
 }

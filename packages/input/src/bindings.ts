@@ -57,6 +57,18 @@ export type Binding =
     | "LeftStickLeft"
     | "LeftStickRight"}`
   | `Touch.${"Stick" | "Drag" | "Pinch" | "ButtonA" | "ButtonB"}`
+  /** Since M18 (contract §12.1): the extra touch buttons, the menu button, swipes and the tap. */
+  | `Touch.${
+    | "ButtonC"
+    | "ButtonD"
+    | "ButtonE"
+    | "ButtonF"
+    | "Menu"
+    | "SwipeUp"
+    | "SwipeDown"
+    | "SwipeLeft"
+    | "SwipeRight"
+    | "Tap"}`
   | {
     readonly composite: "2d";
     readonly up: KeyCode;
@@ -108,6 +120,16 @@ const DEVICE_BINDING_DIMENSIONS: Readonly<Record<string, BindingDimension>> = {
   "Touch.Pinch": "1d",
   "Touch.ButtonA": "button",
   "Touch.ButtonB": "button",
+  "Touch.ButtonC": "button",
+  "Touch.ButtonD": "button",
+  "Touch.ButtonE": "button",
+  "Touch.ButtonF": "button",
+  "Touch.Menu": "button",
+  "Touch.SwipeUp": "button",
+  "Touch.SwipeDown": "button",
+  "Touch.SwipeLeft": "button",
+  "Touch.SwipeRight": "button",
+  "Touch.Tap": "button",
 };
 
 /** Every string Binding (keys first), for did-you-mean hints. */

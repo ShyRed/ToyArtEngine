@@ -19,8 +19,9 @@ namespace ToyArtEngine.Server.Admin;
 
 /// <summary>
 /// The operations routes of the admin API (M17 contract §7.2): status, metrics, Rooms, kick,
-/// broadcast and the audit log. Mapped on the admin route group by MapToyArtEngine. Room state is
-/// read on each Room's own thread; kick and broadcast write one audit entry each.
+/// broadcast, the audit log and the full collection that measures the live heap (M18 contract
+/// §16.3). Mapped on the admin route group by MapToyArtEngine. Room state is read on each Room's
+/// own thread; kick, broadcast and the collection write one audit entry each.
 /// </summary>
 internal static class AdminOperationEndpoints
 {
@@ -41,6 +42,7 @@ internal static class AdminOperationEndpoints
         admin.MapGet("/rooms/{roomId}", RoomAsync);
         admin.MapPost("/rooms/{roomId}/players/{playerId}/kick", KickAsync);
         admin.MapPost("/broadcast", BroadcastAsync);
+        admin.MapPost("/gc", CollectAsync);
         AuditEndpoints.Map(admin);
     }
 
@@ -62,7 +64,8 @@ internal static class AdminOperationEndpoints
             hub.Rooms.Rooms.Count,
             hub.CountPlayersOnline(),
             DatabaseBytes(services.GetRequiredService<SqliteDatabase>().DatabasePath),
-            lastBackup);
+            lastBackup,
+            AdminProcessDto.Current());
         await context.Response.WriteAsJsonAsync(status, AdminJsonContext.Default.AdminStatusDto, cancellationToken: context.RequestAborted).ConfigureAwait(false);
     }
 
@@ -125,9 +128,30 @@ internal static class AdminOperationEndpoints
             players,
             snapshot.MaxPlayers,
             snapshot.CreatedAt,
-            snapshot.Responding);
+            snapshot.Responding,
+            TickProfileOf(snapshot.TickProfile),
+            snapshot.TickProfile is { } profile ? StatsOf(profile.Tick) : null);
         await context.Response.WriteAsJsonAsync(detail, AdminJsonContext.Default.AdminRoomDetailDto, cancellationToken: context.RequestAborted).ConfigureAwait(false);
     }
+
+    /// <summary>The Tick phases by name, in phase order; null when the Room did not answer.</summary>
+    internal static Dictionary<string, AdminTickStatsDto>? TickProfileOf(RoomTickProfile? profile)
+    {
+        if (profile is null)
+        {
+            return null;
+        }
+
+        var phases = new Dictionary<string, AdminTickStatsDto>(RoomTickProfiler.PhaseCount, StringComparer.Ordinal);
+        for (var phase = 0; phase < RoomTickProfiler.PhaseCount; phase++)
+        {
+            phases[RoomTickProfiler.PhaseNames[phase]] = StatsOf(profile.Phases[phase]);
+        }
+
+        return phases;
+    }
+
+    private static AdminTickStatsDto StatsOf(RoomTickStats stats) => new(stats.MeanMs, stats.P95Ms, stats.MaxMs);
 
     private static async Task KickAsync(HttpContext context)
     {
@@ -189,6 +213,20 @@ internal static class AdminOperationEndpoints
         await services.GetRequiredService<AuditLog>().RecordAsync(context, AuditActions.Broadcast, roomId ?? "", details, CancellationToken.None).ConfigureAwait(false);
         await context.Response.WriteAsJsonAsync(new AdminBroadcastResponse(delivered), AdminJsonContext.Default.AdminBroadcastResponse, cancellationToken: context.RequestAborted)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// <c>POST /api/admin/gc</c> (M18 contract §16.3): a full, blocking, compacting collection, then
+    /// the process memory, whose <c>gcHeapBytes</c> is then the live heap. A soak compares two of
+    /// these instead of heap sizes after whichever collection ran last, which in a short run still
+    /// hold garbage no full collection has reclaimed yet.
+    /// </summary>
+    private static async Task CollectAsync(HttpContext context)
+    {
+        var process = AdminProcessDto.AfterFullCollection();
+        var details = new JsonObject { ["gcHeapBytes"] = process.GcHeapBytes };
+        await context.RequestServices.GetRequiredService<AuditLog>().RecordAsync(context, AuditActions.ServerGc, "", details, CancellationToken.None).ConfigureAwait(false);
+        await context.Response.WriteAsJsonAsync(process, AdminJsonContext.Default.AdminProcessDto, cancellationToken: context.RequestAborted).ConfigureAwait(false);
     }
 
     /// <summary>Answers 422 TAE8512 naming one field.</summary>

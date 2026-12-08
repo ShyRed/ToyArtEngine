@@ -8,7 +8,10 @@
  *
  * Format 2 (M14 contract §15) adds `audio` (volumes per Bus, mono) and the subtitle, caption and
  * sound cue settings of `accessibility`; format 3 (M16 contract §17.4) adds
- * `graphics.resolutionScale`. Older documents migrate (`settings_migrations.ts`).
+ * `graphics.resolutionScale`; format 4 (M18 contract §3) adds `input.touchLayout`, the text scale,
+ * colour vision, high contrast, reduced flashing and assist settings of `accessibility`, and
+ * `graphics.dynamicResolution` and `graphics.frameRateCap`. Older documents migrate
+ * (`settings_migrations.ts`).
  *
  * @module
  */
@@ -16,7 +19,16 @@
 import { defineDocumentFormat, type DocumentFormat } from "@toyart/assets";
 import { BUS_NAMES, type BusName } from "@toyart/audio";
 import { field } from "@toyart/core";
+import type { TouchLayoutSettings } from "@toyart/input";
+import { COLOR_VISION_MODES, type ColorVisionMode } from "@toyart/style";
+import { FRAME_RATE_CAPS, type FrameRateCap } from "../frame_rate/frame_rate_cap.ts";
 import { SETTINGS_MIGRATIONS } from "./settings_migrations.ts";
+import {
+  checkStep,
+  checkTouchLayoutSettings,
+  isMultipleOf,
+  touchLayoutSettingsField,
+} from "./touch_layout_field.ts";
 
 /** The mixer Buses whose volume the settings hold: the `BUS_NAMES` of `@toyart/audio` (M14 §5.1). */
 export const SETTINGS_BUS_NAMES: readonly BusName[] = BUS_NAMES;
@@ -37,10 +49,21 @@ export const SETTINGS_RESOLUTION_SCALE_MAX = 1;
 /** `graphics.resolutionScale` values are multiples of this step. */
 export const SETTINGS_RESOLUTION_SCALE_STEP = 0.05;
 
-/** The Player's Local Settings (v3). */
+/** Lowest `accessibility.textScale` (M18 §3). */
+export const SETTINGS_TEXT_SCALE_MIN = 1;
+/** Highest `accessibility.textScale`. */
+export const SETTINGS_TEXT_SCALE_MAX = 2;
+/** `accessibility.textScale` values are multiples of this step. */
+export const SETTINGS_TEXT_SCALE_STEP = 0.25;
+/** Lowest `accessibility.gameSpeed` (M18 §3; the highest is 1). */
+export const SETTINGS_GAME_SPEED_MIN = 0.5;
+/** `accessibility.gameSpeed` values are multiples of this step. */
+export const SETTINGS_GAME_SPEED_STEP = 0.1;
+
+/** The Player's Local Settings (v4). */
 export interface SettingsDocument {
   readonly type: "settings";
-  readonly formatVersion: 3;
+  readonly formatVersion: 4;
   /**
    * Requested locale. **Absent** = follow the browser / project default (core field schemas have no
    * null: `field.optional(field.string(...))`, and the defaults omit the key).
@@ -61,6 +84,8 @@ export interface SettingsDocument {
     readonly gamepadGlyphs: "position" | "numbered";
     /** Haptics intensity 0..1. */
     readonly hapticsIntensity: number;
+    /** INP-15: the Player's Touch Layout customisation (M18 §12.4). */
+    readonly touchLayout: TouchLayoutSettings;
   };
   readonly accessibility: {
     /** "system" follows prefers-reduced-motion. */
@@ -79,6 +104,22 @@ export interface SettingsDocument {
     readonly subtitleBackground: number;
     /** Sound Cue Indicators: arrows toward important spatial sounds. Default false. */
     readonly soundCues: boolean;
+    /** A11Y-03: UI text scale 1–2 in steps of 0.25. Default 1. */
+    readonly textScale: number;
+    /** A11Y-02: colour vision mode. Default "off". */
+    readonly colorVision: ColorVisionMode;
+    /** A11Y-08: high-contrast UI Theme and gameplay outlines. Default false. */
+    readonly highContrast: boolean;
+    /** A11Y-09: halve flash intensity and bloom (the 3-per-second limit is always on). Default false. */
+    readonly reduceFlashing: boolean;
+    /** A11Y-07: a press toggles the Game's toggle Actions instead of holding them. Default false. */
+    readonly holdToToggle: boolean;
+    /** A11Y-07: game speed 0.5–1 in steps of 0.1, offline only. Default 1. */
+    readonly gameSpeed: number;
+    /** A11Y-07: coyote time × 2 and jump buffer × 1.5. Default false. */
+    readonly jumpAssist: boolean;
+    /** A11Y-07: target assist on every device (always on for touch). Default false. */
+    readonly aimAssist: boolean;
   };
   /** Audio (M14 §15). */
   readonly audio: {
@@ -94,6 +135,10 @@ export interface SettingsDocument {
      * 0.5–1 in multiples of 0.05. Default 1.
      */
     readonly resolutionScale: number;
+    /** REN-24: dynamic resolution below `resolutionScale`. Default true. */
+    readonly dynamicResolution: boolean;
+    /** REN-31: frame rate cap. Default "auto". */
+    readonly frameRateCap: FrameRateCap;
   };
   /** Game-owned values (strings; parse your own). Keys: ^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9-]+)*$ */
   readonly game: Readonly<Record<string, string>>;
@@ -101,8 +146,7 @@ export interface SettingsDocument {
 
 /** True when `value` is a multiple of {@link SETTINGS_RESOLUTION_SCALE_STEP} (within 1e-9). */
 export function isResolutionScaleStep(value: number): boolean {
-  const steps = value / SETTINGS_RESOLUTION_SCALE_STEP;
-  return Math.abs(steps - Math.round(steps)) < 1e-9;
+  return isMultipleOf(value, SETTINGS_RESOLUTION_SCALE_STEP);
 }
 
 /** Keys of `game` values. */
@@ -116,13 +160,19 @@ const THEME_NAME = /^[A-Za-z][A-Za-z0-9._/-]*$/;
 export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = Object.freeze(
   {
     type: "settings",
-    formatVersion: 3,
+    formatVersion: 4,
     theme: "style",
     input: Object.freeze({
       bindings: Object.freeze({}),
       preset: "default",
       gamepadGlyphs: "position",
       hapticsIntensity: 1,
+      touchLayout: Object.freeze({
+        mirrored: false,
+        scale: 1,
+        opacity: 0.7,
+        controls: Object.freeze({}),
+      }),
     }),
     accessibility: Object.freeze({
       reduceMotion: "system",
@@ -133,18 +183,30 @@ export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = Object.freeze(
       subtitleSize: "medium",
       subtitleBackground: 0.6,
       soundCues: false,
+      textScale: 1,
+      colorVision: "off",
+      highContrast: false,
+      reduceFlashing: false,
+      holdToToggle: false,
+      gameSpeed: 1,
+      jumpAssist: false,
+      aimAssist: false,
     }),
     audio: Object.freeze({
       volumes: Object.freeze({ master: 1, music: 0.8, sfx: 1, ui: 1, ambience: 1, voice: 1 }),
       mono: false,
     }),
-    graphics: Object.freeze({ resolutionScale: 1 }),
+    graphics: Object.freeze({
+      resolutionScale: 1,
+      dynamicResolution: true,
+      frameRateCap: "auto",
+    }),
     game: Object.freeze({}),
   } as const,
 );
 
 /**
- * type "settings", formatVersion 3, no assetType (never an Asset), fileSuffix ".settings.json"
+ * type "settings", formatVersion 4, no assetType (never an Asset), fileSuffix ".settings.json"
  * (nominal: `DocumentFormat.fileSuffix` is required; the format is not registered in
  * `assets.formats`, so the content plugin and the importer never look for that suffix). Its JSON
  * Schema shows `locale` and `quality` as optional properties.
@@ -153,7 +215,7 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
   SettingsDocument
 >({
   type: "settings",
-  formatVersion: 3,
+  formatVersion: 4,
   doc:
     "The Player's Local Settings: locale, UI Theme, Quality Preset, Binding overrides, accessibility, audio, graphics and Game values (CORE-18).",
   fileSuffix: ".settings.json",
@@ -190,6 +252,7 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
         max: 1,
         doc: "Haptics intensity 0..1.",
       }),
+      touchLayout: touchLayoutSettingsField,
     }),
     accessibility: field.object({
       reduceMotion: field.enum(["system", "on", "off"], {
@@ -212,6 +275,27 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
         doc: "Opacity 0..1 of the plate behind subtitle lines.",
       }),
       soundCues: field.boolean({ doc: "Sound Cue Indicators toward important spatial sounds." }),
+      textScale: field.number({
+        default: 1,
+        min: SETTINGS_TEXT_SCALE_MIN,
+        max: SETTINGS_TEXT_SCALE_MAX,
+        doc: "UI text scale 1-2 in steps of 0.25.",
+      }),
+      colorVision: field.enum(
+        COLOR_VISION_MODES as readonly [ColorVisionMode, ...ColorVisionMode[]],
+        { doc: "Colour Vision Mode of the signal colours." },
+      ),
+      highContrast: field.boolean({ doc: "High-contrast UI Theme and gameplay outlines." }),
+      reduceFlashing: field.boolean({ doc: "Halve flash intensity and bloom." }),
+      holdToToggle: field.boolean({ doc: "A press toggles the Game's toggle Actions." }),
+      gameSpeed: field.number({
+        default: 1,
+        min: SETTINGS_GAME_SPEED_MIN,
+        max: 1,
+        doc: "Game speed 0.5-1 in steps of 0.1, offline only.",
+      }),
+      jumpAssist: field.boolean({ doc: "Coyote time x 2 and jump buffer x 1.5." }),
+      aimAssist: field.boolean({ doc: "Target assist on every device." }),
     }),
     audio: field.object({
       volumes: field.record(
@@ -228,7 +312,14 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
         doc:
           "Multiplier of the device pixel ratio after the Quality Preset's cap, 0.5-1 in steps of 0.05.",
       }),
-    }, { doc: "Graphics (M16 §17.4)." }),
+      dynamicResolution: field.boolean({
+        default: true,
+        doc: "Dynamic resolution below resolutionScale.",
+      }),
+      frameRateCap: field.enum(FRAME_RATE_CAPS as readonly [FrameRateCap, ...FrameRateCap[]], {
+        doc: "Frame rate cap.",
+      }),
+    }, { doc: "Graphics (M16 §17.4, M18 §3)." }),
     game: field.record(field.string({ maxLength: 2000 }), { doc: "Game-owned string values." }),
   },
   migrations: SETTINGS_MIGRATIONS,
@@ -239,12 +330,26 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
     if (!THEME_NAME.test(body.theme)) {
       problems.push({ path: "theme", message: '"style" or a Style Preset name' });
     }
-    if (!isResolutionScaleStep(body.graphics.resolutionScale)) {
-      problems.push({
-        path: "graphics.resolutionScale",
-        message: `a multiple of ${SETTINGS_RESOLUTION_SCALE_STEP}`,
-      });
-    }
+    const { accessibility, graphics } = body;
+    checkStep(
+      problems,
+      "graphics.resolutionScale",
+      graphics.resolutionScale,
+      SETTINGS_RESOLUTION_SCALE_STEP,
+    );
+    checkStep(
+      problems,
+      "accessibility.textScale",
+      accessibility.textScale,
+      SETTINGS_TEXT_SCALE_STEP,
+    );
+    checkStep(
+      problems,
+      "accessibility.gameSpeed",
+      accessibility.gameSpeed,
+      SETTINGS_GAME_SPEED_STEP,
+    );
+    checkTouchLayoutSettings(body.input.touchLayout, problems);
     for (const key of Object.keys(body.game)) {
       if (!SETTINGS_GAME_KEY.test(key)) {
         problems.push({ path: `game.${key}`, message: `keys match ${SETTINGS_GAME_KEY.source}` });

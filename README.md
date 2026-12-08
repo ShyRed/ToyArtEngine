@@ -19,7 +19,7 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha.** Milestones M00–M17 and M20 of the [roadmap](docs/roadmap/README.md) are done: a Game
+**Pre-alpha.** Milestones M00–M18 and M20 of the [roadmap](docs/roadmap/README.md) are done: a Game
 built with the engine runs in the browser with toon rendering, physics, Character Controllers,
 Levels, UI and an in-game editor, plays online in server-hosted Rooms with saves, and dresses its
 Levels with procedural toy meshes on top of terrain, layouts and spawns that the server generates
@@ -35,8 +35,11 @@ menus and settings Screens and test helpers for both sides. `dotnet new toyart-g
 Game, or a side-scroller, top-down or Open World starter, and publishes it as one Native AOT binary
 or a small Docker image, with HTTPS, an admin API, an audit log, scheduled backups and Project
 export for running it in production; the engine ships as five lockstep NuGet packages from a
-tagged release pipeline. Next is M18 (performance, mobile and accessibility) on the way to the 1.0
-release candidate. What each milestone delivered is on its roadmap page.
+tagged release pipeline. Games adapt to the device: touch controls per camera style, a start
+Quality from the device's capabilities, dynamic resolution, a frame rate cap and recovery from a
+lost GPU, plus accessibility settings for text size, colour vision, high contrast, motion,
+flashes and assists, with performance budgets checked in CI. Next is M19, the 1.0 release
+candidate. What each milestone delivered is on its roadmap page.
 
 ## Make a Game
 

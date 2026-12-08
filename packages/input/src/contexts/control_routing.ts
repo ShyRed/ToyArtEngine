@@ -102,6 +102,7 @@ export function compileRouting(inputs: RoutingInputs): void {
     const live = active.includes(context);
     if (action.live && !live) {
       setDeviceHeld(action, false);
+      action.rawHeld = false;
       action.frame.dropPending = true;
       action.tick.dropPending = true;
     } else if (!action.live && live) {

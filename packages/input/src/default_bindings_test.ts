@@ -66,7 +66,7 @@ Deno.test("TAE3005: tapSeconds / doubleTapSeconds outside 0.01..2, NaN or not a 
 });
 
 Deno.test("M05 defaults: pause and the six menu Actions with their Bindings (§8.1)", () => {
-  assertEquals(defaultInputOptions.actions.pause, ["Escape", "Gamepad.Start"]);
+  assertEquals(defaultInputOptions.actions.pause, ["Escape", "Gamepad.Start", "Touch.Menu"]);
   assertEquals(defaultInputOptions.actions.menuConfirm, ["Enter", "Space", "Gamepad.South"]);
   assertEquals(defaultInputOptions.actions.menuBack, [
     "Escape",

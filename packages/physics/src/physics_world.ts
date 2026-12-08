@@ -11,6 +11,7 @@
  * @module
  */
 
+import type { PhysicsAssists } from "./assists.ts";
 import type { EntityId, Quat, Vec3 } from "@toyart/core";
 import type { CollisionLayer } from "./collision_layers.ts";
 
@@ -91,6 +92,11 @@ export interface PhysicsWorld {
   setGravity(gravity: Readonly<Vec3>): void;
   /** Draw colliders, contacts, sensors and controller ground rays (PHY-20). Visible only while debugDraw.enabled. Default false. */
   debugView: boolean;
+  /**
+   * Since M18 (A11Y-07, §13.6): coyote time and jump buffer scales of Player-input Character
+   * Controllers (Jump Assist). Default { coyoteTimeScale: 1, jumpBufferScale: 1 }.
+   */
+  assists: PhysicsAssists;
   readonly stats: Readonly<PhysicsStats>;
   /** Closest hit along the ray, or null. `direction` need not be normalized (zero length: TAE6301). */
   raycast(

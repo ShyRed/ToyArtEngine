@@ -15,6 +15,7 @@ import { createPostUniforms } from "../post/post_uniforms.ts";
 import { recordingThree, recordOf } from "../post/recording_tsl.ts";
 import type { Scene, WebGPURenderer } from "../three_types.ts";
 import { QualityController, type QualityTargets } from "./quality_controller.ts";
+import type { AdaptiveFrameSample } from "./adaptive_quality.ts";
 
 function harness(options: { failCompileFor?: QualityLevel } = {}) {
   const recording = recordingThree();
@@ -84,10 +85,23 @@ function harness(options: { failCompileFor?: QualityLevel } = {}) {
   return { controller, targets, events, recording, exemptions: () => exemptions };
 }
 
+/** One worked Frame of `intervalMs` at 60 fps, dynamic resolution at its floor. */
+function sample(intervalMs: number): AdaptiveFrameSample {
+  return {
+    intervalMs,
+    targetMs: 1000 / 60,
+    gpuMs: NaN,
+    frameWorkMs: NaN,
+    dynamicAtFloor: true,
+    dynamicAtCeiling: false,
+    targetRelaxed: false,
+  };
+}
+
 /** Runs Frames until the controller is idle. */
 async function settle(controller: QualityController<PostPipeline>) {
   for (let frame = 0; frame < 10 && controller.busy; frame++) {
-    controller.frame(16);
+    controller.frame(sample(16));
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
 }
@@ -97,7 +111,7 @@ Deno.test("quality switch: steps 1–6 in order at the next Frame boundary", asy
   const done = controller.request("low");
   assertEquals(events, [], "nothing happens before the next render.quality");
   assertEquals(controller.level, "high");
-  controller.frame(16);
+  controller.frame(sample(16));
   assertEquals(controller.switching, true);
   await settle(controller);
   await done;
@@ -185,12 +199,12 @@ Deno.test("prewarm: compiles and warms up the current pipeline inside the exempt
   assertEquals(exemptions(), 0);
 });
 
-Deno.test("auto quality: a slow 3 s steps down one level and logs TAE2014", async () => {
+Deno.test("adaptive quality: a slow 3 s at the dynamic resolution floor steps down one level and logs TAE2014", async () => {
   const { controller } = harness();
   controller.autoQuality = true;
   const logs = captureLogs();
   try {
-    for (let frame = 0; frame < 120 + 130; frame++) controller.frame(30);
+    for (let frame = 0; frame < 120 + 130; frame++) controller.frame(sample(30));
     await settle(controller);
     assertEquals(controller.level, "medium");
     assertEquals(logs.records.filter((record) => record.code === "TAE2014").length, 1);

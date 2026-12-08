@@ -35,6 +35,12 @@ import type { ComponentName } from "../../mod.ts";
 import { isPerspective, type Perspective, PERSPECTIVES } from "../perspective.ts";
 import { provideSimulationServices } from "./simulation_services.ts";
 import { type FrameTime, SimulationClock, type TickTime, type TimeControl } from "./time.ts";
+import {
+  PHASE_INDEX,
+  RingSimulationProfiler,
+  type SimulationProfiler,
+} from "../profiling/system_profiler.ts";
+import { DRAW_MEASURE, measure } from "../profiling/user_timing.ts";
 
 /** What happens when a System throws (§3.8). */
 export type SystemErrorPolicy = "throw" | "pause" | "log";
@@ -64,6 +70,13 @@ export interface SimulationOptions {
   readonly debugDraw?: boolean;
   /** Start value of the `perspective` Resource. Default "full3d"; a value not in PERSPECTIVES is a TAE1112 problem. */
   readonly perspective?: Perspective;
+  /**
+   * Since M18 (DEV-10, §5.1): start with the profiler enabled; "marks" also writes User Timing
+   * marks. Default false. Another value is a TAE1112 problem.
+   */
+  readonly profile?: boolean | "marks";
+  /** Since M18 (§5.1): the clock profiling reads, ms. Default performance.now; tests inject a clock. */
+  readonly now?: () => number;
 }
 
 /** The DOM-free kernel: registry + World + scheduler + fixed-step loop. Headless and browser Games both use it. */
@@ -73,6 +86,8 @@ export interface Simulation {
   readonly time: TimeControl;
   /** new SeededRandom(deriveSeed(seed, "game")). */
   readonly random: SeededRandom;
+  /** Since M18 (DEV-10, §5.1): per-System timings, off by default (one branch per System when off). */
+  readonly profiler: SimulationProfiler;
   /**
    * Advance exactly `ticks` Ticks (default 1, any safe integer >= 0; TAE1104 otherwise), synchronously.
    * Runs the `input` phase once, then the Ticks, then the frame phases once with `alpha` 1; resets the
@@ -145,6 +160,7 @@ const DEFAULTS = {
   maxEventBacklog: 1024,
   debugDraw: false,
   perspective: "full3d",
+  profile: false,
 } as const;
 /** Largest accepted maxCatchUpTicks. */
 const MAX_CATCH_UP_TICKS_LIMIT = 60;
@@ -168,6 +184,8 @@ interface SystemRuntime {
   readonly context: SystemContext;
   /** performance.now() of the latest "log"-policy record (rate limit). */
   lastLoggedAt: number;
+  /** This System's slot in the profiler's accumulators (M18 §5.1). */
+  readonly profileIndex: number;
 }
 
 /**
@@ -238,11 +256,13 @@ export function createSimulation(options: SimulationOptions = {}): Simulation {
 
   // 4. One runtime per System, in resolved order: declared queries and event cursors exist now.
   const runtimesByPhase = {} as Record<Phase, SystemRuntime[]>;
+  const profiled: { name: string; phase: Phase }[] = [];
   for (const phase of PHASES) {
     const isTickPhase = (TICK_PHASES as readonly Phase[]).includes(phase);
     runtimesByPhase[phase] = schedule.byPhase[phase].map((record): SystemRuntime => ({
       record,
       lastLoggedAt: Number.NEGATIVE_INFINITY,
+      profileIndex: profiled.push({ name: record.name, phase }) - 1,
       context: new Context({
         name: record.name,
         phase,
@@ -288,6 +308,7 @@ export function createSimulation(options: SimulationOptions = {}): Simulation {
     clock,
     debugDraw,
     runtimesByPhase,
+    profiler: new RingSimulationProfiler(profiled, settings.now),
     describe: () => formatSchedule(schedule.rows) + unreadEventsNote(events),
     runDisposers,
     loaders,
@@ -311,6 +332,8 @@ interface Settings {
   readonly maxEventBacklog: number;
   readonly debugDraw: boolean;
   readonly perspective: Perspective;
+  readonly profile: boolean | "marks";
+  readonly now: () => number;
 }
 
 /** Apply defaults; throw one TAE1112 listing every invalid option. */
@@ -325,6 +348,8 @@ function resolveOptions(options: SimulationOptions): Settings {
     maxEventBacklog: options.maxEventBacklog ?? DEFAULTS.maxEventBacklog,
     debugDraw: options.debugDraw ?? DEFAULTS.debugDraw,
     perspective: options.perspective ?? DEFAULTS.perspective,
+    profile: options.profile ?? DEFAULTS.profile,
+    now: options.now ?? (() => performance.now()),
   };
   const problems: ValidationProblem[] = [];
   const problem = (path: string, expected: string, value: unknown): void => {
@@ -363,6 +388,10 @@ function resolveOptions(options: SimulationOptions): Settings {
   if (!isPerspective(settings.perspective)) {
     problem("perspective", `one of ${PERSPECTIVES.join(", ")}`, settings.perspective);
   }
+  if (![true, false, "marks"].includes(settings.profile)) {
+    problem("profile", 'true, false or "marks"', settings.profile);
+  }
+  if (typeof settings.now !== "function") problem("now", "a function", settings.now);
   if (problems.length > 0) {
     throw coreErrors.invalidSimulationOptions({ site: "createSimulation()" }, problems);
   }
@@ -390,6 +419,8 @@ interface LoopParts {
   readonly clock: SimulationClock;
   readonly debugDraw: DebugDrawInternal;
   readonly runtimesByPhase: Readonly<Record<Phase, readonly SystemRuntime[]>>;
+  /** Per-System timings (M18 §5.1), created disabled. */
+  readonly profiler: RingSimulationProfiler;
   readonly describe: () => string;
   readonly runDisposers: () => void;
   readonly loaders: readonly PluginLoader[];
@@ -401,7 +432,10 @@ class Loop implements Simulation {
   readonly registry: RegistryView;
   readonly time: TimeControl;
   readonly random: SeededRandom;
+  readonly profiler: SimulationProfiler;
   readonly #parts: LoopParts;
+  /** True while the current Frame is profiled (read once per Frame, M18 §5.1). */
+  #profiling = false;
   readonly #report = { ticksRun: 0, ticksDropped: 0 };
   #accumulator = 0;
   /** The phase being run, or null between phases. */
@@ -428,6 +462,10 @@ class Loop implements Simulation {
     this.time = parts.clock;
     this.random = new SeededRandom(deriveSeed(parts.settings.seed, "game"));
     this.#loaded = parts.loaders.length === 0;
+    const profiler = parts.profiler;
+    const profile = parts.settings.profile;
+    if (profile !== false) profiler.enable({ marks: profile === "marks" });
+    this.profiler = profiler;
   }
 
   get loaded(): boolean {
@@ -458,6 +496,7 @@ class Loop implements Simulation {
     if (!Number.isSafeInteger(ticks) || ticks < 0) throw coreErrors.invalidStepCount({ ticks });
     this.#assertOutsidePhase("step()");
     const clock = this.#parts.clock;
+    this.#profiling = this.#parts.profiler.beginFrame();
     clock.beginStepFrame(ticks);
     this.#runPhase("input");
     for (let i = 0; i < ticks; i++) {
@@ -467,6 +506,7 @@ class Loop implements Simulation {
     this.#accumulator = 0;
     clock.alpha = 1;
     this.#runFramePhases();
+    if (this.#profiling) this.#parts.profiler.endFrame();
   }
 
   advance(realDeltaSeconds: number): FrameReport {
@@ -477,7 +517,9 @@ class Loop implements Simulation {
       ? realDeltaSeconds
       : 0;
     // The scale is read once per Frame, so setScale() inside this Frame applies to the next one.
-    const scale = clock.scale;
+    // The Game Speed assist multiplies it (M18 §13.6).
+    const scale = clock.scale * clock.assistScale;
+    this.#profiling = this.#parts.profiler.beginFrame();
     clock.beginAdvanceFrame(realDelta, scale);
     this.#runPhase("input");
     // Tick holds (M04 §4.6): a hold active when the Frame starts stops its accumulation. The last
@@ -515,6 +557,7 @@ class Loop implements Simulation {
     if (this.#accumulator < 0) this.#accumulator = 0;
     if (!held) clock.alpha = Math.min(this.#accumulator / fixedDelta, 1);
     this.#runFramePhases();
+    if (this.#profiling) this.#parts.profiler.endFrame();
 
     this.#report.ticksRun = ticksRun;
     this.#report.ticksDropped = ticksDropped;
@@ -657,6 +700,8 @@ class Loop implements Simulation {
     const { world, debugDraw, runtimesByPhase } = this.#parts;
     const runtimes = runtimesByPhase[phase];
     const isTickPhase = phase === "preTick" || phase === "tick" || phase === "postTick";
+    const profiling = this.#profiling;
+    if (profiling) this.#parts.profiler.startPhase();
     let failure: ToyArtError | undefined;
     this.#phase = phase;
     debugDraw.lifetime = isTickPhase ? "tick" : "frame";
@@ -666,7 +711,8 @@ class Loop implements Simulation {
         const runtime = runtimes[i];
         if (!runtime.record.enabled) continue;
         try {
-          runtime.record.run(world, runtime.context);
+          if (profiling) this.#runProfiled(runtime);
+          else runtime.record.run(world, runtime.context);
         } catch (cause) {
           failure = this.#handleSystemError(runtime, phase, cause);
           if (failure !== undefined) break;
@@ -680,7 +726,23 @@ class Loop implements Simulation {
         debugDraw.lifetime = "frame";
       }
     }
+    if (profiling) this.#parts.profiler.endPhase(PHASE_INDEX[phase]);
     if (failure !== undefined) throw failure;
+  }
+
+  /** Runs one System and adds its time to the profiler's accumulators (M18 §5.1). */
+  #runProfiled(runtime: SystemRuntime): void {
+    const profiler = this.#parts.profiler;
+    const start = profiler.now();
+    try {
+      runtime.record.run(this.#parts.world, runtime.context);
+    } finally {
+      const end = profiler.now();
+      const index = runtime.profileIndex;
+      profiler.systemMs[index] += end - start;
+      profiler.systemRuns[index] += 1;
+      if (profiler.marks && index === profiler.drawIndex) measure(DRAW_MEASURE, start, end);
+    }
   }
 
   /** Apply the onSystemError policy; returns the error to throw after the flush, if any. */

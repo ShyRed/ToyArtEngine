@@ -32,11 +32,15 @@ export interface LodModelSlot {
   readonly instance: { readonly lod: LodState } | null;
 }
 
-/** Updates the LOD level of every slot's instance; returns how many changed level. */
+/**
+ * Updates the LOD level of every slot's instance; returns how many changed level. `meshLodBias`
+ * (M18 §11, the Quality Preset's; default 0) makes every level that many levels coarser.
+ */
 export function updateModelLods(
   slots: readonly LodModelSlot[],
   camera: LodCamera,
   drawDistanceScale: number,
+  meshLodBias = 0,
 ): number {
   const c = camera.matrixWorld.elements;
   const p = camera.projectionMatrix.elements;
@@ -62,7 +66,7 @@ export function updateModelLods(
     const distance = Math.hypot(wx - c[12], wy - c[13], wz - c[14]);
     const fraction = projectedScreenFraction(radius, distance, p[5], orthographic) *
       drawDistanceScale;
-    const level = selectLodLevel(lod.level, fraction);
+    const level = selectLodLevel(lod.level, fraction, meshLodBias);
     if (level === lod.level) continue;
     lod.level = level;
     applyLodLevel(lod.groups, level);

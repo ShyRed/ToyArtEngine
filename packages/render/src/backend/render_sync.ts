@@ -225,9 +225,12 @@ export class RenderSync {
     this.blobs.update(slots, frame, models);
   }
 
-  /** `render.skinning` (preRender, after sync): samples the skinned model slots. */
-  sample(frame: SyncFrame): void {
-    this.skinning.sample(this.models.slots, frame.alpha);
+  /**
+   * `render.skinning` (preRender, after sync): samples the skinned model slots Animation LOD picks
+   * (M18 §10); `full` samples every one (deterministic captures).
+   */
+  sample(frame: SyncFrame, full = false): void {
+    this.skinning.sample(this.models.slots, frame.alpha, full);
   }
 
   /** Removes every object, hull and blob mesh and stops listening. */

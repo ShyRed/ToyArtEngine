@@ -45,7 +45,7 @@ function problemPaths(assets: Record<string, unknown>): string[] {
 
 Deno.test("a midi entry loads in a v3 manifest", () => {
   const loaded = readManifestDocument(manifest({ "midi.music-box-waltz": WALTZ }), "m.json");
-  assertEquals(loaded.formatVersion, 4);
+  assertEquals(loaded.formatVersion, 5);
   assertEquals(loaded.assets["midi.music-box-waltz"].type, "midi");
 });
 
@@ -98,8 +98,8 @@ Deno.test("the v2 fixture migrates to v4 with no dropped leaves and an unchanged
   assertEquals(problems, []);
   const result = migrateDocument(assetManifestFormat, v2, { checkLeaves: true });
   assertEquals(result.fromVersion, 2);
-  assertEquals(result.body, { ...v2, formatVersion: 4 });
+  assertEquals(result.body, { ...v2, formatVersion: 5 });
   const loaded = readManifestDocument(v2, "v2.json");
-  assertEquals(loaded.formatVersion, 4);
+  assertEquals(loaded.formatVersion, 5);
   assertEquals(loaded.assets["audio.garden-bed"].alternates?.length, 1);
 });

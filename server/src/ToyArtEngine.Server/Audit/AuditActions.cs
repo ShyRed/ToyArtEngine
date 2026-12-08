@@ -42,6 +42,9 @@ internal static class AuditActions
     /// <summary>An admin broadcast; target = room id or <c>''</c>; details <c>{ text, delivered }</c>.</summary>
     public const string Broadcast = "broadcast";
 
+    /// <summary><c>POST /api/admin/gc</c> (a full collection, M18 §16.3); target <c>''</c>; details <c>{ gcHeapBytes }</c>.</summary>
+    public const string ServerGc = "server.gc";
+
     /// <summary>A backup (admin route or scheduler, actor <c>system</c>); target = backup name; details <c>{ trigger, databaseBytes, blobsCopied }</c>.</summary>
     public const string BackupCreate = "backup.create";
 }

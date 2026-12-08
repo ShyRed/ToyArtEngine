@@ -34,7 +34,9 @@
  * `window.toyart`): in dev builds (unless `?debug=0`), and with `?automation=1` in builds made with
  * `VITE_TOYART_AUTOMATION=true` (the e2e build). There the console has `__toyart.pause()`,
  * `__toyart.step(1)`, `__toyart.resume()`, `toyart.inspect("player")`, `toyart.dumpWorld()`,
- * `toyart.loadLevel("level.assets-demo")` and `game.time.setScale(0.5)`; `window.__loadId` changes
+ * `toyart.loadLevel("level.assets-demo")`, `game.time.setScale(0.5)` and
+ * `openDefaultScreen("engine.menu.settings")` (the engine's default settings Screen, which the
+ * sandbox menus do not lead to); `window.__loadId` changes
  * only when the page reloads (the hot reload e2e test checks it stays). A plain production build
  * exposes none of them (owner decision, M01 §8.5).
  *
@@ -51,6 +53,17 @@ import {
   sandboxLevelSource,
 } from "./src/levels/levels_by_name.ts";
 import { sandboxProject } from "./toyart.project.ts";
+
+/**
+ * Whether this build has `openDefaultScreen` (dev and automation builds). Literal `import.meta.env`
+ * members that Vite replaces and the minifier folds, so a plain production build drops the
+ * default Screens: the engine's manual chunk would otherwise take them in eagerly (check:bundle).
+ */
+const DEFAULT_SCREENS_IN_BUILD: boolean =
+  // @ts-expect-error: Vite replaces import.meta.env at build time; Deno does not declare it.
+  import.meta.env?.DEV !== false ||
+  // @ts-expect-error: as above.
+  import.meta.env?.VITE_TOYART_AUTOMATION === "true";
 
 const params = new URLSearchParams(location.search);
 const view = globalThis as unknown as Window;
@@ -88,6 +101,12 @@ async function startSandbox(): Promise<void> {
     // Sandbox only: the whole Game for the console (and the e2e tests), gated like window.__toyart.
     if (view.__toyart === game.automation) {
       Object.assign(globalThis, { game, __loadId: crypto.randomUUID() });
+      // openDefaultScreen("engine.menu.settings" | "engine.menu.touchLayout") for the 200 % text
+      // e2e: the sandbox's own pause Screen does not lead to them (src/ui/default_screens_opener.ts).
+      if (DEFAULT_SCREENS_IN_BUILD) {
+        const { createDefaultScreenOpener } = await import("./src/ui/default_screens_opener.ts");
+        Object.assign(globalThis, { openDefaultScreen: createDefaultScreenOpener(game) });
+      }
     }
   } catch (error) {
     // Log the cause as readable text (TAE2001 names the backends it tried) instead of leaving an

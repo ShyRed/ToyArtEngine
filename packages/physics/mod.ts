@@ -81,3 +81,5 @@ export {
 /** The physics error catalog (TAE6xxx), for sibling engine packages and tools. */
 export { physicsErrors } from "./src/physics_errors.ts";
 export { physicsInfo } from "./src/package_info.ts";
+export type { PhysicsAssists } from "./src/assists.ts";
+export { DEFAULT_PHYSICS_ASSISTS } from "./src/assists.ts";

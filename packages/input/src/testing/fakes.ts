@@ -137,7 +137,10 @@ export class FakeElement extends FakeEventTarget {
   readonly ownerDocument: FakeDocument;
   readonly children: FakeElement[] = [];
   readonly attributes = new Map<string, string>();
-  readonly style: Record<string, string> = {};
+  /** Inline styles; `setProperty` stores CSS variables under their name ("--toy-touch-size"). */
+  readonly style: FakeStyle = fakeStyle();
+  /** The box getBoundingClientRect reports (default 800x600 at (100, 50), like FakeCanvas). */
+  rect = { left: 100, top: 50, width: 800, height: 600 };
   parent: FakeElement | null = null;
   textContent = "";
   type = "";
@@ -154,6 +157,29 @@ export class FakeElement extends FakeEventTarget {
 
   getAttribute(name: string): string | null {
     return this.attributes.get(name) ?? null;
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
+  }
+
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    return { ...this.rect };
+  }
+
+  /** Every descendant with this attribute (and value, if given), depth-first. */
+  findAll(attribute: string, value?: string): FakeElement[] {
+    const found: FakeElement[] = [];
+    for (const child of this.children) {
+      const own = child.getAttribute(attribute);
+      if (own !== null && (value === undefined || own === value)) found.push(child);
+      found.push(...child.findAll(attribute, value));
+    }
+    return found;
   }
 
   appendChild(child: FakeElement): FakeElement {
@@ -181,16 +207,53 @@ export class FakeElement extends FakeEventTarget {
   }
 }
 
+/** Inline styles of a fake element: CSS variables are set and removed by name. */
+type FakeStyle = Record<string, string> & {
+  setProperty(name: string, value: string): void;
+  removeProperty(name: string): void;
+};
+
+/** A style object whose `setProperty` writes the property like a plain assignment. */
+function fakeStyle(): FakeStyle {
+  const style = {} as FakeStyle;
+  Object.defineProperty(style, "setProperty", {
+    enumerable: false,
+    value: (name: string, value: string) => {
+      style[name] = value;
+    },
+  });
+  Object.defineProperty(style, "removeProperty", {
+    enumerable: false,
+    value: (name: string) => {
+      delete style[name];
+    },
+  });
+  return style;
+}
+
 /** The document a {@link FakeElement} belongs to. */
 export class FakeDocument {
+  /** The root element, whose computed font size is `rootFontSizePx`. */
+  readonly documentElement: FakeElement;
+  /** The window, with a `getComputedStyle` that only knows the root font size. */
+  readonly defaultView: { getComputedStyle(element: unknown): { fontSize: string } };
+
+  constructor(rootFontSizePx = 16) {
+    this.documentElement = new FakeElement("html", this);
+    this.defaultView = { getComputedStyle: () => ({ fontSize: `${rootFontSizePx}px` }) };
+  }
+
   createElement(tagName: string): FakeElement {
     return new FakeElement(tagName, this);
   }
 }
 
-/** A fake Overlay root element (cast to HTMLElement where the API wants one). */
-export function fakeOverlay(): FakeElement {
-  return new FakeDocument().createElement("div");
+/**
+ * A fake Overlay root element (cast to HTMLElement where the API wants one); its document's root
+ * font size is `rootFontSizePx` (the browser default 16 unless given).
+ */
+export function fakeOverlay(rootFontSizePx = 16): FakeElement {
+  return new FakeDocument(rootFontSizePx).createElement("div");
 }
 
 /** A phase you can set by hand, standing in for the World. */

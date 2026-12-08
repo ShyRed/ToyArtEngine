@@ -30,6 +30,7 @@ import {
 } from "@toyart/core";
 import {
   AUDIO_SYSTEM_LABEL,
+  type AudioAssetLoader,
   type AudioResource,
   type AudioRuntimeFactory,
   createAudioLoader,
@@ -65,6 +66,8 @@ export class AudioGlue {
   readonly #browser: boolean;
   #renderer: AudioRendererView | null = null;
   readonly #quality = new QualityGlue();
+  /** The engine's `audio` Asset loader (null: a Game registered its own); told the Quality. */
+  #audioLoader: AudioAssetLoader | null = null;
   readonly #feel = new FeelGlue();
   readonly #warnings = new ImpactWarnings(log);
   #runtimeGlue: RuntimeGlue | null = null;
@@ -124,7 +127,7 @@ export class AudioGlue {
 
   /** Plugin setup: the `audio` and `midi` Asset loaders and the caption route; returns the disposer. */
   install(world: World): () => void {
-    registerAudioLoaders(world);
+    this.#audioLoader = registerAudioLoaders(world);
     const audio = this.#audio(world);
     if (audio === null) return () => {};
     this.captions.attach(world.resource("ui"));
@@ -173,7 +176,9 @@ export class AudioGlue {
     const audio = this.#audio(world);
     if (audio === null || !audio.available) return;
     this.#feel.update(world.resource("style"), audio);
-    if (this.#renderer !== null) this.#quality.update(this.#renderer.quality, audio);
+    if (this.#renderer !== null) {
+      this.#quality.update(this.#renderer.quality, audio, this.#audioLoader);
+    }
     if (audio.runtime === null) return;
     const listener = this.#glue()?.listener;
     if (listener === undefined) return;
@@ -208,19 +213,24 @@ export class AudioGlue {
 
 /**
  * Registers the `audio` and `midi` (M15 §8.2) Asset loaders on the World's registry (each once; a
- * Game's own loader of the type wins).
+ * Game's own loader of the type wins). Returns the engine's `audio` loader when it was registered
+ * (the Quality glue tells it the Quality, M18 §11), else null.
  */
-export function registerAudioLoaders(world: World): void {
-  if (!hasResource(world, "assets")) return;
+export function registerAudioLoaders(world: World): AudioAssetLoader | null {
+  if (!hasResource(world, "assets")) return null;
   const assets = world.resource("assets");
-  for (const loader of [createAudioLoader(), createMidiLoader()]) {
+  const audioLoader = createAudioLoader();
+  let registered: AudioAssetLoader | null = null;
+  for (const loader of [audioLoader, createMidiLoader()]) {
     try {
       assets.registerLoader(loader);
+      if (loader === audioLoader) registered = audioLoader;
     } catch (error) {
       // TAE7006: a Game Plugin registered its own loader of this type first; keep it.
       if (!isToyArtError(error) || error.code !== "TAE7006") throw error;
     }
   }
+  return registered;
 }
 
 /** True when the World registered the Resource `name`. */

@@ -19,3 +19,4 @@ export { ROOM_BROWSER_SCREEN } from "./src/screens/room_browser.ts";
 export { ACCOUNT_SCREEN } from "./src/screens/account_screen.ts";
 export type { SettingsTab } from "./src/screens/settings/settings_screen.ts";
 export { SETTINGS_SCREEN } from "./src/screens/settings/settings_screen.ts";
+export { TOUCH_LAYOUT_SCREEN } from "./src/screens/touch_layout_screen.ts";

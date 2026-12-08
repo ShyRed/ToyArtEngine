@@ -238,7 +238,8 @@
     {
       "bindings": [
         "Escape",
-        "Gamepad.Start"
+        "Gamepad.Start",
+        "Touch.Menu"
       ],
       "kind": "button",
       "name": "pause"
@@ -386,6 +387,18 @@
       "schema": "components/animatorPose.schema.json",
       "version": 1,
       "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "An Assist Target: sticky aim slows the look Axis near it and auto-face turns toward the nearest one (highest weight first).",
+      "formerNames": [],
+      "name": "assistTarget",
+      "persist": true,
+      "plugin": "engine",
+      "schema": "components/assistTarget.schema.json",
+      "version": 1,
+      "visual": false
     },
     {
       "authored": true,
@@ -1059,13 +1072,14 @@
     },
     {
       "type": "assetManifest",
-      "formatVersion": 4,
+      "formatVersion": 5,
       "assetType": null,
       "fileSuffix": "assets.manifest.json",
       "migrations": [
         "Asset Manifest v2 adds audio Assets (alternates, audio meta, import.audio); entries unchanged",
         "Asset Manifest v3 adds midi Assets (Standard MIDI Files); entries unchanged",
-        "Asset Manifest v4 adds dialogue and worldTransformation Assets (Data Documents); entries unchanged"
+        "Asset Manifest v4 adds dialogue and worldTransformation Assets (Data Documents); entries unchanged",
+        "Asset Manifest v5 adds bitrateKbps to audio meta and alternates (absent = unknown)"
       ],
       "schema": "asset-manifest.schema.json"
     },
@@ -1317,6 +1331,12 @@
       "title": "Hot replace outside dev builds"
     },
     {
+      "code": "TAE1116",
+      "level": "error",
+      "package": "core",
+      "title": "Assist time scale out of range"
+    },
+    {
       "code": "TAE1201",
       "level": "error",
       "package": "core",
@@ -1467,6 +1487,24 @@
       "title": "Decal texture unavailable"
     },
     {
+      "code": "TAE2018",
+      "level": "error",
+      "package": "render",
+      "title": "Renderer recovery failed"
+    },
+    {
+      "code": "TAE2019",
+      "level": "error",
+      "package": "render",
+      "title": "GPU device lost too often"
+    },
+    {
+      "code": "TAE2020",
+      "level": "warn",
+      "package": "render",
+      "title": "Quality stepped up"
+    },
+    {
       "code": "TAE3001",
       "level": "error",
       "package": "input",
@@ -1587,6 +1625,18 @@
       "title": "Local Player join refused"
     },
     {
+      "code": "TAE3021",
+      "level": "error",
+      "package": "input",
+      "title": "Invalid Touch Layout"
+    },
+    {
+      "code": "TAE3022",
+      "level": "error",
+      "package": "input",
+      "title": "Toggle Action is not a button Action"
+    },
+    {
       "code": "TAE4001",
       "level": "error",
       "package": "style",
@@ -1663,6 +1713,12 @@
       "level": "error",
       "package": "style",
       "title": "Duplicate style registration"
+    },
+    {
+      "code": "TAE4014",
+      "level": "error",
+      "package": "style",
+      "title": "Signal colours too close for a colour vision mode"
     },
     {
       "code": "TAE5001",
@@ -2799,6 +2855,42 @@
       "title": "Default Screen replaced wrongly"
     },
     {
+      "code": "TAE9045",
+      "level": "warn",
+      "package": "engine",
+      "title": "Fullscreen not available"
+    },
+    {
+      "code": "TAE9046",
+      "level": "warn",
+      "package": "engine",
+      "title": "Orientation lock refused"
+    },
+    {
+      "code": "TAE9047",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid frame rate cap"
+    },
+    {
+      "code": "TAE9048",
+      "level": "error",
+      "package": "engine",
+      "title": "Invalid target assist options"
+    },
+    {
+      "code": "TAE9049",
+      "level": "warn",
+      "package": "engine",
+      "title": "Game speed is offline only"
+    },
+    {
+      "code": "TAE9050",
+      "level": "warn",
+      "package": "engine",
+      "title": "Memory budget exceeded"
+    },
+    {
       "code": "TAE9401",
       "level": "warn",
       "package": "ui",
@@ -3387,6 +3479,18 @@
       "plugin": "audio"
     },
     {
+      "doc": "The page became hidden or visible (document.visibilityState).",
+      "fields": {
+        "visible": {
+          "default": false,
+          "doc": "True when the page is visible again.",
+          "kind": "boolean"
+        }
+      },
+      "name": "pageVisibilityChanged",
+      "plugin": "engine"
+    },
+    {
       "doc": "Spawn one burst of a particle preset at a World Position (visual only).",
       "fields": {
         "count": {
@@ -3464,6 +3568,37 @@
       "plugin": "engine"
     },
     {
+      "doc": "The GPU device or context was lost (or a loss was simulated): drawing stops until the new renderer draws its first Frame.",
+      "fields": {
+        "reason": {
+          "default": "",
+          "doc": "The browser's loss reason or message.",
+          "kind": "string",
+          "maxLength": 256
+        },
+        "simulated": {
+          "default": false,
+          "doc": "True for __toyart.loseDevice().",
+          "kind": "boolean"
+        }
+      },
+      "name": "renderDeviceLost",
+      "plugin": "render"
+    },
+    {
+      "doc": "Device Loss Recovery finished: the new renderer drew its first Frame.",
+      "fields": {
+        "ms": {
+          "default": 0,
+          "doc": "Milliseconds from the loss to that Frame.",
+          "kind": "number",
+          "min": 0
+        }
+      },
+      "name": "renderDeviceRestored",
+      "plugin": "render"
+    },
+    {
       "doc": "A style transition or layer fade finished in this Tick.",
       "fields": {
         "id": {
@@ -3486,6 +3621,42 @@
       },
       "name": "styleTransitionFinished",
       "plugin": "style"
+    },
+    {
+      "doc": "A tap in a Look Zone: canvas CSS px, the picked Entity (or its pickable ancestor) and the World-space hit point.",
+      "fields": {
+        "entity": {
+          "doc": "The picked Entity; null when the tap hit nothing.",
+          "kind": "entity"
+        },
+        "point": {
+          "field": {
+            "default": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "doc": "World-space hit point; absent when none.",
+            "kind": "vec3",
+            "unit": "m"
+          },
+          "kind": "optional"
+        },
+        "x": {
+          "default": 0,
+          "doc": "CSS px from the canvas' left edge.",
+          "kind": "number",
+          "unit": "px"
+        },
+        "y": {
+          "default": 0,
+          "doc": "CSS px from the canvas' top edge.",
+          "kind": "number",
+          "unit": "px"
+        }
+      },
+      "name": "touchTapped",
+      "plugin": "engine"
     },
     {
       "doc": "A collider started overlapping a sensor.",
@@ -4966,11 +5137,22 @@
       "plugin": "engine"
     },
     {
+      "after": [
+        "engine.playerIntent"
+      ],
+      "before": [],
+      "doc": "Target Assist auto-face: on an autoFace Action pressed without move input, turns slot 0's Player Character toward the nearest Assist Target until it faces it.",
+      "name": "engine.targetAssistFace",
+      "order": 3,
+      "phase": "tick",
+      "plugin": "engine"
+    },
+    {
       "after": [],
       "before": [],
       "doc": "Compares physics Components with the Rapier bodies built from them (rebuilds, teleports, velocity writes, Axis Locks) and advances platform paths.",
       "name": "physics.sync",
-      "order": 3,
+      "order": 4,
       "phase": "tick",
       "plugin": "physics"
     },
@@ -4981,7 +5163,7 @@
       "before": [],
       "doc": "Steps every Character Controller from its intent (jump, coyote, buffer, wall, dash, stun) through the Rapier character controller.",
       "name": "physics.controllers",
-      "order": 4,
+      "order": 5,
       "phase": "tick",
       "plugin": "physics"
     },
@@ -4992,7 +5174,7 @@
       "before": [],
       "doc": "Steps Rapier once (with the event queue and the hooks object) and emits this Tick's trigger and contact events, sorted and capped.",
       "name": "physics.step",
-      "order": 5,
+      "order": 6,
       "phase": "tick",
       "plugin": "physics"
     },
@@ -5185,6 +5367,17 @@
       "doc": "Forwards physics contactImpact events to the audio runtime for impactSound Entities and warns TAE9028 for impactSound colliders without impact events.",
       "name": "engine.audioImpacts",
       "order": 16,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [
+        "core.hierarchy"
+      ],
+      "before": [],
+      "doc": "Target Assist sticky aim: slows slot 0's look Axis while an Assist Target sits near the canvas centre.",
+      "name": "engine.targetAssistAim",
+      "order": 17,
       "phase": "postTick",
       "plugin": "engine"
     },

@@ -18,6 +18,7 @@ import {
   overlayNet,
   overlayRows,
   type OverlaySnapshot,
+  profileLabel,
   qualityLabel,
   styleLabel,
 } from "./debug_overlay.ts";
@@ -38,6 +39,7 @@ const snapshot: OverlaySnapshot = {
   programs: 38,
   rebuilds: 0,
   net: null,
+  profile: null,
 };
 
 Deno.test("the overlay shows the §8.4 values in order", () => {
@@ -61,7 +63,20 @@ Deno.test("the overlay shows the §8.4 values in order", () => {
       value: "diorama 0.70 · storybook 0.30 · 2 layers · transitioning",
     },
     { key: "programs", label: "Programs", value: "38 programs · 0 rebuilds" },
+    { key: "profile", label: "Profile", value: "profile off" },
   ]);
+});
+
+Deno.test("M18 §5.2: the profile line while profiling", () => {
+  const profile = { simulationMs: 1.23, renderCpuMs: 3.36, gpuMs: 5.6, scale: 0.8, quality: "low" };
+  assertEquals(
+    overlayRows({ ...snapshot, profile: profile as never }).at(-1)?.value,
+    "sim 1.2 · render 3.4 · gpu 5.6 ms · res 0.8 · low",
+  );
+  assertEquals(
+    profileLabel({ ...profile, gpuMs: null, scale: 1, quality: "high" }),
+    "sim 1.2 · render 3.4 · gpu – ms · res 1.0 · high",
+  );
 });
 
 Deno.test("M03 rows: quality while switching, a plain style, rebuilds (§12.6)", () => {
@@ -80,7 +95,7 @@ Deno.test("M03 rows: quality while switching, a plain style, rebuilds (§12.6)",
   );
   const rows = overlayRows({ ...snapshot, style: null, programs: 77, rebuilds: 3 });
   assertEquals(rows.map((row) => row.key).includes("style"), false);
-  assertEquals(rows.at(-1), {
+  assertEquals(rows.at(-2), {
     key: "programs",
     label: "Programs",
     value: "77 programs · 3 rebuilds",
@@ -125,7 +140,7 @@ Deno.test("M09 §11.5: the net rows follow the M03 rows only with a realtime cli
     lossPercent: 2,
   };
   const rows = overlayRows({ ...snapshot, net });
-  assertEquals(rows.slice(-4), [
+  assertEquals(rows.slice(-5, -1), [
     { key: "net", label: "Net", value: "connected · msgpack · AB2C · 2 Players" },
     { key: "rtt", label: "RTT", value: "34 ± 3 ms" },
     { key: "bandwidth", label: "Bandwidth", value: "1.2 in / 0.8 out kB/s" },

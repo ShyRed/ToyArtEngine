@@ -141,6 +141,19 @@
         }
       }
     },
+    "component.assistTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An Assist Target: sticky aim slows the look Axis near it and auto-face turns toward the nearest one (highest weight first).",
+      "properties": {
+        "weight": {
+          "type": "number",
+          "description": "Priority 0..10; the highest weight wins before distance.",
+          "maximum": 10,
+          "minimum": 0
+        }
+      }
+    },
     "component.atSpawnPoint": {
       "type": "object",
       "additionalProperties": false,
@@ -3696,6 +3709,16 @@
             }
           ]
         },
+        "assistTarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.assistTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "atSpawnPoint": {
           "anyOf": [
             {
@@ -4345,6 +4368,19 @@
           "type": "integer",
           "description": "Stop-motion rate; 0 = the Style Preset's animation.steppingFps (0 there = smooth).",
           "maximum": 30,
+          "minimum": 0
+        }
+      }
+    },
+    "patch.assistTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An Assist Target: sticky aim slows the look Axis near it and auto-face turns toward the nearest one (highest weight first).",
+      "properties": {
+        "weight": {
+          "type": "number",
+          "description": "Priority 0..10; the highest weight wins before distance.",
+          "maximum": 10,
           "minimum": 0
         }
       }
@@ -7873,6 +7909,16 @@
             }
           ]
         },
+        "assistTarget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.assistTarget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "atSpawnPoint": {
           "anyOf": [
             {
@@ -8388,6 +8434,9 @@
         },
         "animator": {
           "$ref": "#/$defs/component.animator"
+        },
+        "assistTarget": {
+          "$ref": "#/$defs/component.assistTarget"
         },
         "atSpawnPoint": {
           "$ref": "#/$defs/component.atSpawnPoint"

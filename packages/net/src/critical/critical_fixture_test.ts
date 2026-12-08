@@ -9,7 +9,7 @@
 
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import { findOutput } from "@toyart/core";
-import { decodeMessage, encodeMessage } from "../generated/protocol.g.ts";
+import { decodeMessage, encodeMessage } from "../generated/protocol_codec.g.ts";
 import { decodeCriticalChunk } from "./critical_decode.ts";
 import { criticalFixtureMessage, toHex } from "./testdata/critical_fixture.ts";
 

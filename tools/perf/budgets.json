@@ -1,0 +1,60 @@
+{
+  "type": "perfBudgets",
+  "formatVersion": 1,
+  "benchmarks": {},
+  "bundles": {
+    "demo": {
+      "core": 702206,
+      "eager": 395417,
+      "total": 2913716
+    },
+    "sandbox": {
+      "core": 736461,
+      "eager": 407523,
+      "total": 2947971
+    }
+  },
+  "limits": {
+    "frame": {
+      "desktopHigh": {
+        "drawCalls": 300,
+        "fps": 60,
+        "renderCpuMs": 6,
+        "simulationMs": 4,
+        "triangles": 1500000
+      },
+      "mobileLow": {
+        "drawCalls": 120,
+        "fps": 30,
+        "triangles": 300000
+      },
+      "remotePlayers": {
+        "desktopHigh": 63,
+        "mobileLow": 15
+      }
+    },
+    "load": {
+      "coreGzipBytes": 1572864,
+      "firstPlayableMs": 5000,
+      "throttleMbit": 20
+    },
+    "memory": {
+      "desktopHeapMb": 512,
+      "desktopTextureMb": 1024,
+      "mobileHeapMb": 256,
+      "mobileTextureMb": 256
+    },
+    "server": {
+      "criticalChunkMs": 20,
+      "downstreamKBps": 16,
+      "players": 64,
+      "tickBudgetMs": 50,
+      "tickMs": 10
+    },
+    "soak": {
+      "heapGrowthRatio": 0.1,
+      "heapGrowthSlackMb": 16
+    }
+  },
+  "regression": 0.1
+}

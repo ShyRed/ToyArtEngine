@@ -25,6 +25,8 @@ import type { EditorPolicy } from "./editor/editor_policy.ts";
 import type { WebSocketFactory } from "@toyart/net";
 import type { MultiplayerOptions } from "./net/realtime_options.ts";
 import type { LocalPlayersOptions } from "./local_coop/local_players_options.ts";
+import type { FrameRateCap } from "./frame_rate/frame_rate_cap.ts";
+import type { TargetAssistOptions } from "./touch/target_assist.ts";
 
 /** Where Local Settings live (M05 §13.2). */
 export interface SettingsOptions {
@@ -135,6 +137,11 @@ export interface GameOptionsBase {
    * runtime before the first Frame.
    */
   readonly localPlayers?: LocalPlayersOptions;
+  /**
+   * Target Assist (INP-16, M18 §12.6): sticky aim and auto-face. Default: sticky aim on (48 px,
+   * slowdown 0.5), auto-face within 6 m with no Actions. Invalid values throw TAE9048.
+   */
+  readonly targetAssist?: TargetAssistOptions;
 }
 
 /** Options of a browser Game. */
@@ -167,6 +174,19 @@ export interface BrowserGameOptions extends GameOptionsBase {
    * `true` is accepted as "dev" (M01 compatibility).
    */
   readonly editor?: EditorPolicy | boolean;
+  /**
+   * Platform services (CORE-17, M18 §6): `autoPause` holds Ticks while the page is hidden in
+   * offline Games (default true); `orientation` is locked on fullscreen entry (default "any").
+   */
+  readonly platform?: {
+    readonly autoPause?: boolean;
+    readonly orientation?: "any" | "landscape" | "portrait";
+  };
+  /**
+   * Frame Rate Cap (REN-31, M18 §7). Default "auto"; the Player's `graphics.frameRateCap` setting
+   * wins once the Player chose one. Invalid values throw TAE9047.
+   */
+  readonly frameRateCap?: FrameRateCap;
 }
 
 /** Options of a headless Game. */

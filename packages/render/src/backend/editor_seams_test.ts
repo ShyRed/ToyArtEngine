@@ -40,6 +40,8 @@ function backendFor(sim: Simulation): Promise<RenderBackend> {
     nodeBuilds: 0,
     pipelinesCreated: 0,
     materials: 0,
+    gpuMs: null,
+    scale: 1,
     generated: {
       batches: 0,
       instances: 0,
@@ -167,6 +169,8 @@ Deno.test("setViewOverride projects through the new view before the next Frame (
     nodeBuilds: 0,
     pipelinesCreated: 0,
     materials: 0,
+    gpuMs: null,
+    scale: 1,
     generated: {
       batches: 0,
       instances: 0,

@@ -1,13 +1,17 @@
 /**
- * The Graphics tab of the settings Screen (M16 contract §17.1): the Quality Preset (`auto`, `low`,
- * `medium`, `high`; a Choice Stepper writing `quality`) and the resolution scale (50–100 % in steps
- * of 5, a slider writing `graphics.resolutionScale`, applied to `renderer.resolutionScale`). While
- * the Player has not chosen a Quality the stepper shows the renderer's (automatic or its level).
+ * The Graphics tab of the settings Screen (M16 contract §17.1, M18 §14): Fullscreen (a toggle,
+ * only where `platform.capabilities.fullscreen`; it asks the browser, the press being the user
+ * gesture), the Quality Preset (`auto`, `low`, `medium`, `high`; a Choice Stepper writing
+ * `quality`), the resolution scale (50–100 % in steps of 5, writing `graphics.resolutionScale`),
+ * Dynamic resolution (a toggle writing `graphics.dynamicResolution`) and the frame rate cap
+ * (`auto`, `display`, 60, 30; writing `graphics.frameRateCap`). While the Player has not chosen a
+ * Quality the stepper shows the renderer's (automatic or its level).
  *
  * @module
  */
 
-import { choiceStepper } from "@toyart/ui";
+import { choiceStepper, type HudWidget, toggleControl } from "@toyart/ui";
+import { FRAME_RATE_CAPS, type FrameRateCap } from "../../frame_rate/frame_rate_cap.ts";
 import { percentSlider, type SettingsTabBuilder, widgetContent } from "./settings_tab.ts";
 
 /** The Quality choices, in stepper order. */
@@ -21,15 +25,32 @@ const QUALITY_KEYS: Readonly<Record<typeof QUALITIES[number], string>> = {
   high: "engine.settings.quality.high",
 };
 
+/** The String Table key of each frame rate cap. */
+const FRAME_RATE_CAP_KEYS: Readonly<Record<FrameRateCap, string>> = {
+  auto: "engine.settings.frameRateCap.auto",
+  display: "engine.settings.frameRateCap.display",
+  "60": "engine.settings.frameRateCap.60",
+  "30": "engine.settings.frameRateCap.30",
+};
+
 /** Builds the Graphics tab. */
-export const graphicsTab: SettingsTabBuilder = ({ ui, settings, renderer }) => {
+export const graphicsTab: SettingsTabBuilder = ({ ui, settings, renderer, platform }) => {
   const shownQuality = (): typeof QUALITIES[number] => {
     const chosen = settings.value.quality;
     if (chosen !== undefined) return chosen;
     if (renderer === undefined || renderer.autoQuality) return "auto";
     return renderer.quality;
   };
-  return widgetContent([
+  const widgets: HudWidget[] = [];
+  if (platform?.capabilities.fullscreen === true) {
+    const fullscreen = platform.fullscreen;
+    widgets.push(toggleControl(ui, {
+      labelKey: "engine.settings.fullscreen",
+      value: () => fullscreen.active,
+      onChange: (on) => void (on ? fullscreen.request() : fullscreen.exit()),
+    }));
+  }
+  widgets.push(
     choiceStepper(ui, {
       labelKey: "engine.settings.quality",
       choices: QUALITIES.map((value) => ({ value, key: QUALITY_KEYS[value] })),
@@ -43,5 +64,18 @@ export const graphicsTab: SettingsTabBuilder = ({ ui, settings, renderer }) => {
       value: () => settings.value.graphics.resolutionScale,
       onChange: (resolutionScale) => settings.update({ graphics: { resolutionScale } }),
     }),
-  ]);
+    toggleControl(ui, {
+      labelKey: "engine.settings.dynamicResolution",
+      value: () => settings.value.graphics.dynamicResolution,
+      onChange: (dynamicResolution) => settings.update({ graphics: { dynamicResolution } }),
+    }),
+    choiceStepper<FrameRateCap>(ui, {
+      labelKey: "engine.settings.frameRateCap",
+      choices: FRAME_RATE_CAPS.map((value) => ({ value, key: FRAME_RATE_CAP_KEYS[value] })),
+      value: () => settings.value.graphics.frameRateCap,
+      onChange: (frameRateCap) => settings.update({ graphics: { frameRateCap } }),
+      wrap: false,
+    }),
+  );
+  return widgetContent(widgets);
 };

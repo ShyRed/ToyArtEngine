@@ -6,8 +6,10 @@
 
 import { assertAlmostEquals, assertEquals } from "@std/assert";
 import {
+  clampOutlineAccessibility,
   edgeInkWeight,
   hullRolesFor,
+  isGameplayOutlineRole,
   OUTLINE_MIN_LIGHTNESS,
   outlineColorOklab,
   outlineOpacity,
@@ -88,4 +90,21 @@ Deno.test("edge ink weight: 0.3 × enabled × environment target (0 in both ship
   assertAlmostEquals(edgeInkWeight(1, 1), 0.3, 1e-12);
   assertEquals(edgeInkWeight(1, 0), 0);
   assertAlmostEquals(edgeInkWeight(0.5, 1), 0.15, 1e-12);
+});
+
+Deno.test("M18 §13.5: gameplay outline roles and the clamped accessibility knobs", () => {
+  for (const role of ["character", "player", "interactive", "collectible", "hazard"] as const) {
+    assertEquals(isGameplayOutlineRole(role), true, role);
+  }
+  assertEquals(isGameplayOutlineRole("environment"), false);
+  const out = new Float64Array(2);
+  const clamp = (outlineScale: number, outlineOpacityFloor: number) => {
+    clampOutlineAccessibility({ outlineScale, outlineOpacityFloor }, out);
+    return [...out];
+  };
+  assertEquals(clamp(1, 0), [1, 0], "defaults");
+  assertEquals(clamp(2, 1), [2, 1], "high contrast");
+  assertEquals(clamp(5, 2), [3, 1]);
+  assertEquals(clamp(0.5, -1), [1, 0]);
+  assertEquals(clamp(Number.NaN, Number.NaN), [1, 0]);
 });

@@ -5,6 +5,8 @@
   "doc": "English texts of the Game. Add a <locale>.strings.json next to it for another language.",
   "locale": "en",
   "strings": {
+    "action.dropMarble": "Drop marble",
+    "action.throwToy": "Throw",
     "game.errors.alreadyCollected": "Someone else got that marble first.",
     "game.errors.noMarbles": "You have no marbles to drop.",
     "game.errors.notInReach": "That marble is too far away (reach {reach} m).",

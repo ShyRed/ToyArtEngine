@@ -21,6 +21,7 @@ import { defaultInputOptions, type InputOptions } from "./default_bindings.ts";
 import { inputErrors } from "./input_errors.ts";
 import type { BindingPreset } from "./bindings/binding_presets.ts";
 import { resolveBindingPresets } from "./bindings/resolve_presets.ts";
+import { resolveToggleActions } from "./toggle_actions.ts";
 import {
   resolveBindingContexts,
   type ResolvedBindingContext,
@@ -53,6 +54,13 @@ export interface ResolvedInputOptions {
   readonly contexts: readonly ResolvedBindingContext[];
   /** Binding Presets by name: the engine's plus the Game's (M05 §8.5). */
   readonly presets: Readonly<Record<string, BindingPreset>>;
+  /**
+   * The Project's Touch Layouts as given (M18 §12.2); the lazy touch runtime checks them
+   * (`resolveTouchLayouts`, TAE3021) when the controls first show.
+   */
+  readonly touchLayouts: InputOptions["touchLayouts"];
+  /** Button Actions hold-to-toggle applies to (M18 §13.6; checked, TAE3022), without duplicates. */
+  readonly toggleActions: readonly string[];
 }
 
 /** Default stick deadzone (radial, rescaled). */
@@ -126,7 +134,14 @@ export function resolveInputOptions(options: InputOptions): ResolvedInputOptions
     actions.map((action) => action.name),
     axes.map((axis) => axis.name),
   );
+  const toggleActions = resolveToggleActions(
+    options.toggleActions,
+    actions.map((action) => action.name),
+    axes.map((axis) => axis.name),
+  );
   return {
+    touchLayouts: options.touchLayouts,
+    toggleActions,
     actions,
     axes,
     deadzone,

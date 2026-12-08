@@ -5,9 +5,10 @@
  * physics bodies (awake / total), Character Controllers and the last physics step's ms, JS heap
  * MB (where `performance.memory` exists), and M03's rows (§12.6): the Quality Preset, the style
  * (base blend, layer count, a running transition) and the live GPU programs with the recompile
- * guard's rebuild count (TAE2013), and M09's network rows (§11.5) while the Game has a realtime
+ * guard's rebuild count (TAE2013), M09's network rows (§11.5) while the Game has a realtime
  * client: `net` (status, encoding, Join Code, Players), `rtt` (RTT ± jitter), `bandwidth` (in / out
- * kB/s) and `loss` (the simulated loss). It writes the DOM at most 4 times per second. F4 toggles
+ * kB/s) and `loss` (the simulated loss), and M18's profile line (§5.2: simulation, render CPU and
+ * GPU ms, the resolution scale and the Quality, or "profile off"). It writes the DOM at most 4 times per second. F4 toggles
  * the physics debug view (`physics.debugView`, also `game.debug.physics`).
  *
  * The frame-time graph and Chunk states arrive with the features they display (owner decision,
@@ -23,6 +24,21 @@ import type { PhysicsWorld } from "@toyart/physics";
 import type { QualityLevel, Renderer } from "@toyart/render";
 import type { StyleState } from "@toyart/style";
 import type { GameRoom } from "../net/game_room.ts";
+import type { GameProfiler } from "../profiling/game_profiler.ts";
+
+/** The profile line's numbers, or null while profiling is off (a report allocates: 4 per second). */
+function overlayProfile(source: OverlaySource): OverlayProfile | null {
+  const profiler = source.profiler;
+  if (profiler === undefined || !profiler.enabled) return null;
+  const report = profiler.report();
+  return {
+    simulationMs: report.simulationMs.mean,
+    renderCpuMs: report.renderCpuMs.mean,
+    gpuMs: report.gpuMs?.mean ?? null,
+    scale: source.renderer.stats.scale,
+    quality: source.renderer.quality,
+  };
+}
 
 /** What one overlay refresh shows. */
 export interface OverlaySnapshot {
@@ -61,6 +77,19 @@ export interface OverlaySnapshot {
   readonly rebuilds: number;
   /** The realtime connection (M09 §11.5), or null without a realtime client. */
   readonly net: OverlayNet | null;
+  /** The profile line (M18 §5.2), or null while profiling is off. */
+  readonly profile: OverlayProfile | null;
+}
+
+/** The profile part of an overlay refresh (M18 §5.2): means over the profiler's window. */
+export interface OverlayProfile {
+  readonly simulationMs: number;
+  readonly renderCpuMs: number;
+  /** null without GPU timing. */
+  readonly gpuMs: number | null;
+  /** The effective resolution scale (`renderer.stats.scale`). */
+  readonly scale: number;
+  readonly quality: QualityLevel;
 }
 
 /** The network part of an overlay refresh (M09 §11.5). */
@@ -138,7 +167,18 @@ export function overlayRows(snapshot: OverlaySnapshot): OverlayRow[] {
     value: `${snapshot.programs} programs · ${snapshot.rebuilds} rebuilds`,
   });
   if (snapshot.net !== null) rows.push(...netRows(snapshot.net));
+  rows.push({ key: "profile", label: "Profile", value: profileLabel(snapshot.profile) });
   return rows;
+}
+
+/** "sim 1.2 · render 3.4 · gpu 5.6 ms · res 0.8 · low" while profiling, else "profile off". */
+export function profileLabel(profile: OverlayProfile | null): string {
+  if (profile === null) return "profile off";
+  const gpu = profile.gpuMs === null ? "–" : profile.gpuMs.toFixed(1);
+  const sim = profile.simulationMs.toFixed(1);
+  const render = profile.renderCpuMs.toFixed(1);
+  const res = profile.scale.toFixed(1);
+  return `sim ${sim} · render ${render} · gpu ${gpu} ms · res ${res} · ${profile.quality}`;
 }
 
 /** The M09 rows `net`, `rtt`, `bandwidth` and `loss` (§11.5). */
@@ -209,6 +249,8 @@ export interface OverlaySource {
   readonly rebuilds?: () => number;
   /** `game.room` (M09 §11.5); the network rows show while it has a realtime client. */
   readonly room?: GameRoom;
+  /** `game.profiler` (M18 §5.2); the profile line reads its report while enabled. */
+  readonly profiler?: GameProfiler;
 }
 
 /**
@@ -269,6 +311,7 @@ export function createDebugOverlay(
       programs: stats.programs,
       rebuilds: source.rebuilds?.() ?? 0,
       net: overlayNet(source.room),
+      profile: overlayProfile(source),
     };
   };
 

@@ -20,6 +20,7 @@ import {
   type Vec3,
   type World,
 } from "@toyart/core";
+import { DEFAULT_PHYSICS_ASSISTS } from "../assists.ts";
 import type { Collider } from "../components/collider.ts";
 import { CharacterRuntime, type CharacterStepEnv } from "../controllers/step_context.ts";
 import { stepCharacter } from "../controllers/feel_step.ts";
@@ -42,6 +43,7 @@ const env: {
   mover: null as unknown as PhysicsBackend,
   events: { emit: () => {} },
   sideScroller: false,
+  assists: DEFAULT_PHYSICS_ASSISTS,
   isOneWay: (entity: EntityId): boolean =>
     (currentWorld?.get(entity) as { collider?: ComponentData<typeof Collider> } | undefined)
       ?.collider?.oneWay === true,
@@ -81,7 +83,7 @@ export const controllerSystem = defineSystem({
     env.events = ctx.events;
     env.sideScroller = world.resource("perspective").current === "sideScroller";
     try {
-      stepCharacters(world, backend, ctx.queries.characters);
+      stepCharacters(world, backend, state, ctx.queries.characters);
     } catch (cause) {
       state.handleFailure(ctx.time.tick, cause);
     } finally {
@@ -90,8 +92,21 @@ export const controllerSystem = defineSystem({
   },
 });
 
+/**
+ * True when a Player's input drives the character: the engine's `playerInput` Component (M05). Jump
+ * Assist (M18 §13.6) applies to these only, never to NPCs and enemies.
+ */
+function isPlayerInput(entity: Entity): boolean {
+  return (entity as { readonly playerInput?: unknown }).playerInput !== undefined;
+}
+
 /** Every character in query order: the state machine, then its next kinematic translation. */
-function stepCharacters(world: World, backend: PhysicsBackend, characters: Iterable<Entity>): void {
+function stepCharacters(
+  world: World,
+  backend: PhysicsBackend,
+  physics: PhysicsWorldState,
+  characters: Iterable<Entity>,
+): void {
   const origin = world.resource("floatingOrigin").position;
   for (const entity of characters) {
     let runtime = runtimes.get(entity);
@@ -105,6 +120,7 @@ function stepCharacters(world: World, backend: PhysicsBackend, characters: Itera
     io.state = entity.characterState!;
     toPhysicsPosition(io.position, entity.transform!.position, origin);
     io.worldY = entity.transform!.position.y;
+    env.assists = isPlayerInput(entity) ? physics.assists : DEFAULT_PHYSICS_ASSISTS;
     stepCharacter(io, runtime, env);
     backend.setCharacterNextPosition(entity.id, io.nextPosition);
   }

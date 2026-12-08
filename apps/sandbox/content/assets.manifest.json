@@ -1,7 +1,7 @@
 {
   "$schema": "../../../schemas/asset-manifest.schema.json",
   "type": "assetManifest",
-  "formatVersion": 4,
+  "formatVersion": 5,
   "assets": {
     "anim.windup-toy": {
       "type": "animationGraph",
@@ -24,6 +24,7 @@
         }
       },
       "meta": {
+        "bitrateKbps": 384,
         "channels": 1,
         "durationS": 6,
         "mime": "audio/wav",
@@ -49,6 +50,7 @@
         }
       },
       "meta": {
+        "bitrateKbps": 256,
         "channels": 1,
         "durationS": 10,
         "mime": "audio/wav",
@@ -74,6 +76,7 @@
         }
       },
       "meta": {
+        "bitrateKbps": 256,
         "channels": 1,
         "durationS": 4,
         "mime": "audio/wav",
@@ -99,6 +102,7 @@
         }
       },
       "meta": {
+        "bitrateKbps": 256,
         "channels": 1,
         "durationS": 4,
         "mime": "audio/wav",
@@ -124,6 +128,7 @@
         }
       },
       "meta": {
+        "bitrateKbps": 256,
         "channels": 1,
         "durationS": 4,
         "mime": "audio/wav",
@@ -149,6 +154,7 @@
         }
       },
       "meta": {
+        "bitrateKbps": 256,
         "channels": 1,
         "durationS": 4,
         "mime": "audio/wav",
@@ -614,5 +620,5 @@
       }
     }
   },
-  "importer": 3
+  "importer": 4
 }

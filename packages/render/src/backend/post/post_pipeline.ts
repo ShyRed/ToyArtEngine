@@ -7,7 +7,9 @@
  * Stages: 0 scene pass (MRT `output`, `normal`, `emissive`, `floor` on medium/high; MSAA samples
  * from the preset) → 1 AO (medium/high) → 2 edge ink (high) → 3 DoF (lite on low) → 4 bloom of
  * the `emissive` channel (medium/high) → 5 Neutral tone mapping → 6 sRGB encode → 7 FXAA (when
- * the preset uses it) → 8 grade → 9 vignette → 10 grain → 11 floor toe.
+ * the preset uses it) → 8 grade → 9 vignette → 10 grain → 11 floor toe. Since M18 (§13.7) the
+ * grade also mixes the Screen Flash and applies the Luminance Guard, and a small probe quad
+ * ({@link LuminanceProbe}) measures the mean lightness for the guard.
  *
  * @module
  */
@@ -32,6 +34,7 @@ import { buildDofStage } from "./dof_stage.ts";
 import { buildFxaaStage } from "./fxaa_stage.ts";
 import { buildGradeStage, buildToneMapAndEncode } from "./grade_stage.ts";
 import type { PostUniforms } from "./post_uniforms.ts";
+import { LuminanceProbe } from "../flash/luminance_probe.ts";
 
 /** Stage 2 (edge ink, §7.2, stream B): mixes ink into `color` where the MRT normal/depth break. */
 export type EdgeInkStage = (input: {
@@ -70,6 +73,11 @@ export class PostPipeline implements PostPipelineApi {
   readonly effects: RenderEffectsInfo;
   /** The scene pass: Quality switches and captures compile through it (`compileAsync`, §8.5). */
   readonly scenePass: PassNode;
+  /**
+   * Since M18 (§13.7): the Luminance Guard's measurement quad of this graph (null when the three
+   * module has no `QuadMesh`, as in recording stand-ins). The backend calls `measure` per Frame.
+   */
+  readonly probe: LuminanceProbe | null;
   readonly #renderer: WebGPURenderer;
   readonly #pipeline: RenderPipeline;
   readonly #uniforms: PostUniforms;
@@ -105,6 +113,7 @@ export class PostPipeline implements PostPipelineApi {
       scenePass.setMRT(mrt);
     }
     let color: PostNode = scenePass.getTextureNode("output");
+    this.probe = LuminanceProbe.create(three, options.renderer, color, uniforms);
 
     // Stage 1: AO, floored against the `floor` channel.
     let aoNode: AoNode | null = null;
@@ -211,6 +220,7 @@ export class PostPipeline implements PostPipelineApi {
     } finally {
       this.#renderer.setRenderTarget(null);
     }
+    this.probe?.warmUp(); // compiled with the graph (M18 §13.7)
   }
 
   /** Resizes the drawing buffer (pass nodes follow it at their next render). */
@@ -225,6 +235,7 @@ export class PostPipeline implements PostPipelineApi {
   }
 
   dispose(): void {
+    this.probe?.dispose();
     this.#pipeline.dispose();
     for (const disposable of this.#disposables.splice(0)) disposable.dispose();
   }

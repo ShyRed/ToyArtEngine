@@ -7,7 +7,12 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { Plugin } from "vite";
-import { PREBUNDLED_DEPENDENCIES, toyartVite, withPosixPaths } from "./toyart_vite.ts";
+import {
+  PREBUNDLED_DEPENDENCIES,
+  SIDE_EFFECT_FREE_MODULES,
+  toyartVite,
+  withPosixPaths,
+} from "./toyart_vite.ts";
 
 /** Calls a plugin's `handleHotUpdate` the way Vite does for a changed file. */
 function hotUpdate(plugin: Plugin, file: string): unknown {
@@ -27,18 +32,19 @@ function resolve(plugin: Plugin, specifier: string): Promise<unknown> {
   return hook.call({}, specifier);
 }
 
-Deno.test("toyartVite: Deno resolution first, then content, no-Game-server, Project HMR, prebundle, worker", () => {
+Deno.test("toyartVite: Deno resolution first, then content, no-Game-server, Project HMR, prebundle, worker, lazy codec", () => {
   const plugins = toyartVite();
   const names = plugins.map((plugin) => plugin.name);
-  assert(plugins.length >= 6, `expected the Deno plugins plus five, got ${names.join(", ")}`);
-  assertEquals(names.slice(-5), [
+  assert(plugins.length >= 7, `expected the Deno plugins plus six, got ${names.join(", ")}`);
+  assertEquals(names.slice(-6), [
     "toyart-content",
     "toyart-no-game-server",
     "toyart-project-hmr",
     "toyart-prebundle",
     "toyart-worker",
+    "toyart-lazy-codec",
   ]);
-  for (const name of names.slice(0, -5)) {
+  for (const name of names.slice(0, -6)) {
     assert(name.startsWith("deno"), `${name} comes from @deno/vite-plugin`);
   }
 });
@@ -92,6 +98,22 @@ async function* sourceFiles(directory: URL): AsyncGenerator<URL> {
     }
   }
 }
+
+Deno.test("toyartVite: builds mark the generated message codec free of side effects (M18 §2.3)", () => {
+  const plugin = toyartVite().find((candidate) => candidate.name === "toyart-lazy-codec")!;
+  assertEquals(plugin.apply, "build");
+  const transform = plugin.transform as (code: string, id: string) => unknown;
+  for (
+    const id of [
+      String.raw`D:\Game\.toyart\engine\packages\net\src\generated\protocol_codec.g.ts`,
+      "/repo/packages/net/src/generated/protocol_codec.g.ts?v=1",
+    ]
+  ) {
+    assertEquals(transform("code", id), { code: "code", map: null, moduleSideEffects: false });
+  }
+  assertEquals(transform("code", "/repo/packages/net/src/generated/protocol.g.ts"), null);
+  assertEquals(SIDE_EFFECT_FREE_MODULES, ["/net/src/generated/protocol_codec.g.ts"]);
+});
 
 Deno.test("toyartVite({ editor: true }) defines VITE_TOYART_EDITOR for builds only (M08 §3.2)", () => {
   assertEquals(

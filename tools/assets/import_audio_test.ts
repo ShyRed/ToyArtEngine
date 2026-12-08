@@ -10,7 +10,12 @@ import { assert, assertEquals } from "@std/assert";
 import type { AudioMeta } from "@toyart/assets";
 import { mp3File, oggFile, wavFile } from "./audio_fixtures.ts";
 import { sha256 } from "./content_files.ts";
-import { audioSidecarCandidates, groupAudioSources, importAudio } from "./import_audio.ts";
+import {
+  audioBitrateKbps,
+  audioSidecarCandidates,
+  groupAudioSources,
+  importAudio,
+} from "./import_audio.ts";
 import { importProject } from "./import_project.ts";
 import { REPOSITORY_ROOT } from "./projects.ts";
 import { createFixtureProject, removeFixture } from "./test_fixtures.ts";
@@ -66,7 +71,13 @@ Deno.test("importAudio: copies, alternates with their own hashes, meta of the fi
     ONE_SECOND.ogg.length,
   ]);
   assertEquals(entry.hash, await sha256(ONE_SECOND.ogg));
-  assertEquals(entry.meta, { mime: "audio/ogg", durationS: 1, sampleRate: 48_000, channels: 1 });
+  assertEquals(entry.meta, {
+    mime: "audio/ogg",
+    durationS: 1,
+    sampleRate: 48_000,
+    channels: 1,
+    bitrateKbps: audioBitrateKbps(ONE_SECOND.ogg.length, 1),
+  });
   assertEquals(entry.import, { audio: { bus: "ui" } });
   assertEquals(entry.alternates?.map((alternate) => [alternate.file, alternate.mime]), [
     ["imported/audio.squeak.mp3", "audio/mpeg"],
@@ -79,6 +90,32 @@ Deno.test("importAudio: copies, alternates with their own hashes, meta of the fi
     "imported/audio.squeak.wav",
   ]);
   assert(result.writes[2].bytes === ONE_SECOND.wav, "copied byte for byte");
+});
+
+Deno.test("audioBitrateKbps: round(size × 8 / durationS / 1000), unknown without a duration", () => {
+  assertEquals(audioBitrateKbps(16_000, 1), 128);
+  assertEquals(audioBitrateKbps(96_000, 2), 384);
+  assertEquals(audioBitrateKbps(10_063, 1), 81); // 80.504 rounds up
+  assertEquals(audioBitrateKbps(1000, 0), undefined);
+  assertEquals(audioBitrateKbps(1000, Number.NaN), undefined);
+});
+
+Deno.test("importAudio: bitrateKbps of the file and of every alternate (Asset Manifest v5)", async () => {
+  const group = { stemPath: "s/hop", files: ["s/hop.ogg", "s/hop.mp3", "s/hop.wav"] };
+  const bytesOf = new Map([
+    ["s/hop.ogg", ONE_SECOND.ogg],
+    ["s/hop.mp3", ONE_SECOND.mp3],
+    ["s/hop.wav", ONE_SECOND.wav],
+  ]);
+  const result = await importAudio({ id: "audio.hop", group, bytesOf, settings: undefined });
+  const entry = result.entry!;
+  const meta = entry.meta as AudioMeta;
+  assertEquals(meta.bitrateKbps, Math.round((ONE_SECOND.ogg.length * 8) / meta.durationS / 1000));
+  const wav = entry.alternates![1];
+  // One second of 48 kHz mono 16-bit samples is 768 kbit/s, plus the header.
+  assertEquals(wav.bitrateKbps, Math.round((ONE_SECOND.wav.length * 8) / 1000));
+  assert(wav.bitrateKbps! >= 768, String(wav.bitrateKbps));
+  assert(entry.alternates![0].bitrateKbps !== undefined, "the MP3 alternate has a bitrate");
 });
 
 Deno.test("importAudio: TAE7111 unreadable, TAE7112 channels, TAE7113 durations (warning)", async () => {

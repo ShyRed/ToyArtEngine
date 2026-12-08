@@ -204,6 +204,15 @@ Rules:
   publishes the Tick framing into render's `groupFraming` Resource
   ([ADR 0100](../adr/0100-local-players-each-own-one-input-and-exclusive-devices.md),
   [ADR 0101](../adr/0101-group-camera-frames-players-from-tick-state.md)).
+- Since M18 `input` has a third lazy entry, `@toyart/input/touch` (core and DOM only): the touch
+  runtime (Touch Layouts, sticks, buttons, Look and Swipe Zones, layout validation, editing mode).
+  The eager `@toyart/input` keeps the option types, `DEFAULT_TOUCH_LAYOUTS` and
+  `touchControlsVisible`. The engine imports the entry once, in `engine/src/touch/touch_lazy.ts`,
+  when Touch Controls become visible; Games never import it
+  ([ADR 0120](../adr/0120-touch-layouts-are-data-per-perspective.md)). Other M18 code follows the
+  same split: small eager facades (`game.platform`, `game.frameRate`, `game.profiler`,
+  `game.targetAssist`, the settings appliers) with the page side of platform services, Device
+  Loss Recovery, the colour vision layer data and the high-contrast token set behind `import()`.
 - Since M16 the engine has three opt-in entries that nothing eager imports:
   `@toyart/engine/kit` (the Gameplay Kit, `engine/src/kit/`: one Plugin per feature, local rules
   offline and server-validated built-in Game Actions online,
@@ -335,6 +344,12 @@ flowchart TB
   writer every 10 s and at shutdown, which commits each in a transaction
   ([ADR 0075](../adr/0075-game-world-persistence-with-edit-layers.md)). Graceful shutdown refuses
   new connections, writes final batches, drains the writer and closes within 10 s.
+- **Tick profiling (M18).** `Diagnostics/RoomTickProfiler` times each Room tick's phases
+  (`messages`, `actions`, `simulation`, `interest`, `snapshots`, `persistence`, `other`) with
+  `Stopwatch` timestamps into rings of 600 Ticks. It feeds the metric
+  `toyart.room.tick.phase.duration` and the admin Room detail (`tickProfile`, `tick`);
+  `/api/admin/status` adds process memory. The Soak and the CI benchmarks read these numbers
+  instead of a per-Player metric.
 
 A Room is a Game World that is one Level; an Open World process hosts one large Game World. Both use the
 same Game World module, so Chunk persistence, ownership and Interest Management are written once.
@@ -555,6 +570,44 @@ flowchart LR
   Editor -- "pick, View Override,<br/>outline, thumbnails" --> Render["@toyart/render"]
   Editor -- "projectDocuments.put<br/>If-Match" --> Server["Game server<br/>documents API"]
 ```
+
+### Performance, platform and accessibility (M18)
+
+Contract: [m18-runtime-api.md](m18-runtime-api.md); guides [performance.md](../performance.md),
+[mobile.md](../mobile.md) and [accessibility.md](../accessibility.md). None of these mechanisms
+changes a Style Vector value; only a Quality switch rebuilds.
+
+- **Profiling.** core's Simulation owns a `SimulationProfiler`: per-System timings into
+  preallocated rings of 120 Frames, written by the scheduler with one branch per System when off and
+  no allocation when on. The engine exposes it as `game.profiler` (`?profile=1|marks`, User Timing
+  marks only with `marks`), the F3 line and `__toyart.perf()`; render feeds GPU time from WebGPU
+  timestamp queries into it through `renderer.engineSeams`.
+- **Frame loop.** The engine's Frame loop asks `game.frameRate` whether this animation frame does
+  work: the Frame Rate Cap, lowered while paused, unfocused or idle in Edit Mode. It hands the
+  target fps to render, whose frame budget is `1000 / targetFps`.
+- **Adaptive quality.** Inside the render backend two pure controllers judge the worked-Frame
+  intervals: Dynamic Resolution changes the pixel ratio first; Adaptive Quality steps the Quality
+  Preset only when resolution is at its floor, and up once per Game with GPU headroom. The engine
+  picks the start level from the Capability Report (`engine/src/quality/`) before the renderer
+  exists and corrects it once the backend is known
+  ([ADR 0119](../adr/0119-adaptive-quality-resolution-first-then-quality-steps.md)).
+- **Device Loss Recovery.** A watcher on WebGPU `device.lost` and `webglcontextlost` marks the
+  renderer `recovering`; the render Systems skip drawing while Ticks, input, UI and audio run on. A
+  lazy recovery chunk creates a new backend of the same kind, re-runs the Quality warm-up and lets
+  the normal sync path rebuild every render object from Components and the Assets' CPU data, so no
+  Asset reloads ([ADR 0118](../adr/0118-device-loss-recovery-rebuilds-render-state-from-components.md)).
+- **Touch runtime.** The lazy `@toyart/input/touch` lays out the Touch Layout of the current
+  Perspective in the Overlay's `touch` layer and feeds the Touch Bindings into the same input
+  runtime as every other device. The engine glue adds tap-to-interact (`renderer.pick` →
+  `touchTapped`, read by the Gameplay Kit's Interactables) and Target Assist, whose Systems scale
+  the `look` Axis and nudge the Character Intent of slot 0.
+- **Accessibility knobs.** The settings appliers turn each accessibility field into a knob of the
+  package that owns the effect ([ADR 0121](../adr/0121-accessibility-settings-drive-engine-knobs.md)):
+  Style Layers for colour vision and reduced motion (`style`), `renderer.accessibility` for blur,
+  camera lag, outlines, flash and bloom (`render`), the UI Theme for text scale, high contrast and
+  Player Colours (`ui`), `input.toggleMode`, `physics.assists` and `time.assistScale`. Every
+  full-screen flash goes through `renderer.flash()` and its Flash Limiter, and every post graph ends
+  in a Luminance Guard ([ADR 0123](../adr/0123-full-screen-flashes-are-limited.md)).
 
 ## 5. Network replication
 
@@ -804,6 +857,14 @@ flowchart LR
   action and content change ([ADR 0112](../adr/0112-admin-surface-roles-keys-a-local-port-and-an-audit-log.md),
   [0113](../adr/0113-backups-are-database-snapshots-plus-shared-blob-copies.md),
   [0115](../adr/0115-project-archives-move-content-between-servers.md)).
+- **Budgets and the Soak (M18):** the Budget File `tools/perf/budgets.json` holds every PERF
+  number, the bundle baselines and the benchmark Calibrated Ratios; `perf:check` (in `ci:static`)
+  and `bench:check` (CI job `bench`, with `server/bench/` console benchmarks) fail on a regression of
+  more than 10 % ([ADR 0117](../adr/0117-performance-budgets-in-one-file-checked-by-ci.md)).
+  `deno task soak` (`tools/soak/`) starts a DevHost, or targets a running server with an Admin API
+  Key, and joins protocol-level Soak Bots to one Open World Room; it samples the admin Room detail
+  and status every 10 s. CI runs it for 2 minutes
+  ([ADR 0122](../adr/0122-soak-bots-are-protocol-clients.md)).
 - **Releases (M17):** pushing a tag `vX.Y.Z[-pre]` runs `.github/workflows/release.yml`: build,
   test and pack the five lockstep packages at that version, smoke-test a generated Game against
   them, publish to the Staging Feed (GitHub Packages), smoke-test again from the feed, then push

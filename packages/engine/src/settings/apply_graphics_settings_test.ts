@@ -17,8 +17,9 @@ import { fakeTarget, recordingStorage } from "./settings_test_kit.ts";
 
 const KEY = "toyart.test.settings";
 
-/** A stored document: the defaults with `graphics` replaced. */
-const storedWith = (graphics: unknown) => JSON.stringify({ ...DEFAULT_SETTINGS, graphics });
+/** A stored document: the defaults with `graphics` fields replaced (v4 fields kept). */
+const storedWith = (graphics: Record<string, unknown>) =>
+  JSON.stringify({ ...DEFAULT_SETTINGS, graphics: { ...DEFAULT_SETTINGS.graphics, ...graphics } });
 
 Deno.test("the stored resolution scale is applied at attach and each change once", () => {
   const storage = recordingStorage({ [KEY]: storedWith({ resolutionScale: 0.75 }) });
@@ -36,7 +37,10 @@ Deno.test("the stored resolution scale is applied at attach and each change once
       "an unrelated change does not touch the renderer",
     );
     store.flushToStorage();
-    assertEquals(JSON.parse(storage.values.get(KEY)!).graphics, { resolutionScale: 0.5 });
+    assertEquals(JSON.parse(storage.values.get(KEY)!).graphics, {
+      ...DEFAULT_SETTINGS.graphics,
+      resolutionScale: 0.5,
+    });
   } finally {
     store.dispose();
   }
@@ -88,12 +92,19 @@ Deno.test("a stored off-step scale resets only the graphics unit", () => {
 });
 
 Deno.test("an Account copy adopts a valid scale and keeps the local one for an invalid scale", () => {
-  const local = { ...DEFAULT_SETTINGS, graphics: { resolutionScale: 0.8 } } as SettingsDocument;
+  const local = {
+    ...DEFAULT_SETTINGS,
+    graphics: { ...DEFAULT_SETTINGS.graphics, resolutionScale: 0.8 },
+  } as SettingsDocument;
   const valid = readAccountSettings(storedWith({ resolutionScale: 0.55 }), local);
   assert("document" in valid);
   assertEquals(valid.document.graphics.resolutionScale, 0.55);
   const invalid = readAccountSettings(
-    JSON.stringify({ ...DEFAULT_SETTINGS, theme: "storybook", graphics: { resolutionScale: 2 } }),
+    JSON.stringify({
+      ...DEFAULT_SETTINGS,
+      theme: "storybook",
+      graphics: { ...DEFAULT_SETTINGS.graphics, resolutionScale: 2 },
+    }),
     local,
   );
   assert("document" in invalid);

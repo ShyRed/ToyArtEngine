@@ -6,7 +6,8 @@
  *
  * Every selector is prefixed with `[data-toyart-overlay]` (ADR 0022). The chips draw their
  * number in `--toy-color-panel` on the Player Colour, a pair the Player Colours keep at 3:1 or
- * more (§10.1). Games restyle the classes with more specific selectors.
+ * more (§10.1). Games restyle the classes with more specific selectors. Text sizes follow the Text
+ * Scale (`--toy-text-scale`, M18 §13.3).
  *
  * @module
  */
@@ -25,7 +26,7 @@ ${O} .toy-player-number, ${O} .toy-player-badge, ${O} .toy-offscreen-arrow {
   min-width: 2.25em; padding: 0.15em 0.55em; border-radius: 999px;
   border: 2px solid var(--toy-color-panel); box-shadow: var(--toy-shadow-soft);
   color: var(--toy-color-panel); font-family: var(--toy-font-display, system-ui, sans-serif);
-  font-weight: 700; font-size: max(14px, 0.875rem); line-height: 1.2; white-space: nowrap;
+  font-weight: 700; font-size: calc(max(14px, 0.875rem) * var(--toy-text-scale, 1)); line-height: 1.2; white-space: nowrap;
 }
 ${O} .toy-player-badge { translate: -50% -100%; pointer-events: none; }
 ${O} .toy-player-prompt {

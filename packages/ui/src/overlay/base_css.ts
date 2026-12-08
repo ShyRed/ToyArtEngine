@@ -10,6 +10,12 @@
  * - Motion uses easeOutBack; `[data-toy-reduce-motion="true"]` (settings folded with the media
  *   query) swaps scale and bounce for 120 ms opacity fades.
  * - Text sizes are root-relative with px floors; text wraps instead of overflowing.
+ * - Text Scale (M18 §13.3): every text size is `calc(<size> * var(--toy-text-scale))` (the UI
+ *   Theme writes the variable, 1..2), and so are the rem heights of buttons and rows and the rem
+ *   widths of text panels; rows wrap and Screens scroll instead of clipping.
+ * - High Contrast (M18 §13.5): under `[data-toy-high-contrast="true"]` the focus ring is 4 px and
+ *   the backdrop is denser; the UI Theme swaps the colour variables.
+ * - Toned toasts show an icon (`.toy-toast__icon`, M18 §13.2).
  * - A Screen without a panel (`.toy-screen:not(.toy-panel)`, such as the kit's dialogue choices)
  *   scrolls but has no padding, so a hovered button's scale (and its easeOutBack overshoot) at its
  *   edge would overflow and show scrollbars. 6 px of padding gives that growth room (a negative
@@ -40,7 +46,8 @@ const ROOT = `${O} {
   --toy-gutter: 12px;
   --toy-touch-min: 48px;
   --toy-text-boost: 0px;
-  --toy-text-min: calc(max(16px, 1rem) + var(--toy-text-boost));
+  --toy-text-scale: 1;
+  --toy-text-min: calc(max(16px, 1rem) * var(--toy-text-scale) + var(--toy-text-boost));
   --toy-letter-spacing: normal;
   --toy-font-readable: "Atkinson Hyperlegible", system-ui, sans-serif;
   --toy-fade: #1b1a2a;
@@ -52,7 +59,7 @@ ${localPlayerColorDeclarations()}  font-family: var(--toy-font-body, system-ui, 
   hyphens: auto;
 }
 @media (pointer: coarse) {
-  ${O} { --toy-text-min: calc(max(18px, 1.125rem) + var(--toy-text-boost)); }
+  ${O} { --toy-text-min: calc(max(18px, 1.125rem) * var(--toy-text-scale) + var(--toy-text-boost)); }
 }
 @media (max-width: 399.98px) {
   ${O} { --toy-gutter: 8px; }
@@ -72,7 +79,7 @@ ${O} [data-toy-layer="modal"] { z-index: 5; display: grid; place-items: center; 
 ${O} [data-toy-layer="modal"] > :not(.toy-backdrop) { grid-area: 1 / 1; }
 ${O} [data-toy-layer="toast"] {
   z-index: 6; inset: auto auto 0 50%; transform: translateX(-50%);
-  width: max-content; max-width: min(24rem, 100% - 2 * var(--toy-gutter));
+  width: max-content; max-width: min(calc(24rem * var(--toy-text-scale)), 100% - 2 * var(--toy-gutter));
 }
 ${O} [data-toy-layer="dev"] {
   z-index: 7; inset: max(var(--toy-gutter), var(--toy-safe-top)) max(var(--toy-gutter), var(--toy-safe-right)) auto auto;
@@ -112,7 +119,7 @@ const SURFACES = `${O} .toy-panel {
   border: var(--toy-border-width, 3px) solid var(--toy-color-border);
   border-radius: var(--toy-radius-l, 16px); box-shadow: var(--toy-shadow-soft); padding: 1rem;
 }
-${O} .toy-heading { font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: 700; font-size: max(24px, 1.5rem); margin: 0 0 0.75rem; }
+${O} .toy-heading { font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: 700; font-size: calc(max(24px, 1.5rem) * var(--toy-text-scale)); margin: 0 0 0.75rem; }
 ${O} .toy-text { font-size: var(--toy-text-min); line-height: 1.4; }
 ${O} .toy-hud-text {
   font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: 700; color: var(--toy-color-panel);
@@ -126,7 +133,7 @@ ${O} .toy-backdrop {
   background: color-mix(in srgb, var(--toy-color-text, #2b2457) 35%, transparent);
 }
 ${O} .toy-screen {
-  position: relative; box-sizing: border-box; max-width: min(32rem, 100%); max-height: 100%;
+  position: relative; box-sizing: border-box; max-width: min(calc(32rem * var(--toy-text-scale)), 40rem, 100%); max-height: 100%;
   overflow-y: auto; pointer-events: auto;
 }
 ${O} .toy-screen:not(.toy-panel) { padding: 6px; }
@@ -136,14 +143,15 @@ ${O} .toy-screen[data-toy-state="leaving"] { animation: toy-pop-out 160ms ease-i
 @keyframes toy-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(0.9); } }
 @keyframes toy-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes toy-fade-out { from { opacity: 1; } to { opacity: 0; } }
-${O} .toy-dialog { min-width: min(20rem, 100%); }
+${O} .toy-dialog { min-width: min(calc(20rem * var(--toy-text-scale)), 100%); }
 ${O} .toy-toast { position: relative; padding-left: calc(1rem + 6px); border-left: 6px solid var(--toy-color-primary); }
 ${O} .toy-toast--success { border-left-color: var(--toy-color-success); }
 ${O} .toy-toast--warning { border-left-color: var(--toy-color-warning); }
 ${O} .toy-toast--danger { border-left-color: var(--toy-color-danger); }
-${O} .toy-bubble { max-width: min(16rem, 80vw); padding: 0.5rem 0.75rem; border-radius: var(--toy-radius-m, 12px); }
+${O} .toy-toast__icon { display: inline-block; min-width: 1em; margin-right: 0.4em; font-weight: 700; text-align: center; }
+${O} .toy-bubble { max-width: min(calc(16rem * var(--toy-text-scale)), 80vw); padding: 0.5rem 0.75rem; border-radius: var(--toy-radius-m, 12px); }
 ${O} .toy-conflict { color: var(--toy-color-text); font-weight: 700; }
-${O} .toy-loading { min-width: min(18rem, 100%); text-align: center; }
+${O} .toy-loading { min-width: min(calc(18rem * var(--toy-text-scale)), 100%); text-align: center; }
 ${O} .toy-loading__bar, ${O} .toy-bar {
   box-sizing: border-box; height: 1rem; border-radius: 999px; overflow: hidden;
   background: var(--toy-color-panel); border: var(--toy-border-width, 3px) solid var(--toy-color-border);
@@ -169,9 +177,10 @@ ${O} toy-glyph > svg { height: 100%; width: auto; display: block; }
 
 const CONTROLS =
   `${O} .toy-button, ${O} .toy-icon-button, ${O} .toy-stepper__previous, ${O} .toy-stepper__next {
-  box-sizing: border-box; min-width: max(44px, var(--toy-touch-min)); min-height: max(44px, var(--toy-touch-min), 2.75rem);
+  box-sizing: border-box; min-width: max(44px, var(--toy-touch-min));
+  min-height: max(44px, var(--toy-touch-min), calc(2.75rem * var(--toy-text-scale)));
   font: inherit; font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: 700;
-  font-size: max(20px, 1.25rem); letter-spacing: var(--toy-letter-spacing); cursor: pointer;
+  font-size: calc(max(20px, 1.25rem) * var(--toy-text-scale)); letter-spacing: var(--toy-letter-spacing); cursor: pointer;
   border: var(--toy-border-width, 3px) solid var(--toy-color-border); border-radius: var(--toy-radius-m, 12px);
   background: var(--toy-color-panel); color: var(--toy-color-text); padding: 0.25rem 1rem;
   box-shadow: 0 var(--toy-depth, 4px) 0 var(--toy-color-panel-depth);
@@ -185,11 +194,15 @@ ${O} .toy-button:active, ${O} .toy-icon-button:active { transform: translateY(va
 ${O} .toy-icon-button { border-radius: 999px; padding: 0; display: inline-grid; place-items: center; }
 ${O} .toy-pause-button { width: 48px; height: 48px; display: none; }
 ${O}[data-toy-device="touch"] .toy-pause-button { display: inline-grid; }
-${O} .toy-stepper { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: max(44px, 2.75rem); border-radius: var(--toy-radius-m, 12px); }
+${O} .toy-stepper {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem;
+  min-height: max(44px, calc(2.75rem * var(--toy-text-scale))); border-radius: var(--toy-radius-m, 12px);
+}
 ${O} .toy-stepper > .toy-text { margin-right: auto; }
 ${O} .toy-stepper__control {
   box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
-  min-width: max(44px, 6rem); min-height: max(44px, 2.75rem); padding: 0 0.25rem; border-radius: var(--toy-radius-m, 12px);
+  min-width: max(44px, calc(6rem * var(--toy-text-scale))); min-height: max(44px, calc(2.75rem * var(--toy-text-scale)));
+  padding: 0 0.25rem; border-radius: var(--toy-radius-m, 12px);
 }
 ${O} .toy-stepper__value { flex: 1; text-align: center; font-weight: 700; }
 @media (max-width: 399.98px) {
@@ -197,6 +210,8 @@ ${O} .toy-stepper__value { flex: 1; text-align: center; font-weight: 700; }
   ${O} .toy-stepper > .toy-text { flex-basis: 100%; margin-right: 0; }
 }
 ${O} :focus-visible, ${O} .toy-focus-ring:focus { outline: 3px solid var(--toy-color-focus); outline-offset: 3px; transition: none; }
+${O}[data-toy-high-contrast="true"] :focus-visible, ${O}[data-toy-high-contrast="true"] .toy-focus-ring:focus { outline-width: 4px; }
+${O}[data-toy-high-contrast="true"] .toy-backdrop { background: color-mix(in srgb, var(--toy-color-text) 70%, transparent); }
 `;
 
 /** Subtitles (`ui.subtitles`) and Sound Cue Indicators (`ui.soundCues`), M14 §14.2, §14.3. */

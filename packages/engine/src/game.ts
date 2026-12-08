@@ -35,6 +35,10 @@ import type { NetClient } from "@toyart/net";
 import type { GameActions, GameTables } from "./net/game_actions.ts";
 import type { GameRoom } from "./net/game_room.ts";
 import type { LocalPlayersApi } from "./local_coop/local_players_api.ts";
+import type { PlatformService } from "./platform/platform_service.ts";
+import type { GameProfiler } from "./profiling/game_profiler.ts";
+import type { TargetAssist } from "./touch/target_assist.ts";
+import type { FrameRateControl } from "./frame_rate/frame_rate_controller.ts";
 import type {
   DumpWorldOptions,
   LevelRequestOptions,
@@ -122,6 +126,15 @@ export interface GameBase {
   readonly actions: GameActions;
   /** The Game's data tables (M10 §13.3). */
   readonly tables: GameTables;
+  /**
+   * Platform services (CORE-17, M18 §6): the Capability Report, the display rate, fullscreen,
+   * orientation lock and auto-pause while the page is hidden. Headless: every capability false/null.
+   */
+  readonly platform: PlatformService;
+  /** Per-System timings and the profile report (DEV-10, M18 §5.2); off by default. */
+  readonly profiler: GameProfiler;
+  /** Sticky aim and auto-face toward `assistTarget` Entities (INP-16, M18 §12.6). */
+  readonly targetAssist: TargetAssist;
   /** hashWorld(world, options) (core §3.5 of the M02 contract): the State Hash. */
   stateHash(options?: HashWorldOptions): number;
   readonly state: GameState;
@@ -196,6 +209,8 @@ export interface BrowserGame extends GameBase {
    * first use; `available` says whether the policy and the build allow it.
    */
   readonly editor: EditorControl;
+  /** The Frame Rate Cap and the loop's current target (REN-31, M18 §7). */
+  readonly frameRate: FrameRateControl;
   /** Same as `editor.open()` (kept from M01): TAE9002 when the editor is not available. */
   openEditor(): Promise<void>;
 }

@@ -163,7 +163,7 @@ Deno.test("options merge over the defaults per name; [] unbinds; new names are a
     { name: "jump", bindings: [] },
     { name: "interact", bindings: ["KeyE", "Gamepad.West", "Touch.ButtonB"] },
     { name: "dash", bindings: ["ShiftLeft", "ShiftRight", "Gamepad.R1"] },
-    { name: "pause", bindings: ["Escape", "Gamepad.Start"] },
+    { name: "pause", bindings: ["Escape", "Gamepad.Start", "Touch.Menu"] },
   ]);
   assertEquals(resolved.axes[2], { name: "zoom", dimension: "1d", bindings: ["Mouse.Wheel"] });
   assertEquals(resolved.deadzone, 0.25);

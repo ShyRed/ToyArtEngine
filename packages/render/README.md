@@ -115,7 +115,8 @@ draw and deterministic capture. M04 adds the `model` Component for imported glTF
   Quality-dropped effects are absent.
 - **Quality Presets.** `qualitySettings(level)` is the pure table; `renderer.setQuality(level)`
   switches at the next Frame boundary, pre-compiles through the new scene pass and renders once off
-  screen before it shows; `autoQuality` steps down one level when Frames average over 20 ms for 3 s.
+  screen before it shows; `autoQuality` turns on Adaptive Quality (since M18, see below; M03 stepped
+  down when Frames averaged over 20 ms for 3 s).
   `renderer.effects` reports the graph actually built (`ao`, `edgePass`, `bloom`, `dof`,
   `antialias`, `outline`, `hullRoles`, `shadowMapSize`).
 - **Paper Cutouts and particles.** `paperCutout` extrudes a vector polygon or a `cutoutOutline`
@@ -316,12 +317,50 @@ material and its geometry builder by `import()`; scenes without decals never dow
 - Spawn one from gameplay with `spawnDecal` from `@toyart/engine/kit`
   ([docs/gameplay-kit.md](../../docs/gameplay-kit.md#decals)).
 
+## Adaptivity, device loss, Animation LOD, accessibility and flashes (M18)
+
+Contract: [docs/architecture/m18-runtime-api.md](../../docs/architecture/m18-runtime-api.md) §5.3,
+§8–§11, §13; guides [docs/performance.md](../../docs/performance.md) and
+[docs/mobile.md](../../docs/mobile.md). None of these changes a Style Vector value.
+
+- **Dynamic Resolution and Adaptive Quality.** `renderer.dynamicResolution` (`enabled`, `scale`,
+  `ceiling`; `DYNAMIC_RESOLUTION_MIN` 0.5, `DYNAMIC_RESOLUTION_STEP` 0.1) scales the pixel ratio
+  between 0.5 and `resolutionScale` to hold `1000 / targetFps` (at most one change per 2 s, no
+  rebuild). With `autoQuality`, Adaptive Quality steps down one level (TAE2014) only when the scale
+  sits at its floor and Frames stay over 1.25 × the budget for 3 s, and up once per Game (TAE2020,
+  info) when GPU time shows headroom for 10 s (ADR 0119). `renderer.stats` adds `gpuMs` (WebGPU
+  timestamp queries, else null) and `scale`.
+- **Device Loss Recovery.** WebGPU `device.lost` or `webglcontextlost` emits `renderDeviceLost`
+  (`RenderDeviceLost`) and sets `renderer.recovering`; a lazy chunk creates a new backend of the
+  same kind, re-runs the Quality warm-up and rebuilds every render object from Components and the
+  Assets' CPU data, then emits `renderDeviceRestored { ms }`. `renderer.deviceLosses` counts
+  losses; more than 3 in 60 s is TAE2019, a failed rebuild TAE2018 (ADR 0118).
+- **Animation LOD and far characters.** `renderer.animationLod` (`enabled`, `nearM` 20, `midM` 50,
+  × the Quality's `animationLodScale`): `render.skinning` samples skinned models every Frame below
+  `nearM`, every 2nd below `midM`, every 4th beyond and not at all off screen; Entities with
+  `playerInput`, Group Camera targets and `player` roles always every Frame
+  (`renderer.models.skinnedSampled`). The hull outlines of other skinned models hide beyond 40 m
+  and show again within 36 m (both × the Quality's draw distance scale).
+- **Quality-aware assets.** `QualitySettings` gains `textureMipSkip` (`low` drops the top mip of
+  KTX2 textures of 512 px and more at load), `meshLodBias` (`low` one level coarser in
+  `selectLodLevel` and generated meshes), `animationLodScale` and `openWorldRings`.
+- **Accessibility knobs.** `renderer.accessibility` (`RenderAccessibility`): `tiltShiftScale`,
+  `cameraLagScale` (follow springs and the Group Camera), `outlineScale` and
+  `outlineOpacityFloor` (gameplay-role hulls; Paper Cutout hulls excluded), `flashIntensityScale`
+  and `bloomScale`. All are uniforms or CPU values; the engine's settings appliers write them.
+- **Screen Flashes.** `renderer.flash({ color, intensity, durationS })` is the one full-screen
+  flash; the Flash Limiter refuses a 4th onset within 1 s (`false`,
+  `FLASH_LIMIT_PER_SECOND` 3), and a Luminance Guard at the end of every post graph damps any other
+  full-screen brightness onset beyond that rate. `renderer.flashStats` counts both (ADR 0123).
+- `renderer.engineSeams` (`RendererEngineSeams`) is the engine's internal seam (target fps,
+  profiler, simulated device loss, recovery failures); Games never call it.
+
 ## Later milestones
 
 - Image Paper Cutouts (`*.cutout.json`, M08); cubic-spline
   sampling and a visual baseline for skinned models (later); cascaded shadows, planar water
-  reflections, underwater rendering and impostors for far Chunks; LUT grading and SMAA; a compute particle path for collisions and trails; Animation LOD,
-  adaptive quality and dynamic resolution (M18).
+  reflections, underwater rendering and impostors for far Chunks; LUT grading and SMAA; a compute particle path for collisions and trails;
+  instanced GPU skinning for crowds of far characters.
 
 ## Dependencies
 

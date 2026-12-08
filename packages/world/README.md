@@ -134,7 +134,10 @@ Guide: [docs/open-worlds.md](../../docs/open-worlds.md).
   `RING_HYSTERESIS_M` (16 m); `ChunkStreamer.update(position, out)` writes the state changes of
   every Chunk (`ChunkState`: `unloaded`, `lowDetail`, `render`, `simulate`, Chebyshev distance,
   nothing outside `bounds`) into reused transition objects, upgrades first and nearest first,
-  without allocating in the steady state; `teleport` resets the centre; `clampToBounds` keeps a
+  without allocating in the steady state; `teleport` resets the centre; since M18
+  `setRings(rings, out)` changes the radii around the unchanged centre (upgrades, then downgrades,
+  each by distance), which the engine calls when a Quality switch changes the Quality's
+  `openWorldRings` (`low`: render 2, low detail 4); `clampToBounds` keeps a
   position 0.5 m inside the bounds. `FrameBudget` times activation units against
   `STREAMING_FRAME_BUDGET_MS` (2 ms, PERF-10) and reports `FrameBudgetStats`.
 - **Floating Origin helpers** (`src/origin/`). `recenterTarget(origin, focus, options)` returns
@@ -162,8 +165,7 @@ eager.
 
 ## Later milestones
 
-- Entity removal in Prefab Variants (a format change); impostors for far Chunks and per-Quality
-  ring radii (M18).
+- Entity removal in Prefab Variants (a format change); impostors for far Chunks.
 
 ## Dependencies
 

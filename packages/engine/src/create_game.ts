@@ -41,6 +41,12 @@ import { registerMusicCommands } from "./audio/music_console.ts";
 import { registerLocalCoopCommands } from "./local_coop/local_console.ts";
 import type { ConsoleCommands } from "./dev/console/console_commands.ts";
 import type { SettingsStoreInternal } from "./settings/settings_store.ts";
+import { assertFrameRateCap } from "./frame_rate/frame_rate_controller.ts";
+import {
+  resolveTargetAssistOptions,
+  type TargetAssistOptions,
+  type TargetAssistState,
+} from "./touch/target_assist.ts";
 import {
   applyLogLevels,
   collectPlugins,
@@ -58,8 +64,16 @@ export function createGame(options: BrowserGameOptions): BrowserGame;
 export function createGame(
   options: HeadlessGameOptions | BrowserGameOptions,
 ): HeadlessGame | BrowserGame {
+  // M18 §7, §12.6: TAE9047 and TAE9048 before anything is created.
+  resolveTargetAssistOptions(options.targetAssist ?? {}, TARGET_ASSIST_SITE);
+  if (options.headless !== true) {
+    assertFrameRateCap(options.frameRateCap ?? "auto", "createGame({ frameRateCap })");
+  }
   return options.headless === true ? createHeadlessGame(options) : createBrowserGame(options);
 }
+
+/** Where TAE9048 says a `targetAssist` option came from. */
+const TARGET_ASSIST_SITE = "createGame({ targetAssist })";
 
 /** createSimulation with a log book that is released again if creation throws. */
 function createSimulationWithLogs(
@@ -112,6 +126,7 @@ function createHeadlessGame(options: HeadlessGameOptions): HeadlessGame {
         ? {}
         : { getGamepads: options.devices.getGamepads },
     ),
+    options.targetAssist,
   );
 }
 
@@ -190,11 +205,18 @@ function createBrowserGame(options: BrowserGameOptions): BrowserGame {
       wiring.prewarm,
       wiring.hotScripts,
     ),
+    options.targetAssist,
   );
 }
 
 /** Fills the internal `gameLink` Resource with the new handle (M16 §2.2) and returns it. */
-function linkGame<G extends HeadlessGame | BrowserGame>(game: G): G {
+function linkGame<G extends HeadlessGame | BrowserGame>(
+  game: G,
+  targetAssist: TargetAssistOptions | undefined,
+): G {
+  if (targetAssist !== undefined) {
+    (game.targetAssist as TargetAssistState).configure(targetAssist, TARGET_ASSIST_SITE);
+  }
   game.world.resource("gameLink").game = game;
   return game;
 }
@@ -223,6 +245,12 @@ function attachGameServices(
     style: world.resource("style"),
     renderer,
     qualityFromUrl,
+    // M18 §3: Game Speed, Jump Assist, and (once createGame linked the handle) aim assist, the
+    // frame rate cap and the Room status.
+    time: world.resource("time"),
+    physics: world.resource("physics"),
+    gameLink: world.resource("gameLink"),
+    localPlayers: world.resource("localPlayers"), // Hold to Toggle on slots 1–3 (M20)
     // M14 §15: Bus volumes and mono, subtitles and Sound Cue Indicators (when audio is available).
     ...wiring.audio.settingsTargets(world),
   });

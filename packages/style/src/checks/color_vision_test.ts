@@ -12,7 +12,7 @@ Deno.test("Machado 2009 severity-1 matrices: rows sum to 1", () => {
 });
 
 Deno.test("white, black and grays are unchanged", () => {
-  for (const kind of ["protanopia", "deuteranopia"] as const) {
+  for (const kind of ["protanopia", "deuteranopia", "tritanopia"] as const) {
     for (const gray of ["#FFFFFF", "#000000", "#808080", "#3A3A3A"] as const) {
       assertEquals(simulateColorVision(gray, kind), gray, `${kind} ${gray}`);
     }
@@ -30,4 +30,14 @@ Deno.test("the matrix is applied in linear sRGB and clamped", () => {
   const green = simulateColorVision("#2E9E4F", "deuteranopia");
   assert(Number.parseInt(r.slice(1, 3), 16) > Number.parseInt(r.slice(5, 7), 16));
   assert(Number.parseInt(green.slice(1, 3), 16) > Number.parseInt(green.slice(5, 7), 16) - 40);
+});
+
+Deno.test("tritanopia (M18 §13.2): pure blue loses its red and moves toward teal", () => {
+  // Linear (0, 0, 1) -> (-0.178779 -> 0, 0.147602, 0.3039).
+  const blue = simulateColorVision("#0000FF", "tritanopia");
+  assertEquals(blue.slice(1, 3), "00");
+  const g = srgbToLinear(Number.parseInt(blue.slice(3, 5), 16) / 255);
+  const b = srgbToLinear(Number.parseInt(blue.slice(5, 7), 16) / 255);
+  assert(Math.abs(g - 0.147602) < 0.004, blue);
+  assert(Math.abs(b - 0.3039) < 0.004, blue);
 });

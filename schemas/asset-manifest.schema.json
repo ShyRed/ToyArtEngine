@@ -14,7 +14,7 @@
       "const": "assetManifest"
     },
     "formatVersion": {
-      "const": 4
+      "const": 5
     },
     "assets": {
       "type": "object",
@@ -56,6 +56,11 @@
               "additionalProperties": false,
               "description": "Another encoding of the same audio Asset.",
               "properties": {
+                "bitrateKbps": {
+                  "type": "number",
+                  "description": "Bitrate in kbit/s (absent = unknown; Asset Manifest v5).",
+                  "minimum": 0
+                },
                 "file": {
                   "type": "string",
                   "description": "Imported file of this encoding.",
@@ -258,6 +263,11 @@
             "additionalProperties": false,
             "description": "MeshMeta (mesh), TextureMeta (texture) or AudioMeta (audio).",
             "properties": {
+              "bitrateKbps": {
+                "type": "number",
+                "description": "Audio bitrate in kbit/s (absent = unknown; Asset Manifest v5).",
+                "minimum": 0
+              },
               "bones": {
                 "type": "array",
                 "items": {

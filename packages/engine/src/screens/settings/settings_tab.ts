@@ -12,6 +12,7 @@
 import type { Input } from "@toyart/input";
 import type { Renderer } from "@toyart/render";
 import { type HudWidget, sliderControl, type UiElement, type UiRuntime } from "@toyart/ui";
+import type { PlatformService } from "../../platform/platform_service.ts";
 import type { SettingsStore } from "../../settings/settings_store.ts";
 
 /** What a tab builder reads. */
@@ -30,6 +31,12 @@ export interface SettingsTabHost {
   readonly bindingsPersist: boolean;
   /** Browser Games: the Quality shown while the Player has not chosen one. */
   readonly renderer?: Pick<Renderer, "quality" | "autoQuality">;
+  /** Since M18 (§14): the Room status (Game Speed is offline only). Absent: offline. */
+  readonly room?: { readonly status: string };
+  /** Since M18 (§14): fullscreen (the Graphics row shows only with `capabilities.fullscreen`). */
+  readonly platform?: Pick<PlatformService, "capabilities" | "fullscreen">;
+  /** Since M18 (§14): opens the touch layout Screen (§12.4); absent: no row. */
+  readonly openTouchLayout?: () => void;
 }
 
 /** The built content of one tab: its elements (in order) and their teardown. */
@@ -64,7 +71,9 @@ export function toPercent(value: number): number {
 
 /**
  * A 0–100 % slider (step 5, TUNED) over a 0..1 setting; `min` raises the lowest percentage (the
- * resolution scale starts at 50 %). The readout is the localized percentage.
+ * resolution scale starts at 50 %), `max` the highest (the touch control size reaches 150 %) and
+ * `step` changes the step (the text size moves by 25 %). `disabled` with `disabledHintKey` turns
+ * it off with a hint (Game Speed in a Room). The readout is the localized percentage.
  */
 export function percentSlider(
   ui: UiRuntime,
@@ -73,13 +82,19 @@ export function percentSlider(
     readonly value: () => number;
     readonly onChange: (value: number) => void;
     readonly min?: number;
+    readonly max?: number;
+    readonly step?: number;
+    readonly disabled?: () => boolean;
+    readonly disabledHintKey?: string;
   },
 ): HudWidget {
   return sliderControl(ui, {
+    disabled: options.disabled,
+    disabledHintKey: options.disabledHintKey,
     labelKey: options.labelKey,
     min: options.min ?? 0,
-    max: 100,
-    step: PERCENT_STEP,
+    max: options.max ?? 100,
+    step: options.step ?? PERCENT_STEP,
     value: () => toPercent(options.value()),
     format: (percent) => ui.localization.t("engine.settings.percent", { value: percent / 100 }),
     onChange: (percent) => options.onChange(percent / 100),
@@ -88,3 +103,11 @@ export function percentSlider(
 
 /** Percent sliders move in steps of this many percent (TUNED). */
 export const PERCENT_STEP = 5;
+
+/**
+ * True while Touch Controls are on screen: the Overlay's `touch` layer holds the controls the
+ * touch runtime mounted (M18 §14: the touch rows show only then).
+ */
+export function touchControlsShown(ui: UiRuntime): boolean {
+  return (ui.layer("touch")?.children.length ?? 0) > 0;
+}

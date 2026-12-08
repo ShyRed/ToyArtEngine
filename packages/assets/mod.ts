@@ -68,6 +68,7 @@ export {
   assetManifestV1ToV2,
   assetManifestV2ToV3,
   assetManifestV3ToV4,
+  assetManifestV4ToV5,
   MANIFEST_FILE_PATTERN,
 } from "./src/manifest/manifest_format.ts";
 export {

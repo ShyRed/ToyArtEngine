@@ -60,7 +60,16 @@ export interface TimeControl extends FrameTime {
   hold(reason: string): () => void;
   /** Reasons of the active holds, oldest first; [] when none. Allocation-free to read. */
   readonly holds: readonly string[];
+  /**
+   * Since M18 (A11Y-07, §13.6): the Game Speed assist, 0.5..1 (TAE1116 outside), default 1. It
+   * multiplies the time scale (effective scale = `scale × assistScale`) from the next Frame; the
+   * settings applier sets it from `accessibility.gameSpeed` while the Game is offline only.
+   */
+  assistScale: number;
 }
+
+/** Smallest `time.assistScale` (Game Speed 50 %). */
+export const MIN_ASSIST_SCALE = 0.5;
 
 /** Absorbs float error in `seconds * tickRate` (0.5 s at 60 Hz is 30 Ticks, not 31). */
 const TIMER_EPSILON = 1e-9;
@@ -120,6 +129,7 @@ export class SimulationClock implements TimeControl {
   scale = 1;
   paused = false;
   droppedTicks = 0;
+  #assistScale = 1;
   /** The TickTime view: `delta` is always fixedDelta; `tick` is the Tick being simulated. */
   readonly tickTime: TickTime;
   /** Reasons of the active Tick holds, oldest first (M04 §4.6). */
@@ -153,6 +163,17 @@ export class SimulationClock implements TimeControl {
       throw coreErrors.timeScaleOutOfRange({ scale });
     }
     this.scale = scale;
+  }
+
+  get assistScale(): number {
+    return this.#assistScale;
+  }
+
+  set assistScale(scale: number) {
+    if (typeof scale !== "number" || !(scale >= MIN_ASSIST_SCALE && scale <= 1)) {
+      throw coreErrors.assistScaleOutOfRange({ scale });
+    }
+    this.#assistScale = scale;
   }
 
   pause(): void {

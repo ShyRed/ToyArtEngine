@@ -13,6 +13,9 @@
   <Folder Name="/hosts/">
     <Project Path="server/hosts/ToyArtEngine.DevHost/ToyArtEngine.DevHost.csproj" />
   </Folder>
+  <Folder Name="/bench/">
+    <Project Path="server/bench/ToyArtEngine.Server.Bench/ToyArtEngine.Server.Bench.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="server/tests/ToyArtEngine.Server.Tests/ToyArtEngine.Server.Tests.csproj" />
   </Folder>

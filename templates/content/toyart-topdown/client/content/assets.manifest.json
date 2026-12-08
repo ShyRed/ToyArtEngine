@@ -1,7 +1,7 @@
 {
   "$schema": "../../../../../schemas/asset-manifest.schema.json",
   "type": "assetManifest",
-  "formatVersion": 4,
+  "formatVersion": 5,
   "assets": {
     "data.strings-en": {
       "type": "data",
@@ -57,5 +57,5 @@
       "size": 404
     }
   },
-  "importer": 3
+  "importer": 4
 }

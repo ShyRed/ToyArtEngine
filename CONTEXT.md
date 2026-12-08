@@ -1503,6 +1503,130 @@ The page `docs/upgrading/X.Y.Z.md` that a Release with breaking changes must hav
 Game Developer changes to move to that version.
 _Avoid_: Migration guide (data migrations run by themselves), release notes (that is `CHANGELOG.md`)
 
+## Performance, platform and accessibility
+
+**Budget File**:
+`tools/perf/budgets.json`: the numbers every performance check reads (frame, load, memory and
+bundle budgets, benchmark baselines, server limits). A budget lives only there.
+_Avoid_: perf config, thresholds file
+
+**Calibrated Ratio**:
+A benchmark's mean divided by the calibration benchmark's mean of the same run, so baselines
+compare across machines. Benchmark baselines are Calibrated Ratios.
+_Avoid_: normalized time
+
+**Reference Hardware**:
+The named desktop and mobile devices whose measurements the budgets are set against
+(`docs/performance.md`).
+_Avoid_: target device, test machine
+
+**Capability Report**:
+`game.platform.capabilities`: what the device and page offer (backend, WebGPU, timestamp queries,
+touch and pointer, memory, fullscreen, orientation lock), complete before the first Frame.
+_Avoid_: feature detection result, device info
+
+**Frame Rate Cap**:
+The highest rate at which the Frame loop works (`game.frameRate`): `auto` follows the display, and
+power saving lowers it while paused, unfocused or idle in Edit Mode.
+_Avoid_: fps limit, vsync setting
+
+**Dynamic Resolution**:
+The renderer scaling its resolution between 0.5 and the Player's `resolutionScale` to keep Frames
+inside the frame budget (`renderer.dynamicResolution`).
+_Avoid_: resolution scaling (the Player's fixed `resolutionScale` is a setting)
+
+**Adaptive Quality**:
+The renderer stepping the Quality Preset down when Dynamic Resolution sits at its floor, and up at
+most once per Game when there is headroom, while `renderer.autoQuality` is on.
+_Avoid_: auto quality monitor
+
+**Device Loss Recovery**:
+Rebuilding the renderer after the GPU device or WebGL context is lost, without a page reload
+(`renderDeviceLost`, `renderDeviceRestored`).
+_Avoid_: context restore (only one case of it)
+
+**Animation LOD**:
+Sampling far skinned models every second or fourth Frame and off-screen ones not at all; the Player
+Character and Group Camera targets are always sampled.
+_Avoid_: animation throttling
+
+**Touch Layout**:
+Where the Touch Controls of one Perspective sit and what they bind, from the engine defaults or a
+Project Definition's `input.touchLayouts`, plus the Player's customisation in Local Settings.
+_Avoid_: virtual gamepad layout
+
+**Touch Control**:
+One on-screen element of a Touch Layout: a stick, a button, a Look Zone or a Swipe Zone.
+_Avoid_: virtual button (a stick or zone is a Touch Control too)
+
+**Look Zone**:
+The Touch Control region where a drag turns the camera, a pinch zooms and a tap emits
+`touchTapped` (tap-to-interact).
+_Avoid_: camera area
+
+**Swipe Zone**:
+The Touch Control region where a quick swipe presses `Touch.SwipeUp`, `SwipeDown`, `SwipeLeft` or
+`SwipeRight` for one Frame.
+_Avoid_: gesture area
+
+**Target Assist**:
+`game.targetAssist`: auto-facing and sticky aim toward the nearest **Assist Target** (an Entity
+with `assistTarget`, or a Gameplay Kit enemy), on touch and wherever the Player turns Aim Assist on.
+_Avoid_: aimbot, lock-on
+
+**Signal Slot**:
+A colour that carries gameplay meaning (danger, pickup, Player Colours, UI states); every Signal
+Slot has a non-colour cue too and must stay distinguishable under each Colour Vision Mode.
+_Avoid_: semantic colour
+
+**Colour Vision Mode**:
+The `accessibility.colorVision` setting (`off`, `protanopia`, `deuteranopia`, `tritanopia`) that
+pushes the matching `colorVision.<mode>` Style Layer and Player Colour set.
+_Avoid_: colour-blind mode, filter
+
+**Text Scale**:
+The UI text size factor 1–2 (`--toy-text-scale`).
+_Avoid_: font size setting, zoom
+
+**High Contrast**:
+The setting that switches the UI Theme to its high-contrast token set and widens and darkens the
+outlines of gameplay roles.
+_Avoid_: contrast mode
+
+**Assists**:
+The accessibility settings that change how the Game plays for one Player: **Hold-to-Toggle**
+(Toggle Actions latch on a press), **Game Speed** (offline Time scale), **Jump Assist** (longer
+coyote time and jump buffer) and **Aim Assist** (Target Assist on every device).
+_Avoid_: cheats, easy mode
+
+**Toggle Action**:
+A button Action the Game lists in `input.toggleActions`; with Hold-to-Toggle on, one press holds it
+and the next releases it.
+_Avoid_: sticky key, latch action
+
+**Screen Flash**:
+A full-screen colour overlay through `renderer.flash()`, always subject to the Flash Limiter.
+_Avoid_: flashbang, white-out
+
+**Flash Limiter**:
+The rule that allows at most three Screen Flash onsets in any second; a refused request returns
+false.
+_Avoid_: flash throttle
+
+**Luminance Guard**:
+The renderer lowering the picture's lightness ceiling when the measured luminance changes too often
+in one second, whatever caused it.
+_Avoid_: photosensitivity filter
+
+**Soak**:
+A long run of a Game server with Soak Bots (and optionally a browser) that samples Tick times,
+downstream bytes, memory and desync (`deno task soak`).
+_Avoid_: load test, stress test
+
+**Soak Bot**:
+A headless client of a Soak that joins a Room and walks a path like a Player.
+_Avoid_: fake player, dummy client
+
 ## Flagged ambiguities (resolved)
 
 - **"World"** means the ECS container only. A place Players inhabit is a **Game World**.

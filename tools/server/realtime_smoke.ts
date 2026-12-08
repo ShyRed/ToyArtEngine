@@ -9,14 +9,13 @@
  */
 
 import {
-  decodeMessage,
-  encodeMessage,
   PROTOCOL_SCHEMA_HASH,
   PROTOCOL_VERSION,
   type ProtocolMessage,
   type ProtocolMessageType,
   type ToServerMessage,
 } from "../../packages/net/src/generated/protocol.g.ts";
+import { decodeMessage, encodeMessage } from "../../packages/net/src/generated/protocol_codec.g.ts";
 
 /** The subprotocol of the binary encoding. */
 export const REALTIME_SUBPROTOCOL = "toyart-msgpack";

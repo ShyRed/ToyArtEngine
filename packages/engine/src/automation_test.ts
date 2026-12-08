@@ -74,6 +74,7 @@ Deno.test("state, pause, resume, setTimeScale and step", async () => {
         rttMs: 0,
         snapshots: 0,
       },
+      firstPlayableMs: null,
     });
     t.pause();
     assertEquals(t.state().paused, true);

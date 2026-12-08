@@ -19,6 +19,11 @@ before the runtime exists: settings, mixer values, music requests and looping pl
 handed over when the engine glue calls `audio.attach(await import("@toyart/audio/runtime"))` and
 the first user gesture has created the `AudioContext`. One-shots before that return `0`.
 
+Since M18 (AST-18) the `audio` Asset loader takes the current Quality (`setQuality(level)`, option
+`quality`, default `"high"`; the engine forwards every Quality change). On `low` it picks, among
+the playable files, the one with the lowest known `bitrateKbps` from the Asset Manifest; other
+levels keep the preference order. The choice is made at load time.
+
 ## Lifecycle
 
 `unavailable` (headless, no Web Audio, `audio: false`) → `locked` → `starting` → `running`, with

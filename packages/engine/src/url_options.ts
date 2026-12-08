@@ -1,6 +1,7 @@
 /**
  * URL options of browser Games (§8.3): `?renderer`, `?seed`, `?log`, `?debug` and `?automation`,
- * plus M03's `?quality` and `?style` (M03 contract §12.2).
+ * plus M03's `?quality` and `?style` (M03 contract §12.2) and M18's `?profile=1|marks|0` (M18
+ * contract §5.2; honored in every build, like `?quality`).
  *
  * Every value is parsed strictly; an invalid one logs TAE9004 (warn) and is ignored. `?debug` and
  * `?automation` are honored only when `allowDevTools` is true (dev builds and builds with
@@ -35,6 +36,8 @@ export interface UrlOptions {
    * Style Presets.
    */
   readonly style?: StyleSpec;
+  /** `?profile=1` enables profiling, `?profile=marks` with User Timing marks, `0` keeps it off (M18 §5.2). */
+  readonly profile?: boolean | "marks";
 }
 
 const RENDERERS: readonly RendererPreference[] = ["auto", "webgpu", "webgl2"];
@@ -63,6 +66,7 @@ export function parseUrlOptions(
     automation?: true;
     quality?: "auto" | QualityLevel;
     style?: StyleSpec;
+    profile?: boolean | "marks";
   } = {};
 
   const renderer = params.get("renderer");
@@ -127,6 +131,13 @@ export function parseUrlOptions(
     const parsed = parseStyle(style);
     if ("error" in parsed) warnInvalid("style", style, parsed.error);
     else result.style = parsed.spec;
+  }
+
+  const profile = params.get("profile");
+  if (profile !== null) {
+    if (profile === "1" || profile === "0") result.profile = profile === "1";
+    else if (profile === "marks") result.profile = "marks";
+    else warnInvalid("profile", profile, "expected 1, marks or 0");
   }
 
   return result;

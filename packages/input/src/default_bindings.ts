@@ -12,7 +12,9 @@
 import type { Binding } from "./bindings.ts";
 import { BINDING_PRESETS, type BindingPreset } from "./bindings/binding_presets.ts";
 import type { BindingContextDefinition } from "./contexts/context_definitions.ts";
+import type { Perspective } from "@toyart/core";
 import type { ActionName, AxisName, InputAxes } from "./input_names.ts";
+import type { TouchLayoutDefinition } from "./touch/touch_layout.ts";
 
 /** Input configuration a Game passes to createGame({ input }). */
 export interface InputOptions {
@@ -43,6 +45,16 @@ export interface InputOptions {
   readonly contexts?: { readonly [name: string]: BindingContextDefinition };
   /** Binding Presets by name, merged over BINDING_PRESETS (M05 §8.5). */
   readonly presets?: { readonly [name: string]: BindingPreset };
+  /**
+   * Since M18 (§12.2): Touch Layouts that replace `DEFAULT_TOUCH_LAYOUTS` per Perspective
+   * (checked by `validateTouchLayout`, TAE3021).
+   */
+  readonly touchLayouts?: Partial<Readonly<Record<Perspective, TouchLayoutDefinition>>>;
+  /**
+   * Since M18 (§13.6): button Actions that the hold-to-toggle setting turns into toggles (a press
+   * flips the held state). A name that is not a button Action is TAE3022.
+   */
+  readonly toggleActions?: readonly ActionName[];
 }
 
 /** The six engine menu Actions, in declaration order (context "menu"). */
@@ -136,7 +148,7 @@ export const defaultInputOptions: {
     jump: ["Space", "Gamepad.South", "Touch.ButtonA"];
     interact: ["KeyE", "Gamepad.West", "Touch.ButtonB"];
     dash: ["ShiftLeft", "ShiftRight", "Gamepad.R1"];
-    pause: ["Escape", "Gamepad.Start"];
+    pause: ["Escape", "Gamepad.Start", "Touch.Menu"];
     menuUp: ["ArrowUp", "KeyW", "Gamepad.DPadUp", "Gamepad.LeftStickUp"];
     menuDown: ["ArrowDown", "KeyS", "Gamepad.DPadDown", "Gamepad.LeftStickDown"];
     menuLeft: ["ArrowLeft", "KeyA", "Gamepad.DPadLeft", "Gamepad.LeftStickLeft"];
@@ -166,7 +178,7 @@ export const defaultInputOptions: {
     jump: ["Space", "Gamepad.South", "Touch.ButtonA"],
     interact: ["KeyE", "Gamepad.West", "Touch.ButtonB"],
     dash: ["ShiftLeft", "ShiftRight", "Gamepad.R1"],
-    pause: ["Escape", "Gamepad.Start"],
+    pause: ["Escape", "Gamepad.Start", "Touch.Menu"],
     menuUp: ["ArrowUp", "KeyW", "Gamepad.DPadUp", "Gamepad.LeftStickUp"],
     menuDown: ["ArrowDown", "KeyS", "Gamepad.DPadDown", "Gamepad.LeftStickDown"],
     menuLeft: ["ArrowLeft", "KeyA", "Gamepad.DPadLeft", "Gamepad.LeftStickLeft"],

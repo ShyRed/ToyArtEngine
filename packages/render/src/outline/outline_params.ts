@@ -134,6 +134,35 @@ export function outlineOpacity(
   return always ? base : base * params.enabled * params.targetWeight;
 }
 
+/**
+ * The gameplay outline roles of M18 §13.5 (`characters`, `interactive`, `collectibles`, `hazards`:
+ * every role but `environment`): `renderer.accessibility.outlineScale` and `outlineOpacityFloor`
+ * apply to their hulls only.
+ */
+export function isGameplayOutlineRole(role: ReadabilityRole): boolean {
+  return OUTLINE_TARGET_OF_ROLE[role] !== "environment";
+}
+
+/** Range of `renderer.accessibility.outlineScale` (M18 §13.1; high contrast 2). */
+export const OUTLINE_SCALE_RANGE: readonly [number, number] = Object.freeze([1, 3]) as never;
+
+/**
+ * The gameplay outline knobs as hulls apply them (M18 §13.5): `outlineScale` clamped to 1..3 and
+ * `outlineOpacityFloor` to 0..1 (NaN: the defaults 1 and 0). Writes `out[0]` scale, `out[1]` floor
+ * (an array, not a returned double: allocation-free per Frame).
+ */
+export function clampOutlineAccessibility(
+  knobs: { readonly outlineScale: number; readonly outlineOpacityFloor: number },
+  out: Float64Array,
+): void {
+  const scale = knobs.outlineScale;
+  const floor = knobs.outlineOpacityFloor;
+  out[0] = scale >= OUTLINE_SCALE_RANGE[0]
+    ? Math.min(scale, OUTLINE_SCALE_RANGE[1])
+    : OUTLINE_SCALE_RANGE[0];
+  out[1] = floor > 0 ? Math.min(floor, 1) : 0;
+}
+
 /** Strength of the screen-space edge ink at full weight (§7.2). */
 export const EDGE_INK_STRENGTH = 0.3;
 

@@ -45,6 +45,7 @@ internal sealed partial class Room
         _settings = settings;
         _logger = logger;
         _metrics = metrics;
+        TickProfiler = new RoomTickProfiler(metrics);
     }
 
     /// <summary>The Room id ("r" + 12 base32 characters).</summary>
@@ -95,6 +96,9 @@ internal sealed partial class Room
     /// <summary>The Component name table (tick thread and tests only).</summary>
     internal ComponentNameTable ComponentNames => _names;
 
+    /// <summary>The phase timings of the last Ticks (M18 §5.4; tick thread only, read by the admin snapshot).</summary>
+    internal RoomTickProfiler TickProfiler { get; }
+
     /// <summary>Queues a command for the next Tick; safe from any thread.</summary>
     /// <param name="command">The command.</param>
     public void Post(RoomCommand command)
@@ -118,6 +122,9 @@ internal sealed partial class Room
             return;
         }
 
+        // The phase mapping of M18 §5.4 (docs/architecture/m18-runtime-api.md): each hook runs in one phase.
+        var profiler = TickProfiler;
+        profiler.BeginTick(RoomTickPhase.Messages);
         CurrentTimeMs = serverTimeMs;
         while (_inbox.TryDequeue(out var command))
         {
@@ -125,16 +132,24 @@ internal sealed partial class Room
         }
 
         ExpireGraceWindows(serverTimeMs);
+        profiler.Enter(RoomTickPhase.Simulation);
         TickAuthority(serverTimeMs);
+        profiler.Enter(RoomTickPhase.Actions);
         TickGameplay(serverTimeMs);
+        profiler.Enter(RoomTickPhase.Simulation);
         TickKit(serverTimeMs);
+        profiler.Enter(RoomTickPhase.Persistence);
         TickPersistence(serverTimeMs);
+        profiler.Enter(RoomTickPhase.Other);
         TickCritical(serverTimeMs);
         TickOpenWorld(serverTimeMs);
+        profiler.Enter(RoomTickPhase.Persistence);
         TickWorldEdits(serverTimeMs);
-        SendSnapshots(serverTimeMs);
+        SendSnapshots(serverTimeMs); // Switches between Interest and Snapshots per member.
+        profiler.Enter(RoomTickPhase.Other);
         ServerTick++;
         CloseWhenEmpty(serverTimeMs);
+        profiler.EndTick();
     }
 
     /// <summary>The Room as clients see it.</summary>
@@ -594,6 +609,8 @@ internal sealed partial class Room
 
     private void SendSnapshots(long nowMs)
     {
+        var profiler = TickProfiler;
+        profiler.Enter(RoomTickPhase.Interest);
         SyncChunkIndex();
         foreach (var member in _members.Values)
         {
@@ -604,8 +621,11 @@ internal sealed partial class Room
                 continue;
             }
 
+            profiler.Enter(RoomTickPhase.Interest);
+            var interest = InterestOf(member);
+            profiler.Enter(RoomTickPhase.Snapshots);
             var budget = BudgetOf(member, nowMs);
-            var snapshot = SnapshotBuilder.Build(member, _entities, _names, ServerTick, nowMs, _members.Count, InterestOf(member), budget);
+            var snapshot = SnapshotBuilder.Build(member, _entities, _names, ServerTick, nowMs, _members.Count, interest, budget);
             if (ProtocolValidation.Validate(snapshot) is { } problem)
             {
                 // A Snapshot that cannot be encoded never becomes the baseline: the member gets a

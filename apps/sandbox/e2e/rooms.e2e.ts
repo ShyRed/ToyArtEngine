@@ -6,8 +6,9 @@
  * 1. `--clients 2`: two pages of one browser context (shared cookies, like two tabs) open
  *    `/?level=platformerCourse…#tab-guest`; both are separate guests (different `playerId`) in one
  *    Room (same `roomId`). Page A walks right for 2 s
- *    (held key); page B samples A's Remote Copy every Frame: x never decreases by more than 1 mm,
- *    and no Tick step exceeds 3× the median step after the first 300 ms.
+ *    (held key); page B samples A's Remote Copy every Frame: x never decreases by more than 1 mm
+ *    (except a correction after a stall of A's page, within the extrapolation limit; logged), and
+ *    no Tick step exceeds 3× the median step after the first 300 ms.
  * 2. The sandbox Component `toyBadge` set on A's Player Character appears on B's copy (an opaque
  *    blob: the server has no C# type for it).
  * 3. With `simulate({ latencyMs: 75, lossPercent: 2 })` on A (150 ms RTT, 2 % loss), A's own
@@ -56,6 +57,7 @@ import {
   waitForRoom,
 } from "./rooms_page.ts";
 import { jitterProblems } from "./rooms_jitter.ts";
+import { describeMainThread, startMainThreadLog } from "./main_thread_log.ts";
 import { checkNetworkPanel } from "./rooms_network_panel.ts";
 
 /** Steps 1–4 on two tab-scoped guests. */
@@ -95,8 +97,12 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
     // pages settle before the walk, so a compile stall does not slow A's simulation mid-walk.
     await remoteCopyOf(a.page, stateB.playerId!);
     await a.page.waitForTimeout(1_500);
-    await startSampling(b.page, copyOfA);
+    await startMainThreadLog(a.page);
+    await startMainThreadLog(b.page);
     const ownA = await ownPlayerCharacter(a.page);
+    // A's own Frames too: an Owner stall explains a bounded step back of B's copy (rooms_jitter.ts).
+    await startSampling(a.page, ownA);
+    await startSampling(b.page, copyOfA);
     const startX = await entityX(a.page, ownA);
     await a.page.keyboard.down("ArrowRight");
     await a.page.waitForTimeout(2_000);
@@ -106,15 +112,25 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
     assert(endX > startX + 5, `A walked right (from ${startX} to ${endX})`);
     await b.page.waitForTimeout(500);
     const samples = await stopSampling(b.page);
+    const ownerSamples = await stopSampling(a.page);
     // B shows A 100 ms (the interpolation delay) behind: until then A was still walking.
-    const { problems, travelled } = jitterProblems(samples, releasedAt + 100);
-    assertEquals(
-      problems,
-      [],
-      `${samples.length} samples: ${
-        JSON.stringify(samples.map((sample) => [sample.tick, sample.x]))
-      }`,
+    const { problems, explained, travelled } = jitterProblems(
+      samples,
+      releasedAt + 100,
+      ownerSamples,
     );
+    for (const step of explained) console.log(`rooms.e2e: ${step}`);
+    if (problems.length > 0) {
+      assertEquals(
+        problems,
+        [],
+        `${samples.length} samples: ${
+          JSON.stringify(samples.map((sample) => [sample.tick, sample.x]))
+        }
+${await describeMainThread(a.page, "A")}
+${await describeMainThread(b.page, "B")}`,
+      );
+    }
     assert(travelled > 5, `B saw A's copy move ${travelled} m`);
 
     // 2. toyBadge: a Game Component with no C# type replicates as an opaque blob.

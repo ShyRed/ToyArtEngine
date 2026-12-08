@@ -12,6 +12,8 @@
 import type { EntityId, Vec3, World } from "@toyart/core";
 import type { StylePreset } from "@toyart/style";
 import { type QualityLevel, qualitySettings } from "../quality.ts";
+import type { AnimationLodSettings } from "../animation_lod.ts";
+import type { RenderAccessibility } from "../accessibility.ts";
 import type {
   CapturedPixels,
   CaptureOptions,
@@ -24,6 +26,7 @@ import type {
 import { type AdapterSource, readAdapterClass } from "./adapter_info.ts";
 import type { RenderAssetContext } from "./assets/mesh_loader.ts";
 import type { CameraRigOptions } from "./camera_rig.ts";
+import type { BackendHost } from "./backend_host.ts";
 import { createRenderer, disposeRenderer } from "./create_renderer.ts";
 import { loadPostAddons } from "./post/load_post_addons.ts";
 import type { ThreeModule } from "./three_types.ts";
@@ -55,6 +58,13 @@ export interface RenderBackendOptions {
   readonly cameraPhysics?: CameraRigOptions["cameraPhysics"];
   /** The Renderer handle whose shakeScale the camera reads every Frame. Default: shake scale 1. */
   readonly shake?: CameraRigOptions["shake"];
+  /** Since M18 (§10): `renderer.animationLod`, read every Frame. Default: the defaults. */
+  readonly animationLod?: AnimationLodSettings;
+  /**
+   * Since M18 (§13.1): `renderer.accessibility`, read every Frame (gameplay outline width and
+   * opacity floor, §13.5). Default: every knob at its default.
+   */
+  readonly accessibility?: RenderAccessibility;
   /**
    * The materialized Style Preset, read only while debug drawing is on (debug colors resolve
    * Palette Slots by name; dev builds only, §11.5). Hot paths never read `style.preset` (§16.6).
@@ -62,6 +72,12 @@ export interface RenderBackendOptions {
   readonly debugPreset: () => Readonly<StylePreset>;
   /** Test seam: the post addon factories (default: loaded from three's addons). */
   readonly addons?: PostAddons;
+  /**
+   * Since M18: the Renderer side (dynamic resolution state, Adaptive Quality memory, flashes, the
+   * engine's target fps and profiler, device loss reports). Absent in tests: dynamic resolution
+   * off, no flashes, losses only logged.
+   */
+  readonly host?: BackendHost;
 }
 
 /** The running backend: one method per render System, plus capture, quality and disposal. */
@@ -120,7 +136,13 @@ export interface RenderBackend {
    */
   setResolutionScale?(scale: number): void;
   /** glTF model slot counts (a fresh object; `renderInfo().models`, M04 §12.7). */
-  models(): { static: number; skinned: number; placeholders: number; loading: number };
+  models(): {
+    static: number;
+    skinned: number;
+    placeholders: number;
+    loading: number;
+    skinnedSampled: number;
+  };
   /** The three module and renderer the Asset loaders use (M04 §12.2). */
   assetContext(): RenderAssetContext;
   /** Since M08: View Override, editor layer, hide and lock, selection outline (§6.3, §8.1, §15.3). */
@@ -134,6 +156,8 @@ export interface RenderBackend {
   readonly picking: EditorPicking;
   /** Since M08: `thumbnail` (§14.3). */
   readonly thumbnails: ThumbnailRenderer;
+  /** Since M18 (§9.4): loses the device or context on purpose; false when it cannot. */
+  simulateDeviceLoss?(): boolean;
   /** Since M11: the generated content (§11; the `generatedContent` Resource reads it). */
   readonly generated?: GeneratedContentApi;
   dispose(): void;

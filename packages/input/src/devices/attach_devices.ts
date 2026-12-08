@@ -20,28 +20,26 @@ import type { DeviceTargets } from "./device_targets.ts";
 import { attachGamepads } from "./gamepad.ts";
 import { attachKeyboard } from "./keyboard.ts";
 import { attachMouse } from "./mouse.ts";
-import { attachTouch } from "./touch.ts";
-import { attachTouchControls } from "./touch_controls.ts";
+import { touchControlsVisible } from "./touch_visibility.ts";
 import { attachUiPointer } from "./ui_pointer.ts";
 
 /**
  * Start feeding DOM device state into the World's input Resource and connect the `haptics`
  * Resource to the last-used gamepad and `targets.vibrate`. Sets `input.defaultDevice` to "touch"
- * while the on-screen touch controls are shown, else "keyboardMouse" (M05 §8.7), and passes
- * `targets.keyboardScope` to the keyboard adapter. Returns detach (removes every listener and DOM
- * node, stops a running haptic effect, restores "keyboardMouse").
+ * when the on-screen touch controls will show (`touchControlsVisible`), else "keyboardMouse" (M05
+ * §8.7), and passes `targets.keyboardScope` to the keyboard adapter. Returns detach (removes every
+ * listener, stops a running haptic effect, restores "keyboardMouse").
+ *
+ * Since M18 (§12.3) touch input is not attached here: the touch controls and canvas gestures are
+ * the lazy `@toyart/input/touch` runtime, which the engine loads when the controls become visible.
  */
 export function attachDevices(world: World, targets: DeviceTargets): () => void {
   const input = slot0Runtime(world, "attachDevices");
   const local = slot0LocalPlayers(world, input);
-  const { deadzone, pointerLock, touchControls } = input.options;
-  const controls = attachTouchControls(
-    input,
-    targets.overlay,
-    touchControls,
-    targets.isTouchDevice,
-  );
-  input.setDefaultDevice(controls.visible ? "touch" : "keyboardMouse");
+  const { pointerLock, touchControls } = input.options;
+  const touch = targets.overlay !== null &&
+    touchControlsVisible(touchControls, targets.isTouchDevice);
+  input.setDefaultDevice(touch ? "touch" : "keyboardMouse");
   const haptics: unknown = world.resource("haptics");
   const detachHaptics = haptics instanceof HapticsRuntime
     ? haptics.attachDevices({
@@ -57,7 +55,6 @@ export function attachDevices(world: World, targets: DeviceTargets): () => void 
     : () => {};
   const detachers = [
     detachHaptics,
-    controls.detach,
     attachKeyboard(input, targets.keyboard, {
       scope: targets.keyboardScope,
       accept: () => local.slot0AcceptsKeyboard(),
@@ -66,7 +63,6 @@ export function attachDevices(world: World, targets: DeviceTargets): () => void 
       pointerLock,
       accept: () => local.slot0AcceptsMouse(),
     }),
-    attachTouch(input, targets.pointer, { deadzone, onStick: controls.setStick }),
     attachSlot0Gamepads(world, targets.getGamepads),
   ];
   if (targets.uiPointer !== undefined) detachers.push(attachUiPointer(input, targets.uiPointer));

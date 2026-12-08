@@ -44,6 +44,16 @@ export interface SliderControlOptions {
   readonly format?: (value: number) => string;
   /** Called with the new value on every change (keyboard, pointer, gamepad). */
   onChange(value: number): void;
+  /**
+   * Since M18 (§14): while true the slider ignores input and is `aria-disabled` (Game Speed in a
+   * Room). Default never.
+   */
+  readonly disabled?: Selector<boolean>;
+  /**
+   * Since M18 (§14): String Table key of a hint shown under the slider while it is disabled
+   * (`.toy-slider__hint`, the slider's `aria-describedby`).
+   */
+  readonly disabledHintKey?: string;
 }
 
 /** PageUp/PageDown move this many steps (TUNED). */
@@ -98,11 +108,33 @@ export function sliderControl(ui: UiRuntime, options: SliderControlOptions): Hud
   output.setAttribute("aria-hidden", "true");
   element.append(label, control, output);
   ensureControlCss(ui);
+  let disabled = false;
+  const disabledBound = options.disabled === undefined ? null : ui.bind(options.disabled);
+  if (disabledBound !== null) {
+    const hintKey = options.disabledHintKey;
+    const hint = hintKey === undefined
+      ? null
+      : widgetElement(ui, "sliderControl", "span", "toy-text toy-slider__hint");
+    if (hint !== null && hintKey !== undefined) {
+      hint.id = `${label.id}-hint`;
+      hint.setAttribute("data-toy-text", hintKey);
+      element.append(hint);
+    }
+    disabledBound.watch((value) => {
+      disabled = value;
+      control.setAttribute("aria-disabled", String(value));
+      if (hint === null) return;
+      hint.toggleAttribute("hidden", !value);
+      if (value) control.setAttribute("aria-describedby", hint.id);
+      else control.removeAttribute("aria-describedby");
+    }, { immediate: true });
+  }
 
   // The shown value, moved at once by a change (two steps within one Frame step twice) and re-read
   // from the value selector by every render.
   let shown = min;
   const change = (value: number) => {
+    if (disabled) return;
     const next = snapSliderValue(value, options);
     if (next === shown) return;
     shown = next;
@@ -163,5 +195,11 @@ export function sliderControl(ui: UiRuntime, options: SliderControlOptions): Hud
   });
   shown = bound.value;
   bound.watch(render, { immediate: true });
-  return { element, dispose: () => bound.dispose() };
+  return {
+    element,
+    dispose() {
+      bound.dispose();
+      disabledBound?.dispose();
+    },
+  };
 }

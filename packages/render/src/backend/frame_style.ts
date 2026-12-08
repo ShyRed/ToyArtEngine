@@ -28,7 +28,12 @@ import { createPostParams, postParamsFromVector } from "../post/post_params.ts";
 import { createFogParams, fogParamsFromVector } from "../sky/fog_params.ts";
 import { createSkyParams, skyParamsFromVector } from "../sky/sky_params.ts";
 import type { FogNode } from "./fog_node.ts";
-import { type PostUniforms, writePostUniforms } from "./post/post_uniforms.ts";
+import {
+  applyPostAccessibility,
+  type PostAccessibilityKnobs,
+  type PostUniforms,
+  writePostUniforms,
+} from "./post/post_uniforms.ts";
 import type { SkyNode } from "./sky_node.ts";
 import type { PerspectiveCamera } from "./three_types.ts";
 
@@ -52,11 +57,22 @@ export class FrameStyle {
   readonly #uniforms: PostUniforms;
   readonly #skyNode: SkyNode;
   readonly #fogNode: FogNode;
+  readonly #knobs: { readonly accessibility?: Readonly<PostAccessibilityKnobs> } | undefined;
   #revision = -1;
   #vector: Readonly<Float64Array> | null = null;
 
-  constructor(uniforms: PostUniforms, sky: SkyNode, fog: FogNode) {
+  /**
+   * `knobs` is the Renderer handle whose `accessibility` (M18 §13.1) scales DoF blur and bloom,
+   * read every Frame; absent: no scaling.
+   */
+  constructor(
+    uniforms: PostUniforms,
+    sky: SkyNode,
+    fog: FogNode,
+    knobs?: { readonly accessibility?: Readonly<PostAccessibilityKnobs> },
+  ) {
     this.#uniforms = uniforms;
+    this.#knobs = knobs;
     this.#skyNode = sky;
     this.#fogNode = fog;
   }
@@ -106,6 +122,7 @@ export class FrameStyle {
       snap,
     );
     writePostUniforms(this.#uniforms, this.post, this.grade, this.dof, this.focus);
+    applyPostAccessibility(this.#uniforms, this.#knobs?.accessibility);
   }
 
   /** Keeps the focus state (deterministic capture, §11.6). */

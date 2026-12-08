@@ -6,6 +6,11 @@
  * @module
  */
 
+import {
+  DEFAULT_EXTRAPOLATION_LIMIT_MS,
+  DEFAULT_INTERPOLATION_DELAY_MS,
+} from "../../../packages/net/src/replication/replication_types.ts";
+
 /**
  * One Frame's sample of a Remote Copy: wall clock (shared by every page), Tick, the Ticks the page
  * dropped so far (catch-up limit) and x.
@@ -21,6 +26,19 @@ export interface CopySample {
 export const JITTER_WARMUP_MS = 300;
 /** TUNED (§15.1): no Tick step may exceed this multiple of the median step. */
 export const JITTER_STEP_FACTOR = 3;
+/** A Tick at 20 Hz, ms. */
+const TICK_MS = 50;
+/**
+ * TUNED: how long after the end of an Owner stall a Remote Copy may still step back: the
+ * interpolation delay, the stalled updates' trip to the sampling page and a slow Frame there.
+ */
+export const OWNER_STALL_WINDOW_MS = 1000;
+
+/**
+ * The Owner's own samples of the walking Entity, on the same wall clock (the Owner's page).
+ * Optional: without them every step back is a problem.
+ */
+export type OwnerSamples = readonly CopySample[];
 
 /**
  * §15.1's smoothness rules on samples of a copy walking +x, judged while the Owner walks (up to
@@ -28,23 +46,44 @@ export const JITTER_STEP_FACTOR = 3;
  * x never decreases by more than 1 mm between two Frames, and after the first
  * {@link JITTER_WARMUP_MS} of motion no per-Tick step exceeds {@link JITTER_STEP_FACTOR} × the
  * median step. A Tick step counts the Ticks the sampling page dropped too (an overloaded page runs
- * fewer Ticks than its clock while the copy follows the server clock). Returns the problems (empty
- * when smooth) and the whole distance travelled.
+ * fewer Ticks than its clock while the copy follows the server clock).
+ *
+ * One exception, from the M09 contract's own rule (past the newest state a copy extrapolates by
+ * velocity for up to 250 ms): when the Owner's page stalled for longer than the interpolation
+ * delay, the copy runs ahead of the Owner's real, stalled path and is then corrected back onto it.
+ * A step back within {@link OWNER_STALL_WINDOW_MS} after such a stall in `owner`'s samples, and no
+ * larger than the Owner's largest per-Tick step over the extrapolation limit, is returned in
+ * `explained` instead of `problems`. Returns the problems (empty when smooth), the explained steps
+ * and the whole distance travelled.
  */
 export function jitterProblems(
   samples: readonly CopySample[],
   until: number,
-): { readonly problems: string[]; readonly travelled: number } {
+  owner: OwnerSamples = [],
+): { readonly problems: string[]; readonly explained: string[]; readonly travelled: number } {
   const problems: string[] = [];
-  if (samples.length < 2) return { problems: ["fewer than 2 samples"], travelled: 0 };
+  const explained: string[] = [];
+  if (samples.length < 2) {
+    return { problems: ["fewer than 2 samples"], explained, travelled: 0 };
+  }
+  const stalls = ownerStallEnds(owner);
+  const overshoot = largestTickStep(owner) * (DEFAULT_EXTRAPOLATION_LIMIT_MS / TICK_MS);
   for (let i = 1; i < samples.length && samples[i].at <= until; i++) {
     const back = samples[i - 1].x - samples[i].x;
-    if (back > 0.001) {
-      problems.push(`x went back ${back.toFixed(4)} m at tick ${samples[i].tick}`);
+    if (back <= 0.001) continue;
+    const text = `x went back ${back.toFixed(4)} m at tick ${samples[i].tick}`;
+    const at = samples[i].at;
+    const afterStall = stalls.some((end) => end <= at && at - end <= OWNER_STALL_WINDOW_MS);
+    if (afterStall && back <= overshoot) {
+      explained.push(`${text}, after an Owner stall (extrapolation ≤ ${overshoot.toFixed(3)} m)`);
+    } else {
+      problems.push(text);
     }
   }
   const start = samples.find((sample) => sample.x > samples[0].x + 0.001);
-  if (start === undefined) return { problems: [...problems, "the copy never moved"], travelled: 0 };
+  if (start === undefined) {
+    return { problems: [...problems, "the copy never moved"], explained, travelled: 0 };
+  }
   const judged = samples.filter((sample) =>
     sample.at >= start.at + JITTER_WARMUP_MS && sample.at <= until
   );
@@ -67,5 +106,24 @@ export function jitterProblems(
       );
     }
   }
-  return { problems, travelled: samples[samples.length - 1].x - samples[0].x };
+  return { problems, explained, travelled: samples[samples.length - 1].x - samples[0].x };
+}
+
+/** Wall-clock ends of the Owner's Frame gaps longer than the interpolation delay. */
+function ownerStallEnds(owner: OwnerSamples): number[] {
+  const ends: number[] = [];
+  for (let i = 1; i < owner.length; i++) {
+    if (owner[i].at - owner[i - 1].at > DEFAULT_INTERPOLATION_DELAY_MS) ends.push(owner[i].at);
+  }
+  return ends;
+}
+
+/** The Owner's largest step per Tick (its own simulation, dropped Ticks counted), m. */
+function largestTickStep(owner: OwnerSamples): number {
+  let largest = 0;
+  for (let i = 1; i < owner.length; i++) {
+    const ticks = owner[i].tick - owner[i - 1].tick + owner[i].dropped - owner[i - 1].dropped;
+    if (ticks > 0) largest = Math.max(largest, (owner[i].x - owner[i - 1].x) / ticks);
+  }
+  return largest;
 }

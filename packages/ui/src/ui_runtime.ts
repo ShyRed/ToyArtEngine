@@ -307,6 +307,10 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     return this.#captions.whenLoaded();
   }
 
+  themeLoaded(): Promise<void> {
+    return this.#theme.whenLoaded();
+  }
+
   dispose(): void {
     for (let i = this.#frameParts.length - 1; i >= 0; i--) this.#frameParts[i].dispose?.();
     this.detachOverlay();

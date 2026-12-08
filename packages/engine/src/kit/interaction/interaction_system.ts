@@ -4,8 +4,10 @@
  * focused interactable is the nearest enabled one within its `rangeM` (ties: the lower Entity id),
  * kept per slot in `interactionFocus`. When that slot's Input pressed the interactable's `action`
  * this Tick, `interacted { entity, actor, slot }` is emitted once (and a `once` interactable turns
- * itself off). Remote Player Characters never focus or interact on this client. With several
- * Characters of one slot, the first in query order focuses. Allocation-free in steady state.
+ * itself off); since M18 (§12.6) a `touchTapped` on an Interactable in range of slot 0's Player
+ * Character interacts with it too (`interaction_taps.ts`). Remote Player Characters never focus or
+ * interact on this client. With several Characters of one slot, the first in query order
+ * focuses. Allocation-free in steady state.
  *
  * @module
  */
@@ -13,6 +15,7 @@
 import { defineSystem, type EntityWith, getLogger, isToyArtError } from "@toyart/core";
 import type { ActionName, Input } from "@toyart/input";
 import { kitSimulatesHere } from "../kit_simulates_here.ts";
+import { interactOnTaps } from "./interaction_taps.ts";
 import type { InteractionFocusState } from "./interaction_focus.ts";
 
 const log = getLogger("engine");
@@ -25,6 +28,7 @@ const unknownActions = new Set<string>();
 export const interactionFocusSystem = defineSystem({
   phase: "postTick",
   after: ["physicsWriteback"],
+  reads: ["touchTapped"],
   queries: {
     players: { with: ["playerInput", "transform"] },
     interactables: { with: ["interactable", "transform"] },
@@ -51,6 +55,8 @@ export const interactionFocusSystem = defineSystem({
       if (target.interactable.once) target.interactable.enabled = false;
     }
     for (let slot = 0; slot < 4; slot++) if (assigned[slot] === 0) focus.set(slot, null);
+    // M18 §12.6: a tap on an Interactable in range interacts with it, whatever is focused.
+    interactOnTaps(world, ctx.events.read("touchTapped"), players, ctx.events);
   },
 });
 

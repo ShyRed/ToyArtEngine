@@ -5,17 +5,18 @@ import { createGame } from "../create_game.ts";
 import { createScreensTest, roomInfo } from "./screens_test_kit.ts";
 import { closeDefaultScreens, screensContextOf } from "./screen_context.ts";
 
-Deno.test("installDefaultScreens installs settings, pause and, with a net client, rooms and account", () => {
+Deno.test("installDefaultScreens installs settings, pause, touch layout and, with a net client, rooms and account", () => {
   using online = createScreensTest();
   assertEquals(online.screens.names, [
     "engine.menu.pause",
     "engine.menu.settings",
     "engine.menu.rooms",
     "engine.menu.account",
+    "engine.menu.touchLayout",
   ]);
   assertEquals(online.game.ui.screens.names, [], "no main menu unless asked");
   using offline = createScreensTest({ net: false, pause: false });
-  assertEquals(offline.screens.names, ["engine.menu.settings"]);
+  assertEquals(offline.screens.names, ["engine.menu.settings", "engine.menu.touchLayout"]);
   assertThrows(() => offline.screens.open("engine.menu.rooms"), Error, "not installed");
 });
 

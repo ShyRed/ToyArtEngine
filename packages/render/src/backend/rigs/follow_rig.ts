@@ -23,6 +23,7 @@ import {
   type RigFrame,
   type RigPose,
 } from "./rig_types.ts";
+import { scaleSpringLag } from "./camera_lag.ts";
 
 const DEFAULTS = CAMERA_RIG_DEFAULTS.follow;
 
@@ -63,7 +64,7 @@ export class FollowRig implements CameraRigBehaviour {
     if (frame.snap || !this.#spring) {
       this.#snapAim(this.#goal);
     } else if (frame.dt > 0) {
-      this.#advanceAim(frame.dt);
+      this.#advanceAim(frame);
     }
     this.#aim.x = this.#springs[0].value;
     this.#aim.y = this.#springs[1].value;
@@ -133,10 +134,13 @@ export class FollowRig implements CameraRigBehaviour {
     for (const spring of this.#springs) spring.velocity = 0;
   }
 
-  #advanceAim(dt: number): void {
+  #advanceAim(frame: Readonly<RigFrame>): void {
+    const dt = frame.dt;
     const params = this.#springParams;
     params.stiffness = this.#settings.stiffness;
     params.damping = this.#settings.damping;
+    params.mass = 1;
+    scaleSpringLag(params, params, frame); // M18 §13.1: the accessibility lag scale
     const steps = Math.max(1, Math.ceil(dt / MAX_SPRING_STEP));
     const step = dt / steps;
     for (let index = 0; index < steps; index++) {

@@ -11,12 +11,20 @@
  * variant of the hull material. Style only writes uniforms: hull color from the toy material's base color, opacity from
  * the role and the `outline.*` weights, width from `outline.widthPx`; it never touches `visible`.
  *
+ * Since M18 (§13.5, A11Y-08): hulls of gameplay roles (every role but `environment`) multiply
+ * their width by `renderer.accessibility.outlineScale` (1..3) and never fall below its
+ * `outlineOpacityFloor` (0..1); both are uniform writes (high contrast: 2 and 1). Far outlines
+ * (`outline/far_outlines.ts`) hide the hulls of distant skinned Entities through `visible`.
+ *
  * @module
  */
 
 import { styleChannel } from "@toyart/style";
 import type { ReadabilityRole } from "../../components/readability.ts";
+import type { RenderAccessibility } from "../../accessibility.ts";
 import {
+  clampOutlineAccessibility,
+  isGameplayOutlineRole,
   OUTLINE_TARGET_OF_ROLE,
   outlineColorOklab,
   outlineOpacity,
@@ -100,6 +108,8 @@ class OpacityScratch {
 }
 const colorParams = new ColorScratch();
 const opacityParams = new OpacityScratch();
+/** The clamped accessibility knobs of this Frame: [outlineScale, outlineOpacityFloor]. */
+const accessibilityScratch = new Float64Array(2);
 
 /** The outline hulls of one backend (see the module doc). */
 export class Hulls implements HullsApi {
@@ -119,6 +129,10 @@ export class Hulls implements HullsApi {
   #unstyled = false;
   /** Debug wireframe on every hull material (DEV-20); new materials inherit it. */
   #wireframe = false;
+  /** `renderer.accessibility` (M18 §13.5), read every Frame; null = the defaults. */
+  #accessibility: RenderAccessibility | null = null;
+  /** The clamped [outlineScale, outlineOpacityFloor] last written to the hull materials. */
+  readonly #appliedAccessibility = Float64Array.of(1, 0);
 
   constructor(three: ThreeModule, roles: readonly ReadabilityRole[]) {
     this.#three = three;
@@ -200,7 +214,8 @@ export class Hulls implements HullsApi {
    * style uniforms' revision is unchanged and no hull material is new. Allocation-free.
    */
   applyStyle(uniforms: StyleUniformsApi): void {
-    if (uniforms.revision === this.#appliedRevision && !this.#unstyled) return;
+    const knobsChanged = this.#readAccessibility();
+    if (uniforms.revision === this.#appliedRevision && !this.#unstyled && !knobsChanged) return;
     this.#appliedRevision = uniforms.revision;
     this.#unstyled = false;
     const vector = uniforms.frameVector;
@@ -219,8 +234,38 @@ export class Hulls implements HullsApi {
       outlineColorOklab(labScratch, colorParams, outlineScratch);
       oklabToLinearColor(outlineScratch, 0, record.handle.color.value);
       opacityParams.targetWeight = vector[TARGET_WEIGHT[OUTLINE_TARGET_OF_ROLE[record.role]]];
-      record.handle.opacity.value = outlineOpacity(record.role, opacityParams, record.always);
+      const opacity = outlineOpacity(record.role, opacityParams, record.always);
+      if (isGameplayOutlineRole(record.role)) {
+        const floor = this.#appliedAccessibility[1];
+        record.handle.opacity.value = opacity < floor ? floor : opacity;
+        record.handle.widthScale.value = this.#appliedAccessibility[0];
+      } else {
+        record.handle.opacity.value = opacity;
+        record.handle.widthScale.value = 1;
+      }
     }
+  }
+
+  /**
+   * Since M18 (§13.5): the `renderer.accessibility` object whose `outlineScale` and
+   * `outlineOpacityFloor` gameplay-role hulls follow (read every Frame by {@link applyStyle}).
+   */
+  setAccessibility(accessibility: RenderAccessibility): void {
+    this.#accessibility = accessibility;
+  }
+
+  /** Reads and clamps the accessibility knobs; true when they changed since the last write. */
+  #readAccessibility(): boolean {
+    const source = this.#accessibility;
+    if (source === null) return false;
+    clampOutlineAccessibility(source, accessibilityScratch);
+    const applied = this.#appliedAccessibility;
+    if (applied[0] === accessibilityScratch[0] && applied[1] === accessibilityScratch[1]) {
+      return false;
+    }
+    applied[0] = accessibilityScratch[0];
+    applied[1] = accessibilityScratch[1];
+    return true;
   }
 
   /** DEV-20: sets `wireframe` on every hull material and on materials created later. */

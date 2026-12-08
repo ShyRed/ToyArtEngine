@@ -10,6 +10,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { readVisualManifest } from "../../../tools/visual/visual_manifest.ts";
 import {
+  appsToServe,
   e2eFiles,
   isSelfServed,
   matchesFilter,
@@ -18,6 +19,7 @@ import {
   SERVED_APPS,
 } from "./serve_and_test.ts";
 import { parseVisualShard, shardCases, type VisualShard } from "./visual_runner.ts";
+import { FRAME_BUDGET_CASES, frameBudgetCases } from "./frame_budget_cases.ts";
 
 Deno.test("parsePrefixes splits a comma list and treats empty as unset", () => {
   assertEquals(parsePrefixes(undefined), undefined);
@@ -73,7 +75,17 @@ async function ciShards(): Promise<CiShard[]> {
 
 const VISUAL_FILE = "apps/sandbox/e2e/visual.e2e.ts";
 
-Deno.test("every e2e file runs in exactly one CI shard (visual.e2e.ts once per visual shard)", async () => {
+/** M18 §17: the cross-browser file runs once per browser shard. */
+const CROSSBROWSER_FILE = "apps/sandbox/e2e/crossbrowser.e2e.ts";
+const CROSSBROWSER_SHARDS = ["firefox", "webkit", "webgl2"];
+/** M18 §17: the memory file runs once per browser session (TOYART_E2E_MEMORY_BROWSER). */
+const MEMORY_FILE = "apps/sandbox/e2e/memory.e2e.ts";
+const MEMORY_SHARDS = ["memory-desktop", "memory-mobile"];
+/** M18 §17: the frame budget file runs a third of its cases per shard (TOYART_E2E_FRAME_BUDGET_SHARD). */
+const FRAME_BUDGET_FILE = "apps/sandbox/e2e/frame_budget.e2e.ts";
+const FRAME_BUDGET_SHARDS = ["frame-budget-1", "frame-budget-2", "frame-budget-3"];
+
+Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser once per their shards)", async () => {
   const shards = await ciShards();
   assert(shards.length >= 2, `found ${shards.length} shards in ci.yml`);
   const runs = new Map<string, string[]>();
@@ -88,10 +100,35 @@ Deno.test("every e2e file runs in exactly one CI shard (visual.e2e.ts once per v
   for (const [file, shardNames] of runs) {
     if (file === VISUAL_FILE && visualShardNames.length > 0) {
       assertEquals(shardNames, visualShardNames, `${file} runs exactly in the visual shards`);
+    } else if (file === CROSSBROWSER_FILE) {
+      assertEquals(shardNames, CROSSBROWSER_SHARDS, `${file} runs once per browser shard`);
+    } else if (file === MEMORY_FILE) {
+      assertEquals(shardNames, MEMORY_SHARDS, `${file} runs once per browser session shard`);
+    } else if (file === FRAME_BUDGET_FILE) {
+      assertEquals(shardNames, FRAME_BUDGET_SHARDS, `${file} runs once per frame budget shard`);
     } else {
       assertEquals(shardNames.length, 1, `${file} runs in shards ${JSON.stringify(shardNames)}`);
     }
   }
+});
+
+Deno.test("M18 §17: every frame budget case runs in exactly one frame-budget shard", async () => {
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  const shards = FRAME_BUDGET_SHARDS.map((name, index) => {
+    const value = `${index + 1}/${FRAME_BUDGET_SHARDS.length}`;
+    assert(
+      workflow.includes(`matrix.shard.name == '${name}' && '${value}'`),
+      `ci.yml sets TOYART_E2E_FRAME_BUDGET_SHARD=${value} for ${name}`,
+    );
+    return frameBudgetCases(value);
+  });
+  assertEquals(
+    shards.flat().map((item) => JSON.stringify(item)).sort(),
+    FRAME_BUDGET_CASES.map((item) => JSON.stringify(item)).sort(),
+  );
+  assertEquals(frameBudgetCases(undefined), [...FRAME_BUDGET_CASES]);
 });
 
 Deno.test("every QA-04 case runs in exactly one visual shard of CI", async () => {
@@ -387,4 +424,118 @@ Deno.test("M16: deno task ci is ci:static, the unit tests and e2e; CI runs them 
     "the unit-tests job runs deno task test without the template clients",
   );
   assert(/\n\s+run: deno task test:templates\n/.test(workflow), "template-clients runs them");
+});
+
+/** `.github/workflows/<name>`. */
+function readWorkflow(name: string): Promise<string> {
+  return Deno.readTextFile(new URL(`../../../.github/workflows/${name}`, import.meta.url));
+}
+
+Deno.test("M18 §17: crossbrowser.e2e.ts runs in the firefox, webkit and webgl2 shards with their browser", async () => {
+  const shards = await ciShards();
+  for (const name of CROSSBROWSER_SHARDS) {
+    const shard = shards.find((entry) => entry.name === name);
+    assertEquals(shard?.only, ["crossbrowser"], name);
+    const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, shard!)))).flat();
+    assertEquals(files, [CROSSBROWSER_FILE], name);
+  }
+  assert(!isSelfServed(CROSSBROWSER_FILE), "it reads the preview builds");
+  const workflow = (await readWorkflow("ci.yml")).replace(/\s+/g, " ");
+  const browser =
+    "${{ (matrix.shard.name == 'firefox' || matrix.shard.name == 'webkit') && matrix.shard.name || 'chromium' }}";
+  assert(workflow.includes(`TOYART_E2E_BROWSER: ${browser}`), "the shard name picks the browser");
+  assert(
+    workflow.includes("TOYART_E2E_FORCE_WEBGL2: ${{ matrix.shard.name == 'webgl2' && '1' || '' }}"),
+    "the webgl2 shard forces WebGL2",
+  );
+  assert(
+    workflow.includes(`uses: ./.github/actions/install-playwright with: browsers: ${browser}`),
+    "the e2e job installs the shard's browser",
+  );
+});
+
+Deno.test("M18 §17: mobile, perf-e2e, frame-budget and memory shards; memory serves itself and gets .NET", async () => {
+  const shards = await ciShards();
+  const filesOf = async (name: string) => {
+    const shard = shards.find((entry) => entry.name === name);
+    assert(shard !== undefined, `a shard named ${name}`);
+    return (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, shard)))).flat();
+  };
+  assertEquals(await filesOf("mobile"), ["apps/sandbox/e2e/mobile.e2e.ts"]);
+  assertEquals(await filesOf("perf-e2e"), [
+    "apps/sandbox/e2e/accessibility.e2e.ts",
+    "apps/sandbox/e2e/device_loss.e2e.ts",
+    "apps/sandbox/e2e/flash_limiter.e2e.ts",
+    "apps/sandbox/e2e/load_budget.e2e.ts",
+  ]);
+  for (const name of FRAME_BUDGET_SHARDS) {
+    assertEquals(await filesOf(name), [FRAME_BUDGET_FILE]);
+  }
+  for (const name of MEMORY_SHARDS) {
+    assertEquals(await filesOf(name), ["apps/sandbox/e2e/memory.e2e.ts"]);
+  }
+  assert(isSelfServed("memory.e2e.ts"), "deno task soak starts the DevHost");
+  const rest = shards.find((shard) => shard.name === "rest")!;
+  for (const prefix of ["crossbrowser", "mobile", "frame_budget", "memory", "accessibility"]) {
+    assert(rest.skip?.includes(prefix), `rest skips ${prefix}`);
+  }
+  const workflow = await readWorkflow("ci.yml");
+  assert(
+    /- uses: actions\/setup-dotnet@v\d+\s+if: [^\n]*startsWith\(matrix\.shard\.name, 'memory-'\)/
+      .test(workflow),
+    "the e2e job sets up .NET for the memory shards",
+  );
+  for (const [shard, browser] of [["memory-desktop", "desktop"], ["memory-mobile", "mobile"]]) {
+    assert(
+      new RegExp(`TOYART_E2E_MEMORY_BROWSER: [^\\n]*'${shard}' && '${browser}'`).test(workflow),
+      `${shard} runs only the ${browser} session`,
+    );
+  }
+});
+
+Deno.test("M18 §19.3: the bench job uploads bench-results; soak-smoke runs 64 bots for 2 minutes", async () => {
+  const workflow = await readWorkflow("ci.yml");
+  assert(/\n {2}bench:\n/.test(workflow), "a bench job");
+  assert(
+    workflow.includes("deno task bench:check --artifact bench-results/bench.json"),
+    "bench:check writes the artifact",
+  );
+  assert(
+    /uses: actions\/upload-artifact@v\d+\s+with:\s+name: bench-results\s+path: bench-results\//
+      .test(workflow),
+    "the bench job uploads bench-results",
+  );
+  assert(/\n {2}soak-smoke:\n/.test(workflow), "a soak-smoke job");
+  assert(workflow.includes("run: deno task soak --bots 64 --minutes 2"), "64 bots, 2 minutes");
+  const action = await Deno.readTextFile(
+    new URL("../../../.github/actions/install-playwright/action.yml", import.meta.url),
+  );
+  assert(/inputs:\s+browsers:[\s\S]*?default: chromium/.test(action), "browsers input, chromium");
+});
+
+Deno.test("M18 §15.3: ci:static runs perf:check right after build and check:bundle", async () => {
+  const config = JSON.parse(
+    await Deno.readTextFile(new URL("../../../deno.json", import.meta.url)),
+  );
+  const staticChecks: string = config.tasks["ci:static"].command;
+  assert(
+    staticChecks.endsWith("deno task build && deno task check:bundle && deno task perf:check"),
+    staticChecks,
+  );
+  for (const task of ["bench:check", "bench:accept", "bench:server", "perf:accept", "soak"]) {
+    assert(config.tasks[task] !== undefined, `task ${task}`);
+  }
+});
+
+Deno.test("M18 §17: sandbox specs that open the demo get the demo built and served", async () => {
+  const names = async (only: string) =>
+    appsToServe(
+      await Promise.all(
+        SERVED_APPS.map(async (app) => ({ app, files: await e2eFiles(app, { only: [only] }) })),
+      ),
+    ).map((app) => app.name);
+  assertEquals(await names("crossbrowser"), ["sandbox", "demo"]);
+  assertEquals(await names("load_budget"), ["sandbox", "demo"]);
+  assertEquals(await names("hello"), ["sandbox"]);
+  assertEquals(await names("server"), []);
 });

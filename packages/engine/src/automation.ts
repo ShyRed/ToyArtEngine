@@ -66,6 +66,7 @@ import {
   createLocalPlayersAutomation,
   type LocalPlayersAutomationMember,
 } from "./local_coop/automation_local.ts";
+import { createPerfAutomation, type PerfAutomationMember, withMeanMs } from "./automation_perf.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState } from "./game.ts";
@@ -88,6 +89,8 @@ export interface AutomationState {
   readonly editor: EditorAutomationState;
   /** The Game's Room and realtime connection (M09 §11.6): `__toyart.room.state()`. */
   readonly room: RoomAutomationState;
+  /** ms from navigation start to the first playable Frame (M18 §5.2); null until measured. */
+  readonly firstPlayableMs: number | null;
 }
 /** A capture as a data URL plus pixel statistics. */
 export interface CaptureResult {
@@ -118,7 +121,8 @@ export interface ToyArtAutomation
     CriticalAutomationMember,
     OpenWorldAutomationMember,
     AudioAutomationMember,
-    LocalPlayersAutomationMember {
+    LocalPlayersAutomationMember,
+    PerfAutomationMember {
   /** API version; bumps on breaking changes. */
   readonly version: 1;
   /** A JSON snapshot: ready, lifecycle state, paused, Tick, Frame, time scale, backend, Entity count, fps. */
@@ -235,6 +239,10 @@ export interface AutomationHost {
   readonly levels?: Readonly<Record<string, LevelDefinition>>;
   /** Browser Games: `game.editor` (M08 §3.3); absent or null without an editor. */
   readonly editor?: () => EditorControlInternal | null;
+  /** ms from navigation start to the first playable Frame (M18 §5.2); null until measured. */
+  readonly firstPlayableMs?: () => number | null;
+  /** An automation call counts as activity: an idle Edit Mode renders again (M18 §7). */
+  readonly activity?: () => void;
 }
 
 const LEVEL_RANK: Readonly<Record<LogLevel, number>> = {
@@ -256,6 +264,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
   const guard = <T>(method: string, fn: () => T): T => {
     try {
       host.assertUsable(`__toyart.${method}()`);
+      host.activity?.();
       return fn();
     } catch (error) {
       if (isToyArtError(error)) logBook.recordThrown(error);
@@ -277,6 +286,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
       fps: renderer?.stats.fps ?? 0,
       editor: editorAutomationState(host),
       room: roomAutomationState(host),
+      firstPlayableMs: host.firstPlayableMs?.() ?? null,
     };
   };
 
@@ -386,7 +396,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
         throw error;
       }
     },
-    systems: () => guard("systems", () => game.printSystems()),
+    systems: () => guard("systems", () => withMeanMs(game.printSystems(), game.profiler)),
     registry: () => guard("registry", () => registrySnapshot(game)),
     logs: (filter) =>
       guard("logs", () => {
@@ -410,6 +420,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
     ...createOpenWorldAutomation(host, guard),
     ...createAudioAutomation(host, guard),
     ...createLocalPlayersAutomation(host, guard),
+    ...createPerfAutomation(host),
   };
   return automation;
 }

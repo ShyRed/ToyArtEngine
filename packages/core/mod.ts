@@ -126,7 +126,10 @@ export type {
   RegistryView,
 } from "./src/schedule/registry.ts";
 export type { FrameTime, TickTime, TimeControl } from "./src/loop/time.ts";
-export { timer } from "./src/loop/time.ts";
+export { MIN_ASSIST_SCALE, timer } from "./src/loop/time.ts";
+export type { ProfileReport, ProfileStat, SystemTiming } from "./src/profiling/profile_report.ts";
+export { PROFILE_WINDOW_FRAMES } from "./src/profiling/profile_report.ts";
+export type { SimulationProfiler } from "./src/profiling/system_profiler.ts";
 export type {
   FrameReport,
   Simulation,

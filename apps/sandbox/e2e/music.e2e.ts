@@ -21,6 +21,7 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
+import { explainedByMainThread, startMainThreadLog } from "./main_thread_log.ts";
 import type { Page } from "playwright";
 import { launchAudioBrowser, unlockAudio } from "./audio_page.ts";
 import {
@@ -32,7 +33,6 @@ import {
   playAndWait,
   recentNotes,
   runIntensityScript,
-  setSection,
   stall,
   waitForMidBar,
 } from "./music_page.ts";
@@ -66,8 +66,7 @@ async function barChanges(page: Page): Promise<void> {
     assert(on !== undefined, `${layer} turned on (changes ${JSON.stringify(run.changes)})`);
     assertEquals(on.bar, run.stepBars[step] + 1, `${layer} enters on the bar after its step`);
   });
-  const bar = await waitForMidBar(page, score, 0);
-  await setSection(page, "B");
+  const bar = await waitForMidBar(page, score, 0, { section: "B" });
   await waitForMidBar(page, score, bar + 1);
   const changes = await musicChanges(page);
   const section = changes.find((change) => change.kind === "section" && change.bar > bar);
@@ -158,13 +157,22 @@ Deno.test({
     const browser = await launchAudioBrowser();
     try {
       const { page, consoleErrors, workletWarnings } = await openMusicBox(browser);
+      await startMainThreadLog(page);
+      const explained = (check: () => Promise<void>) =>
+        explainedByMainThread([{ page, label: "music box" }], check);
       await unlockAudio(page);
-      await t.step("layers and sections change on bar boundaries", () => barChanges(page));
+      await t.step(
+        "layers and sections change on bar boundaries",
+        () => explained(() => barChanges(page)),
+      );
       await t.step(
         "stems and a procedural song change on the same bars",
         () => stemsMatchProcedural(page),
       );
-      await t.step("beat events fire within 5 ms over 60 s", () => beatTiming(page));
+      await t.step(
+        "beat events fire within 5 ms over 60 s",
+        () => explained(() => beatTiming(page)),
+      );
       await t.step("a MIDI tune plays through the Toy Instruments", () => midi(page));
       await t.step("100 ms stalls leave no gap", () => stalls(page));
       assertEquals(consoleErrors, [], "console errors");

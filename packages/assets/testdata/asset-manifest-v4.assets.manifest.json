@@ -1,0 +1,44 @@
+{
+  "type": "assetManifest",
+  "formatVersion": 4,
+  "assets": {
+    "audio.squeak": {
+      "type": "audio",
+      "alternates": [
+        {
+          "file": "imported/audio.squeak.mp3",
+          "hash": "sha256-2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a",
+          "mime": "audio/mpeg",
+          "size": 6400
+        }
+      ],
+      "deps": [],
+      "file": "imported/audio.squeak.ogg",
+      "hash": "sha256-3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b",
+      "import": {
+        "audio": {
+          "bus": "sfx"
+        }
+      },
+      "meta": {
+        "channels": 1,
+        "durationS": 0.5,
+        "mime": "audio/ogg",
+        "sampleRate": 48000
+      },
+      "size": 5200,
+      "source": {
+        "file": "source/audio/squeak.wav",
+        "hash": "sha256-4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c"
+      }
+    },
+    "dialogue.gardener": {
+      "type": "dialogue",
+      "deps": [],
+      "file": "dialogues/gardener.dialogue.json",
+      "hash": "sha256-5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+      "size": 120
+    }
+  },
+  "importer": 3
+}
