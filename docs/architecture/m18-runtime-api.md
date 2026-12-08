@@ -118,8 +118,9 @@ How to read the signatures (same rules as M06–M17):
   its software GL ("AllowWebgl2:false restricts context creation on this system"), so the sandbox
   failed with TAE2001. The sandbox logs a failed start and draws no error text, so the test's wait
   for "TAE2001" on the page never matched and it timed out instead of reporting the missing WebGL2.
-  The e2e Firefox now launches with `webgl.force-enabled` (`FIREFOX_E2E_PREFS`, the counterpart of
-  Chromium's SwiftShader flags), and the test reads TAE2001 from the console. If the runner still
+  The e2e Firefox now launches with `webgl.force-enabled` and `gfx.blocklist.all: -1`
+  (`FIREFOX_E2E_PREFS`, the counterpart of Chromium's SwiftShader flags), and the test reads
+  TAE2001 from the console and reports the page's console lines with it. If the runner still
   has no WebGL2, the shard fails naming it, and the §0.1 decision (`TOYART_E2E_ALLOW_NO_WEBGL`)
   is the owner's.
 - Implementation note (fix): §0.1, §7. The suspected cause of the CI-only timing failures, the

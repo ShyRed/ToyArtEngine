@@ -63,10 +63,11 @@ function assertBackend(backend: string): void {
 }
 
 /**
- * Whether the browser could not create a renderer at all: the page logs TAE2001 (the sandbox
- * logs a failed start; it draws no error text on the page).
+ * When the browser could not create a renderer at all (the page logs TAE2001; the sandbox logs a
+ * failed start and draws no error text), the page's console lines, which hold the browser's own
+ * reason; null when the page became ready.
  */
-async function showsNoRendererError(browser: Browser): Promise<boolean> {
+async function noRendererConsole(browser: Browser): Promise<string[] | null> {
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
@@ -98,7 +99,7 @@ async function showsNoRendererError(browser: Browser): Promise<boolean> {
         }`,
       );
     }
-    return outcome === "TAE2001";
+    return outcome === "TAE2001" ? messages.slice(-12) : null;
   } finally {
     await context.close();
   }
@@ -147,13 +148,16 @@ Deno.test({
   async fn(t) {
     const browser = await launchE2eBrowser();
     try {
-      if (browserName !== "chromium" && await showsNoRendererError(browser)) {
+      const noRenderer = browserName === "chromium" ? null : await noRendererConsole(browser);
+      if (noRenderer !== null) {
         const issue = `${browserName} ${browser.version()} cannot create a WebGL2 context on ` +
           "this runner; the page logs TAE2001";
+        const consoleLines = ["The page's console:", ...noRenderer].join("\n");
         if (!noWebglAllowedForRun()) {
           throw new Error(
             `${issue}. If that is accepted for now, record it on the milestone page as an open ` +
-              `issue and set TOYART_E2E_ALLOW_NO_WEBGL=${browserName} for this shard (M18 §0.1).`,
+              `issue and set TOYART_E2E_ALLOW_NO_WEBGL=${browserName} for this shard (M18 §0.1).` +
+              "\n" + consoleLines,
           );
         }
         console.warn(`OPEN ISSUE (M18 §0.1): ${issue}; TOYART_E2E_ALLOW_NO_WEBGL skips the cases.`);

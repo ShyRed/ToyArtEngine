@@ -44,11 +44,13 @@ export function noWebglAllowed(name: E2eBrowserName, value: string | undefined):
 /**
  * Firefox preferences of the e2e runs. A CI runner has no GPU, and Firefox blocklists WebGL2 on
  * its software GL ("AllowWebgl2:false restricts context creation on this system"), so every page
- * would show TAE2001; `webgl.force-enabled` lifts the blocklist, as `--enable-unsafe-swiftshader`
- * does for Chromium.
+ * would show TAE2001. `webgl.force-enabled` alone did not lift it on the runner, so
+ * `gfx.blocklist.all: -1` also allows every blocklisted graphics feature (WebGL2 among them), as
+ * `--enable-unsafe-swiftshader` does for Chromium.
  */
-export const FIREFOX_E2E_PREFS: Readonly<Record<string, boolean>> = {
+export const FIREFOX_E2E_PREFS: Readonly<Record<string, boolean | number>> = {
   "webgl.force-enabled": true,
+  "gfx.blocklist.all": -1,
 };
 
 /** Launch options of `name`: the SwiftShader flags on Chromium, the WebGL prefs on Firefox, plus `args`. */
