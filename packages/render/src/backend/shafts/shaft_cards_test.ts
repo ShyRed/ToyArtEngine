@@ -91,3 +91,24 @@ Deno.test("shaft cards: capacity grows by doubling and keeps the one material", 
   cards.dispose();
   assertEquals(target.children.length, 0);
 });
+
+Deno.test("shaft cards: the graph reads no viewport texture, so compileAsync works on WebGL2", () => {
+  const { sim, cards, mesh } = setup();
+  sim.world.spawn({ transform: {}, shaftCard: {} });
+  cards.update({ cards: true, toLight: UP, camera: CAMERA, origin: ORIGIN });
+  const seen = new Set<unknown>();
+  const viewportNodes: string[] = [];
+  const visit = (node: unknown): void => {
+    if (node === null || typeof node !== "object" || seen.has(node)) return;
+    seen.add(node);
+    const type = (node as { type?: unknown }).type;
+    if (typeof type === "string" && type.startsWith("Viewport")) viewportNodes.push(type);
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) value.forEach(visit);
+      else if (value !== null && typeof value === "object" && "isNode" in value) visit(value);
+    }
+  };
+  visit((mesh().material as unknown as { colorNode: unknown }).colorNode);
+  assertEquals(viewportNodes, []);
+  assert(seen.size > 5, `the walk reached the graph (${seen.size} nodes)`);
+});
