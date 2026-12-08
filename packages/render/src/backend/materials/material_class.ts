@@ -87,7 +87,7 @@ export function defineToyMaterialFactory(
 
     /** Called by NodeMaterial when it builds the shader. */
     setupLightingModel(): LightingModel {
-      return new ToyLightingModel(this.#uniforms, this.#graph.materialClass);
+      return new ToyLightingModel(this.#uniforms, this.#graph.materialClass, this.#graph.kind);
     }
 
     setMaterialClass(materialClass: "lite" | "full"): void {
