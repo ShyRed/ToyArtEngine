@@ -1677,8 +1677,9 @@ readonly flashStats: FlashStats;
   option reaches render through the `setLuminanceReadback` engine seam, and while it is off no
   readback starts and the guard measures and damps nothing. The quad still renders, so the graph
   is unchanged (I1). Production builds ignore the option, and Players always run with the guard.
-  Timing e2e checks that are not about flashes use it (`procgen.e2e.ts`); `flash_limiter.e2e.ts`
-  never does.
+  Timing e2e checks that are not about flashes use it (`procgen.e2e.ts`, and the music box page of
+  `music.e2e.ts`, whose bar-change step failed on the same stalls after #40 covered its beat
+  timing); `flash_limiter.e2e.ts` never does.
 - Implementation note (docs): §13.7, §4.4. The "≤ 0.3 ms GPU on `low`" budget is not gated by its
   own probe check: `probe:fps` reports the whole Frame's `gpuMs` (mean, p95) and gates fps,
   simulation and render CPU, but it has no switch that turns the guard off for a with/without

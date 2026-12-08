@@ -28,8 +28,13 @@ export const AUDIO_CHROMIUM_FLAGS: readonly string[] = [
 /** The sound garden page: automation on, no sandbox HUD, WebGL2, low Quality. */
 export const SOUND_GARDEN_QUERY = "level=soundGarden&renderer=webgl2&quality=low&automation=1&ui=0";
 
-/** The music box page (M15 §12.1): automation on, no sandbox HUD, WebGL2, low Quality. */
-export const MUSIC_BOX_QUERY = "level=musicBox&renderer=webgl2&quality=low&automation=1&ui=0";
+/**
+ * The music box page (M15 §12.1): automation on, no sandbox HUD, WebGL2, low Quality, and no
+ * Luminance Guard readback (M18 §13.7): on SwiftShader that readback blocks the main thread for
+ * tens to hundreds of ms per Frame and holds up beat timers and bar changes.
+ */
+export const MUSIC_BOX_QUERY =
+  "level=musicBox&renderer=webgl2&quality=low&automation=1&ui=0&luminanceGuard=0";
 
 /** Launch Playwright's Chromium with {@link AUDIO_CHROMIUM_FLAGS}. */
 export function launchAudioBrowser(): Promise<Browser> {
