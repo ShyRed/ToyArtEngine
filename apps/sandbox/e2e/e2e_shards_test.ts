@@ -19,6 +19,7 @@ import {
   SERVED_APPS,
 } from "./serve_and_test.ts";
 import { parseVisualShard, shardCases, type VisualShard } from "./visual_runner.ts";
+import { FRAME_BUDGET_CASES, frameBudgetCases } from "./frame_budget.e2e.ts";
 
 Deno.test("parsePrefixes splits a comma list and treats empty as unset", () => {
   assertEquals(parsePrefixes(undefined), undefined);
@@ -80,6 +81,9 @@ const CROSSBROWSER_SHARDS = ["firefox", "webkit", "webgl2"];
 /** M18 §17: the memory file runs once per browser session (TOYART_E2E_MEMORY_BROWSER). */
 const MEMORY_FILE = "apps/sandbox/e2e/memory.e2e.ts";
 const MEMORY_SHARDS = ["memory-desktop", "memory-mobile"];
+/** M18 §17: the frame budget file runs a third of its cases per shard (TOYART_E2E_FRAME_BUDGET_SHARD). */
+const FRAME_BUDGET_FILE = "apps/sandbox/e2e/frame_budget.e2e.ts";
+const FRAME_BUDGET_SHARDS = ["frame-budget-1", "frame-budget-2", "frame-budget-3"];
 
 Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser once per their shards)", async () => {
   const shards = await ciShards();
@@ -100,10 +104,31 @@ Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser 
       assertEquals(shardNames, CROSSBROWSER_SHARDS, `${file} runs once per browser shard`);
     } else if (file === MEMORY_FILE) {
       assertEquals(shardNames, MEMORY_SHARDS, `${file} runs once per browser session shard`);
+    } else if (file === FRAME_BUDGET_FILE) {
+      assertEquals(shardNames, FRAME_BUDGET_SHARDS, `${file} runs once per frame budget shard`);
     } else {
       assertEquals(shardNames.length, 1, `${file} runs in shards ${JSON.stringify(shardNames)}`);
     }
   }
+});
+
+Deno.test("M18 §17: every frame budget case runs in exactly one frame-budget shard", async () => {
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  const shards = FRAME_BUDGET_SHARDS.map((name, index) => {
+    const value = `${index + 1}/${FRAME_BUDGET_SHARDS.length}`;
+    assert(
+      workflow.includes(`matrix.shard.name == '${name}' && '${value}'`),
+      `ci.yml sets TOYART_E2E_FRAME_BUDGET_SHARD=${value} for ${name}`,
+    );
+    return frameBudgetCases(value);
+  });
+  assertEquals(
+    shards.flat().map((item) => JSON.stringify(item)).sort(),
+    FRAME_BUDGET_CASES.map((item) => JSON.stringify(item)).sort(),
+  );
+  assertEquals(frameBudgetCases(undefined), [...FRAME_BUDGET_CASES]);
 });
 
 Deno.test("every QA-04 case runs in exactly one visual shard of CI", async () => {
@@ -429,7 +454,7 @@ Deno.test("M18 §17: crossbrowser.e2e.ts runs in the firefox, webkit and webgl2 
   );
 });
 
-Deno.test("M18 §17: mobile, perf-e2e and memory shards; memory serves itself and gets .NET", async () => {
+Deno.test("M18 §17: mobile, perf-e2e, frame-budget and memory shards; memory serves itself and gets .NET", async () => {
   const shards = await ciShards();
   const filesOf = async (name: string) => {
     const shard = shards.find((entry) => entry.name === name);
@@ -441,9 +466,11 @@ Deno.test("M18 §17: mobile, perf-e2e and memory shards; memory serves itself an
     "apps/sandbox/e2e/accessibility.e2e.ts",
     "apps/sandbox/e2e/device_loss.e2e.ts",
     "apps/sandbox/e2e/flash_limiter.e2e.ts",
-    "apps/sandbox/e2e/frame_budget.e2e.ts",
     "apps/sandbox/e2e/load_budget.e2e.ts",
   ]);
+  for (const name of FRAME_BUDGET_SHARDS) {
+    assertEquals(await filesOf(name), [FRAME_BUDGET_FILE]);
+  }
   for (const name of MEMORY_SHARDS) {
     assertEquals(await filesOf(name), ["apps/sandbox/e2e/memory.e2e.ts"]);
   }
