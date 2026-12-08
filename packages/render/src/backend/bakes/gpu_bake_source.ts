@@ -4,6 +4,10 @@
  * One target per size is kept while bakes of that size render; `warm` renders every recipe once
  * into a small target, so all eight pipelines compile with the first bake of a Level.
  *
+ * Quads draw with the renderer's lighting off ({@link drawUnlit}): three keys every render object
+ * on `shadowMap.enabled` while lighting is on, and a Quality switch toggles that, so a later
+ * re-bake (outside the switch's exemption) would rebuild every bake pipeline (TAE2013).
+ *
  * @module
  */
 
@@ -27,7 +31,9 @@ export interface BakePixelSource {
 const WARM_SIZE_PX = 64;
 
 /** The renderer members a GPU bake needs. */
-interface BakeRenderer {
+export interface BakeRenderer {
+  /** three's lighting manager; off for bake draws, so no light or shadow state keys them. */
+  readonly lighting?: { enabled: boolean };
   setRenderTarget(target: RenderTarget | null): void;
   getRenderTarget?(): RenderTarget | null;
   readRenderTargetPixelsAsync(
@@ -69,13 +75,7 @@ export function createGpuBakeSource(
     return target;
   };
   const draw = (quad: BakeQuad, target: RenderTarget) => {
-    const previous = gpu.getRenderTarget?.() ?? null;
-    gpu.setRenderTarget(target);
-    try {
-      quad.quad.render(renderer);
-    } finally {
-      gpu.setRenderTarget(previous);
-    }
+    drawUnlit(gpu, target, () => quad.quad.render(renderer));
   };
 
   return {
@@ -102,4 +102,24 @@ export function createGpuBakeSource(
       targets.clear();
     },
   };
+}
+
+/**
+ * Draws into `target` with the renderer's lighting off, restoring the render target and lighting
+ * after. Bake quads are unlit, and with lighting off three leaves the light, shadow-map and
+ * environment state out of their render objects' cache keys, so a Quality switch that turns
+ * shadows on or off never rebuilds them.
+ */
+export function drawUnlit(gpu: BakeRenderer, target: RenderTarget, draw: () => void): void {
+  const previous = gpu.getRenderTarget?.() ?? null;
+  const lighting = gpu.lighting;
+  const lit = lighting?.enabled ?? false;
+  if (lighting !== undefined) lighting.enabled = false;
+  gpu.setRenderTarget(target);
+  try {
+    draw();
+  } finally {
+    gpu.setRenderTarget(previous);
+    if (lighting !== undefined) lighting.enabled = lit;
+  }
 }

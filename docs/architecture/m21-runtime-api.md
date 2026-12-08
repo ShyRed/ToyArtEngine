@@ -1006,6 +1006,11 @@ export interface TextureBakeStats {
   silently. The halving re-bakes the halved slot (from cache when present). `totalMs` restarts
   when `level.currentId` changes. `VisualMemberContext` gained an optional `materials` member
   (the toy material cache, where the binder installs `ToyMaterialBakeHooks`).
+- Implementation note (integration): bake quads draw with `renderer.lighting.enabled` off
+  (`drawUnlit` in `gpu_bake_source.ts`). With lighting on, three keys every render object on
+  `shadowMap.enabled`, which a Quality switch toggles; the re-bake at the new size runs after the
+  switch's exemption, so every bake pipeline was rebuilt (TAE2013 at `ultra` in
+  `look_targets.e2e.ts`).
 
 ### 11.3 Generation Cache (procgen, DOM-only, lazy)
 
