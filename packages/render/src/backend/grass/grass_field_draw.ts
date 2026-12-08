@@ -9,7 +9,7 @@
 
 import type { GrassDensityGrid } from "@toyart/procgen";
 import { createCardGeometry, createGrassCardMaterial } from "./grass_cards.ts";
-import type { GrassFieldSource } from "./grass_field_sources.ts";
+import type { GrassFieldSource } from "./grass_field_source.ts";
 import { GRASS_HEIGHT_SAMPLES } from "./grass_heights.ts";
 import {
   type Any,

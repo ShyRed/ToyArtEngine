@@ -17,7 +17,8 @@ import type { CameraPhysics } from "../../render_plugin.ts";
 import { ColorResolver, type ColorSource } from "../color_resolver.ts";
 import { GrassBenders } from "./grass_benders.ts";
 import { GrassFieldDraw } from "./grass_field_draw.ts";
-import { type GrassFieldSource, GrassFieldSources } from "./grass_field_sources.ts";
+import type { GrassFieldSource } from "./grass_field_source.ts";
+import { GrassFieldSources } from "./grass_field_sources.ts";
 import {
   type Any,
   createGrassSharedUniforms,
