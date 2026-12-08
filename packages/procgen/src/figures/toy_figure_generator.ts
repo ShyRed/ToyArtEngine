@@ -23,6 +23,7 @@ import { applyVerticalGradient } from "../mesh/shading.ts";
 import { procgenErrors } from "../procgen_errors.ts";
 import { buildFigureBody } from "./figure_body.ts";
 import { buildFigureParts } from "./figure_parts.ts";
+import { faceQuadOf } from "./face_quad.ts";
 import { FIGURE_TESSELLATION } from "./figure_shapes.ts";
 import { type FigurePiece, SKIN_INFLUENCES, skinPiece } from "./figure_skin.ts";
 import { rigBones, toyRigLayout } from "./toy_rig.ts";
@@ -128,11 +129,7 @@ export function buildToyFigure(spec: ToyFigureSpec, seed: number): GeneratedFigu
     skinWeights: grouped.map((group) => group.weights),
     bones: rigBones(layout),
     hipsHeight: layout.hipsY,
-    faceQuad: {
-      bone: "head",
-      center: [0, layout.headCenterY - layout.headRadius * 0.08, layout.headRadius * 0.97],
-      size: [layout.headRadius * 1.35, layout.headRadius * 0.95],
-    },
+    faceQuad: faceQuadOf(layout.headCenterY, layout.headRadius),
     triangles,
   };
 }

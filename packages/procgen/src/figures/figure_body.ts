@@ -10,6 +10,7 @@
  * @module
  */
 
+import { HEAD_SCALE } from "./face_quad.ts";
 import type { Vec3 } from "@toyart/core";
 import type { FigurePiece, SkinRule } from "./figure_skin.ts";
 import {
@@ -66,11 +67,7 @@ export function buildFigureBody(
       skin: torso,
     },
     {
-      mesh: sphereShape(skin, tess, { x: 0, y: l.headCenterY, z: 0 }, l.headRadius, {
-        x: 1,
-        y: 0.96,
-        z: 0.98,
-      }),
+      mesh: sphereShape(skin, tess, { x: 0, y: l.headCenterY, z: 0 }, l.headRadius, HEAD_SCALE),
       skin: { kind: "rigid", bone: RIG.head },
     },
   ];

@@ -172,6 +172,12 @@ export {
   TOY_RIG_BONES,
 } from "./src/figures/toy_figure_spec.ts";
 export type { FaceExpression } from "./src/figures/face_atlas_spec.ts";
-export { FACE_EXPRESSIONS } from "./src/figures/face_atlas_spec.ts";
+export {
+  FACE_ATLAS_COLUMNS,
+  FACE_ATLAS_ROWS,
+  FACE_EXPRESSIONS,
+  faceAtlasCell,
+} from "./src/figures/face_atlas_spec.ts";
+export { faceQuadOf, faceSurfacePoint, HEAD_SCALE } from "./src/figures/face_quad.ts";
 
 export { procgenInfo } from "./src/package_info.ts";

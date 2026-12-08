@@ -165,3 +165,15 @@ export { GRASS_BENDER_STRIDE, GRASS_MAX_BEND, grassBendOffset } from "./src/gras
 export type { ImpostorStats, RenderImpostors } from "./src/impostors/impostor_types.ts";
 export { IMPOSTOR_FADE_M } from "./src/impostors/impostor_types.ts";
 export { WARM_UP_FRAMES } from "./src/pipeline_warm_up.ts";
+// Since M21 (§15.2): the Toy Figure seam the engine glue fills.
+export type {
+  ToyFigureClip,
+  ToyFigureClipTrack,
+  ToyFigureFaceAtlas,
+  ToyFigureModel,
+  ToyFigureModelSource,
+} from "./src/figures/toy_figure_models.ts";
+export {
+  TOY_FIGURE_MESH_ASSET,
+  TOY_FIGURE_MODELS_RESOURCE,
+} from "./src/figures/toy_figure_models.ts";

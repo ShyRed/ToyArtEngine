@@ -1,0 +1,169 @@
+/**
+ * Toy Figures in model slots (M21 §15.2, §15.4), headless with the real `three/webgpu` module:
+ * the slot waits while the figure is generated, then draws one skinned primitive per (part, slot)
+ * with toy materials and skinned hulls on one skeleton, plus the Face Decal skinned to `head`; a
+ * new figure version rebuilds the instance; the decal's cell follows `toyFigureFace`.
+ *
+ * @module
+ */
+
+import { assert, assertEquals, assertExists } from "@std/assert";
+import {
+  type ComponentData,
+  defineComponent,
+  definePlugin,
+  defineResource,
+  type EntityId,
+  field,
+} from "@toyart/core";
+import {
+  buildToyFigure,
+  faceAtlasCacheKey,
+  faceAtlasCellPx,
+  paintFaceAtlas,
+  randomToyFigureSpec,
+} from "@toyart/procgen/generators";
+import type { ToyFigureModel } from "../../figures/toy_figure_models.ts";
+import { modelSyncSetup, three } from "../models/model_sync_kit.ts";
+import { isSkinnedMesh, type SkinnedMesh } from "../three_types_skinning.ts";
+import { FACE_CELL_KEY } from "./face_material.ts";
+import { buildFigureAsset } from "./figure_mesh.ts";
+
+/** A figure model for `seed` (detail 1, a head-nod clip). */
+function figureModel(seed: number, version = 1): ToyFigureModel {
+  const spec = { ...randomToyFigureSpec(seed, seed % 2 === 0 ? "humanoid" : "critter"), detail: 1 };
+  const figure = buildToyFigure(spec, seed);
+  const cellPx = faceAtlasCellPx(spec.detail);
+  return {
+    figure,
+    clips: [{
+      name: "idle",
+      durationS: 1,
+      tracks: [{
+        bone: "head",
+        property: "quaternion",
+        times: Float32Array.of(0, 1),
+        values: Float32Array.of(0, 0, 0, 1, 0, 0.2, 0, 0.98),
+      }],
+    }],
+    faceAtlas: {
+      key: faceAtlasCacheKey(spec.face, cellPx),
+      width: cellPx * 4,
+      height: cellPx * 2,
+      pixels: paintFaceAtlas(spec.face, cellPx),
+    },
+    faceColor: "ink",
+    version,
+  };
+}
+
+/** Test copy of animation's `toyFigureFace` (render reads `expression` by name). */
+const FaceStandIn = defineComponent("toyFigureFace", {
+  doc: "Test-only copy of the toyFigureFace expression.",
+  visual: true,
+  fields: {
+    expression: field.enum(["neutral", "blink", "happy", "hurt", "surprised", "talkA", "talkB"]),
+  },
+});
+
+declare module "@toyart/core" {
+  interface ComponentTypes {
+    toyFigureFace: ComponentData<typeof FaceStandIn>;
+  }
+}
+
+/** The engine's Resource as a test stand-in: models by Entity. */
+function figuresPlugin(models: Map<EntityId, ToyFigureModel>) {
+  return definePlugin({
+    name: "toyFigureModelsStandIn",
+    components: [FaceStandIn],
+    resources: [
+      defineResource("toyFigureModels", {
+        doc: "Test-only Toy Figure models by Entity.",
+        create: () => ({ model: (id: EntityId) => models.get(id) }),
+      }),
+    ],
+  });
+}
+
+Deno.test("buildFigureAsset: one skinned primitive per part slot on one Toy Rig skeleton", () => {
+  const model = figureModel(4);
+  const asset = buildFigureAsset(three, model);
+  assert(asset.skinned);
+  assertEquals(asset.boneNames.length, 14);
+  assertEquals(asset.boneNames[5], "head");
+  const slots = model.figure.mesh.parts.reduce((sum, part) => sum + part.slots.length, 0);
+  assert(
+    asset.materials.length >= model.figure.mesh.parts.length && asset.materials.length <= slots,
+  );
+  assertEquals(asset.clips.get("idle")!.tracks[0].name, "head.quaternion");
+  const instance = asset.instantiate();
+  const meshes: SkinnedMesh[] = [];
+  instance.traverse((object) => {
+    if (isSkinnedMesh(object)) meshes.push(object);
+  });
+  assertEquals(meshes.length, asset.materials.length);
+  for (const mesh of meshes) {
+    assert(mesh.geometry.hasAttribute("outlineNormal"));
+    assert(mesh.geometry.hasAttribute("toyBindPosition"));
+    assert(mesh.geometry.hasAttribute("toyDetail"));
+    assertEquals(mesh.skeleton, meshes[0].skeleton);
+  }
+  let triangles = 0;
+  for (const mesh of meshes) triangles += mesh.geometry.index!.count / 3;
+  assertEquals(triangles, model.figure.triangles);
+  const second = asset.instantiate();
+  assert(second !== instance, "fresh bones per instance");
+  asset.dispose();
+});
+
+Deno.test("a Toy Figure slot loads, draws with its Face Decal, rebuilds and follows the face", async () => {
+  const models = new Map<EntityId, ToyFigureModel>();
+  const { simulation, sync, run } = await modelSyncSetup(undefined, {}, [figuresPlugin(models)]);
+  const figure = simulation.world.spawn({
+    transform: {},
+    model: { asset: "mesh.toy-figure" },
+    toyFigureFace: { expression: "neutral" },
+    readability: { role: "character" },
+  });
+  run();
+  const slot = sync.models.slotOf(figure.id)!;
+  assertEquals(slot.state, "loading");
+
+  models.set(figure.id, figureModel(4));
+  run();
+  assertEquals(slot.state, "ready");
+  const instance = slot.instance!;
+  assertExists(instance);
+  assert(instance.skinned);
+  assert(instance.primitives.length >= 3);
+  for (const primitive of instance.primitives) {
+    const hull = sync.hulls.hullOf(primitive.hull) as unknown as SkinnedMesh | undefined;
+    assert(hull?.isSkinnedMesh === true, "every primitive has a skinned outline hull");
+  }
+  const faces: SkinnedMesh[] = [];
+  instance.root.traverse((object) => {
+    if (object.name === "toy-figure-face" && isSkinnedMesh(object)) faces.push(object);
+  });
+  assertEquals(faces.length, 1, "one Face Decal");
+  const face = faces[0];
+  assertEquals(face.skeleton, (instance.primitives[0].mesh as SkinnedMesh).skeleton);
+  assertEquals(sync.models.figures.atlasCount, 1);
+
+  const before = (face.material as unknown as { name: string }).name;
+  assertEquals(before, "toy-figure-face");
+  simulation.world.get(figure.id)!.toyFigureFace!.expression = "happy";
+  (face as unknown as { onBeforeRender: () => void }).onBeforeRender();
+  const cell = face.material.userData[FACE_CELL_KEY] as { value: number };
+  assertEquals(cell.value, 2, "happy is atlas cell 2");
+
+  models.set(figure.id, figureModel(4, 2));
+  run();
+  assert(slot.instance !== instance, "a new figure version rebuilds the instance");
+  assertEquals((face as unknown as { parent: unknown }).parent, null, "the old Face Decal is gone");
+  assertEquals(sync.models.figures.atlasCount, 1);
+
+  simulation.world.despawn(figure);
+  run();
+  assertEquals(sync.models.figures.atlasCount, 0, "the atlas is freed with its last figure");
+});
