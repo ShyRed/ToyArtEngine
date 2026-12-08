@@ -1,13 +1,13 @@
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import type { TextureBakeSpec } from "@toyart/procgen";
-import { MATERIAL_FAMILIES, type MaterialFamilyId } from "@toyart/style";
-import type { FamilyBakeRecipes } from "../../materials/family_bakes.ts";
+import { MATERIAL_FAMILIES, type MaterialFamilyId, type StyleState } from "@toyart/style";
+import { type FamilyBakeRecipes, familyBakeRecipes } from "../../materials/family_bakes.ts";
 import { familyDetailSeed } from "../../materials/family_params.ts";
 import type { ToyMaterialEntry } from "../materials/toy_materials.ts";
 import type { Texture, ThreeModule } from "../three_types.ts";
 import { BakeRunner } from "./bake_runner.ts";
 import { neutralBakeTexture } from "./bake_textures.ts";
-import { familyDefaultBake, MaterialBakes } from "./material_bakes.ts";
+import { entryBake, familyDefaultBake, MaterialBakes } from "./material_bakes.ts";
 
 class FakeTexture {
   name = "";
@@ -48,10 +48,53 @@ function entry(family: MaterialFamilyId, bake: TextureBakeSpec | null = null) {
   } as unknown as ToyMaterialEntry & { handle: { uniforms: { bakeMap: { value: Texture } } } };
 }
 
-function recipes(overrides: Partial<Record<MaterialFamilyId, string>>): FamilyBakeRecipes {
-  const all = Object.fromEntries(MATERIAL_FAMILIES.map((family) => [family, "none"]));
-  return Object.freeze({ ...all, ...overrides }) as FamilyBakeRecipes;
+/** Family bakes: "none" unless overridden; the `silent` families have both strengths at 0. */
+function recipes(
+  overrides: Partial<Record<MaterialFamilyId, string>>,
+  silent: readonly MaterialFamilyId[] = [],
+): FamilyBakeRecipes {
+  return Object.freeze(Object.fromEntries(MATERIAL_FAMILIES.map((family) => [family, {
+    recipe: overrides[family] ?? "none",
+    silent: silent.includes(family),
+  }]))) as FamilyBakeRecipes;
 }
+
+Deno.test("familyBakeRecipes: a family with both bake strengths at 0 is silent", () => {
+  const style = {
+    preset: {
+      materials: {
+        wood: { bake: { recipe: "grain", strength: 0, normalStrength: 0, tileM: 1 } },
+        clay: { bake: { recipe: "lumps", strength: 0, normalStrength: 0.3, tileM: 1 } },
+      },
+    },
+  } as unknown as StyleState;
+  const bakes = familyBakeRecipes(style);
+  assertEquals(bakes.felt, { recipe: "none", silent: true }, "a family without a bake");
+  assertEquals(bakes.wood, { recipe: "grain", silent: true });
+  assertEquals(bakes.clay, { recipe: "lumps", silent: false }, "normals still show");
+  assertEquals(familyDefaultBake(bakes, "wood"), null, "no default bake at strength 0");
+  assertEquals(entryBake(bakes, "wood", { recipe: "grain", seed: 2 }), null, "nor a part's own");
+  assertEquals(entryBake(bakes, "clay", null), { recipe: "lumps", seed: familyDetailSeed("clay") });
+});
+
+Deno.test("a silent family binds the neutral texture and bakes nothing", async () => {
+  const { runner, bakes } = setup();
+  bakes.applyStyle(recipes({ wood: "grain" }, ["wood"]));
+  const wood = entry("wood");
+  const own = entry("wood", { recipe: "grain", seed: 7 });
+  for (const e of [wood, own]) {
+    bakes.attach(e);
+    bakes.used(e, true);
+  }
+  await runner.whenIdle();
+  assertStrictEquals(wood.handle.uniforms.bakeMap.value, neutralBakeTexture(three));
+  assertStrictEquals(own.handle.uniforms.bakeMap.value, neutralBakeTexture(three));
+  assertEquals(runner.stats.resident, 0);
+  assertEquals(runner.stats.rendered, 0);
+  bakes.applyStyle(recipes({ wood: "grain" }));
+  await runner.whenIdle();
+  assertEquals(runner.stats.resident, 2, "a strength above 0 bakes both");
+});
 
 Deno.test("familyDefaultBake: the style's recipe with the family's detail seed; none is null", () => {
   const style = recipes({ wood: "grain" });

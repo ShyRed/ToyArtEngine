@@ -898,6 +898,11 @@ is the pattern scale.
   sampling scale (`bakeFrequency = 1 / tileM`), so a style tweak never re-bakes. A part's own bake
   samples at its own `tileM`. Shipped presets now carry first strengths, normal strengths, `tileM`
   and `wear` per family (Storybook equals Diorama, as its test requires).
+- Implementation note (R): a family whose preset `bake.strength` and `bake.normalStrength` are
+  both 0 is silent: nothing is baked for it (neither its default bake nor a part's own bake, whose
+  strengths come from the same style) and its materials keep the neutral 1×1 texture
+  (`materials/family_bakes.ts`, `entryBake` in `backend/bakes/material_bakes.ts`). Like the
+  recipe, silence is read from the Style Preset when `style.version` changes, not from the blend.
 
 ### 11.2 Runner (render)
 
