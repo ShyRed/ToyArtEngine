@@ -311,6 +311,27 @@ at the end of M21 (`perf:accept`).
   `shaftCard` and `toyFigure`, the Toy Figure Systems and Resource, the `anim.toy-figure` graph
   document and the `animation.faceExpression` System. Open for review: register the Toy Figure
   graph and Systems lazily, or decide on the cap.
+- Implementation note (G): both. The built-in graph `anim.toy-figure` is reserved eagerly
+  (`reserveBuiltInAnimation`: an animator bound to it waits in `loading`, without an Asset lookup
+  or an error) and registered with its mesh meta by the Toy Figure glue on the first `toyFigure`
+  request, so the graph document, `toyFigureMeshMeta` and the clip lengths are lazy. The Systems
+  `engine.toyFigures`, `engine.toyFigureMotion` and `animation.faceExpression` stay registered at
+  start as thin shells instead of being added late: the registry is frozen once the schedule is
+  resolved, and registering Systems late would change the schedule and the engine catalog per
+  session. The body of `animation.faceExpression` (`face_expression_run.ts`) loads through
+  `import()` the first Tick a face exists (`loadFaceExpressionSystem` loads it ahead; the glue
+  does on the first request); the two engine Systems' bodies are a few lines and stay. The
+  schedule is the one resolved at start (`toy_figure_glue_test.ts`), so the schedule goldens do
+  not change. Also lazy now: the Generation Cache code (behind the session cache's first lookup,
+  §11.3) and the load report's recorder (behind an automation-only `import()`, §18.1); more
+  procgen and animation figure modules are marked free of side effects. Measured: 85.2 kB
+  (sandbox) after the lazy registration, then 86.5 kB and 83.7 kB (demo) with the runtime gaps
+  of this stream (Loading Phases on the loading Screen, `game.generation.cache` and `?nocache`,
+  the session cache). 82 kB stays out of reach, so `ENTRY_GROWTH_CAP_BYTES` is **88 kB** (the
+  next whole kB above 86.5 plus 1 kB). What stays eager: the Quality rows, Style Preset v3 (Moods,
+  `expandMood`, schema, migration, error texts), the M21 Component definitions, the Toy Figure
+  System shells, hooks and `toyFigureModels` Resource, the renderer facade's M21 members and
+  defaults, the Loading Phase source and the session cache with its engine-version seam.
 
 ---
 
@@ -756,6 +777,18 @@ toys…") and `loading.warmingUp` ("Getting ready…").
   Impostor atlases are awaited through an optional `impostors.whenIdle()` on the renderer's visual
   members. The hidden Frames render at the drawing-buffer size instead of 64 × 64: pass nodes size
   their targets to the drawing buffer, and a 64 × 64 Frame would resize every target twice.
+- Implementation note (G): the `baking` phase also waits for `toyFigureModels.whenIdle()` (a
+  figure's glue still writes its cache entry and face atlas after the pool job settled). Impostor
+  atlases are no longer awaited through a `whenIdle()` hook, which no one implemented: play bakes
+  one species per Frame once its meshes are drawn, so a promise waiting for that would need the
+  very Frames the loading Screen holds back. Instead `runLevelWarmUp` calls
+  `impostors.bakePending()` first inside the recompile-guard exemption: it finds the owners' meshes
+  (render.sync made them before `generation.whenIdle()` resolved) and bakes every species with
+  drawn meshes at once (`impostor_bake_queue.ts`), so the atlas pipelines count as warm-up and the
+  hidden Frames already draw the cards. Species whose meshes appear later still bake one per
+  Frame in play. The loading Screen shows the phases (`LoadingProgress.phase` in `@toyart/ui`, the
+  text under the bar) for every Level load after `start()`, from the Level's load until the
+  warm-up is done (`createLoadingSource`); the start-up load still never shows it (M05 §12.5).
 
 ### 9.2 Pipeline count and budget
 
@@ -971,6 +1004,14 @@ export const GENERATION_CACHE_MAX_BYTES: number; // 96 MiB (TUNED)
   does not know `ENGINE_VERSION` (`@toyart/engine` depends on render, not the reverse), so bakes
   key on the recipe versions only. `?nocache=1` gives the bake runner the no-op cache
   (`createNoopGenerationCache`, now exported); `game.generation.cache = false` is not wired yet.
+- Implementation note (G): bakes and figures share one **session cache** per World
+  (`sessionGenerationCacheOf` in `@toyart/procgen`, a `SessionGenerationCache` with `enabled` and
+  `engineVersion`): `game.generation` sets its `engineVersion` to `ENGINE_VERSION` when the Game
+  is created (keys now carry the real major.minor), and `game.generation.cache` is its `enabled`
+  (off: no lookup, no store, for the rest of the session). `?nocache=1|0` is a URL option of the
+  engine (every build, like `?quality`) that starts the session with the cache off; render no
+  longer reads `location`. The underlying IndexedDB cache opens on the first lookup through
+  `import()`. Its `hits`/`misses` count only lookups that reached the cache (the load report's).
 
 ---
 
@@ -1235,6 +1276,9 @@ attaches an `animator` driven by `graph`. A Quality switch regenerates figures w
 - Implementation note (F): the engine catalog has no section for built-in Assets (one would bump
   the `engineCatalog` format), so `mesh.toy-figure` and `anim.toy-figure` are named in the
   catalog through the `toyFigureModels` Resource doc and the `toyFigure.graph` default.
+- Implementation note (G): `anim.toy-figure` is reserved by the engine Plugin and registered by
+  the glue on the first request (§2.3), so an animator on it waits in `loading` for a Tick or two
+  and Character params reach it once the glue loaded.
 
 ### 15.3 Clip set and retargeting (animation)
 
@@ -1474,6 +1518,19 @@ export interface GenerationLoadReport {
 - Implementation note (Q): stream Q did not record the report. The recorder belongs in the
   engine's Level load and generation code, which streams S and I change in this milestone, so it
   is left to S. Until then `look_load.e2e.ts` waits for a non-null report and fails with that hint.
+- Implementation note (G): `GenerationLoadRecorder` (engine `generation/load_report.ts`) records
+  the report of every Level load of a browser Game with automation on (the only Games where
+  `__toyart` exists; its wiring loads through `import()`, §2.3). Each Level load starts a load
+  (named `level.current`, else `currentId`), the Level warm-up run measures it, and the end of the
+  warm-up finishes it; a load superseded by another Level load is dropped. `meshesMs` runs from
+  content applied until `generation.whenIdle()` resolved; `figuresMs` is the wall time any figure
+  was being generated (`toyFigureModels.busyMs`); `bakesMs` is `renderer.bakes.stats.totalMs`
+  (the difference when the same Level loads again, since the runner counts per Level);
+  `impostorsMs` is the Impostor bake time of the load (`bakedMs` difference); `warmUpMs` the
+  `renderer.prewarm()` step; `totalMs` content applied to warm-up done. Cache hits and misses are
+  the session cache's lookups during the load; `cache` is `off` while `game.generation.cache` is
+  false. `firstPlayableMs` is `__toyart.state().firstPlayableMs` for the first Level (0 until that
+  Frame) and `totalMs` for later Levels. Headless Games report null.
 
 ### 18.2 `budgets.json` additions
 
