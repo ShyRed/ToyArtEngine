@@ -69,6 +69,9 @@ sees the growth in the diff.
   it is absent.
 - In automation builds (`?automation=1`), `__toyart.perf()` returns the profile report, render
   stats, Quality, frame-rate state, heap and texture MB, device losses and flash statistics.
+- `?luminanceGuard=0` (dev and automation builds only) stops the Luminance Guard's readback. On
+  WebGL2 under a software GPU that readback blocks the main thread for 100 to 700 ms, so e2e timing
+  checks that are not about flashes turn it off. Production builds ignore it.
 - The server's Room tick phases are in the admin Room detail and the Prometheus metrics.
 
 ## Probes

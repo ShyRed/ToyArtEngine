@@ -91,3 +91,10 @@ Deno.test("?style overrides the style option; unknown Style Preset ids log TAE90
     blend: { nightLook: 1 },
   });
 });
+
+Deno.test("the Luminance Guard reads back unless an automation build says ?luminanceGuard=0", () => {
+  assertEquals(resolve(production, "?luminanceGuard=0").luminanceGuard, true);
+  assertEquals(resolve(automationBuild, "").luminanceGuard, true);
+  assertEquals(resolve(automationBuild, "?luminanceGuard=0").luminanceGuard, false);
+  assertEquals(resolve(dev, "?luminanceGuard=0").luminanceGuard, false);
+});

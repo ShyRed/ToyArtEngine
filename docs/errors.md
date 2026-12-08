@@ -3489,7 +3489,7 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
 
 - Level: warn (logged with the code)
 - Factory: `engineErrors.invalidUrlOption` in `@toyart/engine`
-- Raised by: unparsable `?renderer`, `?seed`, `?log`, `?debug`, `?automation`, `?quality` (not `auto`, `low`, `medium` or `high`), `?style` (not a preset id or `id:weight,...`, or naming a Style Preset that is neither shipped nor in `stylePresets`); the value is ignored
+- Raised by: unparsable `?renderer`, `?seed`, `?log`, `?debug`, `?automation`, `?quality` (not `auto`, `low`, `medium` or `high`), `?style` (not a preset id or `id:weight,...`, or naming a Style Preset that is neither shipped nor in `stylePresets`), `?profile` (not `1`, `marks` or `0`), `?luminanceGuard` (not `1` or `0`); the value is ignored
 
 <a id="tae9005"></a>
 

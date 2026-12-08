@@ -284,6 +284,8 @@ export interface ResolvedBrowser {
   readonly automation: boolean;
   /** `?profile` (M18 §5.2): start with profiling on ("marks": with User Timing marks). */
   readonly profile: boolean | "marks";
+  /** False with `?luminanceGuard=0` (M18 §13.7, dev and automation builds): no guard readback. */
+  readonly luminanceGuard: boolean;
 }
 
 /** The build flags option resolution reads. Tests pass their own; Games use {@link viteBuildFlags}. */
@@ -337,6 +339,7 @@ export function resolveBrowserOptions(
     debug,
     automation: url.automation ?? options.automation ?? debug,
     profile: url.profile ?? false,
+    luminanceGuard: url.luminanceGuard ?? true,
   };
 }
 

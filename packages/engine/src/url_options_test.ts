@@ -1,6 +1,6 @@
 /**
  * URL options (§8.3, §8.5 of the M01 contract): strict parsing, TAE9004 for invalid values, and the
- * owner-decision gating of `?debug` and `?automation`.
+ * owner-decision gating of `?debug`, `?automation` and `?luminanceGuard` (M18 §13.7).
  *
  * @module
  */
@@ -127,5 +127,25 @@ Deno.test("invalid ?quality and ?style values log TAE9004 and are ignored", () =
     assertEquals(logs.records.filter((r) => r.code === "TAE9004").length, 8);
   } finally {
     logs.dispose();
+  }
+});
+
+Deno.test("?luminanceGuard=1|0 is parsed only where dev tools are allowed (M18 §13.7)", () => {
+  setLogLevel("engine", "debug");
+  const logs = captureLogs();
+  try {
+    assertEquals(parseUrlOptions("?luminanceGuard=0", devTools), { luminanceGuard: false });
+    assertEquals(parseUrlOptions("?luminanceGuard=1", devTools), { luminanceGuard: true });
+    assertEquals(parseUrlOptions("?luminanceGuard=off", devTools), {});
+    assertEquals(logs.records.filter((r) => r.code === "TAE9004").length, 1, "off is invalid");
+    assertEquals(
+      parseUrlOptions("?luminanceGuard=0", { allowDevTools: false }),
+      {},
+      "a production build always keeps the guard",
+    );
+    assert(logs.records.some((r) => r.level === "debug" && r.message.includes("luminanceGuard")));
+  } finally {
+    logs.dispose();
+    setLogLevel("engine", "info");
   }
 });

@@ -1,6 +1,7 @@
 /**
- * The engine's side of the renderer's internal seams (M18 §5.3, §9.2): the profiler is handed to
- * render and detached again, and a recovery that gave up shows the Reload dialog, which reloads.
+ * The engine's side of the renderer's internal seams (M18 §5.3, §9.2, §13.7): the profiler is
+ * handed to render and detached again, a recovery that gave up shows the Reload dialog, which
+ * reloads, and `?luminanceGuard=0` stops the guard's readback until detach.
  *
  * @module
  */
@@ -13,6 +14,7 @@ import { attachRenderEngineSeams, RENDER_RECOVERY_FAILED_KEYS } from "./render_e
 /** Seams that record what the engine set and keep the recovery-failed listener. */
 function fakeSeams() {
   const profilers: unknown[] = [];
+  const readbacks: boolean[] = [];
   const listeners = new Set<(error: Error) => void>();
   const seams: RendererEngineSeams = {
     setTargetFps: () => {},
@@ -22,8 +24,9 @@ function fakeSeams() {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    setLuminanceReadback: (enabled) => void readbacks.push(enabled),
   };
-  return { seams, profilers, listeners };
+  return { seams, profilers, readbacks, listeners };
 }
 
 const profiler = { enabled: false, recordGpuMs: () => {} };
@@ -35,6 +38,7 @@ Deno.test("the profiler goes to render on attach and is detached again", () => {
     profiler,
     ui: { dialog: () => Promise.resolve("reload") },
     reload: () => {},
+    luminanceGuard: true,
   });
   assertEquals(profilers, [profiler]);
   assertEquals(listeners.size, 1);
@@ -57,6 +61,7 @@ Deno.test("a recovery that gave up shows the Reload dialog and reloads the page"
       },
     },
     reload: () => void reloads++,
+    luminanceGuard: true,
   });
   for (const listener of listeners) listener(new Error("TAE2019"));
   await Promise.resolve();
@@ -73,6 +78,31 @@ Deno.test("renderers without seams attach nothing", () => {
     profiler,
     ui: { dialog: () => Promise.resolve("reload") },
     reload: () => {},
+    luminanceGuard: true,
   });
   detach();
+});
+
+Deno.test("?luminanceGuard=0 stops the guard's readback until the seams detach", () => {
+  const on = fakeSeams();
+  attachRenderEngineSeams({
+    seams: on.seams,
+    profiler,
+    ui: { dialog: () => Promise.resolve("reload") },
+    reload: () => {},
+    luminanceGuard: true,
+  });
+  assertEquals(on.readbacks, [true], "Players keep the readback");
+
+  const off = fakeSeams();
+  const detach = attachRenderEngineSeams({
+    seams: off.seams,
+    profiler,
+    ui: { dialog: () => Promise.resolve("reload") },
+    reload: () => {},
+    luminanceGuard: false,
+  });
+  assertEquals(off.readbacks, [false]);
+  detach();
+  assertEquals(off.readbacks, [false, true], "detach restores the default");
 });

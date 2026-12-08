@@ -26,6 +26,11 @@ export interface FlashSource {
   readonly mutableFlashStats: MutableFlashStats;
   /** Writes the Renderer's real-time clock (ms) into `out.nowMs` (the flash state's time base). */
   readNow(out: Pick<GuardInput, "nowMs">): void;
+  /**
+   * False while automation turned the Luminance Guard's readback off (`?luminanceGuard=0`, the
+   * `setLuminanceReadback` engine seam): no probe readback starts, so the guard measures nothing.
+   */
+  readonly luminanceReadback: boolean;
 }
 
 /** Resolves a flash colour reference to linear sRGB (Palette Slot or hex). */
@@ -71,9 +76,12 @@ export class FlashFrame {
     uniforms.guardCeiling.value = guard.ceiling;
   }
 
-  /** After the graph rendered: start the probe's readback and use any measurement that arrived. */
-  afterDraw(probe: LuminanceProbe | null): void {
-    if (probe === null) return;
+  /**
+   * After the graph rendered: start the probe's readback and use any measurement that arrived.
+   * Nothing while {@link FlashSource.luminanceReadback} is false.
+   */
+  afterDraw(probe: Pick<LuminanceProbe, "measure" | "fresh" | "sample"> | null): void {
+    if (probe === null || !this.#source.luminanceReadback) return;
     probe.measure(this.#clock);
     if (!probe.fresh) return;
     probe.fresh = false;

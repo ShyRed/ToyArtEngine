@@ -315,7 +315,7 @@ export interface Renderer {
 /**
  * The browser Renderer's internal engine seams (M18; not for Games). Implementation note (render):
  * §5.3, §7, §8.2, §9.2 and §9.4 say what the engine feeds render and asks of it without fixing a
- * member for it, so these four live here, optional like the M08 seams.
+ * member for it, so these live here, optional like the M08 seams (the §13.7 readback switch too).
  */
 export interface RendererEngineSeams {
   /**
@@ -340,4 +340,11 @@ export interface RendererEngineSeams {
    * engine shows its error Screen with a Reload button). Returns the unsubscribe function.
    */
   onRecoveryFailed(listener: (error: Error) => void): () => void;
+  /**
+   * §13.7, automation builds only (`?luminanceGuard=0`): false stops the Luminance Guard's probe
+   * readback, so the guard measures and damps nothing. On WebGL2 that readback ends in a blocking
+   * `getBufferSubData`, which under a software GPU stalls the main thread for 100–700 ms and
+   * distorts e2e timing checks. Players always run with it on. Default true.
+   */
+  setLuminanceReadback(enabled: boolean): void;
 }

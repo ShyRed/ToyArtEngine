@@ -73,6 +73,7 @@ Deno.test({
       readNow: (out) => {
         out.nowMs = clock[0];
       },
+      luminanceReadback: true,
     };
     const uniforms = createPostUniforms(recordingThree().three);
     const flash = new FlashFrame(source, uniforms, () => {});

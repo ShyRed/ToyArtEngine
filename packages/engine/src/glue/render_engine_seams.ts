@@ -2,7 +2,8 @@
  * The engine's side of the renderer's internal seams (M18 contract §5.3, §9.2; render's
  * `renderer.engineSeams`): GPU frame times go to the Simulation profiler, and when device loss
  * recovery gives up (TAE2018 or TAE2019, already logged by render) the Player sees a dialog with a
- * Reload button, since drawing stays stopped. The target fps is sent by the Frame loop itself
+ * Reload button, since drawing stays stopped. `?luminanceGuard=0` (§13.7, dev and automation
+ * builds) stops the Luminance Guard's readback. The target fps is sent by the Frame loop itself
  * (`BrowserGameHandle`), and `__toyart.loseDevice()` calls `simulateDeviceLoss` directly.
  *
  * Internal module.
@@ -22,6 +23,8 @@ export interface RenderEngineSeamsHost {
   readonly ui: Pick<UiRuntime, "dialog">;
   /** Reloads the page (the dialog's only action). */
   reload(): void;
+  /** False with `?luminanceGuard=0` (`ResolvedBrowser.luminanceGuard`): no guard readback. */
+  readonly luminanceGuard: boolean;
 }
 
 /** String Table keys of the recovery-failed dialog. */
@@ -31,11 +34,15 @@ export const RENDER_RECOVERY_FAILED_KEYS = {
   reload: "engine.errors.renderRecoveryFailed.reload",
 } as const;
 
-/** Connects the profiler and the recovery-failed dialog; returns the function that detaches both. */
+/**
+ * Connects the profiler, the recovery-failed dialog and the guard's readback switch; returns the
+ * function that detaches them.
+ */
 export function attachRenderEngineSeams(host: RenderEngineSeamsHost): () => void {
   const seams = host.seams;
   if (seams === undefined) return () => {};
   seams.setProfiler(host.profiler);
+  seams.setLuminanceReadback(host.luminanceGuard);
   const stopWatching = seams.onRecoveryFailed(() => {
     void host.ui.dialog({
       titleKey: RENDER_RECOVERY_FAILED_KEYS.title,
@@ -47,5 +54,6 @@ export function attachRenderEngineSeams(host: RenderEngineSeamsHost): () => void
   return () => {
     stopWatching();
     seams.setProfiler(null);
+    seams.setLuminanceReadback(true);
   };
 }
