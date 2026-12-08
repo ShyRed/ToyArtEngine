@@ -111,21 +111,38 @@ export async function playAndWait(page: Page, request: MusicRequest): Promise<st
   return state.score ?? "";
 }
 
+/** A change {@link waitForMidBar} makes in the same page task that saw the middle of the bar. */
+export type MidBarChange =
+  | { readonly intensity: number; readonly section?: undefined }
+  | { readonly section: string; readonly intensity?: undefined };
+
 /**
  * Waits until `score` plays at beat 1.5..2.5 of a bar (the middle of a 4/4 bar, far from both
- * boundaries) in bar `minBar` or later; returns that bar (counted from the score start).
+ * boundaries) in bar `minBar` or later; returns that bar (counted from the score start). With
+ * `change`, sets it in the same page task that saw the middle of the bar: a separate call would
+ * land a round trip and maybe a few long Frames later, on a slow runner within the 0.3 s the
+ * music is scheduled ahead (or past the bar), and the change would correctly take a bar more.
  */
-export async function waitForMidBar(page: Page, score: string, minBar: number): Promise<number> {
+export async function waitForMidBar(
+  page: Page,
+  score: string,
+  minBar: number,
+  change?: MidBarChange,
+): Promise<number> {
   const handle = await page.waitForFunction(
-    ([name, first]) => {
-      const state = (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.state();
+    ([name, first, wanted]) => {
+      const music = (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music;
+      const state = music.state();
       if (state.score !== name || state.bpm === 0) return false;
       const bar = Math.floor(state.beat / state.beatsPerBar);
       const inBar = state.beat - bar * state.beatsPerBar;
+      if (bar < first || inBar < 1.5 || inBar >= 2.5) return false;
+      if (wanted?.intensity !== undefined) music.setIntensity(wanted.intensity);
+      if (wanted?.section !== undefined) music.setSection(wanted.section);
       // An object, not the bar itself: bar 0 is falsy and would keep waitForFunction waiting.
-      return bar >= first && inBar >= 1.5 && inBar < 2.5 ? { bar } : false;
+      return { bar };
     },
-    [score, minBar] as const,
+    [score, minBar, change ?? null] as const,
     { timeout: 30_000, polling: 20 },
   ).catch(async (error) => {
     const state = await musicState(page);
@@ -155,11 +172,10 @@ export async function runIntensityScript(
 ): Promise<ScriptRun> {
   const before = await musicChanges(page);
   const stepBars: number[] = [];
-  let bar = await waitForMidBar(page, score, 0);
+  let bar = -1;
   for (const value of steps) {
-    await setIntensity(page, value);
+    bar = await waitForMidBar(page, score, bar + 1, { intensity: value });
     stepBars.push(bar);
-    bar = await waitForMidBar(page, score, bar + 1);
   }
   await waitForMidBar(page, score, bar + 2);
   return { stepBars, changes: newChanges(before, await musicChanges(page)) };

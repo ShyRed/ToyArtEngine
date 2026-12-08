@@ -33,7 +33,6 @@ import {
   playAndWait,
   recentNotes,
   runIntensityScript,
-  setSection,
   stall,
   waitForMidBar,
 } from "./music_page.ts";
@@ -67,8 +66,7 @@ async function barChanges(page: Page): Promise<void> {
     assert(on !== undefined, `${layer} turned on (changes ${JSON.stringify(run.changes)})`);
     assertEquals(on.bar, run.stepBars[step] + 1, `${layer} enters on the bar after its step`);
   });
-  const bar = await waitForMidBar(page, score, 0);
-  await setSection(page, "B");
+  const bar = await waitForMidBar(page, score, 0, { section: "B" });
   await waitForMidBar(page, score, bar + 1);
   const changes = await musicChanges(page);
   const section = changes.find((change) => change.kind === "section" && change.bar > bar);
