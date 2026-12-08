@@ -5358,6 +5358,11 @@
       "plugin": "core"
     },
     {
+      "doc": "Generated Toy Figures by Entity (M21 §15.2), drawn as the built-in mesh \"mesh.toy-figure\" (Toy Rig bones, the shared clips) and animated by the built-in graph \"anim.toy-figure\".",
+      "name": "toyFigureModels",
+      "plugin": "engine"
+    },
+    {
       "doc": "The Game's UI: Overlay Slots, Bound Values, Screens, theme, localization, Glyphs, toasts and dialogs.",
       "name": "ui",
       "plugin": "ui"
@@ -5584,6 +5589,39 @@
     },
     {
       "after": [
+        "world.levelSettings"
+      ],
+      "before": [
+        "core.hierarchy"
+      ],
+      "doc": "Teleports the physics body of an Entity that fell below the Level's kill plane to the spawn point world.levelSettings moved it to.",
+      "name": "engine.levelFellOut",
+      "order": 10,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Requests a generated Toy Figure for every toyFigure Entity whose figure is missing or was generated at another detail (Quality).",
+      "name": "engine.toyFigures",
+      "order": 11,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [],
+      "before": [
+        "animation.animator"
+      ],
+      "doc": "Feeds the Toy Figure graph params speed, grounded and verticalSpeed from characterState.",
+      "name": "engine.toyFigureMotion",
+      "order": 12,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [
         "animation.tweens"
       ],
       "before": [
@@ -5591,7 +5629,7 @@
       ],
       "doc": "Advances every animator's Animation Graph by one Tick (params, transitions, blends, events, blink, stepping) into animatorPose.",
       "name": "animation.animator",
-      "order": 10,
+      "order": 13,
       "phase": "postTick",
       "plugin": "animation"
     },
@@ -5604,7 +5642,7 @@
       ],
       "doc": "Evaluates squash, lean, jiggle, idle motion, follow-through, toy locomotion and cutout motion into feelPose.",
       "name": "animation.feel",
-      "order": 11,
+      "order": 14,
       "phase": "postTick",
       "plugin": "animation"
     },
@@ -5615,22 +5653,9 @@
       "before": [],
       "doc": "Switches Toy Figure Face Decals on face.* animation events, blinks them on a seed and flaps the mouth while talking.",
       "name": "animation.faceExpression",
-      "order": 12,
+      "order": 15,
       "phase": "postTick",
       "plugin": "animation"
-    },
-    {
-      "after": [
-        "world.levelSettings"
-      ],
-      "before": [
-        "core.hierarchy"
-      ],
-      "doc": "Teleports the physics body of an Entity that fell below the Level's kill plane to the spawn point world.levelSettings moved it to.",
-      "name": "engine.levelFellOut",
-      "order": 13,
-      "phase": "postTick",
-      "plugin": "engine"
     },
     {
       "after": [
@@ -5641,7 +5666,7 @@
       ],
       "doc": "Holds the characters this client simulates until the Level's Critical Data colliders exist, and lifts them out of the ground after a regeneration.",
       "name": "engine.criticalHold",
-      "order": 14,
+      "order": 16,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -5654,7 +5679,7 @@
       ],
       "doc": "Holds owned Entities at the border of a Chunk without colliders (a soft wall) and spawns in place until their Chunk has colliders, re-requests it, shows the loading hint, and clamps owned Entities into the Open World's bounds.",
       "name": "engine.openWorldHold",
-      "order": 15,
+      "order": 17,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -5663,7 +5688,7 @@
       "before": [],
       "doc": "Computes child transforms from their parent's transform and local offsets.",
       "name": "core.hierarchy",
-      "order": 16,
+      "order": 18,
       "phase": "postTick",
       "plugin": "core"
     },
@@ -5674,7 +5699,7 @@
       "before": [],
       "doc": "Forwards physics contactImpact events to the audio runtime for impactSound Entities and warns TAE9028 for impactSound colliders without impact events.",
       "name": "engine.audioImpacts",
-      "order": 17,
+      "order": 19,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -5685,7 +5710,7 @@
       "before": [],
       "doc": "Target Assist sticky aim: slows slot 0's look Axis while an Assist Target sits near the canvas centre.",
       "name": "engine.targetAssistAim",
-      "order": 18,
+      "order": 20,
       "phase": "postTick",
       "plugin": "engine"
     },

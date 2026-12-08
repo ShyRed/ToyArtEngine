@@ -21,7 +21,6 @@ import {
   type ToyFigureModel,
   type ToyFigureModelSource,
 } from "../../figures/toy_figure_models.ts";
-import { ColorResolver } from "../color_resolver.ts";
 import type { ModelInstance } from "../models/model_instance.ts";
 import type { ThreeModule } from "../three_types.ts";
 import { isSkinnedMesh, type ModelGeometry, type SkinnedMesh } from "../three_types_skinning.ts";
@@ -56,7 +55,6 @@ export class FigureModels {
   readonly #atlases: FaceAtlases;
   readonly #handles = new Map<EntityId, FigureHandle>();
   readonly #faces = new Map<EntityId, DrawnFace>();
-  readonly #colors = new ColorResolver();
   #source: ToyFigureModelSource | null | undefined = undefined;
 
   constructor(three: ThreeModule, world: World) {
@@ -84,7 +82,7 @@ export class FigureModels {
     if (head < 0) return;
     const t = figureThree(this.#three);
     const atlas = this.#atlases.acquire(model.faceAtlas);
-    const face = createFaceMaterial(this.#three, atlas, this.#inkOf(model.faceColor));
+    const face = createFaceMaterial(this.#three, atlas, inkOf(model.faceColor));
     const mesh = new t.SkinnedMesh(faceGeometry(this.#three, model, head), face.material);
     mesh.name = "toy-figure-face";
     mesh.castShadow = false;
@@ -158,13 +156,11 @@ export class FigureModels {
     }
     return this.#source;
   }
+}
 
-  /** The face ink colour: the Palette Slot resolved against the current style, read once per figure. */
-  #inkOf(slot: string): string {
-    const hasStyle = this.#world.registry.resources().some((resource) => resource.name === "style");
-    if (!hasStyle) return /^#[0-9A-Fa-f]{6}$/.test(slot) ? slot : FALLBACK_INK;
-    return this.#colors.resolve(this.#world.resource("style").preset, slot);
-  }
+/** The face ink: the model's hex (the glue resolved its Palette Slot), else the fallback ink. */
+function inkOf(faceColor: string): string {
+  return /^#[0-9A-Fa-f]{6}$/.test(faceColor) ? faceColor : FALLBACK_INK;
 }
 
 /** The asset handle of one Toy Figure slot (see the module doc). */

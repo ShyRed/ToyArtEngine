@@ -52,7 +52,7 @@ function figureModel(seed: number, version = 1): ToyFigureModel {
       height: cellPx * 2,
       pixels: paintFaceAtlas(spec.face, cellPx),
     },
-    faceColor: "ink",
+    faceColor: "#2B2622",
     version,
   };
 }
@@ -66,11 +66,8 @@ const FaceStandIn = defineComponent("toyFigureFace", {
   },
 });
 
-declare module "@toyart/core" {
-  interface ComponentTypes {
-    toyFigureFace: ComponentData<typeof FaceStandIn>;
-  }
-}
+/** The stand-in's data (animation declares the real Component type; render does not import it). */
+type FaceData = ComponentData<typeof FaceStandIn>;
 
 /** The engine's Resource as a test stand-in: models by Entity. */
 function figuresPlugin(models: Map<EntityId, ToyFigureModel>) {
@@ -123,9 +120,10 @@ Deno.test("a Toy Figure slot loads, draws with its Face Decal, rebuilds and foll
   const figure = simulation.world.spawn({
     transform: {},
     model: { asset: "mesh.toy-figure" },
-    toyFigureFace: { expression: "neutral" },
     readability: { role: "character" },
   });
+  const faceName = FaceStandIn.name as never;
+  simulation.world.add(figure, faceName, { expression: "neutral" } as never);
   run();
   const slot = sync.models.slotOf(figure.id)!;
   assertEquals(slot.state, "loading");
@@ -152,7 +150,9 @@ Deno.test("a Toy Figure slot loads, draws with its Face Decal, rebuilds and foll
 
   const before = (face.material as unknown as { name: string }).name;
   assertEquals(before, "toy-figure-face");
-  simulation.world.get(figure.id)!.toyFigureFace!.expression = "happy";
+  const faceData = (simulation.world.get(figure.id) as unknown as { toyFigureFace: FaceData })
+    .toyFigureFace;
+  faceData.expression = "happy";
   (face as unknown as { onBeforeRender: () => void }).onBeforeRender();
   const cell = face.material.userData[FACE_CELL_KEY] as { value: number };
   assertEquals(cell.value, 2, "happy is atlas cell 2");

@@ -998,6 +998,18 @@ parts are rigid on their bone. Triangles MUST stay ≤ `figureTriangles` for the
 (test per archetype × detail over 32 seeds); the same seed and spec MUST give the same
 `meshHash` (pinned per archetype).
 
+- Implementation note (F): the spec rules (`validateToyFigureSpec`, TAE7964;
+  `randomToyFigureSpec`; `toyFigureParams`/`toyFigureSpecOfParams`, which drop absent parts
+  because a field schema cannot hold `null`) live in `toy_figure_rules.ts` and are exported from
+  `@toyart/procgen/generators` (with `buildToyFigure`, `FIGURE_TRIANGLE_BUDGETS`, the face atlas
+  painter and the figure cache codec), so the eager bundle keeps only the types and constants.
+- Implementation note (F): procgen owns the head ellipsoid convention: `faceQuadOf` builds
+  `faceQuad`, and `faceSurfacePoint(faceQuad, u, v, out)` (eager, in `@toyart/procgen`) wraps a
+  point of the quad onto the head, so render draws the Face Decal as a curved grid instead of a
+  flat quad that would cut into the head.
+- Implementation note (F): the pinned hashes are taken with the inert Seed `computeMeshDetail`;
+  when stream S fills it in, the integrator re-pins them in `toy_figure_generator_test.ts`.
+
 ### 15.2 Component (engine)
 
 ```ts
@@ -1019,6 +1031,20 @@ attaches an `animator` driven by `graph`. A Quality switch regenerates figures w
   (absent = `randomToyFigureSpec(seed, archetype)`) and its part slots are optional strings (absent
   = no part); `toyFigureSpecOf` turns a stored spec into a `ToyFigureSpec`. The Component lives in
   `packages/engine/src/figures/toy_figure_component.ts`.
+- Implementation note (F): the engine and render meet in the Resource `toyFigureModels`
+  (`ToyFigureModelSource` in `@toyart/render`, filled by the engine): per Entity the generated
+  figure, the retargeted clips, the painted face atlas, the face ink (its Palette Slot resolved
+  to a hex by the glue) and a version. A new
+  `toyFigure` gets `model { asset: "mesh.toy-figure" }`, `animator { graph }` and
+  `toyFigureFace { blinkSeed: seed }`; render's model slots take the handle of
+  `mesh.toy-figure` from `backend/figures/figure_models.ts` instead of the Asset registry (the
+  one seam in `model_sync.ts`), so toy materials, skinned hulls and the pose sampler treat the
+  figure like a skinned glTF model, and a new figure version rebuilds it like a hot reload.
+  Headless Games generate at detail 2. `engine.toyFigureMotion` feeds `speed`, `grounded` and
+  `verticalSpeed` from `characterState`.
+- Implementation note (F): the engine catalog has no section for built-in Assets (one would bump
+  the `engineCatalog` format), so `mesh.toy-figure` and `anim.toy-figure` are named in the
+  catalog through the `toyFigureModels` Resource doc and the `toyFigure.graph` default.
 
 ### 15.3 Clip set and retargeting (animation)
 
@@ -1055,6 +1081,18 @@ export const TOY_FIGURE_GRAPH_ID = "anim.toy-figure";
   and a hips height track; `retargetClip` returns `{ durationS, loop, tracks }` with a hips
   position track. The Seed clips carry their names, durations and loop flags with a rest pose;
   stream F authors the keys.
+- Implementation note (F): `retargetClip` throws TAE5013 (`unknownToyRigBone`) for a bone the
+  Toy Rig does not have. The built-ins are registered with `registerBuiltInAnimation(world,
+  graphs, meshes)` (the `animationGraphs` library serves a built-in graph without an Asset and
+  compiles any graph whose `model` is a built-in mesh meta against it); `@toyart/animation`
+  exports `TOY_FIGURE_GRAPH`, `toyFigureMeshMeta`, `TOY_FIGURE_MESH_ID` and
+  `TOY_FIGURE_RIG_BONES` (animation cannot import procgen, so the bone list repeats
+  `TOY_RIG_BONES`; `figure_lists_test.ts` keeps them equal). Animation Graph event names may now
+  carry a namespace (`face.happy`).
+- Implementation note (F): besides the listed params, `anim.toy-figure` declares the triggers
+  `hurt`, `victory` and `interact` (an action state needs a param to start it); `carrying` is a
+  number param because it is the carry layer's weight (an override on both arms). The action
+  layer is additive and rests on `idle` at 0 s, so a `talk` row exists only while talking.
 
 ### 15.4 Face Decals
 
@@ -1082,6 +1120,16 @@ export const ToyFigureFace: ComponentType<
   events, a seeded blink every 2–5 s (`blinkSeed`) shows `blink` for 0.12 s; `talk` alternates
   `talkA`/`talkB` at 8 Hz while the `talk` clip plays. Reduced motion keeps blinks and drops talk
   flapping to a static `talkA`.
+- Implementation note (F): the atlas is painted on the CPU (`paintFaceAtlas` in
+  `@toyart/procgen/generators`, signed-distance marks into RGBA8 masks: R ink, G highlight,
+  B blush, A coverage) by the engine glue and cached under `bake`, not drawn by a TSL graph: the
+  pixels are deterministic, testable headless and cost one `DataTexture` per face style and cell
+  size (shared and counted in render). The face material is one per figure with its own cell
+  uniform over the same node graph shape.
+- Implementation note (F): the System is `animation.faceExpression`, registered by the animation
+  Plugin. Event holds (TUNED, `FACE_HOLD_S`): happy 1.2 s, hurt 0.6 s, surprised 0.8 s, blink
+  0.12 s, talk 0.25 s; `face.neutral` ends a hold. Blinks are scheduled on Ticks from
+  `blinkSeed`; the System has an allocation gate (`face_expression_alloc_test.ts`).
 
 ---
 

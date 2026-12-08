@@ -46,7 +46,7 @@ export interface ToyFigureModel {
   readonly figure: GeneratedFigure;
   readonly clips: readonly ToyFigureClip[];
   readonly faceAtlas: ToyFigureFaceAtlas;
-  /** Palette Slot of the face ink. */
+  /** The face ink, "#RRGGBB" (the glue resolves the spec's Palette Slot when it generates). */
   readonly faceColor: string;
   /** Increments when the figure is generated again (a Quality switch): render rebuilds it. */
   readonly version: number;
