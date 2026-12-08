@@ -168,6 +168,8 @@ export {
   createSessionGenerationCache,
   sessionGenerationCacheOf,
 } from "./src/cache/session_cache.ts";
+/** The in-memory Generation Cache: the fake the cache's users test against in Deno (no IndexedDB). */
+export { createMemoryGenerationCache } from "./src/cache/memory_cache.ts";
 export type {
   FigureBone,
   FigurePartSlot,

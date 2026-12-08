@@ -34,3 +34,14 @@ Deno.test("the warm-up drains the queue: every species with drawn meshes bakes o
   owners[2] = owner("fern#3", 1);
   assertEquals(nextImpostorToBake(owners, species, create)?.species.key, "fern#3");
 });
+
+Deno.test("a species waiting for its Generation Cache answer is skipped until it answers", () => {
+  const owners = [owner("oak#1", 1), owner("rock#2", 1)];
+  const species = new Map<string, ImpostorBakeState>();
+  const create = (key: string): ImpostorBakeState => ({ key, baked: false, lookup: "none" });
+  assertEquals(nextImpostorToBake(owners, species, create)?.species.key, "oak#1");
+  species.set("oak#1", { key: "oak#1", baked: false, lookup: "pending" });
+  assertEquals(nextImpostorToBake(owners, species, create)?.species.key, "rock#2");
+  species.set("oak#1", { key: "oak#1", baked: false, lookup: "missed" });
+  assertEquals(nextImpostorToBake(owners, species, create)?.species.key, "oak#1", "a miss bakes");
+});

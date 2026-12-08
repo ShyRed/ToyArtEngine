@@ -26,7 +26,7 @@ import { valueNoise3 } from "./noise.ts";
 
 /** Options of {@link computeMeshDetail}; every field has a TUNED default. */
 export interface MeshDetailOptions {
-  /** Rays per vertex (TUNED 24). */
+  /** Rays per vertex (TUNED 16; 24 measured no closer to a 256-ray reference). */
   rays?: number;
   /** Voxel grid cells on the longest axis (TUNED 32). */
   grid?: number;
@@ -40,7 +40,7 @@ export interface MeshDetailOptions {
 
 /** The TUNED defaults of {@link MeshDetailOptions}. */
 export const MESH_DETAIL_DEFAULTS = Object.freeze({
-  rays: 24,
+  rays: 16,
   grid: 32,
   reach: 0.35,
   wearThreshold: 0.25,

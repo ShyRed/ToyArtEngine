@@ -2,11 +2,12 @@
  * Binds Texture Bakes to toy materials (M21 §11.1, §11.2): the {@link ToyMaterialBakeHooks} of the
  * toy material cache. A used entry samples its part's own bake (`MeshData.bake`) or, without one,
  * its Material Family's default bake from style (`materials[family].bake.recipe`, seeded with the
- * family's detail seed; `materials/family_bakes.ts`); an unused entry, a family bake of `"none"` and a bake still in flight
- * sample the neutral 1×1 texture. Only the `bakeMap` texture binding changes, never a graph.
+ * family's detail seed; `materials/family_bakes.ts`); an unused entry, a family bake of `"none"`,
+ * a silent family (both bake strengths 0: nothing is baked, not even a part's own bake) and a bake
+ * still in flight sample the neutral 1×1 texture. Only the `bakeMap` texture binding changes, never a graph.
  *
- * The family recipe is a discrete style field: {@link MaterialBakes.applyStyle} re-binds the
- * family-default entries when a Style switch changes it.
+ * The family recipe and its silence are read from the Style Preset (discrete, like the recipe):
+ * {@link MaterialBakes.applyStyle} re-binds the used entries whose bake a Style switch changes.
  *
  * @module
  */
@@ -21,14 +22,27 @@ import type { BakeLease, BakeRunner } from "./bake_runner.ts";
 import { bakeSpecKey } from "./bake_spec_key.ts";
 import { neutralBakeTexture } from "./bake_textures.ts";
 
-/** The family's default bake, or null for `"none"` (or before the style is known). */
+/** The family's default bake, or null for `"none"`, a silent family or before the style is known. */
 export function familyDefaultBake(
   recipes: FamilyBakeRecipes | null,
   family: MaterialFamilyId,
 ): TextureBakeSpec | null {
-  const recipe = recipes?.[family];
-  if (recipe === undefined || recipe === "none") return null;
-  return { recipe, seed: familyDetailSeed(family) };
+  const bake = recipes?.[family];
+  if (bake === undefined || bake.recipe === "none" || bake.silent) return null;
+  return { recipe: bake.recipe, seed: familyDetailSeed(family) };
+}
+
+/**
+ * The bake an entry samples: its part's own bake, else its family's default; null (the neutral
+ * texture) when its family is silent (both bake strengths 0), since no bake would be visible.
+ */
+export function entryBake(
+  recipes: FamilyBakeRecipes | null,
+  family: MaterialFamilyId,
+  own: TextureBakeSpec | null,
+): TextureBakeSpec | null {
+  if (recipes?.[family]?.silent === true) return null;
+  return own ?? familyDefaultBake(recipes, family);
 }
 
 interface Binding {
@@ -49,12 +63,12 @@ export class MaterialBakes implements ToyMaterialBakeHooks {
     this.#neutral = neutralBakeTexture(three);
   }
 
-  /** The style's family recipes; re-binds family-default entries whose recipe changed. */
+  /** The style's family bakes; re-binds used entries whose bake changed (recipe or silence). */
   applyStyle(recipes: FamilyBakeRecipes): void {
     if (recipes === this.#recipes) return;
     this.#recipes = recipes;
     for (const [entry, binding] of this.#bindings) {
-      if (entry.bake === null && entry.references > 0) this.#bind(entry, binding);
+      if (entry.references > 0) this.#bind(entry, binding);
     }
   }
 
@@ -85,7 +99,7 @@ export class MaterialBakes implements ToyMaterialBakeHooks {
   }
 
   #bind(entry: ToyMaterialEntry, binding: Binding): void {
-    const spec = entry.bake ?? familyDefaultBake(this.#recipes, entry.parts.family);
+    const spec = entryBake(this.#recipes, entry.parts.family, entry.bake);
     const key = spec === null ? "" : bakeSpecKey(spec);
     if (key === binding.key && (binding.lease !== null || key === "")) return;
     this.#unbind(entry, binding);

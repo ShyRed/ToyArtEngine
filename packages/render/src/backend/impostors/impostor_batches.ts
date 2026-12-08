@@ -19,8 +19,8 @@ export const IMPOSTOR_BATCH_CELL_M = 64;
 
 /** One species' baked look, shared by its batches. */
 export interface ImpostorSpeciesLook {
-  /** The atlas render target. */
-  readonly atlas: Any;
+  /** The atlas texture: a baked render target's texture, or one uploaded from the cache. */
+  readonly texture: Any;
   /** Card half edge, m. */
   readonly radius: number;
 }
@@ -72,11 +72,11 @@ export class ImpostorBatches {
     if (known !== undefined) {
       known.look = look;
       known.radius.value = look.radius;
-      known.atlasNode.value = look.atlas.texture;
+      known.atlasNode.value = look.texture;
       return;
     }
     const T = this.#three.TSL;
-    const atlasNode = T.texture(look.atlas.texture);
+    const atlasNode = T.texture(look.texture);
     const species: SpeciesBatches = {
       look,
       byCell: new Map(),

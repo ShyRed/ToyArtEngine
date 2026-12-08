@@ -789,6 +789,10 @@ toys…") and `loading.warmingUp` ("Getting ready…").
   Frame in play. The loading Screen shows the phases (`LoadingProgress.phase` in `@toyart/ui`, the
   text under the bar) for every Level load after `start()`, from the Level's load until the
   warm-up is done (`createLoadingSource`); the start-up load still never shows it (M05 §12.5).
+- Implementation note (integration): with Impostor atlases in the Generation Cache (note R in
+  §13), the bakes step also awaits `impostors.loadCached()`, which asks the cache for every drawn
+  species at once (no Frames needed), so `bakePending()` bakes on the GPU only the misses and
+  stores them.
 
 ### 9.2 Pipeline count and budget
 
@@ -824,7 +828,7 @@ export interface MeshData {
   readonly bake: TextureBakeSpec | null;
 }
 export interface MeshDetailOptions {
-  /** Rays per vertex (TUNED 24), voxel grid cells on the longest axis (TUNED 32), max ray length as a fraction of the bounds diagonal (TUNED 0.35). */
+  /** Rays per vertex (TUNED 16), voxel grid cells on the longest axis (TUNED 32), max ray length as a fraction of the bounds diagonal (TUNED 0.35). */
   rays?: number;
   grid?: number;
   reach?: number;
@@ -870,10 +874,25 @@ export function computeMeshDetail(mesh: GeneratedMesh, options?: MeshDetailOptio
   is `tanh(0.1 · mean dot(Δn, Δp)/|Δp|²)` over welded (1 mm) neighbours. The bench
   (`mesh_detail_bench.ts`, 6 000 vertices) measures about 6.5 ms on the development machine, above
   the 4 ms budget; the next steps are fewer rays on flat faces or a coarser grid for large meshes.
+- Implementation note (R): the default `rays` is now 16 (TUNED): against a 256-ray reference on
+  the bench mesh its mean AO error is 0.0209 versus 0.0211 for 24 rays (the open probe of 8 rays
+  dominates the error), so the extra rays bought nothing (`mesh_detail_test.ts` keeps it so).
+  This changes every generated mesh's `detail`; the pinned hashes of the Nature Recipes and of
+  `toyFigure@1` are re-pinned (no Generator version bump: M21 is unreleased and these versions
+  were introduced in it). The voxel chamfer pass is unrolled and the curvature weld uses a typed
+  spatial hash instead of a `Map`, both output-identical (`mesh_voxels_test.ts` compares them
+  with the old forms). Measured on the development machine (busy, minimum of 40 runs): about
+  6.4 ms before, 4.9 ms after; still above 4 ms. A coarser grid (24) or a larger minimum step
+  would reach it, but raised the mean AO error to 0.077 and 0.023, so they were not taken.
 - Implementation note (S): the material reads `toyDetail` only in the `generated` kind (the meshes
   with computed detail); primitives carry no `toyDetail` attribute, and a missing attribute would
   read as a closed cavity. Instanced generated draws keep omitting it (no mesh detail on instanced
   decor). The cavity darkening is not tinted (`aoTint` is not applied), only floored.
+- Implementation note (R): one edge highlight per pixel. The `generated` kind takes its painted
+  edge highlight from the `toyDetail` curvature only and leaves the M03 screen-space one out
+  (`edgeHighlightSource` in `backend/materials/detail_term.ts`), so a generated edge gets
+  `shading.edgeHighlight` (+0.04 L in the art style) once rather than up to twice; every other kind,
+  `generatedInstanced` included (no `toyDetail`), keeps the screen-space highlight.
 
 ---
 
@@ -926,6 +945,11 @@ is the pattern scale.
   sampling scale (`bakeFrequency = 1 / tileM`), so a style tweak never re-bakes. A part's own bake
   samples at its own `tileM`. Shipped presets now carry first strengths, normal strengths, `tileM`
   and `wear` per family (Storybook equals Diorama, as its test requires).
+- Implementation note (R): a family whose preset `bake.strength` and `bake.normalStrength` are
+  both 0 is silent: nothing is baked for it (neither its default bake nor a part's own bake, whose
+  strengths come from the same style) and its materials keep the neutral 1×1 texture
+  (`materials/family_bakes.ts`, `entryBake` in `backend/bakes/material_bakes.ts`). Like the
+  recipe, silence is read from the Style Preset when `style.version` changes, not from the blend.
 
 ### 11.2 Runner (render)
 
@@ -1012,6 +1036,9 @@ export const GENERATION_CACHE_MAX_BYTES: number; // 96 MiB (TUNED)
   engine (every build, like `?quality`) that starts the session with the cache off; render no
   longer reads `location`. The underlying IndexedDB cache opens on the first lookup through
   `import()`. Its `hits`/`misses` count only lookups that reached the cache (the load report's).
+- Implementation note (integration): Impostor atlases (note R in §13) use the same session
+  cache, so `game.generation.cache = false` and `?nocache=1` bypass bakes, figures and Impostors
+  alike; stream R's page-level cache source was dropped in the merge.
 
 ---
 
@@ -1138,6 +1165,25 @@ unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` liv
   `impostorDraw`, the Bayer 4 × 4 dither) and `impostor_rebake.ts` (`impostorsNeedRebake`). The
   card shader flips each cell's rows on the WebGPU backend only (its render targets are top row
   first); the WebGL2 path is not covered by a GPU test yet.
+- Implementation note (R): supersedes two points of note (N). **Mesh side of the dither:** both
+  generated kinds (`generated`, `generatedInstanced`) always carry a `maskNode`
+  (`backend/materials/impostor_fade_term.ts`) that keeps a pixel when `dither ≥ fade`
+  (`impostorMeshCovers`, the card's Bayer 4 × 4 computed arithmetically). The fade is a
+  per-object uniform (`uniform(0).onObjectUpdate`) read from the drawn mesh's
+  `userData.toyartImpostorFade`, which the Impostor renderer writes for every owner mesh each
+  Frame (0 outside the band). One graph per kind, so a fade is a per-draw uniform value and never a
+  pipeline (I2); the cost is a discard in every generated fragment shader. Outline hulls are not
+  dithered (they keep drawing until the card covers fully). **Atlases are cached** in the `impostor`
+  namespace: the key is the canonical JSON of the species, its Recipe document, view size, backend,
+  normalised key light direction, colour, intensity, the Style Vector and the Palette Slot colours
+  (`impostor_cache.ts`, `impostor_readback.ts`); a species asks the cache first and bakes on the
+  GPU after a miss, then reads the atlas back and stores it with the card offset and radius. A hit
+  uploads a `DataTexture` of the read-back rows, which samples like the render target (pixel-equal
+  on WebGPU in `impostor_gpu_test.ts`). Bakes and Impostors share the World's session cache
+  (`sessionGenerationCacheOf`, so `game.generation.cache = false` and `?nocache=1` bypass both;
+  integration). The Level warm-up asks the cache for every drawn species first
+  (`impostors.loadCached()`, awaited with the bakes) and bakes only the misses on the GPU. `@toyart/procgen` exports
+  `createMemoryGenerationCache` (the in-memory fake) for the render tests.
 
 ---
 

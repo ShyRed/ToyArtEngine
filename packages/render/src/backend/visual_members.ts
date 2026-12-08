@@ -73,6 +73,11 @@ export type BackendGrass = RenderGrass & VisualMemberHooks;
 /** `renderer.impostors` with its backend hooks. */
 export type BackendImpostors = RenderImpostors & VisualMemberHooks & {
   /**
+   * The Level warm-up (§9.1 step 1): asks the Generation Cache for every species whose meshes are
+   * drawn now; resolves when all answered (misses are left to {@link bakePending}).
+   */
+  loadCached(): Promise<void>;
+  /**
    * The Level warm-up (§9.1 step 2): bakes every species whose meshes are drawn now; returns how
    * many were baked.
    */
@@ -119,12 +124,14 @@ export function visualMembersBeforeDraw(members: VisualMembers): void {
 }
 
 /**
- * Since M21 (§9.1 step 2): resolves when the Texture Bakes are resident. The Level warm-up awaits
- * it before compiling, then bakes the Impostor atlases ({@link BackendImpostors.bakePending})
- * inside its recompile-guard exemption.
+ * Since M21 (§9.1 step 2): resolves when the Texture Bakes are resident and the Impostor species
+ * have their Generation Cache answers ({@link BackendImpostors.loadCached}). The Level warm-up
+ * awaits it before compiling, then bakes the remaining Impostor atlases
+ * ({@link BackendImpostors.bakePending}) inside its recompile-guard exemption.
  */
 export async function visualMembersIdle(members: VisualMembers): Promise<void> {
   await members.bakes.whenIdle();
+  await members.impostors.loadCached();
 }
 
 /** Disposes every member. */
