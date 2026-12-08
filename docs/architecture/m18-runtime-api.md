@@ -1958,6 +1958,13 @@ New e2e shards in `ci.yml`: `firefox`, `webkit` (each installs its browser), `we
   round trip and several long Frames later, inside the 0.3 s the music is scheduled ahead, so the
   change correctly took one bar more than the step bar the test recorded. `waitForMidBar` now
   makes the change in the same page task that saw the middle of the bar.
+- Implementation note (fix): §17, M09 §15.1 `rooms.e2e.ts`. On CI, B's copy of A stepped back
+  0.18 m (2 of 4 runs) while A's page had Frames of up to 251 ms: A's path nearly stood still for
+  8 Ticks. Past A's newest state the copy extrapolates by velocity for up to 250 ms (M09), so
+  after an Owner stall it is corrected back onto A's real path; that is the contract's rule, not a
+  jitter bug. `jitterProblems` now also takes A's own samples: a step back within 1 s after a
+  Frame gap of A longer than the interpolation delay, and no larger than A's largest per-Tick step
+  over the extrapolation limit, is logged as explained. Every other step back still fails.
 - Implementation note (fix): §17. The timing-sensitive specs (`mobile`, `music`, `rooms` and the
   platformer case of `crossbrowser`) record a main-thread log (`apps/sandbox/e2e/main_thread_log.ts`:
   long animation frames with their scripts, Dynamic Resolution scale changes and the frame rate

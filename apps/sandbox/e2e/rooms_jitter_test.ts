@@ -60,3 +60,34 @@ Deno.test("the stop after `until` is not judged; a copy that never moves is", ()
   const still = steadyWalk(40, 0);
   assertEquals(jitterProblems(still, 40 * 50).problems, ["the copy never moved"]);
 });
+
+Deno.test("a step back right after an Owner stall, within the extrapolation, is explained", () => {
+  // The Owner's page stalls for 250 ms after Tick 19 (dropping 4 Ticks; its Frame after the stall
+  // is at 1250 ms); the copy, extrapolated past the Owner's newest state meanwhile, is corrected
+  // 0.2 m back once the late states arrive, at Tick 28 (1400 ms).
+  const owner = steadyWalk(40).map((sample) =>
+    sample.tick >= 20 ? { ...sample, at: sample.at + 250, dropped: 4, x: sample.x - 1 } : sample
+  );
+  const samples = steadyWalk(40);
+  samples[28] = { ...samples[28], x: samples[27].x - 0.2 };
+  const { problems, explained } = jitterProblems(samples, 40 * 50, owner);
+  assertEquals(problems, []);
+  assertEquals(explained.length, 1);
+  assert(explained[0].startsWith("x went back 0.2000 m at tick 28"), explained[0]);
+});
+
+Deno.test("a step back without an Owner stall, or beyond the extrapolation, stays a problem", () => {
+  const samples = steadyWalk(40);
+  samples[24] = { ...samples[24], x: samples[23].x - 0.2 };
+  const smoothOwner = steadyWalk(40);
+  const smooth = jitterProblems(samples, 40 * 50, smoothOwner);
+  assert(smooth.problems.some((problem) => problem.startsWith("x went back")), "no stall");
+  assertEquals(smooth.explained, []);
+  // 0.25 m per Tick over 5 Ticks of extrapolation: at most 1.25 m back.
+  const stalled = smoothOwner.map((sample) =>
+    sample.tick >= 20 ? { ...sample, at: sample.at + 250 } : sample
+  );
+  samples[28] = { ...samples[28], x: samples[27].x - 1.5 };
+  const far = jitterProblems(samples, 40 * 50, stalled);
+  assert(far.problems.some((problem) => problem.startsWith("x went back 1.5000")), "too far");
+});
