@@ -21,6 +21,7 @@ import { assetsErrors } from "@toyart/assets";
 import { worldErrors } from "../world_errors.ts";
 import { expandDocumentData, isRecord, setOwn } from "../entities/document_data.ts";
 import { writesComponent } from "../entities/serialize_entities.ts";
+import { isImplicitComponent } from "./implicit_components.ts";
 
 /** Component name -> document-form data. */
 export type ComponentMap = Record<string, Record<string, unknown>>;
@@ -37,16 +38,25 @@ export class LiveEncoder {
     };
   }
 
-  /** The authored Components of `entity`, compact or full. */
+  /**
+   * The authored Components of `entity`, compact or full. An implicit Component that still holds
+   * its defaults (`registerImplicitComponent`) is left out.
+   */
   components(entity: Entity, compact: boolean): ComponentMap {
     const out: ComponentMap = {};
     for (const component of this.world.registry.components()) {
       if (!writesComponent("authored", component)) continue;
       const data = (entity as unknown as Record<string, unknown>)[component.name];
       if (data === undefined) continue;
+      if (this.#isImplicitDefault(entity, component, data)) continue;
       setOwn(out, component.name, this.encode(component, data, compact));
     }
     return out;
+  }
+
+  #isImplicitDefault(entity: Entity, component: RegisteredComponent, data: unknown): boolean {
+    if (!isImplicitComponent(this.world, entity, component.name)) return false;
+    return Object.keys(this.encode(component, data, true)).length === 0;
   }
 
   encode(component: RegisteredComponent, data: unknown, compact: boolean): Record<string, unknown> {

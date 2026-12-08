@@ -58,7 +58,7 @@ import { engineCatalogFormat } from "./catalog/engine_catalog_format.ts";
 import { tableFormat } from "./net/table_format.ts";
 import { createLevelPortalsSystem } from "./glue/level_portals.ts";
 import { installAnimatorLint } from "./glue/animator_lint.ts";
-import { installDefaultGrassBenders } from "./glue/default_grass_benders.ts";
+import { installDefaultGrassBenders } from "./grass/default_grass_benders.ts";
 import { installLevelWiring } from "./level_wiring.ts";
 import { createLevelPrewarm, type LevelPrewarm } from "./level_prewarm.ts";
 import { PlayerInput } from "./player_input.ts";

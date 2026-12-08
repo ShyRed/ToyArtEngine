@@ -279,6 +279,10 @@ Components follow the M18 note: PascalCase constants over camelCase registered n
 - Implementation note (N): `@toyart/render` also exports the density grid helpers the editor
   shares (§12.4): `decodeGrassDensity`, `encodeGrassDensity`, `paintDensity`, `densityCoverage`,
   `grassGridSize` and the types `GrassDensityDecode`, `GrassDensityGrid`, `GrassDensitySource`.
+- Implementation note (integration): the density helpers live in `@toyart/procgen`
+  (`src/grass/grass_density.ts`), which exports them; `@toyart/render` re-exports them. The F1
+  editor never loads a render module (E7, `editor_layering_test.ts`), so it imports them from
+  procgen.
 
 ### 2.3 Bundle
 
@@ -985,6 +989,14 @@ export const GrassBender: ComponentType<
 The engine adds `grassBender` with default values to every Character with a Character Controller
 unless the Entity already has one.
 
+- Implementation note (integration): the default bender is an implicit Component:
+  `registerImplicitComponent(world, "grassBender", appliesTo)` in `@toyart/world` makes Level and
+  Prefab saves leave it out while all its fields hold their defaults, so load -> save keeps
+  authored Levels unchanged; a changed bender is saved. A Prefab that authors a default bender on
+  a Character is saved without it (its instance gets the same bender from the hook). The hook
+  lives in `packages/engine/src/grass/`, outside the engine glue that never names a visual
+  Component (U5).
+
 ### 12.2 Rendering
 
 - `GRASS_TILE_M = 8`. `planGrassTiles(fields, view, quality, out)` (pure, preallocated) lists the
@@ -1093,7 +1105,8 @@ M11 part and slot limits.
 - Implementation note (N): the Generator registry holds one version per name, so `plant@1` and
   `kitPiece@1` cannot stay registered next to their successors. `plant@2` and `kitPiece@2` are
   supersets instead: the `plant@1` forms (with the new params `scallops: 0`, `clusterCount: 1`,
-  the defaults) and the `kitPiece@1` kinds produce the `kitPiece@1`/`plant@1` output unchanged,
+  the defaults) and the `kitPiece@1` kinds produce the `kitPiece@1`/`plant@1` shapes (with the
+  Mesh Detail of §10, which stream S's version 2 adds to every mesh Generator),
   and every Recipe pinning version 1 moved to version 2 (shipped presets, the sandbox's
   `tree.tall-pine`, test fixtures). The ledges join `KIT_PIECE_KINDS` (area tiling; a set side
   bit is a neighbour, so that edge gets no face and no lip) and the server's
