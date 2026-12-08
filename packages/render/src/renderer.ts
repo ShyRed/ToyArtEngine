@@ -209,8 +209,9 @@ export interface Renderer {
   frameTimes(): number[];
   /**
    * Projected screen rectangle of an Entity's render object (mesh or Paper Cutout world bounds, 8
-   * corners through the Used Camera at width/height aspect, clamped to the image), or null when it
-   * has none or is behind the camera. Uses the same camera state as a deterministic capture.
+   * corners through the Used Camera at width/height aspect, clamped to the image; a model group
+   * such as a Toy Figure spans the union of its meshes), or null when it has none or is behind
+   * the camera. Uses the same camera state as a deterministic capture.
    */
   screenRect(entity: Entity, width: number, height: number): ScreenRect | null;
   /**
