@@ -36,6 +36,7 @@
     "load": {
       "coreGzipBytes": 1572864,
       "firstPlayableMs": 5000,
+      "softwareGpuAllowanceMs": 1500,
       "throttleMbit": 20
     },
     "memory": {
