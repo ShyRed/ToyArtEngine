@@ -145,6 +145,18 @@ Deno.test("?frozen=<seconds> is parsed only where dev tools are allowed (M21 §1
   }
 });
 
+Deno.test("?nocache=1|0 is parsed in every build (M21 §11.3)", () => {
+  const logs = captureLogs();
+  try {
+    assertEquals(parseUrlOptions("?nocache=1", { allowDevTools: false }), { nocache: true });
+    assertEquals(parseUrlOptions("?nocache=0", devTools), { nocache: false });
+    assertEquals(parseUrlOptions("?nocache=yes", devTools), {});
+    assertEquals(logs.records.filter((r) => r.code === "TAE9004").length, 1);
+  } finally {
+    logs.dispose();
+  }
+});
+
 Deno.test("?luminanceGuard=1|0 is parsed only where dev tools are allowed (M18 §13.7)", () => {
   setLogLevel("engine", "debug");
   const logs = captureLogs();

@@ -288,6 +288,8 @@ export interface ResolvedBrowser {
   readonly luminanceGuard: boolean;
   /** `?frozen=<s>` (M21 §16, dev and automation builds): render time frozen from the start, or null. */
   readonly frozen: number | null;
+  /** False with `?nocache=1` (M21 §11.3): the Generation Cache is off for the session. */
+  readonly generationCache?: boolean;
 }
 
 /** The build flags option resolution reads. Tests pass their own; Games use {@link viteBuildFlags}. */
@@ -343,6 +345,7 @@ export function resolveBrowserOptions(
     profile: url.profile ?? false,
     luminanceGuard: url.luminanceGuard ?? true,
     frozen: url.frozen ?? null,
+    generationCache: url.nocache !== true,
   };
 }
 

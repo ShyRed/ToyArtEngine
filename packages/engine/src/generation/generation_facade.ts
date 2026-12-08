@@ -6,6 +6,10 @@
  * awaiting `whenIdle()` never starts a worker (invariant 7); `run()` does, because it runs a job.
  * `run()`'s body loads with the generation code (`generation_run.ts`); a started Game has it.
  *
+ * Since M21 (§11.3): `cache` switches the World's session Generation Cache (Texture Bakes and Toy
+ * Figures) on or off, and the facade gives that cache `ENGINE_VERSION`, whose major.minor goes
+ * into every key.
+ *
  * @module
  */
 
@@ -16,7 +20,9 @@ import {
   type RecipeLibrary,
   type RecipeOutput,
   recipesOf,
+  sessionGenerationCacheOf,
 } from "@toyart/procgen";
+import { ENGINE_VERSION } from "../engine_version.g.ts";
 import { generatedContentOf, generatedContentStats } from "./generated_content_seam.ts";
 import { loadGeneration } from "./generation_wiring.ts";
 
@@ -64,6 +70,13 @@ export interface GenerationFacade {
   whenIdle(): Promise<void>;
   /** Pool size, pending jobs, applied results, batches and instances. */
   stats(): GenerationStats;
+  /**
+   * Since M21 (§11.3): the Generation Cache (IndexedDB `toyart-generation`) serves Texture Bakes
+   * and Toy Figures when true (default). `false` bypasses it for the rest of the session (cold
+   * measurements, tests): nothing is looked up or stored. `?nocache=1` starts a browser Game with
+   * it off.
+   */
+  cache: boolean;
 }
 
 /** Rounds `whenIdle()` waits at most: a result applied in one round may queue another job. */
@@ -74,8 +87,16 @@ export function createGenerationFacade(world: World): GenerationFacade {
   const recipes = recipesOf(world);
   const handle = generationPoolOf(world);
   const poolPending = () => (handle.started ? handle.get().pending : 0);
+  const cache = sessionGenerationCacheOf(world);
+  cache.engineVersion = ENGINE_VERSION;
 
   return {
+    get cache(): boolean {
+      return cache.enabled;
+    },
+    set cache(on: boolean) {
+      cache.enabled = on;
+    },
     recipes,
     async run(recipe, options = {}) {
       const code = await loadGeneration(world);
