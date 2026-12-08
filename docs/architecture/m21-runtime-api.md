@@ -841,6 +841,11 @@ export function computeMeshDetail(mesh: GeneratedMesh, options?: MeshDetailOptio
   with computed detail); primitives carry no `toyDetail` attribute, and a missing attribute would
   read as a closed cavity. Instanced generated draws keep omitting it (no mesh detail on instanced
   decor). The cavity darkening is not tinted (`aoTint` is not applied), only floored.
+- Implementation note (R): one edge highlight per pixel. The `generated` kind takes its painted
+  edge highlight from the `toyDetail` curvature only and leaves the M03 screen-space one out
+  (`edgeHighlightSource` in `backend/materials/detail_term.ts`), so a generated edge gets
+  `shading.edgeHighlight` (+0.04 L in the art style) once rather than up to twice; every other kind,
+  `generatedInstanced` included (no `toyDetail`), keeps the screen-space highlight.
 
 ---
 

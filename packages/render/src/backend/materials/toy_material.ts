@@ -24,7 +24,7 @@ import type { ParticleVertexStage } from "../seams.ts";
 import type { Texture, Tsl, TslNode } from "../three_types.ts";
 import { bakeTerm } from "./bake_term.ts";
 import { buildDetailNodes, type DetailContext } from "./detail/detail_node.ts";
-import { detailTerm } from "./detail_term.ts";
+import { detailTerm, edgeHighlightSource } from "./detail_term.ts";
 import { environmentTerm } from "./environment_term.ts";
 import { oklabNodes } from "./oklab_nodes.ts";
 import { periodicPosition } from "./periodic.ts";
@@ -228,10 +228,11 @@ export function buildToyGraph(
   const gradient = generated
     ? tint?.x ?? tsl.float(0)
     : mix(shared.gradientBottom, shared.gradientTop, height01);
-  let lightness = gradient
-    .add(edgeHighlight(tsl, shared))
-    .add(detail.albedoL)
-    .add(patternLightness(tsl, key));
+  // One edge highlight per pixel: generated meshes take theirs from the mesh detail term.
+  let lightness = gradient.add(detail.albedoL).add(patternLightness(tsl, key));
+  if (edgeHighlightSource(key.kind) === "screenSpace") {
+    lightness = lightness.add(edgeHighlight(tsl, shared));
+  }
   if (bake.albedoL !== null) lightness = lightness.add(bake.albedoL);
   if (meshDetail.lightness !== null) lightness = lightness.add(meshDetail.lightness);
   color = vec3(color.x.add(lightness), color.y, color.z);
