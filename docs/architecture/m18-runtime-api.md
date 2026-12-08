@@ -114,14 +114,14 @@ How to read the signatures (same rules as M06–M17):
   `TOYART_E2E_ALLOW_NO_WEBGL=<browser>` (the recorded decision that goes with the open issue on the
   milestone page): then it asserts TAE2001, logs the open issue and reports its five cases as
   ignored steps, so a green shard never hides a browser without WebGL2.
-- Implementation note (fix): §0.1. Firefox on the CI runner neither became ready nor showed
-  TAE2001: under `auto`, three's `WebGPURenderer.init()` falls back to WebGL2 only when the WebGPU
-  start throws, and a WebGPU start that never settles (an adapter that is offered but never
-  answers) hangs the Game before its first Frame. `createRenderer` now gives the WebGPU start
-  `WEBGPU_INIT_TIMEOUT_MS` (8000, TUNED): under `auto` it then disposes the stalled renderer and
-  starts a WebGL2 one, logging a warning; with `renderer: "webgpu"` it fails with TAE2001. The
-  test's wait reports "neither ready nor TAE2001" with the page's console instead of a bare
-  timeout.
+- Implementation note (fix): §0.1. Firefox on the CI runner has no GPU and blocklists WebGL2 on
+  its software GL ("AllowWebgl2:false restricts context creation on this system"), so the sandbox
+  failed with TAE2001. The sandbox logs a failed start and draws no error text, so the test's wait
+  for "TAE2001" on the page never matched and it timed out instead of reporting the missing WebGL2.
+  The e2e Firefox now launches with `webgl.force-enabled` (`FIREFOX_E2E_PREFS`, the counterpart of
+  Chromium's SwiftShader flags), and the test reads TAE2001 from the console. If the runner still
+  has no WebGL2, the shard fails naming it, and the §0.1 decision (`TOYART_E2E_ALLOW_NO_WEBGL`)
+  is the owner's.
 - Implementation note (fix): §0.1, §7. The suspected cause of the CI-only timing failures, the
   frame rate rule's 30 fps for a visible page without focus, was ruled out: Playwright's Chromium
   emulates focus, so `document.hasFocus()` is true on every e2e page and the target stays at the
@@ -1856,7 +1856,11 @@ failures exit 2 with TAE9721.
   over the 90 s between the two measurements it fails a leak of about 0.2 MB/s, which a real
   per-Tick or per-message leak at 64 Players exceeds. The absolute budgets (tick, downstream, the
   PERF-02 browser heap maximum over every sample) are always enforced. A live heap that could not
-  be measured fails the check.
+  be measured fails the check. The browser's reference also waits, from 25 % up to half the run,
+  for its Open World to settle (`__toyart.openWorld.whenSettled`): a slow runner was still
+  building its Streaming Rings at 25 % (CI: 255.3 MB live, then 329.4 MB at the end; locally
+  336.0 → 337.0 MB, settled at 25 %), so the Chunks it keeps counted as growth. The end of a run
+  that never settled is logged.
 - Implementation note (s): §16.3. A desync round compares A's latest Snapshot position of B with
   the positions B sent in the window [T − 3 s, T + 0.5 s] of estimated server time T. A pair in
   which A has not seen B yet (B outside A's interest) is recorded with a null distance and
@@ -1940,6 +1944,12 @@ New e2e shards in `ci.yml`: `firefox`, `webkit` (each installs its browser), `we
   (`TOYART_E2E_FRAME_BUDGET_SHARD=i/3`, `frameBudgetCases`), and `perf-e2e` keeps `load_budget`,
   `device_loss`, `flash_limiter` and `accessibility`. `e2e_shards_test.ts` checks that every case
   runs in exactly one shard.
+- Implementation note (fix): §17 `mobile.e2e.ts`. The tap target must be a point where the canvas
+  is the element hit: the touch zones listen on the canvas, and on CI both pointer events of the
+  tap went to an unclassed `span` on the Overlay (by its markup the text of the yard's
+  world-anchored goal prompt, shown once the stick drag brings the Player Character near the flag)
+  over the picked Entity, so no `touchTapped` followed. Taking the touch is correct for an
+  Overlay element; the test picked a covered point.
 - Implementation note (fix): §17. The timing-sensitive specs (`mobile`, `music`, `rooms` and the
   platformer case of `crossbrowser`) record a main-thread log (`apps/sandbox/e2e/main_thread_log.ts`:
   long animation frames with their scripts, Dynamic Resolution scale changes and the frame rate
