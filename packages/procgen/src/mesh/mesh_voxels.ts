@@ -94,38 +94,62 @@ function rasterizePart(part: MeshData, grid: VoxelGrid): void {
   }
 }
 
+/** The chamfer weights as float32 (the distance field's precision). */
+const W1 = 1;
+const W2 = Math.fround(SQRT2);
+const W3 = Math.fround(SQRT3);
+
+/**
+ * The smallest of `d[index]` and its 13 already-visited neighbours plus their weights: the
+ * previous slice (`s`) in full and the previous row (`r`) and column (`c`) of this slice. Signs
+ * of `s`, `r`, `c` pick the pass (negative = forward). Unrolled: a neighbour table cost twice as
+ * much (M21 §10 budget).
+ */
+function relaxed(d: Float32Array, index: number, s: number, r: number, c: number): number {
+  let best = d[index];
+  const p = index + s;
+  let k = d[p] + W1;
+  if (k < best) best = k;
+  k = d[p - c] + W2;
+  if (k < best) best = k;
+  k = d[p + c] + W2;
+  if (k < best) best = k;
+  k = d[p - r] + W2;
+  if (k < best) best = k;
+  k = d[p + r] + W2;
+  if (k < best) best = k;
+  k = d[p - r - c] + W3;
+  if (k < best) best = k;
+  k = d[p - r + c] + W3;
+  if (k < best) best = k;
+  k = d[p + r - c] + W3;
+  if (k < best) best = k;
+  k = d[p + r + c] + W3;
+  if (k < best) best = k;
+  const q = index + r;
+  k = d[q] + W1;
+  if (k < best) best = k;
+  k = d[q - c] + W2;
+  if (k < best) best = k;
+  k = d[q + c] + W2;
+  if (k < best) best = k;
+  k = d[index + c] + W1;
+  if (k < best) best = k;
+  return best;
+}
+
 /**
  * Two-pass 3×3×3 chamfer distance (weights 1, √2, √3) in place; occupied cells hold 0. The
  * outermost layer of cells (never occupied: the grid is padded) is set to 1 instead, so a ray
  * there takes small steps and leaves the grid.
  */
 function chamferDistance(d: Float32Array, nx: number, ny: number, nz: number): void {
-  const forward: number[] = [];
-  const weights: number[] = [];
-  for (let dz = -1; dz <= 0; dz++) {
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (dz === 0 && (dy > 0 || (dy === 0 && dx >= 0))) continue;
-        forward.push((dz * ny + dy) * nx + dx);
-        const axes = (dx !== 0 ? 1 : 0) + (dy !== 0 ? 1 : 0) + (dz !== 0 ? 1 : 0);
-        weights.push(axes === 1 ? 1 : axes === 2 ? SQRT2 : SQRT3);
-      }
-    }
-  }
-  const offsets = Int32Array.from(forward);
-  const steps = Float32Array.from(weights);
-  const neighbours = offsets.length;
+  const slice = nx * ny;
   for (let z = 1; z < nz - 1; z++) {
     for (let y = 1; y < ny - 1; y++) {
       let index = (z * ny + y) * nx + 1;
       for (let x = 1; x < nx - 1; x++, index++) {
-        let best = d[index];
-        if (best === 0) continue;
-        for (let k = 0; k < neighbours; k++) {
-          const candidate = d[index + offsets[k]] + steps[k];
-          if (candidate < best) best = candidate;
-        }
-        d[index] = best;
+        if (d[index] !== 0) d[index] = relaxed(d, index, -slice, -nx, -1);
       }
     }
   }
@@ -133,22 +157,19 @@ function chamferDistance(d: Float32Array, nx: number, ny: number, nz: number): v
     for (let y = ny - 2; y >= 1; y--) {
       let index = (z * ny + y) * nx + nx - 2;
       for (let x = nx - 2; x >= 1; x--, index--) {
-        let best = d[index];
-        if (best === 0) continue;
-        for (let k = 0; k < neighbours; k++) {
-          const candidate = d[index - offsets[k]] + steps[k];
-          if (candidate < best) best = candidate;
-        }
-        d[index] = best;
+        if (d[index] !== 0) d[index] = relaxed(d, index, slice, nx, 1);
       }
     }
   }
   for (let z = 0; z < nz; z++) {
+    const outerSlice = z === 0 || z === nz - 1;
     for (let y = 0; y < ny; y++) {
-      for (let x = 0; x < nx; x++) {
-        if (x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1) {
-          d[(z * ny + y) * nx + x] = 1;
-        }
+      const row = (z * ny + y) * nx;
+      if (outerSlice || y === 0 || y === ny - 1) {
+        d.fill(1, row, row + nx);
+      } else {
+        d[row] = 1;
+        d[row + nx - 1] = 1;
       }
     }
   }

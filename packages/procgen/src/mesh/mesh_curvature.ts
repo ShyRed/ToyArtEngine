@@ -75,8 +75,11 @@ export function vertexCurvature(part: MeshData, out: Float32Array): void {
   }
 }
 
-/** Weld ids per vertex (positions within {@link WELD_M} share one), and the weld count. */
-function weldVertices(
+/**
+ * Weld ids per vertex (positions within {@link WELD_M} share one; ids in first-seen order), and
+ * the weld count. Exported for its test.
+ */
+export function weldVertices(
   p: Float32Array,
   vertexCount: number,
 ): { ids: Uint32Array; count: number } {
@@ -92,18 +95,36 @@ function weldVertices(
   }
   const step = Math.max(WELD_M, maxExtent / WELD_LEVELS);
   const ids = new Uint32Array(vertexCount);
-  const byKey = new Map<number, number>();
+  // A spatial hash of the quantized cells (open addressing, linear probing): slot → weld + 1.
+  let capacity = 16;
+  while (capacity < vertexCount * 2) capacity *= 2;
+  const mask = capacity - 1;
+  const slots = new Int32Array(capacity);
+  const cells = new Int32Array(vertexCount * 3); // quantized cell of each weld
+  let count = 0;
   for (let v = 0; v < vertexCount; v++) {
     const qx = Math.round((p[v * 3] - minX) / step);
     const qy = Math.round((p[v * 3 + 1] - minY) / step);
     const qz = Math.round((p[v * 3 + 2] - minZ) / step);
-    const key = (qx * (WELD_LEVELS + 1) + qy) * (WELD_LEVELS + 1) + qz;
-    let weld = byKey.get(key);
-    if (weld === undefined) {
-      weld = byKey.size;
-      byKey.set(key, weld);
+    let slot = (Math.imul(qx, 73856093) ^ Math.imul(qy, 19349663) ^ Math.imul(qz, 83492791)) &
+      mask;
+    let weld = -1;
+    while (slots[slot] !== 0) {
+      const candidate = slots[slot] - 1, c = candidate * 3;
+      if (cells[c] === qx && cells[c + 1] === qy && cells[c + 2] === qz) {
+        weld = candidate;
+        break;
+      }
+      slot = (slot + 1) & mask;
+    }
+    if (weld < 0) {
+      weld = count++;
+      slots[slot] = weld + 1;
+      cells[weld * 3] = qx;
+      cells[weld * 3 + 1] = qy;
+      cells[weld * 3 + 2] = qz;
     }
     ids[v] = weld;
   }
-  return { ids, count: byKey.size };
+  return { ids, count };
 }

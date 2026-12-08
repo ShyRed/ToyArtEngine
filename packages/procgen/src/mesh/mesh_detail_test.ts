@@ -172,3 +172,30 @@ function gridPlane(cells: number, sizeM: number): MeshData {
     bake: null,
   };
 }
+
+Deno.test("the default ray count is as close to a 256-ray reference as 24 rays (§10 budget)", () => {
+  const stones = [0, 1, 2].map((seed) =>
+    transformMesh(
+      blob({ slot: "stone", family: "clay", radius: 0.3, noise: 0.2, seed, detail: 2 }),
+      { position: { x: seed * 0.45 - 0.45, y: 0.25, z: 0 } },
+    )
+  );
+  const slab = roundedBox({
+    slot: "wood",
+    family: "wood",
+    size: { x: 2, y: 0.1, z: 1 },
+    radius: 0.03,
+  });
+  const aoWith = (rays: number | undefined) => {
+    const mesh = withFreshDetail(generatedMesh([...stones, slab]));
+    computeMeshDetail(mesh, rays === undefined ? {} : { rays });
+    return mesh.parts.flatMap((part) => channel(part, 0));
+  };
+  const reference = aoWith(256);
+  const errorOf = (ao: number[]) =>
+    ao.reduce((sum, value, i) => sum + Math.abs(value - reference[i]), 0) / ao.length;
+  const fewer = errorOf(aoWith(undefined));
+  const more = errorOf(aoWith(24));
+  assert(fewer < 0.04, `mean AO error ${fewer}`);
+  assert(fewer < more * 1.15, `default ${fewer} vs 24 rays ${more}`);
+});

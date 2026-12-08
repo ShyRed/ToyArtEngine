@@ -791,7 +791,7 @@ export interface MeshData {
   readonly bake: TextureBakeSpec | null;
 }
 export interface MeshDetailOptions {
-  /** Rays per vertex (TUNED 24), voxel grid cells on the longest axis (TUNED 32), max ray length as a fraction of the bounds diagonal (TUNED 0.35). */
+  /** Rays per vertex (TUNED 16), voxel grid cells on the longest axis (TUNED 32), max ray length as a fraction of the bounds diagonal (TUNED 0.35). */
   rays?: number;
   grid?: number;
   reach?: number;
@@ -837,6 +837,16 @@ export function computeMeshDetail(mesh: GeneratedMesh, options?: MeshDetailOptio
   is `tanh(0.1 · mean dot(Δn, Δp)/|Δp|²)` over welded (1 mm) neighbours. The bench
   (`mesh_detail_bench.ts`, 6 000 vertices) measures about 6.5 ms on the development machine, above
   the 4 ms budget; the next steps are fewer rays on flat faces or a coarser grid for large meshes.
+- Implementation note (R): the default `rays` is now 16 (TUNED): against a 256-ray reference on
+  the bench mesh its mean AO error is 0.0209 versus 0.0211 for 24 rays (the open probe of 8 rays
+  dominates the error), so the extra rays bought nothing (`mesh_detail_test.ts` keeps it so).
+  This changes every generated mesh's `detail`; the pinned hashes of the Nature Recipes and of
+  `toyFigure@1` are re-pinned (no Generator version bump: M21 is unreleased and these versions
+  were introduced in it). The voxel chamfer pass is unrolled and the curvature weld uses a typed
+  spatial hash instead of a `Map`, both output-identical (`mesh_voxels_test.ts` compares them
+  with the old forms). Measured on the development machine (busy, minimum of 40 runs): about
+  6.4 ms before, 4.9 ms after; still above 4 ms. A coarser grid (24) or a larger minimum step
+  would reach it, but raised the mean AO error to 0.077 and 0.023, so they were not taken.
 - Implementation note (S): the material reads `toyDetail` only in the `generated` kind (the meshes
   with computed detail); primitives carry no `toyDetail` attribute, and a missing attribute would
   read as a closed cavity. Instanced generated draws keep omitting it (no mesh detail on instanced
