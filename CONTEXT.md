@@ -408,6 +408,32 @@ The Recipe, Generator Version, seed, params and mesh hash stored in a baked GLB,
 regenerate it identically.
 _Avoid_: Provenance, bake info
 
+**Texture Bake**:
+A texture (albedo variation, normal, AO, curvature or mask) that a Cosmetic Generator renders on
+the GPU at load and caches in IndexedDB by Recipe hash and Generator Version; cosmetic only.
+_Avoid_: Procedural texture (also the per-pixel shader detail of PROC-12), texture cache
+
+**Toy Figure**:
+A skinned toy character made by the Toy Figure Generator from a seed and a spec: an archetype (toy
+humanoid or round critter), body proportions, parts and a set of Face Decals, animated by one
+shared clip set.
+_Avoid_: Avatar, procedural character, NPC (an NPC is a behaviour, not a look)
+
+**Face Decal**:
+One expression of a Toy Figure (blink, happy, hurt, surprised) drawn as a decal on its face and
+swapped by Animation Graph events.
+_Avoid_: Face texture, emote
+
+**Grass Field**:
+GPU-instanced grass blades per Chunk with wind and bending around Characters, painted as a density
+layer and scaled by the Quality Preset.
+_Avoid_: Grass system, foliage (foliage also means plants and trees)
+
+**Impostor**:
+A billboard or octahedral image of a generated tree, bush or rock, baked at load, that replaces the
+mesh beyond its LOD distance.
+_Avoid_: Billboard (only one Impostor kind), sprite
+
 ## Art style
 
 **Toy Art**:
@@ -579,6 +605,28 @@ _Avoid_: Test scene, showcase, style gallery
 A committed reference image of one Reference Level case (Style Preset × Quality Preset) that visual
 regression compares every capture against, per backend key.
 _Avoid_: Golden image, snapshot (a Snapshot is network state), screenshot
+
+**Lighting Mood**:
+A named, static lighting set inside a Style Preset (key and back light, hemisphere, sky, fog and
+haze, shafts, grade) that a Level or Style Zone picks and that blends like other style sections.
+_Avoid_: Time of day (an animated cycle, STY-12), weather, lighting preset
+
+**Shaft Card**:
+An additive card that fakes a light shaft at `low` and `medium`, where the god-ray pass does
+not run.
+_Avoid_: God ray (the screen-space pass), light beam
+
+**Look Target**:
+A written, measurable description of one finished scene in `docs/art-style/look-targets.md`
+(LT-1 to LT-4), with a sandbox **Look Target Level** that is a Visual Baseline case and part of
+the Art Review.
+_Avoid_: Reference image, mood board (boards stay outside the repository), Reference Level (that
+one checks rules, not finish)
+
+**Art Review**:
+The project owner's approval of a milestone's `deno task art:sheet` contact sheet; the one exit
+criterion of M21 and M22 that CI cannot tick.
+_Avoid_: Visual QA, art sign-off by CI
 
 ## Documents and serialization
 
@@ -1269,6 +1317,17 @@ A named bundle of panels, field editors, Gizmos, tools and palette commands a Ga
 editor (`defineEditorExtension`), loaded lazily from the Project Definition's
 `editor.extensions`.
 _Avoid_: Editor plugin (a Plugin is the ECS bundle), add-on
+
+**Studio Theme**:
+The one theme of every engine tool (editor, Dev Tools, console, network panel, F3 overlay): dense,
+neutral dark and light variants with one accent, built on the design tokens of `@toyart/ui`.
+Player-facing UI takes its theme from the Style Preset instead.
+_Avoid_: Editor skin, dark mode (one of its variants)
+
+**Workspace Layout**:
+A named arrangement of editor panels in docks and tab groups (`Level`, `Terrain`, `Debug` or
+Game-defined), stored per Project and resettable.
+_Avoid_: Perspective (a camera and controls choice), window layout
 
 ## Gameplay Kit and Game testing
 
