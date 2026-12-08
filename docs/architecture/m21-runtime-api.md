@@ -1107,6 +1107,23 @@ unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` liv
   `impostorDraw`, the Bayer 4 × 4 dither) and `impostor_rebake.ts` (`impostorsNeedRebake`). The
   card shader flips each cell's rows on the WebGPU backend only (its render targets are top row
   first); the WebGL2 path is not covered by a GPU test yet.
+- Implementation note (R): supersedes two points of note (N). **Mesh side of the dither:** both
+  generated kinds (`generated`, `generatedInstanced`) always carry a `maskNode`
+  (`backend/materials/impostor_fade_term.ts`) that keeps a pixel when `dither ≥ fade`
+  (`impostorMeshCovers`, the card's Bayer 4 × 4 computed arithmetically). The fade is a
+  per-object uniform (`uniform(0).onObjectUpdate`) read from the drawn mesh's
+  `userData.toyartImpostorFade`, which the Impostor renderer writes for every owner mesh each
+  Frame (0 outside the band). One graph per kind, so a fade is a per-draw uniform value and never a
+  pipeline (I2); the cost is a discard in every generated fragment shader. Outline hulls are not
+  dithered (they keep drawing until the card covers fully). **Atlases are cached** in the `impostor`
+  namespace: the key is the canonical JSON of the species, its Recipe document, view size, backend,
+  normalised key light direction, colour, intensity, the Style Vector and the Palette Slot colours
+  (`impostor_cache.ts`, `impostor_readback.ts`); a species asks the cache first and bakes on the
+  GPU after a miss, then reads the atlas back and stores it with the card offset and radius. A hit
+  uploads a `DataTexture` of the read-back rows, which samples like the render target (pixel-equal
+  on WebGPU in `impostor_gpu_test.ts`). Bakes and Impostors share one cache per page
+  (`backend/generation_cache_source.ts`, `?nocache=1` included). `@toyart/procgen` exports
+  `createMemoryGenerationCache` (the in-memory fake) for the render tests.
 
 ---
 

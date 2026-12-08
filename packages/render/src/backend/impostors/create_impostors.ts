@@ -1,13 +1,16 @@
 /**
  * Factory seam of `renderer.impostors` (REN-39; M21 contract §13): the Impostor renderer
- * (`impostor_renderer.ts`) behind the backend's visual member hooks; cards fade by distance to
- * the Frame's active camera.
+ * (`impostor_renderer.ts`) behind the backend's visual member hooks, with the page's Generation
+ * Cache for its atlases (`impostor` namespace); cards fade by distance to the Frame's active
+ * camera.
  *
  * @module
  */
 
 import type { Any } from "../grass/grass_material.ts";
+import { backendGenerationCache } from "../generation_cache_source.ts";
 import type { BackendImpostors, VisualMemberContext } from "../visual_members.ts";
+import { ImpostorAtlasStore } from "./impostor_cache.ts";
 import { ImpostorRenderer } from "./impostor_renderer.ts";
 
 /** Creates the backend's Impostors. */
@@ -17,7 +20,11 @@ export function createBackendImpostors(context: VisualMemberContext): BackendImp
     context.renderer,
     context.scene,
     context.world,
-    context.settings(),
+    {
+      settings: context.settings(),
+      backend: context.backend,
+      store: new ImpostorAtlasStore(backendGenerationCache()),
+    },
   );
   impostors.start();
   return {

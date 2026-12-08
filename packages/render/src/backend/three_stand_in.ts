@@ -50,6 +50,7 @@ export function standInUniform(value: unknown): Record<PropertyKey, unknown> {
   node.value = value;
   node.setGroup = () => node;
   node.setName = () => node;
+  node.onObjectUpdate = () => node;
   return node;
 }
 
@@ -191,6 +192,7 @@ const NODE_MEMBERS = [
   "sqrt",
   "lessThan",
   "greaterThan",
+  "greaterThanEqual",
   "toVar",
   "assign",
   "addAssign",
@@ -206,6 +208,10 @@ class PlainUniformBase {
   }
 
   setName(): this {
+    return this;
+  }
+
+  onObjectUpdate(): this {
     return this;
   }
 }

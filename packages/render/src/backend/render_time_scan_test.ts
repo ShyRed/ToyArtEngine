@@ -23,6 +23,7 @@ const CPU_TIMING_FILES: Readonly<Record<string, string>> = {
   "generated/generated_content.ts": "apply budgets and debouncing",
   "generated/generated_drawables.ts": "apply budgets and debouncing",
   "gpu_test_harness.ts": "GPU test timeouts (test support, never in a Game)",
+  "impostors/impostor_gpu_test_kit.ts": "the GPU tests' frame callback (test support)",
   "impostors/impostor_renderer.ts": "Impostor bake time (renderer.impostors.stats.bakedMs)",
 };
 

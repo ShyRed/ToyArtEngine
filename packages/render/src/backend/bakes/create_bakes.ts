@@ -7,11 +7,7 @@
  */
 
 import type { World } from "@toyart/core";
-import {
-  createNoopGenerationCache,
-  type GenerationCache,
-  openGenerationCache,
-} from "@toyart/procgen";
+import { backendGenerationCache } from "../generation_cache_source.ts";
 import type { BackendBakes, VisualMemberContext } from "../visual_members.ts";
 import { familyBakeRecipes } from "../../materials/family_bakes.ts";
 import { BakeRunner } from "./bake_runner.ts";
@@ -23,7 +19,7 @@ export function createBackendBakes(context: VisualMemberContext): BackendBakes {
   const runner = new BakeRunner({
     three: context.three,
     source: createGpuBakeSource(context.three, context.renderer),
-    cache: openBakeCache(),
+    cache: backendGenerationCache(),
     backend: context.backend,
     quality: () => {
       const settings = context.settings();
@@ -58,15 +54,6 @@ export function createBackendBakes(context: VisualMemberContext): BackendBakes {
       runner.dispose();
     },
   };
-}
-
-/** The Generation Cache, or a no-op one when the page asks for `?nocache=1`. */
-function openBakeCache(): Promise<GenerationCache> {
-  const search = (globalThis as { location?: { search?: string } }).location?.search ?? "";
-  if (new URLSearchParams(search).get("nocache") === "1") {
-    return Promise.resolve(createNoopGenerationCache());
-  }
-  return openGenerationCache();
 }
 
 /** The `style` Resource's version and preset, or null in a world without one. */

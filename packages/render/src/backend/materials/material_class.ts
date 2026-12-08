@@ -119,6 +119,7 @@ export function defineToyMaterialFactory(
       this.roughnessNode = graph.roughnessNode;
       this.metalnessNode = graph.metalnessNode;
       this.positionNode = graph.positionNode;
+      this.maskNode = graph.maskNode;
     }
   }
 

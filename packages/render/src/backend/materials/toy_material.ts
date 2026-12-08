@@ -26,6 +26,7 @@ import { bakeTerm } from "./bake_term.ts";
 import { buildDetailNodes, type DetailContext } from "./detail/detail_node.ts";
 import { detailTerm, edgeHighlightSource } from "./detail_term.ts";
 import { environmentTerm } from "./environment_term.ts";
+import { impostorFadeMask } from "./impostor_fade_term.ts";
 import { oklabNodes } from "./oklab_nodes.ts";
 import { periodicPosition } from "./periodic.ts";
 import { INSTANCE_TINT_ATTRIBUTE } from "../generated/generated_attributes.ts";
@@ -117,6 +118,8 @@ export interface ToyGraph {
   readonly roughnessNode: TslNode;
   readonly metalnessNode: TslNode;
   readonly positionNode: TslNode | null;
+  /** Since M21: the generated kinds' Impostor fade mask (true = draw the pixel); null = none. */
+  readonly maskNode: TslNode | null;
 }
 
 /** The tuft vertex stage (stream D, `backend/scatter/tuft_vertex.ts`): the swayed position. */
@@ -266,6 +269,7 @@ export function buildToyGraph(
     roughnessNode,
     metalnessNode: m.metalness,
     positionNode,
+    maskNode: impostorFadeMask(terms),
   };
 }
 
