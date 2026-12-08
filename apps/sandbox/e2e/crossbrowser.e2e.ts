@@ -38,6 +38,7 @@ import {
 } from "./perf_page.ts";
 import { EXPECTED_CONSOLE_ERROR } from "./assets_page.ts";
 import { describeMainThread, startMainThreadLog } from "./main_thread_log.ts";
+import { waitTicks } from "./simulation_waits.ts";
 
 /** The five cases, in order (also the names of the steps a recorded TAE2001 skips). */
 const CASES = [
@@ -121,11 +122,46 @@ async function withSandbox(
   }
 }
 
-/** Holds `key` for `ms` of real time. */
-async function hold(page: Page, key: string, ms: number): Promise<void> {
+/**
+ * Holds `key` while `ticks` Ticks pass. Counted in Ticks, not wall time: under SwiftShader a page
+ * may draw a Frame only every 150–300 ms (see `simulation_waits.ts`), so a fixed 500 ms hold can
+ * end before any Tick has sampled the key.
+ */
+async function holdForTicks(page: Page, key: string, ticks: number): Promise<void> {
   await page.keyboard.down(key);
-  await page.waitForTimeout(ms);
-  await page.keyboard.up(key);
+  try {
+    await waitTicks(page, ticks);
+  } finally {
+    await page.keyboard.up(key);
+  }
+}
+
+/**
+ * The Player Character's highest height while `ticks` Ticks pass, sampled once per animation frame
+ * (counted in Ticks for the reason given at {@link holdForTicks}).
+ */
+async function highestDuringTicks(page: Page, ticks: number, timeoutMs = 60_000): Promise<number> {
+  return await page.evaluate(
+    ([count, timeout]) =>
+      new Promise<number>((resolve, reject) => {
+        // deno-lint-ignore no-window
+        const t = window.__toyart!;
+        const [player] = t.find({ name: "player" });
+        const height = () => (t.get(player, "transform") as { position: { y: number } }).position.y;
+        const end = t.state().tick + count;
+        const deadline = performance.now() + timeout;
+        let highest = height();
+        const next = () => {
+          highest = Math.max(highest, height());
+          if (t.state().tick >= end) resolve(highest);
+          else if (performance.now() > deadline) {
+            reject(new Error(`${count} Ticks did not pass within ${timeout} ms`));
+          } else requestAnimationFrame(next);
+        };
+        requestAnimationFrame(next);
+      }),
+    [ticks, timeoutMs] as const,
+  );
 }
 
 /** The Tick and the Player Character's jump state and press stamp, as one line (diagnostics). */
@@ -196,26 +232,24 @@ Deno.test({
             assertBackend((await automationState(page)).backend);
             if (browserName === "chromium") await startMainThreadLog(page);
             const start = await playerPosition(page);
-            await hold(page, "KeyD", 800);
+            await holdForTicks(page, "KeyD", 48);
             const moved = await playerPosition(page);
             assert(moved.x - start.x > 0.5, `moved ${moved.x - start.x} m`);
             const beforeJump = await jumpState(page);
             await page.keyboard.down("Space");
-            let highest = moved.y;
-            const during: string[] = [];
-            for (let i = 0; i < 10; i++) {
-              await page.waitForTimeout(50);
-              highest = Math.max(highest, (await playerPosition(page)).y);
-              if (i % 3 === 0) during.push(await jumpState(page));
+            let highest: number;
+            try {
+              highest = await highestDuringTicks(page, 30);
+            } finally {
+              await page.keyboard.up("Space");
             }
-            await page.keyboard.up("Space");
             if (!(highest - moved.y > 0.3)) {
               assert(
                 false,
                 [
-                  `jumped ${highest - moved.y} m`,
+                  `jumped ${highest - moved.y} m within 30 Ticks of holding Space`,
                   `before Space: ${beforeJump}`,
-                  ...during.map((state) => `holding Space: ${state}`),
+                  `after: ${await jumpState(page)}`,
                   await describeMainThread(page),
                 ].join("\n"),
               );
