@@ -18,15 +18,27 @@
         "back": {
           "color": "#FFD9A0",
           "intensity": 0.9
+        },
+        "environment": {
+          "intensity": 0.8,
+          "reflection": 0.6
         }
       },
       "fog": {
         "color": "#F2C27A",
+        "near": 30,
+        "far": 250,
         "maxOpacity": 0.3,
         "skyAmount": 0.5
       },
+      "palette": {
+        "horizon": "#F7DDB0"
+      },
       "shafts": {
         "strength": 1.2,
+        "color": "#FFE2B0",
+        "decay": 0.96,
+        "length": 0.6,
         "motes": 0.6
       }
     },
@@ -48,7 +60,8 @@
         "sky": "#BFE0FF"
       },
       "shafts": {
-        "strength": 0
+        "strength": 0,
+        "motes": 0
       }
     }
   },
@@ -137,8 +150,8 @@
       "radiusScale": 0.6
     },
     "environment": {
-      "intensity": 0,
-      "reflection": 0
+      "intensity": 0.7,
+      "reflection": 0.5
     }
   },
   "shading": {

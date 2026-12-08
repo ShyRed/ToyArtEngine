@@ -15,6 +15,10 @@
  * (STY-09; unknown ids throw TAE4006). The result is validated, so `resolveStyle` either returns a
  * valid preset or throws TAE4001.
  *
+ * Lighting Moods (M21 §4.2): the base preset's active Mood is merged over it first, and an
+ * override that sets `mood` brings the values of that Mood of the base preset under its own
+ * fields (TAE4016 when the base preset has no such Mood).
+ *
  * @module
  */
 
@@ -26,6 +30,7 @@ import { stylePresetFields } from "./style_preset_schema.ts";
 import type { StyleOverride, StylePalette, StylePreset, StylePresetId } from "./style_preset.ts";
 import { SHIPPED_PALETTES } from "./presets/palettes.ts";
 import { validateStylePreset } from "./validate_style_preset.ts";
+import { expandMood } from "./moods/expand_mood.ts";
 
 /** The shipped presets by id. */
 const SHIPPED_PRESETS: Readonly<Record<StylePresetId, Readonly<StylePreset>>> = {
@@ -83,7 +88,30 @@ export function resolveStyleWith(
   overrides: readonly StyleOverride[],
   lookup: PaletteLookup,
 ): StylePreset {
-  return validateStylePreset(mergeStyleOverrides(base, overrides, lookup));
+  const start = typeof base === "string" ? getStylePreset(base) : base;
+  if (!hasMoods(start)) return validateStylePreset(mergeStyleOverrides(base, overrides, lookup));
+  // M21 §4.2: the base's active Mood first, then each override with its own Mood expanded.
+  const expanded = overrides.map((override) =>
+    isRecord(override) ? expandMood(override, [start]) : override
+  );
+  return validateStylePreset(mergeStyleOverrides(expandMood(start), expanded, lookup));
+}
+
+/**
+ * Base preset plus overrides merged and validated **without** expanding Lighting Moods (internal:
+ * the template of an encoded override already carries its expanded Mood).
+ */
+export function mergeAndValidateStyle(
+  base: Readonly<StylePreset>,
+  overrides: readonly StyleOverride[],
+): StylePreset {
+  return validateStylePreset(mergeStyleOverrides(base as StylePreset, overrides));
+}
+
+/** True for a preset-shaped value whose Mood can be expanded (a v3 preset). */
+function hasMoods(value: unknown): value is StylePreset {
+  return isRecord(value) && value.version === 3 && typeof value.id === "string" &&
+    typeof value.mood === "string" && isRecord(value.moods);
 }
 
 /**

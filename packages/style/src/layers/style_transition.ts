@@ -91,6 +91,7 @@ function currentBase(stack: StyleStack): StyleBase {
   const side = transition.fade.eased[0] >= 0.5 ? transition.to : transition.from;
   return snapshotBase(stack.baseFrame, {
     template: side.template,
+    moodSources: side.moodSources,
     blend: side.blend,
     overrides: side.overrides,
     projection: side.projection,

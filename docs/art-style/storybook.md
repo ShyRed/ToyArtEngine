@@ -152,6 +152,20 @@ Post FX:
 
 Angles follow the camera-relative [light direction convention](principles.md#4-lighting-rig).
 
+### Lighting Moods (M21, STY-14)
+
+The preset ships three Lighting Moods (`moods` in `storybook.style.json`). The active Mood is
+merged over the preset's own values before blending, so a Style Zone that names another Mood
+cross-fades value by value (colours in OKLab). The preset's own values **are** `soft-daylight`:
+that Mood overrides nothing. Values below are TUNED (M21 §4.4); anything a Mood does not list
+keeps the `soft-daylight` value.
+
+| Mood                      | Key and back light                                     | Sky                                                 | Haze                                                 | Environment (intensity / reflection) | Shafts (strength, motes)                     |
+| ------------------------- | ------------------------------------------------------ | --------------------------------------------------- | ---------------------------------------------------- | ------------------------------------ | -------------------------------------------- |
+| `soft-daylight` (default) | as the Lighting table                                  | as the palette                                      | none (fog opacity 0)                                 | 0.7 / 0.5                            | 0, 0                                         |
+| `golden-backlight`        | key `#FFD9A0`, 25° / 155°; back light `#FFD9A0` at 0.9 | palette horizon `#F7DDB0`                           | amber fog `#F2C27A` 30–250 m at 0.3, `skyAmount` 0.5 | 0.8 / 0.6                            | 1.2, 0.6 (`#FFE2B0`, decay 0.96, length 0.6) |
+| `bright-noon`             | key `#FFFFFF`, 65°                                     | palette sky `#BFE0FF`; white clouds at coverage 0.3 | none                                                 | 0.7 / 0.5                            | 0, 0                                         |
+
 ## Block / terrain kit
 
 Unit = **1 m**. All gameplay geometry snaps to a 0.5 m grid on X/Y.
