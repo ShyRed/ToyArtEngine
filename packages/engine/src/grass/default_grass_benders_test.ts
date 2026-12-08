@@ -7,7 +7,7 @@
  */
 
 import { assertEquals } from "@std/assert";
-import { levelDocumentFromWorld, type LevelDocument } from "@toyart/world";
+import { type LevelDocument, levelDocumentFromWorld } from "@toyart/world";
 import { createGame } from "../../mod.ts";
 
 Deno.test("every Character with a Character Controller gets a default grassBender", async () => {
