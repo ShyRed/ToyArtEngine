@@ -1,0 +1,323 @@
+/**
+ * The browser side of `deno task art:sheet` (M21 contract §17.3): launch the browser of the run,
+ * then capture each subject of `tools/art/art_sheet_subjects.ts` at 960 × 540 in one browser
+ * context, reusing one page per subject across its Qualities (`__toyart.setQuality`):
+ *
+ * - sandbox Levels (Look Targets, the Toy Figure crowd) with frozen render time and the demo's
+ *   Levels: `__toyart.capturePixels` after `generation.whenIdle()`, with the load report;
+ * - the default Screens (title, pause, settings) of the examples app's `default-screens` example
+ *   and the editor shell (F1 on `lookVillage`): page screenshots (they are HTML over the canvas);
+ * - `--url` pages: page screenshots after the page is ready (or loaded, without automation).
+ *
+ * Console errors and page errors fail the subject with TAE9724 naming it. Not a test file.
+ *
+ * @module
+ */
+
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
+import type {} from "@toyart/engine"; // the Window.__toyart declaration
+import { toolchainErrors } from "../../../tools/toolchain/toolchain_errors.ts";
+import { decodePng } from "../../../tools/visual/png_decode.ts";
+import { base64ToBytes, type RgbaImage } from "../../../tools/visual/rgba_image.ts";
+import type { ArtSubject } from "../../../tools/art/art_sheet_subjects.ts";
+import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
+import { openEditor } from "./editor_page.ts";
+import { LOOK_FROZEN_TIME_S } from "./look_checks.ts";
+
+/** Size of every cell capture and of every page, px (§17.3). */
+export const SHEET_CAPTURE = { width: 960, height: 540 } as const;
+/** How long a page may take to become ready (SwiftShader compiles shaders on the CPU), ms. */
+const READY_TIMEOUT_MS = 120_000;
+/** Settle time of a page without automation before its screenshot, ms. */
+const PLAIN_PAGE_SETTLE_MS = 3_000;
+
+/** The browser of a sheet and the backend its pages ask for. */
+export interface SheetBrowser {
+  readonly browser: Browser;
+  readonly context: BrowserContext;
+  readonly renderer: "webgpu" | "webgl2";
+}
+
+/** Where the three served apps answer. */
+export interface SheetOrigins {
+  readonly sandbox: string;
+  readonly demo: string;
+  readonly examples: string;
+}
+
+/** One captured cell. */
+export interface CapturedCell {
+  readonly subject: string;
+  /** The Quality, or the subject kind for one-cell subjects ("screen", "editor"). */
+  readonly quality: string;
+  readonly image: RgbaImage;
+  readonly backend: string;
+  readonly adapter: string;
+  readonly capturedAt: string;
+  /** `__toyart.generation.loadReport()` of the page's Level, when it has one. */
+  readonly loadReport: unknown;
+}
+
+/**
+ * Launches the sheet's browser: `webgpu` is headed Chrome on a real GPU (`TOYART_E2E_CHANNEL`,
+ * default `chrome`); `webgl2` is headless SwiftShader; `auto` tries `webgpu` and falls back to
+ * `webgl2` when the browser cannot start or finds no GPU adapter.
+ */
+export async function launchSheetBrowser(
+  renderer: "auto" | "webgpu" | "webgl2",
+): Promise<SheetBrowser> {
+  if (renderer !== "webgl2") {
+    try {
+      const browser = await chromium.launch({
+        channel: Deno.env.get("TOYART_E2E_CHANNEL") ?? "chrome",
+        headless: false,
+        args: ["--enable-unsafe-webgpu"],
+      });
+      const context = await browser.newContext({ viewport: SHEET_CAPTURE, deviceScaleFactor: 1 });
+      if (renderer === "webgpu" || await hasGpuAdapter(context)) {
+        return { browser, context, renderer: "webgpu" };
+      }
+      await browser.close();
+    } catch (error) {
+      if (renderer === "webgpu") throw error;
+    }
+  }
+  const browser = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
+  const context = await browser.newContext({ viewport: SHEET_CAPTURE, deviceScaleFactor: 1 });
+  return { browser, context, renderer: "webgl2" };
+}
+
+/** Whether a blank page of `context` gets a WebGPU adapter. */
+async function hasGpuAdapter(context: BrowserContext): Promise<boolean> {
+  const page = await context.newPage();
+  try {
+    return await page.evaluate(async () => {
+      const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+      return gpu !== undefined && (await gpu.requestAdapter()) !== null;
+    });
+  } finally {
+    await page.close();
+  }
+}
+
+/** A page of the sheet's context that records console and page errors. */
+async function newSheetPage(sheet: SheetBrowser): Promise<{ page: Page; errors: string[] }> {
+  const page = await sheet.context.newPage();
+  page.setDefaultTimeout(READY_TIMEOUT_MS);
+  const errors: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  return { page, errors };
+}
+
+/** Opens `url` and waits until `__toyart` is ready and generated content is applied. */
+async function openAutomation(page: Page, url: string): Promise<void> {
+  await page.goto(url);
+  // deno-lint-ignore no-window
+  await page.waitForFunction(() => window.__toyart?.state().ready === true);
+  // deno-lint-ignore no-window
+  await page.evaluate(() => window.__toyart!.generation.whenIdle());
+}
+
+/** The page's capture at the sheet size, with its render info and load report. */
+async function captureCanvas(page: Page, subject: string, quality: string): Promise<CapturedCell> {
+  const raw = await page.evaluate(async (size) => {
+    // deno-lint-ignore no-window
+    const t = window.__toyart!;
+    const pixels = await t.capturePixels({ ...size, deterministic: true });
+    const info = t.renderInfo();
+    return {
+      pixels,
+      backend: info.backend,
+      adapter: info.adapter,
+      loadReport: t.generation.loadReport(),
+    };
+  }, SHEET_CAPTURE);
+  return {
+    subject,
+    quality,
+    image: {
+      width: raw.pixels.width,
+      height: raw.pixels.height,
+      rgba: base64ToBytes(raw.pixels.rgba),
+    },
+    backend: raw.backend,
+    adapter: raw.adapter,
+    capturedAt: new Date().toISOString(),
+    loadReport: raw.loadReport,
+  };
+}
+
+/** A page screenshot as a cell (DOM included). */
+async function screenshotCell(
+  page: Page,
+  subject: string,
+  quality: string,
+  renderer: string,
+): Promise<CapturedCell> {
+  const png = await page.screenshot({ type: "png" });
+  return {
+    subject,
+    quality,
+    image: await decodePng(new Uint8Array(png)),
+    backend: renderer,
+    adapter: "unknown",
+    capturedAt: new Date().toISOString(),
+    loadReport: null,
+  };
+}
+
+/** Switches the page's Quality and waits for generated content again. */
+async function switchQuality(page: Page, quality: string): Promise<void> {
+  await page.evaluate(async (q) => {
+    // deno-lint-ignore no-window
+    const t = window.__toyart!;
+    if (t.renderInfo().quality !== q) await t.setQuality(q as never);
+    await t.generation.whenIdle();
+  }, quality);
+}
+
+/** The cells of a Level subject: one page, every Quality in turn. */
+async function captureLevel(
+  sheet: SheetBrowser,
+  origins: SheetOrigins,
+  subject: Extract<ArtSubject, { kind: "sandboxLevel" | "demoLevel" }>,
+  qualities: readonly string[],
+  page: Page,
+): Promise<CapturedCell[]> {
+  const params = new URLSearchParams({
+    quality: qualities[0],
+    renderer: sheet.renderer,
+    automation: "1",
+    ui: "0",
+    seed: "1",
+    frozen: String(LOOK_FROZEN_TIME_S),
+  });
+  if (subject.kind === "sandboxLevel") {
+    params.set("level", subject.level);
+    await openAutomation(page, `${origins.sandbox}/?${params}`);
+  } else {
+    await openAutomation(page, `${origins.demo}/?${params}`);
+    // deno-lint-ignore no-window
+    await page.evaluate((level) => window.__toyart!.loadLevel(level), subject.level);
+    // deno-lint-ignore no-window
+    await page.evaluate(() => window.__toyart!.generation.whenIdle());
+  }
+  const cells: CapturedCell[] = [];
+  for (const quality of qualities) {
+    await switchQuality(page, quality);
+    cells.push(await captureCanvas(page, subject.subject, quality));
+  }
+  return cells;
+}
+
+/** The title, pause and settings Screens of the examples app's default-screens example. */
+async function captureScreens(
+  sheet: SheetBrowser,
+  origins: SheetOrigins,
+  page: Page,
+): Promise<CapturedCell[]> {
+  const params = new URLSearchParams({
+    example: "default-screens",
+    renderer: sheet.renderer,
+    automation: "1",
+  });
+  await page.goto(`${origins.examples}/?${params}`);
+  // deno-lint-ignore no-window
+  await page.waitForFunction(() => window.__toyart?.state().ready === true);
+  const button = (name: RegExp) => page.getByRole("button", { name }).first();
+  await button(/play/i).waitFor();
+  const title = await screenshotCell(page, "title", "screen", sheet.renderer);
+  await button(/play/i).click();
+  await page.locator("canvas").first().focus().catch(() => {});
+  await page.keyboard.press("Escape");
+  await button(/settings/i).waitFor();
+  const pause = await screenshotCell(page, "pause", "screen", sheet.renderer);
+  await button(/settings/i).click();
+  await page.waitForTimeout(500);
+  const settings = await screenshotCell(page, "settings", "screen", sheet.renderer);
+  return [title, pause, settings];
+}
+
+/** The editor shell: F1 on the subject's Level. */
+async function captureEditor(
+  sheet: SheetBrowser,
+  origins: SheetOrigins,
+  subject: Extract<ArtSubject, { kind: "editor" }>,
+  page: Page,
+): Promise<CapturedCell[]> {
+  const params = new URLSearchParams({
+    level: subject.level,
+    quality: "high",
+    renderer: sheet.renderer,
+    automation: "1",
+    frozen: String(LOOK_FROZEN_TIME_S),
+  });
+  await openAutomation(page, `${origins.sandbox}/?${params}`);
+  await openEditor(page);
+  await page.waitForTimeout(500);
+  return [await screenshotCell(page, "editor", "editor", sheet.renderer)];
+}
+
+/** A `--url` page at each Quality (screenshots; `__toyart` is used when the page has it). */
+async function captureUrl(
+  sheet: SheetBrowser,
+  subject: Extract<ArtSubject, { kind: "url" }>,
+  qualities: readonly string[],
+  page: Page,
+): Promise<CapturedCell[]> {
+  const cells: CapturedCell[] = [];
+  for (const quality of qualities) {
+    const url = new URL(subject.url);
+    url.searchParams.set("quality", quality);
+    if (!url.searchParams.has("automation")) url.searchParams.set("automation", "1");
+    await page.goto(url.href, { waitUntil: "load" });
+    const automated = await page.waitForFunction(
+      // deno-lint-ignore no-window
+      () => window.__toyart?.state().ready === true,
+      undefined,
+      { timeout: 30_000 },
+    ).then(() => true, () => false);
+    if (!automated) await page.waitForTimeout(PLAIN_PAGE_SETTLE_MS);
+    cells.push(await screenshotCell(page, subject.subject, quality, sheet.renderer));
+  }
+  return cells;
+}
+
+/**
+ * Captures the cells of one subject (the three Screens are captured together on the first
+ * "screen" subject; later ones return no cells). Throws TAE9724 naming the subject when a step
+ * fails or the page logs an error.
+ */
+export async function captureSubject(
+  sheet: SheetBrowser,
+  origins: SheetOrigins,
+  subject: ArtSubject,
+  qualities: readonly string[],
+): Promise<CapturedCell[]> {
+  if (subject.kind === "screen" && subject.subject !== "title") return [];
+  const { page, errors } = await newSheetPage(sheet);
+  let cells: CapturedCell[] = [];
+  try {
+    if (subject.kind === "sandboxLevel" || subject.kind === "demoLevel") {
+      cells = await captureLevel(sheet, origins, subject, qualities, page);
+    } else if (subject.kind === "screen") {
+      cells = await captureScreens(sheet, origins, page);
+    } else if (subject.kind === "editor") {
+      cells = await captureEditor(sheet, origins, subject, page);
+    } else {
+      cells = await captureUrl(sheet, subject, qualities, page);
+    }
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : String(error));
+  } finally {
+    await page.close();
+  }
+  if (errors.length > 0) {
+    const name = subject.kind === "screen" ? "default Screens" : subject.subject;
+    throw toolchainErrors.artSheetCaptureFailed({ subject: name, errors });
+  }
+  return cells;
+}

@@ -1371,6 +1371,19 @@ camera through the fade band, compared pairwise: each consecutive pair must diff
 weight 0 must differ from `look-village-high`). The existing STY-13 reference cases stay as rule
 checks and are re-accepted once.
 
+- Implementation note (Q): a case gains three more optional fields.
+  - `pending` holds a note such as `"M21 stream T"`. The case is skipped with that note while its
+    Level does not exist yet; stream T removes the field.
+  - `viewpoint` names a marker Entity of the Level. Before stepping, the runner moves the hero to
+    it, which places the follow camera. Stream T adds the markers `godrays-view`, `pcss-view`,
+    `mood-blend-50` and `impostor-fade-0` to `impostor-fade-3`.
+  - `series` groups the cases that the "no pop" rule compares. A series needs at least two `match`
+    cases of one Level and Quality, and one visual shard takes the whole series.
+
+  Per-case `thresholds` are checked to be no stricter than the global ones. `VISUAL_LEVELS` gains
+  the four Look Targets and `toyFigureCrowd`. The gear probes still run on the STY-13 reference
+  Levels only; Negative Controls name the probes they need.
+
 ### 17.3 `deno task art:sheet`
 
 ```text
@@ -1391,6 +1404,18 @@ deno task art:sheet [--out apps/sandbox/art-sheet/out] [--renderer webgpu|webgl2
 - CI job `art-sheet` runs it on SwiftShader (`--renderer webgl2`, every subject) and uploads the
   artifact `art-sheet`; it keeps the 10-minute rule by capturing every subject in one browser and
   reusing pages, and drops `--qualities` to `low,high` on CI if it must (recorded as a note).
+- Implementation note (Q): the task also takes `--strict`. With it, a missing Look Target or crowd
+  Level fails with TAE9724. Without it, the cell is drawn as "missing" and listed under `missing`
+  in `art-sheet.json`.
+- Implementation note (Q): with no `--renderer`, the task uses `webgpu` when headed Chrome finds a
+  GPU adapter and falls back to `webgl2`.
+- Implementation note (Q): the task also serves the examples app. The default Screens come from
+  its `default-screens` example (Play, then Escape, then Settings).
+- Implementation note (Q): cells on the sheet are 480 × 270 (half the capture); the cell PNGs stay
+  960 × 540. `art-sheet.json` is
+  `{ format: "toyart-art-sheet", version: 1, renderer, qualities, sheet, cells, missing, failed }`.
+- Implementation note (Q): CI runs every Quality of the default (`low,high,ultra`) until a run
+  passes 8 minutes.
 
 ---
 
@@ -1420,6 +1445,9 @@ export interface GenerationLoadReport {
 
 - Implementation note (Seed): `__toyart.generation.loadReport()` answers `null` until streams S
   and Q record the report.
+- Implementation note (Q): stream Q did not record the report. The recorder belongs in the
+  engine's Level load and generation code, which streams S and I change in this milestone, so it
+  is left to S. Until then `look_load.e2e.ts` waits for a non-null report and fails with that hint.
 
 ### 18.2 `budgets.json` additions
 
@@ -1451,6 +1479,11 @@ numbers (a test keeps them in sync).
 - **Compile hitches**: §9.2 (`warm_up.e2e.ts` in CI; the WebGPU frame-time variant with
   `TOYART_E2E_WEBGPU=1` checks no Frame over `compileHitchMs` in the first 10 s after warm-up and
   is recorded).
+- Implementation note (Q): the frame-budget cases run in five `frame-budget-*` shards.
+- Implementation note (Q): `look_load.e2e.ts` loads at `low`, the PERF-03 setting. It accepts the
+  report under either the Level's name or its Asset ID.
+- Implementation note (Q): `probe:fps --ultra` is a mode for any case; it cannot be combined with
+  `--mobile`. Its records carry an `-ultra` suffix and print `RECORDED` instead of a pass mark.
 
 ---
 
@@ -1518,6 +1551,9 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
 - The visual shards grow from 3 to 5 (24 more cases); `frame-budget` shards take the 8 new cases.
 - New job `art-sheet` (SwiftShader, `--renderer webgl2`, uploads `art-sheet`), timeout 10 minutes.
 - Every job keeps `timeout-minutes: 10`; a shard over 8 minutes on its first run is split.
+- Implementation note (Q): the `rest` shard skips the new files explicitly, and the `only` list of
+  `perf-e2e` gains `grass_bend` and `warm_up`. `e2e_shards_test.ts` checks the new shards, the five
+  visual and frame-budget shards and the `art-sheet` job.
 
 ### 20.3 Streams
 

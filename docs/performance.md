@@ -144,6 +144,49 @@ Besides the Chromium suite, CI runs the shards `firefox`, `webkit` and `webgl2`
 (`mobile.e2e.ts`), `perf-e2e` (frame and load budgets, device loss, flash limiter,
 accessibility), `memory-desktop` and `memory-mobile`. Every job keeps `timeout-minutes: 10`.
 
+## Look Targets (M21)
+
+M21 adds four Look Target Levels (`lookMeadow`, `lookGlade`, `lookVillage`, `lookDesert`) and
+budgets for them. The binding contract is [M21 runtime API](architecture/m21-runtime-api.md) §17,
+§18 and §20.
+
+- **Budget File additions** (`limits`): `pipelines` per Quality (64, 96, 128, 160 render pipelines
+  after warm-up; a Level over its Quality's budget logs **TAE2023**), `grassBlades` per Quality
+  (20 k, 60 k, 150 k, 300 k), `generation.warmCacheRatio` (0.5), `generation.levelGzipBytes`
+  (150 kB) and `compileHitchMs` (50 ms).
+- **Size**: `apps/sandbox/perf/look_target_size_test.ts` gzips each Look Target Level JSON together
+  with every Recipe it names (directly or through other Recipes) and fails over
+  `levelGzipBytes`. It also fails on a referenced mesh, texture, audio or MIDI Asset ID outside the
+  shared toy set (the sandbox's `content/source/` sidecars). A Level that does not exist yet is
+  skipped with a note.
+- **Draw calls and triangles**: `frame_budget.e2e.ts` runs each Look Target at `high` and `low`
+  against `limits.frame`, after `generation.whenIdle()`. Its cases are spread over the five
+  `frame-budget-*` shards.
+- **Cold and warm load** (PERF-03, PERF-14): `look_load.e2e.ts` (shard `look-load`) loads each Look
+  Target from the production build at the M18 throttle at `low`. The cold load (`?nocache=1`,
+  report `cache: "off"`) must reach the first playable Frame within `firstPlayableMs` plus the
+  software GPU allowance. Two reloads with the cache on follow (the first fills it); the second
+  must report `cache: "warm"` and a `totalMs` of at most `warmCacheRatio` × the cold one.
+- **Compile hitches**: `warm_up.e2e.ts` (shard `perf-e2e`) walks the hero for 10 s after warm-up;
+  `__toyart.perf().stats.pipelinesSinceWarmUp` must stay 0. With `TOYART_E2E_WEBGPU=1` it also
+  checks that no Frame takes longer than `compileHitchMs` (recorded, not in CI).
+- **Probes**: `probe:fps` has the cases `look-meadow`, `look-glade`, `look-village` and
+  `look-desert` (`high`, WebGPU; `--mobile` runs them at `low`). `--ultra` runs any case at
+  `quality=ultra` and records the frame time with no pass mark (the record file gets an `-ultra`
+  suffix). A case whose Level does not exist yet is skipped.
+- **Render smoke Frames**: `render_nodes.e2e.ts` (shard `webgl2`, forced WebGL2) draws one Frame for
+  every post and lighting node of `M21_RENDER_NODES` and checks it is not black and logs no error.
+  `look_targets.e2e.ts` (shard `look-targets`) draws every Look Target at every Quality.
+- **Visual cases**: the visual run has five shards (`visual-1` to `visual-5`); the M21 look cases
+  are frozen at render time 12.5 s and wait for generation. A case series (the Impostor fade) stays
+  in one shard and its neighbours must differ by less than twice `maxMeanDeltaE`.
+- **Art Review sheet**: `deno task art:sheet` captures every Look Target at each Quality, the Toy
+  Figure crowd, the demo's Levels, the default Screens and the editor shell into one labelled
+  contact sheet (`art-sheet.png`, `art-sheet.json`, `cells/`). The CI job `art-sheet` runs it on
+  SwiftShader (`--renderer webgl2`) and uploads the artifact `art-sheet`. If the job passes its
+  10-minute limit, it drops to `--qualities low,high` and the change is recorded in the contract.
+  A missing Look Target Level is drawn as "missing"; `--strict` fails on it with **TAE9724**.
+
 ## Manual release checklist
 
 Before a stable release, on the real devices (not emulation):

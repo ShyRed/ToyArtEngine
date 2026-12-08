@@ -3,7 +3,8 @@
  *
  * - desktop runs: the M03 frame rule (mean ≥ 58 fps, p95 ≤ 18.5 ms) **and** the simulation and
  *   render CPU means within `limits.frame.desktopHigh` of the budget file (4 ms, 6 ms);
- * - `--mobile` runs: mean ≥ 29 fps and p95 ≤ 36 ms (the 30 fps cap).
+ * - `--mobile` runs: mean ≥ 29 fps and p95 ≤ 36 ms (the 30 fps cap);
+ * - `--ultra` runs (M21 §18.3): recorded only, no pass mark ({@link recordFailures}).
  *
  * The columns come from `__toyart.perf()`: simulation, render CPU and GPU ms (mean, p95), draw
  * calls, triangles, the final dynamic resolution scale and the Quality level.
@@ -101,4 +102,16 @@ export function probeFailures(
     failures.push(`render CPU ${record.renderCpuMs.mean.toFixed(2)} ms > ${limits.renderCpuMs} ms`);
   }
   return failures;
+}
+
+/**
+ * The failures of a record in its run mode: `--ultra` records the frame time with no pass mark
+ * (always empty); otherwise {@link probeFailures}.
+ */
+export function recordFailures(
+  record: { readonly meanFps: number; readonly p95Ms: number } & ProbePerfColumns,
+  mode: { readonly mobile: boolean; readonly ultra: boolean },
+  limits: DesktopCpuLimits,
+): string[] {
+  return mode.ultra ? [] : probeFailures(record, mode.mobile, limits);
 }

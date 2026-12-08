@@ -35,6 +35,11 @@
  *   (`probe_verdict.ts`); desktop runs also need the simulation and render CPU means within
  *   `limits.frame.desktopHigh` of `tools/perf/budgets.json`.
  *
+ * Since M21 (§18.3): the cases `look-meadow`, `look-glade`, `look-village` and `look-desert`
+ * (PERF-01 on the Look Target Levels, `high`; skipped with a note while a Level does not exist
+ * yet), and `--ultra`, which measures at `quality=ultra` and records the frame time with no pass
+ * mark (`*-ultra-<date>.json`, "RECORDED").
+ *
  * @module
  */
 
@@ -53,11 +58,12 @@ import { readBudgets } from "../../../tools/perf/budgets.ts";
 import { type FpsRecord, frameStats } from "./frame_stats.ts";
 import { caseQuery, parseProbeArgs, type ProbeArgs, probeUrl } from "./probe_args.ts";
 import { PROBE_CASES, type ProbeCase } from "./probe_cases.ts";
+import { levelAvailable, missingLevelNote } from "../e2e/look_levels.ts";
 import {
   type DesktopCpuLimits,
   perfColumns,
-  probeFailures,
   type ProbePerfColumns,
+  recordFailures,
 } from "./probe_verdict.ts";
 
 /** Warm-up before the measuring window, ms. */
@@ -83,6 +89,7 @@ interface ProbeTarget {
 /** What one probe run records. */
 type ProbeRecord = FpsRecord & ProbePerfColumns & {
   readonly mobile: boolean;
+  readonly ultra: boolean;
   readonly bots: number;
   readonly seconds: number;
   readonly generatedInstances?: number;
@@ -155,6 +162,7 @@ async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecor
       ...perfColumns(snapshot),
       drawCalls: result.drawCalls,
       mobile: args.mobile,
+      ultra: args.ultra,
       bots: args.bots,
       seconds: args.seconds,
       ...(target.waitForGeneration ? { generatedInstances: result.generatedInstances } : {}),
@@ -191,18 +199,20 @@ async function report(
   record: ProbeRecord,
   limits: DesktopCpuLimits,
 ): Promise<boolean> {
-  const failures = probeFailures(record, record.mobile, limits);
+  const failures = recordFailures(record, record, limits);
   const json = JSON.stringify({ case: target.name, ...record, failures }, null, 2);
   console.log(json);
   const outDir = new URL("./out/", import.meta.url);
   await Deno.mkdir(outDir, { recursive: true });
   const date = new Date().toISOString().slice(0, 10);
   const prefix = target.name === PROBE_CASES[0].name ? "fps" : `fps-${target.name}`;
-  const suffix = record.mobile ? "-mobile" : "";
+  const suffix = record.mobile ? "-mobile" : record.ultra ? "-ultra" : "";
   await Deno.writeTextFile(new URL(`${prefix}${suffix}-${date}.json`, outDir), `${json}\n`);
   const summary = `mean ${record.meanFps.toFixed(1)} fps, p95 ${record.p95Ms.toFixed(2)} ms`;
   console.log(
-    failures.length === 0
+    record.ultra
+      ? `RECORDED ${target.name} (ultra, no pass mark): ${summary}`
+      : failures.length === 0
       ? `PASS ${target.name}: ${summary}`
       : `FAIL ${target.name}: ${failures.join("; ")}`,
   );
@@ -210,10 +220,11 @@ async function report(
 }
 
 /** A sandbox case as a target on `origin`. */
-function caseTarget(origin: string, probe: ProbeCase, mobile: boolean): ProbeTarget {
+function caseTarget(origin: string, probe: ProbeCase, args: ProbeArgs): ProbeTarget {
+  const mobile = args.mobile;
   return {
     name: probe.name,
-    pageUrl: `${origin}/?${caseQuery(probe.query, mobile)}`,
+    pageUrl: `${origin}/?${caseQuery(probe.query, mobile, args.ultra)}`,
     waitForGeneration: probe.waitForGeneration,
     requireWebgpu: !mobile,
   };
@@ -233,7 +244,7 @@ async function runTargets(targets: readonly ProbeTarget[], args: ProbeArgs): Pro
 async function probeGame(url: string, args: ProbeArgs): Promise<number> {
   const target: ProbeTarget = {
     name: "url",
-    pageUrl: probeUrl(url, args.mobile),
+    pageUrl: probeUrl(url, args.mobile, args.ultra),
     waitForGeneration: false,
     requireWebgpu: false,
   };
@@ -255,7 +266,13 @@ async function probeSandbox(args: ProbeArgs): Promise<number> {
   try {
     await waitForServer(app, server);
     const origin = `http://localhost:${app.port}`;
-    const targets = args.cases.map((probe) => caseTarget(origin, probe, args.mobile));
+    const cases: ProbeCase[] = [];
+    for (const probe of args.cases) {
+      if (probe.lookLevel === undefined || await levelAvailable(probe.lookLevel)) {
+        cases.push(probe);
+      } else console.log(missingLevelNote(probe.lookLevel, `probe case ${probe.name}`));
+    }
+    const targets = cases.map((probe) => caseTarget(origin, probe, args));
     return (await runTargets(targets, args)) === 0 ? 0 : 1;
   } finally {
     await stopServer(server);
