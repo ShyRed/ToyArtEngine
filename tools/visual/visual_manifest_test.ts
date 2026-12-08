@@ -15,7 +15,7 @@ import {
   DEFAULT_FROZEN_TIME_S,
   frozenTimeS,
   parseVisualManifest,
-  VISUAL_LEVELS,
+  seriesCases,
   VISUAL_QUALITY_LEVELS,
 } from "./visual_manifest.ts";
 
@@ -48,11 +48,12 @@ Deno.test("the manifest's Playwright version equals the root import map's", asyn
 
 Deno.test("the cases cover every reference Level × Quality Preset, the blend and three negative controls", () => {
   const manifest = parseVisualManifest(committed);
-  const matches = manifest.cases.filter((item) => (item.expect ?? "match") === "match");
-  const controls = manifest.cases.filter((item) => item.expect === "differs");
+  const m03 = manifest.cases.filter((item) => item.level.startsWith("reference"));
+  const matches = m03.filter((item) => (item.expect ?? "match") === "match");
+  const controls = m03.filter((item) => item.expect === "differs");
   assertEquals(matches.length, 7);
   assertEquals(controls.length, 3);
-  for (const level of VISUAL_LEVELS) {
+  for (const level of ["referenceDiorama", "referenceStorybook"]) {
     for (const quality of ["low", "medium", "high"]) {
       assert(
         matches.some((item) => item.level === level && item.quality === quality && !item.style),
@@ -176,4 +177,73 @@ Deno.test("frozen captures default to 12.5 s of render time", () => {
 
 Deno.test("the visual Quality levels equal @toyart/render's QUALITY_LEVELS", () => {
   assertEquals([...VISUAL_QUALITY_LEVELS], [...QUALITY_LEVELS]);
+});
+
+Deno.test("M21 §17.2: every Look Target at every Quality, frozen, waiting for generation", () => {
+  const manifest = parseVisualManifest(committed);
+  for (const slug of ["meadow", "glade", "village", "desert"]) {
+    for (const quality of VISUAL_QUALITY_LEVELS) {
+      const item = manifest.cases.find((c) => c.id === `look-${slug}-${quality}`);
+      assert(item !== undefined, `look-${slug}-${quality}`);
+      assertEquals(item.quality, quality);
+      assertEquals(item.level, `look${slug[0].toUpperCase()}${slug.slice(1)}`);
+      assertEquals(item.frozen, true);
+      assertEquals(item.waitFor, "generation");
+    }
+  }
+  const ids = manifest.cases.map((c) => c.id);
+  for (
+    const id of [
+      "look-meadow-bright-noon-high",
+      "look-glade-godrays-ultra",
+      "look-village-pcss-ultra",
+      "mood-blend-zone-high",
+      "figure-crowd-high",
+      "negctl-environment-off",
+    ]
+  ) {
+    assert(ids.includes(id), id);
+  }
+  for (const item of manifest.cases.filter((c) => !c.level.startsWith("reference"))) {
+    assertEquals(item.frozen, true, `${item.id} is frozen`);
+  }
+  const control = manifest.cases.find((c) => c.id === "negctl-environment-off");
+  assertEquals(control?.against, "look-village-high");
+  for (const id of ["look-glade-godrays-ultra", "look-village-pcss-ultra"]) {
+    const item = manifest.cases.find((c) => c.id === id)!;
+    assert(item.thresholds !== undefined && item.thresholdReason !== undefined, id);
+  }
+});
+
+Deno.test("M21 §17.2: the Impostor fade series is four cases on one Level and Quality", () => {
+  const manifest = parseVisualManifest(committed);
+  const series = seriesCases(manifest, "impostor-fade");
+  assertEquals(series.map((c) => c.id), [0, 1, 2, 3].map((i) => `impostor-fade-series-${i}-high`));
+  assertEquals(new Set(series.map((c) => `${c.level} ${c.quality}`)).size, 1);
+});
+
+Deno.test("pending, viewpoint and series are checked; thresholds may only loosen", () => {
+  const broken = structuredClone(committed);
+  broken.cases[0].pending = "";
+  broken.cases[1].viewpoint = 3;
+  broken.cases[2].series = "Not Kebab";
+  broken.cases[3].series = "lonely";
+  broken.cases[4].series = "mixed";
+  broken.cases[5].series = "mixed";
+  broken.cases[6].thresholds = { maxTileFraction: 0.01 };
+  broken.cases[6].thresholdReason = "stricter";
+  const error = assertThrows(() => parseVisualManifest(broken), Error);
+  for (
+    const text of [
+      "cases[0].pending: must be a non-empty string",
+      "cases[1].viewpoint: must be a non-empty string",
+      "cases[2].series: must be a kebab-case string",
+      "series lonely: needs at least two cases",
+      "series mixed: cases must share one Level and Quality",
+      "cases[6].thresholds.maxTileFraction: must not be stricter than the global 0.06",
+    ]
+  ) {
+    assert(error.message.includes(text), `missing "${text}" in:
+${error.message}`);
+  }
 });

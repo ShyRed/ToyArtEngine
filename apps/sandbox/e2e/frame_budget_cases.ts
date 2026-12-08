@@ -6,6 +6,7 @@
  * @module
  */
 
+import { LOOK_LEVELS } from "./look_levels.ts";
 import { parseVisualShard, shardCases } from "./visual_runner.ts";
 
 /** The Levels of the frame budget. */
@@ -17,15 +18,40 @@ export const FRAME_BUDGET_LEVELS = [
   "thirdpersonPark",
 ] as const;
 
-/** The cases in order: every Level at `high`, then at `low`, then the remote Players case. */
-export const FRAME_BUDGET_CASES: readonly (
-  | { readonly kind: "level"; readonly level: string; readonly quality: "high" | "low" }
-  | { readonly kind: "remotePlayers" }
-)[] = [
+/**
+ * The four Look Target Levels (M21 §18.3): measured after `generation.whenIdle()`, and skipped
+ * with a note while their Level file does not exist yet (`look_levels.ts`).
+ */
+export const FRAME_BUDGET_LOOK_LEVELS: readonly string[] = LOOK_LEVELS.map((level) => level.name);
+
+/** One frame budget case. */
+export type FrameBudgetCase =
+  | {
+    readonly kind: "level";
+    readonly level: string;
+    readonly quality: "high" | "low";
+    /** M21 Look Targets: wait for generated content before measuring. */
+    readonly look?: true;
+  }
+  | { readonly kind: "remotePlayers" };
+
+/**
+ * The cases in order: every Level at `high`, then at `low`, then the remote Players case, then the
+ * Look Target Levels at `high` and `low` (M21).
+ */
+export const FRAME_BUDGET_CASES: readonly FrameBudgetCase[] = [
   ...(["high", "low"] as const).flatMap((quality) =>
     FRAME_BUDGET_LEVELS.map((level) => ({ kind: "level" as const, level, quality }))
   ),
   { kind: "remotePlayers" },
+  ...(["high", "low"] as const).flatMap((quality) =>
+    FRAME_BUDGET_LOOK_LEVELS.map((level) => ({
+      kind: "level" as const,
+      level,
+      quality,
+      look: true as const,
+    }))
+  ),
 ];
 
 /** The cases of this run (`TOYART_E2E_FRAME_BUDGET_SHARD`, the `<index>/<count>` syntax of QA-04). */

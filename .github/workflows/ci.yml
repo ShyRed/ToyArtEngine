@@ -18,9 +18,14 @@
 #             M18 §17: the `firefox` and `webkit` shards run crossbrowser.e2e.ts in that browser
 #             (TOYART_E2E_BROWSER, the action's `browsers` input), `webgl2` runs it in Chromium with
 #             TOYART_E2E_FORCE_WEBGL2=1, `mobile` runs mobile.e2e.ts, `perf-e2e` the load,
-#             device loss, flash and accessibility e2e, `frame-budget-1..3` a third of the frame
+#             device loss, flash and accessibility e2e, `frame-budget-1..5` a fifth of the frame
 #             budget cases each, and `memory-desktop` / `memory-mobile` one
-#             session of memory.e2e.ts each (soak bots and the DevHost, so they set up .NET)
+#             session of memory.e2e.ts each (soak bots and the DevHost, so they set up .NET).
+#             M21 §20.2: `look-targets` and `look-load` run the Look Target checks, `webgl2` also
+#             runs render_nodes.e2e.ts, `perf-e2e` also grass_bend and warm_up, and the QA-04
+#             cases are split over five visual shards
+#   art-sheet - QA-22 (M21 §17.3): deno task art:sheet --renderer webgl2 on SwiftShader, every
+#             subject; uploads the Art Review sheet as artifact art-sheet
 #   bench   - QA-08, PERF-11 (M18 §15.1): deno task bench:check --artifact (TS benches with the
 #             calibration bench, the server benches through .NET); uploads bench-results, the
 #             artifact `deno task bench:accept` takes baselines from
@@ -113,9 +118,15 @@ jobs:
         # e2e file runs in exactly one shard. visual: the QA-04 cases of that job (index/count,
         # round robin over the manifest). Both checked by apps/sandbox/e2e/e2e_shards_test.ts.
         shard:
-          - { name: visual-1, only: visual, skip: "", visual: 1/3 }
-          - { name: visual-2, only: visual, skip: "", visual: 2/3 }
-          - { name: visual-3, only: visual, skip: "", visual: 3/3 }
+          # M21 §20.2: five visual shards for the Look Target cases (a series stays in one shard).
+          - { name: visual-1, only: visual, skip: "", visual: 1/5 }
+          - { name: visual-2, only: visual, skip: "", visual: 2/5 }
+          - { name: visual-3, only: visual, skip: "", visual: 3/5 }
+          - { name: visual-4, only: visual, skip: "", visual: 4/5 }
+          - { name: visual-5, only: visual, skip: "", visual: 5/5 }
+          # M21 §20.1: the Look Targets at every Quality, and their cold and warm loads.
+          - { name: look-targets, only: look_targets, skip: "", visual: "" }
+          - { name: look-load, only: look_load, skip: "", visual: "" }
           - { name: style-to-storybook, only: style_transition_to_storybook, skip: "", visual: "" }
           - { name: style-to-diorama, only: style_transition_to_diorama, skip: "", visual: "" }
           - { name: style-from-blend, only: style_transition_from_blend, skip: "", visual: "" }
@@ -153,23 +164,27 @@ jobs:
           # M16 §21: examples.e2e.ts opens every Gameplay Kit example of apps/examples.
           - { name: examples, only: examples, skip: "", visual: "" }
           # M18 §17: crossbrowser.e2e.ts in Firefox, WebKit and Chromium with forced WebGL2 (the
-          # browser and the WebGL2 switch follow the shard name in env below).
+          # browser and the WebGL2 switch follow the shard name in env below); M21 §20.2 adds the
+          # forced-WebGL2 smoke Frame of every new render node to the webgl2 shard.
           - { name: firefox, only: crossbrowser, skip: "", visual: "" }
           - { name: webkit, only: crossbrowser, skip: "", visual: "" }
-          - { name: webgl2, only: crossbrowser, skip: "", visual: "" }
+          - { name: webgl2, only: "crossbrowser,render_nodes", skip: "", visual: "" }
           - { name: mobile, only: mobile, skip: "", visual: "" }
           - {
               name: perf-e2e,
-              only: "load_budget,device_loss,flash_limiter,accessibility",
+              only: "load_budget,device_loss,flash_limiter,accessibility,grass_bend,warm_up",
               skip: "",
               visual: "",
             }
-          # frame_budget.e2e.ts opens eleven fresh pages whose SwiftShader shader compiles take up
-          # to about two minutes each on a runner: three shards, one third of its cases each
+          # frame_budget.e2e.ts opens nineteen fresh pages (eleven M18 cases, the four Look
+          # Targets at high and low) whose SwiftShader shader compiles take up to about two
+          # minutes each on a runner: five shards, one fifth of its cases each
           # (TOYART_E2E_FRAME_BUDGET_SHARD below).
           - { name: frame-budget-1, only: frame_budget, skip: "", visual: "" }
           - { name: frame-budget-2, only: frame_budget, skip: "", visual: "" }
           - { name: frame-budget-3, only: frame_budget, skip: "", visual: "" }
+          - { name: frame-budget-4, only: frame_budget, skip: "", visual: "" }
+          - { name: frame-budget-5, only: frame_budget, skip: "", visual: "" }
           # memory.e2e.ts runs deno task soak (the DevHost and 8 bots) with a browser session; one
           # shard per session (TOYART_E2E_MEMORY_BROWSER below) keeps each job under 10 min.
           - { name: memory-desktop, only: memory, skip: "", visual: "" }
@@ -177,7 +192,7 @@ jobs:
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music,coop,examples,crossbrowser,mobile,frame_budget,load_budget,device_loss,flash_limiter,accessibility,memory",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music,coop,examples,crossbrowser,mobile,frame_budget,load_budget,device_loss,flash_limiter,accessibility,memory,look_targets,look_load,render_nodes,grass_bend,warm_up",
               visual: "",
             }
     env:
@@ -193,8 +208,8 @@ jobs:
       TOYART_E2E_FORCE_WEBGL2: ${{ matrix.shard.name == 'webgl2' && '1' || '' }}
       # M18 §0.1: headless Firefox finds no GL on the runner; headed under xvfb-run it gets Mesa's GLX.
       TOYART_E2E_HEADED: ${{ matrix.shard.name == 'firefox' && '1' || '' }}
-      # M18 §17: frame_budget.e2e.ts runs one third of its cases per frame-budget shard.
-      TOYART_E2E_FRAME_BUDGET_SHARD: ${{ matrix.shard.name == 'frame-budget-1' && '1/3' || (matrix.shard.name == 'frame-budget-2' && '2/3' || (matrix.shard.name == 'frame-budget-3' && '3/3' || '')) }}
+      # M18 §17, M21 §20.2: frame_budget.e2e.ts runs one fifth of its cases per frame-budget shard.
+      TOYART_E2E_FRAME_BUDGET_SHARD: ${{ matrix.shard.name == 'frame-budget-1' && '1/5' || (matrix.shard.name == 'frame-budget-2' && '2/5' || (matrix.shard.name == 'frame-budget-3' && '3/5' || (matrix.shard.name == 'frame-budget-4' && '4/5' || (matrix.shard.name == 'frame-budget-5' && '5/5' || '')))) }}
       # M18 §17: memory.e2e.ts runs only this browser session (memory-desktop / memory-mobile).
       TOYART_E2E_MEMORY_BROWSER: ${{ matrix.shard.name == 'memory-mobile' && 'mobile' || (matrix.shard.name == 'memory-desktop' && 'desktop' || '') }}
     steps:
@@ -253,6 +268,41 @@ jobs:
         with:
           name: large-coords-captures
           path: apps/sandbox/e2e/out/large-coords/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  art-sheet:
+    name: Art Review sheet (SwiftShader)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      - name: Install the Playwright browser (and its system libraries)
+        uses: ./.github/actions/install-playwright
+        with:
+          browsers: chromium
+
+      # M21 §17.3: every subject in one browser, pages reused; the owner approves the Art Review
+      # on the pull request from this artifact and a real-GPU sheet.
+      - name: deno task art:sheet --renderer webgl2
+        run: deno task art:sheet --renderer webgl2 --out apps/sandbox/art-sheet/out
+
+      - name: Upload the Art Review sheet
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: art-sheet
+          path: apps/sandbox/art-sheet/out/
           if-no-files-found: ignore
           retention-days: 14
 

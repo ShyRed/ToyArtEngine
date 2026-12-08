@@ -2,7 +2,8 @@
  * The command line of `deno task probe:fps` (M03 §16.1, M18 contract §4.4):
  *
  * ```text
- * deno task probe:fps [--case <name>|all] [--url <game url>] [--mobile] [--bots <n>] [--seconds 10]
+ * deno task probe:fps [--case <name>|all] [--url <game url>] [--mobile | --ultra] [--bots <n>]
+ *                     [--seconds 10]
  * ```
  *
  * - `--case` picks sandbox probe cases (`probe_cases.ts`); ignored with `--url`.
@@ -11,6 +12,8 @@
  *   sets them.
  * - `--mobile` emulates the phone (390 × 844, touch, device scale 3, 4× CPU throttle) at
  *   `quality=low`.
+ * - `--ultra` (M21 §18.3) measures at `quality=ultra` and records the frame time with no pass mark
+ *   (`ultra` has no frame budget); not with `--mobile`.
  * - `--bots <n>` starts n Soak Bots in the Game's Open World first; needs `--url`.
  * - `--seconds` is the measuring window after the warm-up (default 10).
  *
@@ -28,6 +31,8 @@ export interface ProbeArgs {
   /** The Game URL to probe instead of the sandbox. */
   readonly url?: string;
   readonly mobile: boolean;
+  /** `--ultra`: measure at `quality=ultra`, record without a pass mark (M21 §18.3). */
+  readonly ultra: boolean;
   /** Soak Bots to start before measuring (0: none). */
   readonly bots: number;
   /** Measuring window in seconds. */
@@ -58,7 +63,7 @@ function positiveInteger(text: string, flag: string): number {
 
 /** Parses the probe's arguments; throws with a readable message on a bad combination. */
 export function parseProbeArgs(args: readonly string[]): ProbeArgs {
-  const known = ["--case", "--url", "--mobile", "--bots", "--seconds"];
+  const known = ["--case", "--url", "--mobile", "--ultra", "--bots", "--seconds"];
   for (const arg of args) {
     if (arg.startsWith("--") && !known.includes(arg.split("=")[0])) {
       throw new Error(`Unknown argument ${arg}; known: ${known.join(", ")}`);
@@ -76,24 +81,28 @@ export function parseProbeArgs(args: readonly string[]): ProbeArgs {
     : positiveInteger(secondsText, "--seconds");
   if (seconds < 1) throw new Error("--seconds must be at least 1");
   if (url !== undefined) new URL(url); // throws on a malformed URL
+  const mobile = args.includes("--mobile");
+  const ultra = args.includes("--ultra");
+  if (mobile && ultra) throw new Error("--ultra and --mobile exclude each other");
   return {
     cases: url === undefined ? selectProbeCases(args) : [],
     url,
-    mobile: args.includes("--mobile"),
+    mobile,
+    ultra,
     bots,
     seconds,
   };
 }
 
 /**
- * The page URL of a `--url` probe: `automation=1`, `quality` (`high`, or `low` with `--mobile`)
- * and `profile=1` added unless the URL already sets them.
+ * The page URL of a `--url` probe: `automation=1`, `quality` (`high`, `low` with `--mobile`,
+ * `ultra` with `--ultra`) and `profile=1` added unless the URL already sets them.
  */
-export function probeUrl(url: string, mobile: boolean): string {
+export function probeUrl(url: string, mobile: boolean, ultra = false): string {
   const parsed = new URL(url);
   const defaults: Record<string, string> = {
     automation: "1",
-    quality: mobile ? "low" : "high",
+    quality: mobile ? "low" : ultra ? "ultra" : "high",
     profile: "1",
   };
   for (const [key, value] of Object.entries(defaults)) {
@@ -102,10 +111,11 @@ export function probeUrl(url: string, mobile: boolean): string {
   return parsed.href;
 }
 
-/** A sandbox case's query for `--mobile` (`quality=low`) and with `profile=1`. */
-export function caseQuery(query: string, mobile: boolean): string {
+/** A sandbox case's query for `--mobile` (`quality=low`) or `--ultra`, and with `profile=1`. */
+export function caseQuery(query: string, mobile: boolean, ultra = false): string {
   const params = new URLSearchParams(query);
   if (mobile) params.set("quality", "low");
+  if (ultra) params.set("quality", "ultra");
   if (!params.has("profile")) params.set("profile", "1");
   return params.toString();
 }

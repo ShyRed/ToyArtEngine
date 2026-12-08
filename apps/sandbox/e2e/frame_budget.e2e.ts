@@ -1,11 +1,13 @@
 /**
- * PERF-01 draw calls and triangles, PERF-12 remote Players (M18 contract §4.2, §17): every sandbox
+ * PERF-01 draw calls and triangles, PERF-12 remote Players (M18 contract §4.2, §17, M21 §18.3): every sandbox
  * reference Level and the three starter-like sandbox Levels (the side-scroller course, the
  * top-down yard, the third-person park) stay within the budget file's `limits.frame.desktopHigh`
  * at `high` and `limits.frame.mobileLow` at `low` (`renderInfo()` draw calls and triangles, the
  * highest of several Frames). A `low` case adds 15 wind-up toys around the Player Character
  * through the `spawn` console command (`limits.frame.remotePlayers.mobileLow`), standing in for
- * Remote Copies: they draw like them (skinned, outlined, blob shadows).
+ * Remote Copies: they draw like them (skinned, outlined, blob shadows). Since M21 the four Look
+ * Target Levels are measured the same way at `high` and `low` after their generated content is
+ * applied; a Look Target whose Level does not exist yet is an ignored step with a note.
  *
  * `TOYART_E2E_FRAME_BUDGET_SHARD=<index>/<count>` runs every `count`-th case starting at `index`
  * (the `frame-budget-*` CI shards: each case is a fresh page whose SwiftShader shader compile
@@ -22,6 +24,7 @@ import { type PerfBudgets, readBudgets } from "../../../tools/perf/budgets.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { openAutomationPage, SANDBOX_URL, waitFrames } from "./perf_page.ts";
 import { frameBudgetCases } from "./frame_budget_cases.ts";
+import { levelAvailable, missingLevelNote } from "./look_levels.ts";
 
 /** The Prefab spawned as stand-ins for Remote Copies. */
 const REMOTE_PREFAB = "prefab.windup-toy";
@@ -62,6 +65,11 @@ Deno.test({
           continue;
         }
         const { level, quality } = item;
+        if (!await levelAvailable(level)) {
+          console.log(missingLevelNote(level, `frame budget ${level} at ${quality}`));
+          await t.step({ name: `${level} at ${quality}`, ignore: true, fn: () => {} });
+          continue;
+        }
         await t.step(`${level} at ${quality}`, async () => {
           const limit = limitsFor(budgets, quality);
           const opened = await openAutomationPage(
@@ -70,6 +78,10 @@ Deno.test({
             { context: { viewport: { width: 1280, height: 720 } } },
           );
           try {
+            if (item.look === true) {
+              // deno-lint-ignore no-window
+              await opened.page.evaluate(() => window.__toyart!.generation.whenIdle());
+            }
             const peak = await peakCounts(opened.page, 5);
             console.log(
               `${level} ${quality}: ${peak.drawCalls} draw calls, ${peak.triangles} triangles`,

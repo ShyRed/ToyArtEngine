@@ -71,6 +71,241 @@
       "against": "storybook-high",
       "differsAtMost": { "diffFraction": 0.8 },
       "probesPass": ["noPureBlack", "heroReadable", "gearReadable"]
+    },
+    {
+      "id": "look-meadow-low",
+      "level": "lookMeadow",
+      "quality": "low",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-meadow-medium",
+      "level": "lookMeadow",
+      "quality": "medium",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-meadow-high",
+      "level": "lookMeadow",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-meadow-ultra",
+      "level": "lookMeadow",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-glade-low",
+      "level": "lookGlade",
+      "quality": "low",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-glade-medium",
+      "level": "lookGlade",
+      "quality": "medium",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-glade-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-glade-ultra",
+      "level": "lookGlade",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-village-low",
+      "level": "lookVillage",
+      "quality": "low",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-village-medium",
+      "level": "lookVillage",
+      "quality": "medium",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-village-high",
+      "level": "lookVillage",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-village-ultra",
+      "level": "lookVillage",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-desert-low",
+      "level": "lookDesert",
+      "quality": "low",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-desert-medium",
+      "level": "lookDesert",
+      "quality": "medium",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-desert-high",
+      "level": "lookDesert",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-desert-ultra",
+      "level": "lookDesert",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-meadow-bright-noon-high",
+      "level": "lookMeadow",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "style": { "blend": { "storybook": 1 }, "overrides": { "mood": "bright-noon" } },
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-glade-godrays-ultra",
+      "level": "lookGlade",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "godrays-view",
+      "thresholds": { "maxTileFraction": 0.1, "maxMeanDeltaE": 0.009 },
+      "thresholdReason": "God rays: the radial blur of the sun occlusion mask spreads sub-pixel edge differences over many pixels of a tile",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "look-village-pcss-ultra",
+      "level": "lookVillage",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "pcss-view",
+      "thresholds": { "maxTileFraction": 0.09 },
+      "thresholdReason": "PCSS: the blocker search and filter of the soft shadow edge move single pixels along penumbras",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "mood-blend-zone-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "mood-blend-50",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "figure-crowd-high",
+      "level": "toyFigureCrowd",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "impostor-fade-series-0-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "impostor-fade-0",
+      "series": "impostor-fade",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "impostor-fade-series-1-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "impostor-fade-1",
+      "series": "impostor-fade",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "impostor-fade-series-2-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "impostor-fade-2",
+      "series": "impostor-fade",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "impostor-fade-series-3-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "impostor-fade-3",
+      "series": "impostor-fade",
+      "pending": "M21 stream T"
+    },
+    {
+      "id": "negctl-environment-off",
+      "level": "lookVillage",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "style": {
+        "blend": { "diorama": 1 },
+        "overrides": {
+          "mood": "warm-afternoon",
+          "lighting": { "environment": { "intensity": 0, "reflection": 0 } }
+        }
+      },
+      "expect": "differs",
+      "against": "look-village-high",
+      "differsAtMost": { "diffFraction": 0.8 },
+      "probesPass": ["noPureBlack", "heroReadable"],
+      "pending": "M21 stream T"
     }
   ]
 }

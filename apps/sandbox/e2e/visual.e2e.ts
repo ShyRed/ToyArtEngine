@@ -27,8 +27,15 @@
  *    all cases the same key.
  * 9. Artifacts in `apps/sandbox/e2e/out/visual/<key>/<id>/` and `report.json`.
  *
+ * M21 (§17.2): a `frozen` case opens the page with `?frozen=<capture.frozenTimeS>`; `waitFor:
+ * "generation"` waits for `__toyart.generation.whenIdle()` before stepping; a `viewpoint` moves the
+ * hero to that marker Entity first; a `pending` case (its Level does not exist yet) is skipped with
+ * a message; the gear probe applies to the reference Levels only (`visual_cases.ts`); and the cases
+ * of a `series` are compared pairwise after the run (the "no pop" rule fails the later case).
+ *
  * `TOYART_VISUAL_SHARD=<index>/<count>` runs only that shard's cases (round robin over the manifest
- * order; CI runs the shards as parallel jobs and `deno task visual:accept` merges their artifacts).
+ * order, a series kept in one shard; CI runs the shards as parallel jobs and `deno task
+ * visual:accept` merges their artifacts).
  * Each case logs where its time goes (`visual timing <id>`).
  *
  * @module
@@ -43,6 +50,15 @@ import { formatReportSummary } from "../../../tools/visual/visual_report.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { READABILITY_CAPTURE, runChecklistProbes } from "./checklist_probes.ts";
 import { capturePixels, guardWarnings, launchSwiftShader, openSandbox } from "./sandbox_page.ts";
+import type { RgbaImage } from "../../../tools/visual/rgba_image.ts";
+import {
+  caseQuery,
+  checkedProbeNames,
+  pendingNote,
+  seriesPopFailure,
+  seriesPops,
+  shardVisualCases,
+} from "./visual_cases.ts";
 import {
   backendKey,
   BROWSER_SETUP_CHANGED,
@@ -52,7 +68,6 @@ import {
   installedPlaywrightVersion,
   parseVisualShard,
   REPO_ROOT,
-  shardCases,
   VISUAL_OUT_DIR,
 } from "./visual_runner.ts";
 
@@ -73,10 +88,33 @@ async function threeVersion(): Promise<string> {
   return String(root.imports.three).replace(/^npm:three@/, "");
 }
 
+/** M21 §17.2: wait for generated content, then move the hero to the case's viewpoint marker. */
+async function prepareCase(page: Page, visualCase: VisualCase): Promise<void> {
+  if (visualCase.waitFor === "generation") {
+    // deno-lint-ignore no-window
+    await page.evaluate(() => window.__toyart!.generation.whenIdle());
+  }
+  if (visualCase.viewpoint === undefined) return;
+  const moved = await page.evaluate((name) => {
+    // deno-lint-ignore no-window
+    const t = window.__toyart!;
+    const [marker] = t.find({ name });
+    const [hero] = t.find({ name: "hero" });
+    if (marker === undefined || hero === undefined) return false;
+    const { position } = t.get(marker, "transform") as { position: unknown };
+    t.set(hero, "transform", { position });
+    return true;
+  }, visualCase.viewpoint);
+  if (!moved) {
+    throw new Error(`${visualCase.id}: no Entity "${visualCase.viewpoint}" or "hero" to move`);
+  }
+}
+
 /** Steps 4 and 5 plus the probe inputs, in the page. */
 async function captureCase(page: Page, visualCase: VisualCase) {
   const { width, height, ticks } = manifest.capture;
   const started = performance.now();
+  await prepareCase(page, visualCase);
   if (visualCase.style !== undefined) {
     // deno-lint-ignore no-window
     await page.evaluate((style) => window.__toyart!.setStyle(style as never), visualCase.style);
@@ -127,7 +165,7 @@ Deno.test({
     const writeLocal = Deno.env.get("TOYART_VISUAL_LOCAL") === "1";
     // CI splits the cases over parallel jobs (.github/workflows/ci.yml); locally all run.
     const shard = parseVisualShard(Deno.env.get("TOYART_VISUAL_SHARD"));
-    const selectedCases = shardCases(manifest.cases, shard);
+    const selectedCases = shardVisualCases(manifest.cases, shard);
     if (shard !== null) {
       console.log(
         `visual shard ${shard.index}/${shard.count}: ${selectedCases.map((c) => c.id).join(", ")}`,
@@ -136,11 +174,18 @@ Deno.test({
     const browser = await launchSwiftShader();
     const cases: VisualCaseReport[] = [];
     const measuredKeys = new Set<string>();
+    const seriesCaptures = new Map<string, RgbaImage>();
+    let skipped = 0;
     let key = "unknown";
     try {
       for (const visualCase of selectedCases) {
-        const query =
-          `level=${visualCase.level}&quality=${visualCase.quality}&renderer=webgl2&automation=1&paused=1&seed=1&ui=0`;
+        const pending = pendingNote(visualCase);
+        if (pending !== null) {
+          console.log(pending);
+          skipped++;
+          continue;
+        }
+        const query = caseQuery(manifest, visualCase);
         const opening = performance.now();
         const { page, consoleErrors } = await openSandbox(browser, query, PAGE_VIEWPORT);
         const openMs = Math.round(performance.now() - opening);
@@ -156,16 +201,23 @@ Deno.test({
             repeatable: sameBytes(first.rgba, second.rgba),
             programs: info.render.programs,
             drawCalls: info.render.drawCalls,
-            probes: runChecklistProbes(first, { hero: info.hero, gear: info.gear }, readability),
+            probes: runChecklistProbes(first, { hero: info.hero, gear: info.gear }, readability)
+              .filter((probe) => checkedProbeNames(visualCase.level).includes(probe.name)),
             badCodes: [
               ...guard,
               ...consoleErrors.map((text) => `console error: ${text}`),
             ],
           };
           cases.push(await evaluateCase(manifest, visualCase, key, capture, { writeLocal }));
+          if (visualCase.series !== undefined) seriesCaptures.set(visualCase.id, first);
         } finally {
           await page.close();
         }
+      }
+      for (const pop of await seriesPops(manifest, seriesCaptures)) {
+        const index = cases.findIndex((item) => item.id === pop.id);
+        const failure = [cases[index].failure, seriesPopFailure(pop)].filter((f) => f !== null);
+        cases[index] = { ...cases[index], status: "fail", failure: failure.join("; ") };
       }
     } finally {
       await browser.close();
@@ -188,7 +240,7 @@ Deno.test({
       [],
       "failing QA-04 cases (see apps/sandbox/e2e/out/visual/)",
     );
-    assertEquals(cases.length, selectedCases.length);
+    assertEquals(cases.length, selectedCases.length - skipped);
     assertEquals(measuredKeys.size, 1, `every case measures one backend key: ${[...measuredKeys]}`);
     // Non-tautology of checklist item 6: without its outline the Diorama gear is not readable.
     // (Checked by the shard that runs that case.)

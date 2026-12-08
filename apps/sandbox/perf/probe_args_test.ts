@@ -10,13 +10,19 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { DEFAULT_PERF_LIMITS } from "../../../tools/perf/budgets.ts";
 import { caseQuery, parseProbeArgs, probeUrl } from "./probe_args.ts";
 import { PROBE_CASES } from "./probe_cases.ts";
-import { perfColumns, probeFailures, type ProbePerfColumns } from "./probe_verdict.ts";
+import {
+  perfColumns,
+  probeFailures,
+  type ProbePerfColumns,
+  recordFailures,
+} from "./probe_verdict.ts";
 
 Deno.test("parseProbeArgs: defaults, --case, --url, --mobile, --bots, --seconds", () => {
   assertEquals(parseProbeArgs([]), {
     cases: [PROBE_CASES[0]],
     url: undefined,
     mobile: false,
+    ultra: false,
     bots: 0,
     seconds: 10,
   });
@@ -80,4 +86,21 @@ Deno.test("probeFailures: desktop needs fps and the CPU limits; mobile needs 29 
   assertEquals(probeFailures(record(29.5, 35, 9, 9), true, limits), [], "mobile: fps only");
   assertEquals(probeFailures(record(28, 30, 1, 1), true, limits).length, 1);
   assertEquals(probeFailures(record(30, 40, 1, 1), true, limits).length, 1);
+});
+
+Deno.test("M21 §18.3: --ultra measures at ultra, records with no pass mark, not with --mobile", () => {
+  assertEquals(parseProbeArgs(["--ultra"]).ultra, true);
+  assertThrows(() => parseProbeArgs(["--ultra", "--mobile"]), Error, "exclude each other");
+  assertEquals(caseQuery("level=a&quality=high", false, true), "level=a&quality=ultra&profile=1");
+  assertEquals(
+    probeUrl("http://localhost:5080/", false, true),
+    "http://localhost:5080/?automation=1&quality=ultra&profile=1",
+  );
+  const slow = record(20, 60, 9, 9);
+  const limits = DEFAULT_PERF_LIMITS.frame.desktopHigh;
+  assertEquals(recordFailures(slow, { mobile: false, ultra: true }, limits), []);
+  assertEquals(
+    recordFailures(slow, { mobile: false, ultra: false }, limits),
+    probeFailures(slow, false, limits),
+  );
 });

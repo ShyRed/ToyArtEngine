@@ -4,10 +4,16 @@
  * is M11 exit criterion 4 (10,000 grass instances at 60 fps on desktop `high`), which waits until
  * the grass Recipe's generated content is applied (`__toyart.generation.whenIdle()`).
  *
+ * Since M21 (§18.3, PERF-01) the four Look Target Levels are cases too (`look-meadow`,
+ * `look-glade`, `look-village`, `look-desert`, all `high` on WebGPU, waiting for generation); a case
+ * whose Level does not exist yet (`lookLevel`, checked by the probe) is skipped with a note.
+ *
  * Select with `deno task probe:fps --case <name>` (`--case all` runs every case in order).
  *
  * @module
  */
+
+import { LOOK_LEVELS, type LookLevel, type LookLevelName } from "../e2e/look_levels.ts";
 
 /** One probe case. */
 export interface ProbeCase {
@@ -17,6 +23,18 @@ export interface ProbeCase {
   readonly query: string;
   /** Wait for `__toyart.generation.whenIdle()` before the warm-up. */
   readonly waitForGeneration: boolean;
+  /** The `?level=` name when the Level may not exist yet (Look Targets, M21 §17.1). */
+  readonly lookLevel?: LookLevelName;
+}
+
+/** The PERF-01 case of one Look Target Level (M21 §18.3). */
+function lookCase(level: LookLevel): ProbeCase {
+  return {
+    name: `look-${level.slug}`,
+    query: `level=${level.name}&quality=high&renderer=webgpu&automation=1`,
+    waitForGeneration: true,
+    lookLevel: level.name,
+  };
 }
 
 /** Every probe case, the default first. */
@@ -31,6 +49,7 @@ export const PROBE_CASES: readonly ProbeCase[] = [
     query: "level=level.procgen-grass&quality=high&renderer=webgpu&automation=1",
     waitForGeneration: true,
   },
+  ...LOOK_LEVELS.map(lookCase),
 ];
 
 /**

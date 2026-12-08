@@ -18,7 +18,8 @@ import {
   SELF_SERVED_E2E,
   SERVED_APPS,
 } from "./serve_and_test.ts";
-import { parseVisualShard, shardCases, type VisualShard } from "./visual_runner.ts";
+import { parseVisualShard, type VisualShard } from "./visual_runner.ts";
+import { shardVisualCases } from "./visual_cases.ts";
 import { FRAME_BUDGET_CASES, frameBudgetCases } from "./frame_budget_cases.ts";
 
 Deno.test("parsePrefixes splits a comma list and treats empty as unset", () => {
@@ -81,9 +82,9 @@ const CROSSBROWSER_SHARDS = ["firefox", "webkit", "webgl2"];
 /** M18 §17: the memory file runs once per browser session (TOYART_E2E_MEMORY_BROWSER). */
 const MEMORY_FILE = "apps/sandbox/e2e/memory.e2e.ts";
 const MEMORY_SHARDS = ["memory-desktop", "memory-mobile"];
-/** M18 §17: the frame budget file runs a third of its cases per shard (TOYART_E2E_FRAME_BUDGET_SHARD). */
+/** M18 §17, M21 §20.2: the frame budget file runs a fifth of its cases per shard (TOYART_E2E_FRAME_BUDGET_SHARD). */
 const FRAME_BUDGET_FILE = "apps/sandbox/e2e/frame_budget.e2e.ts";
-const FRAME_BUDGET_SHARDS = ["frame-budget-1", "frame-budget-2", "frame-budget-3"];
+const FRAME_BUDGET_SHARDS = [1, 2, 3, 4, 5].map((index) => `frame-budget-${index}`);
 
 Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser once per their shards)", async () => {
   const shards = await ciShards();
@@ -139,7 +140,7 @@ Deno.test("every QA-04 case runs in exactly one visual shard of CI", async () =>
   if (visualShards.length === 0) return; // one job runs every case
   const counts = new Set(visualShards.map((shard) => shard.visual!.count));
   assertEquals(counts.size, 1, "all visual shards split by one count");
-  const ids = visualShards.flatMap((shard) => shardCases(manifest.cases, shard.visual))
+  const ids = visualShards.flatMap((shard) => shardVisualCases(manifest.cases, shard.visual))
     .map((item) => item.id).sort();
   assertEquals(ids, manifest.cases.map((item) => item.id).sort());
 });
@@ -435,9 +436,11 @@ Deno.test("M18 §17: crossbrowser.e2e.ts runs in the firefox, webkit and webgl2 
   const shards = await ciShards();
   for (const name of CROSSBROWSER_SHARDS) {
     const shard = shards.find((entry) => entry.name === name);
-    assertEquals(shard?.only, ["crossbrowser"], name);
+    // M21 §20.2: the webgl2 shard also runs the render node smoke Frames.
+    const extra = name === "webgl2" ? ["render_nodes"] : [];
+    assertEquals(shard?.only, ["crossbrowser", ...extra], name);
     const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, shard!)))).flat();
-    assertEquals(files, [CROSSBROWSER_FILE], name);
+    assertEquals(files, [CROSSBROWSER_FILE, ...extra.map((p) => `apps/sandbox/e2e/${p}.e2e.ts`)]);
   }
   assert(!isSelfServed(CROSSBROWSER_FILE), "it reads the preview builds");
   const workflow = (await readWorkflow("ci.yml")).replace(/\s+/g, " ");
@@ -466,7 +469,9 @@ Deno.test("M18 §17: mobile, perf-e2e, frame-budget and memory shards; memory se
     "apps/sandbox/e2e/accessibility.e2e.ts",
     "apps/sandbox/e2e/device_loss.e2e.ts",
     "apps/sandbox/e2e/flash_limiter.e2e.ts",
+    "apps/sandbox/e2e/grass_bend.e2e.ts",
     "apps/sandbox/e2e/load_budget.e2e.ts",
+    "apps/sandbox/e2e/warm_up.e2e.ts",
   ]);
   for (const name of FRAME_BUDGET_SHARDS) {
     assertEquals(await filesOf(name), [FRAME_BUDGET_FILE]);
@@ -538,4 +543,29 @@ Deno.test("M18 §17: sandbox specs that open the demo get the demo built and ser
   assertEquals(await names("load_budget"), ["sandbox", "demo"]);
   assertEquals(await names("hello"), ["sandbox"]);
   assertEquals(await names("server"), []);
+});
+
+Deno.test("M21 §20.2: the Look Target, render node, grass bend and warm-up e2e run in their shards", async () => {
+  const shards = await ciShards();
+  const runIn = (file: string) =>
+    shards.filter((shard) => matchesFilter(file, shard)).map((shard) => shard.name);
+  assertEquals(runIn("look_targets.e2e.ts"), ["look-targets"]);
+  assertEquals(runIn("look_load.e2e.ts"), ["look-load"]);
+  assertEquals(runIn("render_nodes.e2e.ts"), ["webgl2"]);
+  assertEquals(runIn("grass_bend.e2e.ts"), ["perf-e2e"]);
+  assertEquals(runIn("warm_up.e2e.ts"), ["perf-e2e"]);
+  const visual = shards.filter((shard) => shard.visual !== null);
+  assertEquals(visual.length, 5, "five visual shards");
+  for (const shard of visual) assertEquals(shard.visual!.count, 5);
+});
+
+Deno.test("M21 §17.3: the art-sheet job renders on SwiftShader and uploads art-sheet", async () => {
+  const workflow = await Deno.readTextFile(
+    new URL("../../../.github/workflows/ci.yml", import.meta.url),
+  );
+  const job = /\n {2}art-sheet:\n([\s\S]*?)(?=\n {2}[a-z-]+:\n)/.exec(workflow);
+  assert(job !== null, "ci.yml has an art-sheet job");
+  assert(job[1].includes("timeout-minutes: 10"), "art-sheet keeps the 10-minute rule");
+  assert(job[1].includes("deno task art:sheet --renderer webgl2"), "art-sheet runs on WebGL2");
+  assert(job[1].includes("name: art-sheet"), "art-sheet uploads the artifact art-sheet");
 });
