@@ -4184,7 +4184,7 @@
           "min": 0
         }
       },
-      "version": 1
+      "version": 2
     },
     {
       "doc": "Paper Cutout outline polygon (hill, cloud, bush, star, rect), pivot at bottom-center.",
@@ -4396,7 +4396,7 @@
           "min": 0
         }
       },
-      "version": 1
+      "version": 2
     },
     {
       "doc": "Trees, bushes, flowers and grass tufts with thick trunks and round felt canopies.",
@@ -4493,7 +4493,7 @@
           "kind": "string"
         }
       },
-      "version": 1
+      "version": 2
     },
     {
       "doc": "Boulders, pebble clusters and flat stones from squashed noisy blobs.",
@@ -4560,7 +4560,7 @@
           "min": 0.3
         }
       },
-      "version": 1
+      "version": 2
     },
     {
       "doc": "Jittered-grid points over a rectangle, rejected below minDistance, row-major.",
@@ -4698,7 +4698,7 @@
           "kind": "string"
         }
       },
-      "version": 1
+      "version": 2
     }
   ],
   "plugins": [
@@ -4772,7 +4772,7 @@
     {
       "doc": "A 1.6 × 4 m plank bridge on two beams with rails.",
       "generator": "building",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "bridge.plank",
       "origin": "engine",
       "steps": 0,
@@ -4785,7 +4785,7 @@
     {
       "doc": "A round felt bush of a few lobes, 0.6–1.1 m.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "bush.round",
       "origin": "engine",
       "steps": 0,
@@ -4799,7 +4799,7 @@
     {
       "doc": "A 0.25 m daisy: cream petals around a yellow center on a felt stem.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "flower.daisy",
       "origin": "engine",
       "steps": 0,
@@ -4812,7 +4812,7 @@
     {
       "doc": "A 0.18–0.3 m tuft of felt grass blades that sway at the tips.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "grass.tuft",
       "origin": "engine",
       "steps": 0,
@@ -4825,7 +4825,7 @@
     {
       "doc": "A 3 × 3 m gable cottage with a door, windows and a chimney.",
       "generator": "building",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "house.cottage",
       "origin": "engine",
       "steps": 0,
@@ -4838,7 +4838,7 @@
     {
       "doc": "A 2 × 2 m three-floor tower with a cone roof.",
       "generator": "building",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "house.tower",
       "origin": "engine",
       "steps": 0,
@@ -4851,7 +4851,7 @@
     {
       "doc": "Kit Set: cream walls, roof and floor pieces used by houses.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.cottage",
       "origin": "engine",
       "steps": 0,
@@ -4864,7 +4864,7 @@
     {
       "doc": "Kit Set: felt grass ground tiles, painted as an area.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.grass-floor",
       "origin": "engine",
       "steps": 0,
@@ -4877,7 +4877,7 @@
     {
       "doc": "Kit Set: a felt hedge painted as a line.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.hedge",
       "origin": "engine",
       "steps": 0,
@@ -4890,7 +4890,7 @@
     {
       "doc": "Kit Set: a cream wooden picket fence painted as a line.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.picket-fence",
       "origin": "engine",
       "steps": 0,
@@ -4903,7 +4903,7 @@
     {
       "doc": "Kit Set: a clay ramp, rotated by the brush.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.ramp",
       "origin": "engine",
       "steps": 0,
@@ -4915,7 +4915,7 @@
     {
       "doc": "Kit Set: clay stairs, rotated by the brush.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.stairs",
       "origin": "engine",
       "steps": 0,
@@ -4927,7 +4927,7 @@
     {
       "doc": "Kit Set: stepping stones on a soil bed, painted as an area.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.stone-path",
       "origin": "engine",
       "steps": 0,
@@ -4940,7 +4940,7 @@
     {
       "doc": "Kit Set: a low clay stone wall painted as a line.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.stone-wall",
       "origin": "engine",
       "steps": 0,
@@ -4953,7 +4953,7 @@
     {
       "doc": "Kit Set: wooden floor boards, painted as an area.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.wood-floor",
       "origin": "engine",
       "steps": 0,
@@ -4966,7 +4966,7 @@
     {
       "doc": "A 1–1.6 m rounded boulder.",
       "generator": "rock",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "rock.boulder",
       "origin": "engine",
       "steps": 0,
@@ -4978,7 +4978,7 @@
     {
       "doc": "A low flat stepping stone.",
       "generator": "rock",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "rock.flat-stone",
       "origin": "engine",
       "steps": 0,
@@ -4990,7 +4990,7 @@
     {
       "doc": "A cluster of 5–9 small pebbles.",
       "generator": "rock",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "rock.pebble-cluster",
       "origin": "engine",
       "steps": 0,
@@ -5016,7 +5016,7 @@
     {
       "doc": "A fir of three stacked felt cones on a short trunk.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "tree.cone-fir",
       "origin": "engine",
       "steps": 0,
@@ -5029,7 +5029,7 @@
     {
       "doc": "A lollipop tree: a straight trunk under a single felt ball.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "tree.lollipop",
       "origin": "engine",
       "steps": 0,
@@ -5042,7 +5042,7 @@
     {
       "doc": "A round oak: thick trunk, one branch pair, a stacked round felt canopy.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "tree.round-oak",
       "origin": "engine",
       "steps": 0,

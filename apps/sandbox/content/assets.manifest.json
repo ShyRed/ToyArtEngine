@@ -580,7 +580,7 @@
       "type": "recipe",
       "deps": [],
       "file": "recipes/tree.tall-pine.recipe.json",
-      "hash": "sha256-d96294247c96cd83524d76de59395fb1c2cc8e7db231ea1399d9f81247156406",
+      "hash": "sha256-10e2917d6981c0eabcfcf0ee4a5ac01222cf7bcf66ea121797a59c48d1dcfa48",
       "size": 575
     },
     "recipe.village-sample": {

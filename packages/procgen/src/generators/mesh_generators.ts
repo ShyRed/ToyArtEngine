@@ -13,7 +13,8 @@ import { toyPrimitive } from "../primitives/toy_primitive_generator.ts";
 import { rock } from "../rocks/rock_generator.ts";
 import { decorScatter } from "../scatter/decor_scatter_generator.ts";
 
-/** toyPrimitive@1, kitPiece@1, building@1, plant@1, rock@1 and decorScatter@1. */
+/** toyPrimitive@2, kitPiece@2, building@2, plant@2, rock@2 (version 2: Mesh Detail, M21 §10) and
+ * decorScatter@1. */
 export const MESH_GENERATORS: readonly Generator[] = [
   toyPrimitive,
   kitPiece,

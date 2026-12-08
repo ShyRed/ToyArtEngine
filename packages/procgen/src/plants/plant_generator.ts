@@ -1,6 +1,6 @@
 /**
- * Generator `plant@1` (PROC-08; M11 contract §8): trees, bushes, flowers and grass tufts with toy
- * proportions: thick trunks, round canopies.
+ * Generator `plant@2` (PROC-08; M11 contract §8; version 2 adds Mesh Detail, M21 §10): trees,
+ * bushes, flowers and grass tufts with toy proportions: thick trunks, round canopies.
  *
  * @module
  */
@@ -8,7 +8,7 @@
 import { field, SeededRandom } from "@toyart/core";
 import { defineGenerator } from "../generator.ts";
 import type { GeneratedMesh, MeshData } from "../mesh/mesh_data.ts";
-import { generatedMesh } from "../mesh/mesh_ops.ts";
+import { finishMesh } from "../mesh/finish_mesh.ts";
 import { applyToyShading } from "../mesh/shading.ts";
 import { flowerParts, tuftPart } from "./small_plants.ts";
 import {
@@ -27,7 +27,7 @@ import {
 export const MIN_TRUNK_SHARE = 0.06;
 
 /**
- * `plant@1`. Params (default, range): `form` tree/bush/flower/tuft (tree), `height` m 0.1..8 (3),
+ * `plant@2`. Params (default, range): `form` tree/bush/flower/tuft (tree), `height` m 0.1..8 (3),
  * `trunkRadius` m 0.01..0.6 (0.2; trees use at least 6 % of the height), `branchLevels` 0..3 (1),
  * `branchAngle` deg 0..80 (35), `canopyShape` round/cone/puff (round), `canopyCount` 1..8 (3),
  * `canopyRadius` m 0.05..2.5 (1), `canopyNoise` 0..0.3 (0.06), `trunkSlot` (wood; a flower's
@@ -44,7 +44,7 @@ export const MIN_TRUNK_SHARE = 0.06;
  */
 export const plant = defineGenerator({
   name: "plant",
-  version: 1,
+  version: 2,
   doc: "Trees, bushes, flowers and grass tufts with thick trunks and round felt canopies.",
   output: "mesh",
   params: {
@@ -88,7 +88,7 @@ export const plant = defineGenerator({
       ? flowerParts(p, seed, random)
       : [tuftPart(p, random)];
     const top = Math.max(...parts.map((part) => maxY(part)));
-    return generatedMesh(parts.map((part) => applyToyShading(finishSway(part, top))));
+    return finishMesh(parts.map((part) => applyToyShading(finishSway(part, top))), [], { seed });
   },
 });
 

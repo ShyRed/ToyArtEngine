@@ -6,11 +6,11 @@ Deno.test("MESH_GENERATORS lists the six M11 Generators at version 1 with their 
   assertEquals(
     MESH_GENERATORS.map((generator) => `${generator.id}:${generator.output}`),
     [
-      "toyPrimitive@1:mesh",
-      "kitPiece@1:mesh",
-      "building@1:mesh",
-      "plant@1:mesh",
-      "rock@1:mesh",
+      "toyPrimitive@2:mesh",
+      "kitPiece@2:mesh",
+      "building@2:mesh",
+      "plant@2:mesh",
+      "rock@2:mesh",
       "decorScatter@1:points",
     ],
   );

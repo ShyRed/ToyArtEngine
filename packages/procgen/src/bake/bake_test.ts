@@ -147,5 +147,8 @@ Deno.test("readBakeMetadata fails with TAE7914 for missing or malformed metadata
   const { metadata, mesh } = bake("rock.boulder", 1);
   tae7914(() => readBakeMetadata(writeBakedGlb(mesh, { ...metadata, seed: -1 })));
   tae7914(() => readBakeMetadata(writeBakedGlb(mesh, { ...metadata, meshHash: "xyz" })));
-  tae7914(() => verifyBake(writeBakedGlb(mesh, { ...metadata, generatorVersion: 2 }), generators));
+  const otherVersion = metadata.generatorVersion + 1;
+  tae7914(() =>
+    verifyBake(writeBakedGlb(mesh, { ...metadata, generatorVersion: otherVersion }), generators)
+  );
 });

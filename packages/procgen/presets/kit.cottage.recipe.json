@@ -4,7 +4,7 @@
   "doc": "Kit Set: cream walls, roof and floor pieces used by houses.",
   "extends": null,
   "generator": "kitPiece",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "kit.cottage",
   "params": {
     "bevel": 0.05,

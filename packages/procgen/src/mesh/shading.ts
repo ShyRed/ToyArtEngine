@@ -1,6 +1,7 @@
 /**
- * Per-vertex shade helpers (PROC-05; M11 contract §3.4): the principles.md vertical gradient and
- * a cheap vertex AO. Both multiply `shade` and return a new mesh.
+ * Per-vertex shade helpers (PROC-05; M11 contract §3.4, M21 §10): the principles.md vertical
+ * gradient, multiplied into `shade` in a new mesh. The M11 vertex AO (`applyVertexAo`) is gone:
+ * `computeMeshDetail` writes a ray-marched AO into `MeshData.detail` instead.
  *
  * @module
  */
@@ -9,8 +10,6 @@ import type { MeshData } from "./mesh_data.ts";
 
 /** Gradient lightness offsets of principles.md §6: top +0.06, bottom −0.10. */
 export const VERTICAL_GRADIENT_DEFAULTS = { top: 0.06, bottom: -0.10 } as const;
-/** Vertex AO defaults: strength 0.35, ground band 0.3 m. */
-export const VERTEX_AO_DEFAULTS = { strength: 0.35, aoHeight: 0.3 } as const;
 /** Shade stays within this range (MeshData.shade). */
 const SHADE_MIN = 0.5;
 const SHADE_MAX = 1.5;
@@ -44,28 +43,11 @@ export function applyVerticalGradient(
 }
 
 /**
- * Cheap vertex AO: darkens vertices near the ground (y < aoHeight) and facing down; `strength`
- * 0..1 (default 0.35) multiplies shade.
+ * The vertical gradient with the defaults: the usual shade of a generated part. Since M21 (§10)
+ * shade is the gradient only; ambient occlusion lives in `MeshData.detail` (`computeMeshDetail`).
  */
-export function applyVertexAo(
-  mesh: MeshData,
-  o: { strength?: number; aoHeight?: number } = {},
-): MeshData {
-  const strength = clamp01(o.strength ?? VERTEX_AO_DEFAULTS.strength);
-  const aoHeight = Math.max(1e-6, o.aoHeight ?? VERTEX_AO_DEFAULTS.aoHeight);
-  const shade = new Float32Array(mesh.shade.length);
-  for (let v = 0; v < shade.length; v++) {
-    const ground = clamp01(1 - mesh.positions[v * 3 + 1] / aoHeight);
-    const down = Math.max(0, -mesh.normals[v * 3 + 1]);
-    const occlusion = clamp01(0.7 * ground + 0.3 * down);
-    shade[v] = clampShade(mesh.shade[v] * (1 - strength * occlusion));
-  }
-  return { ...mesh, shade };
-}
-
-/** Gradient then AO with the defaults: the usual finish of a generated part. */
 export function applyToyShading(mesh: MeshData): MeshData {
-  return applyVertexAo(applyVerticalGradient(mesh));
+  return applyVerticalGradient(mesh);
 }
 
 function clamp01(value: number): number {

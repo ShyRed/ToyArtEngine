@@ -4,7 +4,7 @@
   "doc": "A 3 × 3 m gable cottage with a door, windows and a chimney.",
   "extends": null,
   "generator": "building",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "house.cottage",
   "params": {
     "chimney": true,

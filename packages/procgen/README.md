@@ -87,8 +87,10 @@ bounds. Colors are Palette Slots, never hex values.
 - `MeshBuilder` builds one part; the primitives `roundedBox`, `bevelledCylinder`, `pill`, `blob`,
   `extrusion` and `lathe` bevel by the principles.md table.
 - `transformMesh`, `mergeMeshes`, `mirrorMesh`, `unionConvex`, `setSlot`, `groupByFamily`,
-  `boundsOf`, `generatedMesh`; shading with `applyVerticalGradient`, `applyVertexAo` and
-  `applyToyShading`.
+  `boundsOf`, `generatedMesh`; shading with `applyVerticalGradient` and `applyToyShading` (the
+  gradient only since M21); `finishMesh` groups the parts and runs `computeMeshDetail` (voxel
+  ray-marched AO, curvature and edge wear in `MeshData.detail`, M21 §10) as every shipped mesh
+  Generator's last step.
 - `hashGeneratedMesh` (MurmurHash3 over `generatedMeshBytes`) is what hash tests and Bake Metadata
   compare. `mergeStaticItems` merges placed meshes into one part per family (Static Batches).
 - `validateMeshData` and `validateGeneratedMesh` list every problem in one TAE7910.

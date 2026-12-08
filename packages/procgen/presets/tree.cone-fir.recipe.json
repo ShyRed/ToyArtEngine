@@ -4,7 +4,7 @@
   "doc": "A fir of three stacked felt cones on a short trunk.",
   "extends": null,
   "generator": "plant",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "tree.cone-fir",
   "params": {
     "accentSlot": "mint",

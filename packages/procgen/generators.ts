@@ -74,11 +74,10 @@ export {
 } from "./src/mesh/mesh_ops.ts";
 export {
   applyToyShading,
-  applyVertexAo,
   applyVerticalGradient,
-  VERTEX_AO_DEFAULTS,
   VERTICAL_GRADIENT_DEFAULTS,
 } from "./src/mesh/shading.ts";
+export { finishMesh } from "./src/mesh/finish_mesh.ts";
 export { generatedMeshBytes, hashGeneratedMesh } from "./src/mesh/mesh_hash.ts";
 export type { StaticMergeItem } from "./src/mesh/static_merge.ts";
 export { mergeStaticItems } from "./src/mesh/static_merge.ts";

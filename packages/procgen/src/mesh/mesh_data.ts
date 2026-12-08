@@ -22,7 +22,7 @@ export interface MeshData {
   readonly uvs: Float32Array;
   /** Index into `slots` per vertex. */
   readonly slotIndices: Uint8Array;
-  /** Lightness factor per vertex (vertical gradient × vertex AO); 1 = unchanged; 0.5..1.5. */
+  /** Lightness factor per vertex (the vertical gradient since M21); 1 = unchanged; 0.5..1.5. */
   readonly shade: Float32Array;
   /** Wind sway weight per vertex: 0 rigid (trunks, rocks, Kit Pieces) … 1 free tip. */
   readonly sway: Float32Array;
@@ -34,7 +34,8 @@ export interface MeshData {
   readonly family: string;
   /**
    * Per vertex: [ao 0–1 (1 = open), curvature −1–1 (convex > 0), wear 0–1, reserved 0] (M21 §10).
-   * Neutral `(1, 0, 0, 0)` until `computeMeshDetail` fills it.
+   * Neutral `(1, 0, 0, 0)` until `computeMeshDetail` fills it (`finishMesh` does for every
+   * shipped mesh Generator).
    */
   readonly detail: Float32Array;
   /** Optional Texture Bake for this part; null = the family's default bake from style. */
