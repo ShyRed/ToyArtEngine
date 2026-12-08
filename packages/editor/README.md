@@ -39,6 +39,14 @@ Status: M08 "Editor v1".
   and Generator upgrades for Project editors). Both go through the seam
   `EditorHost.openWorld?: EditorOpenWorldSeam`, which the engine implements; TAE9613 and TAE9614
   explain when they are unavailable. Guide: [docs/editor.md](../../docs/editor.md#open-worlds).
+- **Grass painting** (REN-38, M21 §12.4): the Kit brush's third mode (`KitBrushMode` `"grass"`)
+  and the Terrain brush's `grass` toggle paint or erase (Alt) a `grassField`'s density grid with
+  a radius (0.25–16 m) and strength (0.05–1); a stroke is one undo step of mergeable
+  `paintGrassCommand`s, saved with the Level. Without a field under the brush the first stroke
+  asks `editor.grass.createField` and adds an empty field covering the brush area in the same
+  undo step. Code in `src/grass_brush/`; the density helpers come from `@toyart/procgen` (the
+  editor never loads a render module). No new public API. Guide:
+  [docs/editor.md](../../docs/editor.md#grass).
 
 ## Public API (`mod.ts`)
 

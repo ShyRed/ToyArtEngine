@@ -8,6 +8,9 @@ it; nothing else hard-codes look values.
 > Status: implemented in M03. The binding API is [m03-runtime-api.md](../architecture/m03-runtime-api.md) §3–§4; the
 > source of truth for the shape is `packages/style/src/style_preset.ts` and the generated JSON Schema
 > `schemas/style-preset.schema.json` (moved there in M04, ADR 0049). The type below is an abbreviated summary.
+> M21 makes it Style Preset version 3 (Lighting Moods, environment light, haze in the sky, shafts, per-family Texture
+> Bakes and edge wear; [m21-runtime-api.md](../architecture/m21-runtime-api.md) §4) and adds the `ultra` Quality
+> (§3); using them in a Game: [procedural-art.md](../procedural-art.md).
 
 ## Package ownership
 
@@ -71,7 +74,10 @@ export type StyleColor = string;
 /** A complete, serializable look. Every field has a default in the shipped presets. */
 export interface StylePreset {
   id: string; // "diorama", "storybook" or a custom id
-  version: 2; // bump on breaking changes to the shape (2 since M14: Audio Feel v2)
+  version: 3; // bump on breaking changes to the shape (2 since M14: Audio Feel v2; 3 since M21: Lighting Moods)
+  mood: string; // M21: the active Lighting Mood, a key of `moods` (TAE4015)
+  moods: Record<string, LightingMood>; // M21: named light sets; at least one
+  shafts: ShaftStyle; // M21: god rays and Shaft Cards (REN-34)
   palette: StylePalette;
   lighting: LightingStyle;
   shading: ShadingStyle;
@@ -88,6 +94,30 @@ export interface StylePreset {
   sky: SkyStyle; // M03: gradient, sun disc, procedural clouds (REN-21)
   fog: FogStyle; // M03: distance and height fog (REN-22)
   parallax: ParallaxStyle; // M03: atmospheric look of Parallax Layers L0..L5 (storybook.md)
+}
+// M21 also adds fog.skyAmount (0–1: how far height and distance haze reach into the sky).
+
+/**
+ * M21 (STY-14): a named, static light set. Partial overrides of the light-related sections only
+ * (MOOD_SECTIONS); anything else fails validation with TAE4015.
+ */
+export interface LightingMood {
+  doc?: string;
+  lighting?: DeepPartial<LightingStyle>;
+  sky?: DeepPartial<SkyStyle>;
+  fog?: DeepPartial<FogStyle>;
+  shafts?: DeepPartial<ShaftStyle>;
+  post?: { grade?: DeepPartial<PostStyle["grade"]>; bloom?: DeepPartial<PostStyle["bloom"]> };
+  palette?: { sky?: Hex; horizon?: Hex; bounce?: Hex; shadowTint?: Hex; aoTint?: Hex };
+}
+
+/** M21 (REN-34): light shafts; god rays on high/ultra, Shaft Cards on low/medium. */
+export interface ShaftStyle {
+  strength: number; // 0–2; 0 = no shafts
+  color: StyleColor; // "#FFF2D0" in the shipped presets
+  decay: number; // god rays: sample decay per step, 0.90–0.99
+  length: number; // god rays: blur length as a fraction of the screen, 0.1–1
+  motes: number; // 0–1; reduced motion stills them
 }
 // M03 also adds lighting.blobShadow, shading.edgeHighlight, per-family emissive / specularWeight / glazePooling,
 // outline.playerOpacity / huePull, camera.sideScroller and the Animation Feel Profile fields (squash, lean,
@@ -128,8 +158,13 @@ export interface LightingStyle {
     enabled: boolean;
     strength: number; // shadowStrength, 0.30–0.65 (tint hue comes from palette.shadowTint)
     minBrightness: number; // 0.45–0.70
-    softnessTexels: number; // PCF light.shadow.radius
+    softnessTexels: number; // PCF light.shadow.radius; PCSS light size = 0.5 × this (ultra)
     aoStrength: number; // 0.30–0.80 (tint hue comes from palette.aoTint)
+  };
+  /** M21 (REN-33): image-based light from the resolved sky; both 0 = the M03 look. */
+  environment: {
+    intensity: number; // 0–2: mixes the hemisphere light toward the SH probe
+    reflection: number; // 0–2: glossy reflection of the environment map (× family specularWeight)
   };
 }
 
@@ -149,6 +184,17 @@ export interface MaterialFamilyStyle {
   transmission?: number;
   wrap?: number; // overrides shading.wrap for this family
   microDetail?: { recipe: string; scale: number; strength: number };
+  /**
+   * M21 (PROC-33): the family's default Texture Bake. `recipe` is discrete (never mixed by a blend);
+   * strengths blend; `tileM` (0.05–16) is the sampling scale, so changing it never re-bakes.
+   */
+  bake: {
+    recipe: StyleBakeRecipe | "none"; // stitching, grain, ripples, layerLines, glaze, paintedStrokes, speckle, lumps
+    strength: number; // albedo modulation 0–1
+    normalStrength: number; // 0–1
+    tileM: number;
+  };
+  wear?: number; // M21 (PROC-34): edge-wear band from Mesh Detail, 0–1; absent = 0
 }
 
 export interface OutlineStyle {
@@ -329,6 +375,26 @@ A Level may set `style` (and `styleTransition`); a `styleZone` Component blends 
 Preset around a volume while the Entity marked `styleAnchor` (the Player Character) is inside. URLs accept
 `?style=storybook` or `?style=diorama:0.5,storybook:0.5`.
 
+### Lighting Moods (M21)
+
+A Style Preset carries named **Lighting Moods** (`moods`) and the active one (`mood`). A Mood may
+override only `MOOD_SECTIONS`: `lighting`, `sky`, `fog`, `shafts`, `post.grade`, `post.bloom` and the
+palette keys `sky`, `horizon`, `bounce`, `shadowTint`, `aoTint` (anything else is TAE4015). The
+shipped presets' own values are their default Mood (`warm-afternoon`, `soft-daylight`), which
+overrides nothing; their other Moods are in [diorama.md](diorama.md#lighting-moods-m21-sty-14) and
+[storybook.md](storybook.md#lighting-moods-m21-sty-14). Any override may name a Mood:
+
+```ts
+// A Level: "style": { "blend": { "diorama": 1 }, "overrides": { "mood": "misty-morning" } }
+game.style.push({ mood: "bright-noon" }, { blendIn: { durationS: 2 } }); // fade to another Mood
+game.style.registry.registerLayer("glade-mist", { mood: "misty-morning", fog: { far: 60 } }); // for a Style Zone
+```
+
+An override's Mood comes from the heaviest base preset that defines it, and the override's own
+fields win over the Mood's. A Mood no contributing preset defines is TAE4016. Style Presets of
+version 2 migrate to 3 with an empty `default` Mood, `shafts.strength` 0, environment light 0 and
+`fog.skyAmount` 0, so they look as before.
+
 ## Runtime blending and overrides
 
 At runtime the resolved style is computed from a **style stack**:
@@ -356,9 +422,10 @@ Blend rules per value type (shared by `mixPresets` and the style stack):
 | Ranges (`[min, max]`)            | Lerp each end                                                                                                                                                                                                                                                           |
 | Render-facing booleans and enums | Become 0..1 weights that fade, never a switch at 0.5: `shading.mode` (`toonMix`), `outline.enabled` and each `outline.targets` member, `post.ao.enabled`, `post.bloom.enabled`, `post.dof.mode` and `focus` (one-hot), `lighting.shadows.enabled`, `lighting.key.space` |
 | Variant branches                 | `post.dof.tiltShift.*` and `post.dof.stage.*` blend only among contributors that have that branch                                                                                                                                                                       |
-| Strings, ids                     | Discrete (fonts, music style, recipe ids, `vfx.palette`): the heaviest contributor wins; a layer only at weight ≥ 0.5                                                                                                                                                   |
+| Strings, ids                     | Discrete (fonts, music style, recipe ids including `materials[family].bake.recipe`, `vfx.palette`, `mood`): the heaviest contributor wins; a layer only at weight ≥ 0.5                                                                                                 |
 | `camera.projection`              | Cannot blend (the camera type is part of the renderer's cache key): only `style.set` or an instant Level style changes it (TAE4012)                                                                                                                                     |
 | Style Colors                     | Resolved per contributor against its own palette; a contribution that changes the palette moves the Style Colors below it too                                                                                                                                           |
+| Lighting Moods (M21)             | Expanded per contributor before blending (`expandMood`), so a Mood's values blend by the rules above and a Style Zone cross-fades from one Mood to another; the `mood` id itself is discrete (`game.style.preset.mood`, a label only)                                   |
 | Counts                           | Lerp then round                                                                                                                                                                                                                                                         |
 | Palette slots                    | Per slot; slots missing in the override keep the base value                                                                                                                                                                                                             |
 
@@ -366,27 +433,36 @@ Blend rules per value type (shared by `mixPresets` and the style stack):
 
 Quality changes cost, never the art direction: the same palette, shapes and animation feel at every level.
 
-| Setting                                       | Low (touch default)                                            | Medium                             | High (desktop default)             |
-| --------------------------------------------- | -------------------------------------------------------------- | ---------------------------------- | ---------------------------------- |
-| Pixel ratio cap                               | 1.0                                                            | 1.5                                | 2.0                                |
-| Anti-aliasing                                 | FXAA                                                           | MSAA 4× (WebGPU) / FXAA (WebGL2)   | MSAA 4×                            |
-| Shadows                                       | blob shadows only (+ key-light shading)                        | 1024 map, PCF                      | 2048 map, PCF                      |
-| Ambient occlusion                             | off                                                            | GTAO half-res, 8 samples           | GTAO half-res, 16 samples          |
-| Bloom                                         | off                                                            | quarter resolution                 | half resolution                    |
-| Tilt-shift / DoF                              | lite: 1/4-res 5-tap blur mixed by mask                         | 3 blur levels, 9-sample kernels    | 3 blur levels, 13-sample kernels   |
-| Environment ink (edge pass)                   | off                                                            | off                                | on (weighted by the preset)        |
-| Outlines                                      | inverted hulls for player, collectibles, hazards               | inverted hulls, all preset targets | inverted hulls, all preset targets |
-| Materials                                     | lite class: no sheen/clearcoat terms, albedo-only micro detail | full toy material                  | full toy material                  |
-| Point / spot lights                           | 1 / 0                                                          | 4 / 1                              | 8 / 2                              |
-| Sky cloud octaves                             | 1                                                              | 2                                  | 3                                  |
-| Particle count multiplier / capacity          | 0.5 / 1024                                                     | 0.75 / 2048                        | 1.0 / 4096                         |
-| Grass tufts                                   | 1/6 (2 per m²)                                                 | 0.5 (6 per m²)                     | 1.0 (12 per m²)                    |
-| Generated decor (`decorDensity`)              | 0.25                                                           | 0.6                                | 1.0                                |
-| Decor draw distance                           | 0.6                                                            | 0.8                                | 1.0                                |
-| KTX2 top mips skipped (`textureMipSkip`)      | 1 (textures ≥ 512 px)                                          | 0                                  | 0                                  |
-| Mesh LOD bias (`meshLodBias`)                 | +1 (one level coarser)                                         | 0                                  | 0                                  |
-| Animation LOD distances (`animationLodScale`) | × 0.5                                                          | × 0.75                             | × 1.0                              |
-| Open World rings (`openWorldRings`)           | render 2, low detail 4                                         | render 3, low detail 6             | render 3, low detail 6             |
+| Setting                                                                     | Low (touch default)                                            | Medium                             | High (desktop default)                                 | Ultra (opt-in, M21)        |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------ | -------------------------- |
+| Pixel ratio cap                                                             | 1.0                                                            | 1.5                                | 2.0                                                    | 2.0                        |
+| Anti-aliasing                                                               | FXAA                                                           | MSAA 4× (WebGPU) / SMAA (WebGL2)   | MSAA 4× (SMAA where the scene pass cannot multisample) | as high                    |
+| Shadows                                                                     | blob shadows only (+ key-light shading)                        | 1024 map, PCF                      | 2048 map, PCF                                          | 2048 map per cascade, PCSS |
+| Shadow cascades (`shadowCascades`; follow, orbit, free and Open World rigs) | —                                                              | 2                                  | 2                                                      | 2                          |
+| Screen-space contact shadows (`contactShadows`)                             | off                                                            | off                                | off                                                    | on                         |
+| Ambient occlusion                                                           | off                                                            | GTAO half-res, 8 samples           | GTAO half-res, 16 samples                              | GTAO full-res, 16 samples  |
+| Bloom                                                                       | off                                                            | quarter resolution                 | half resolution                                        | half resolution            |
+| Tilt-shift / DoF                                                            | lite: 1/4-res 5-tap blur mixed by mask                         | 3 blur levels, 9-sample kernels    | 3 blur levels, 13-sample kernels                       | as high                    |
+| Environment ink (edge pass)                                                 | off                                                            | off                                | on (weighted by the preset)                            | on                         |
+| Outlines                                                                    | inverted hulls for player, collectibles, hazards               | inverted hulls, all preset targets | inverted hulls, all preset targets                     | as high                    |
+| Materials                                                                   | lite class: no sheen/clearcoat terms, albedo-only micro detail | full toy material                  | full toy material                                      | full toy material          |
+| Environment map (`environmentMapSize`, `environmentReflections`)            | 64 px, one fixed roughness                                     | 128 px, full                       | 256 px, full                                           | 256 px, full               |
+| Light shafts (`lightShafts`, `godRayResolution`)                            | Shaft Cards                                                    | Shaft Cards                        | god rays, 0.5                                          | god rays, 1                |
+| Point / spot lights                                                         | 1 / 0                                                          | 4 / 1                              | 8 / 2                                                  | 8 / 2                      |
+| Sky cloud octaves                                                           | 1                                                              | 2                                  | 3                                                      | 3                          |
+| Particle count multiplier / capacity                                        | 0.5 / 1024                                                     | 0.75 / 2048                        | 1.0 / 4096                                             | 1.0 / 4096                 |
+| Grass tufts                                                                 | 1/6 (2 per m²)                                                 | 0.5 (6 per m²)                     | 1.0 (12 per m²)                                        | 1.0 (12 per m²)            |
+| Grass Field blades (`grassBlades`, `grassBladeRangeM`)                      | 20 000 within 18 m                                             | 60 000 within 28 m                 | 150 000 within 40 m                                    | 300 000 within 55 m        |
+| Texture Bakes (`textureBakeSize`, `textureBakeGpuBytes`)                    | 256 px, 16 MiB                                                 | 512 px, 32 MiB                     | 512 px, 48 MiB                                         | 1024 px, 96 MiB            |
+| Impostors (`impostorDistanceM`, `impostorViewSize`)                         | beyond 20 m, 64 px cells                                       | 28 m, 96 px                        | 35 m, 128 px                                           | 50 m, 192 px               |
+| Toy Figures (`figureDetail`, `figureTriangles`)                             | 0, 1 500                                                       | 1, 2 500                           | 2, 4 000                                               | 3, 6 000                   |
+| Pipeline budget after warm-up (`pipelineBudget`)                            | 64                                                             | 96                                 | 128                                                    | 160                        |
+| Generated decor (`decorDensity`)                                            | 0.25                                                           | 0.6                                | 1.0                                                    | 1.0                        |
+| Decor draw distance                                                         | 0.6                                                            | 0.8                                | 1.0                                                    | 1.25                       |
+| KTX2 top mips skipped (`textureMipSkip`)                                    | 1 (textures ≥ 512 px)                                          | 0                                  | 0                                                      | 0                          |
+| Mesh LOD bias (`meshLodBias`)                                               | +1 (one level coarser)                                         | 0                                  | 0                                                      | 0                          |
+| Animation LOD distances (`animationLodScale`)                               | × 0.5                                                          | × 0.75                             | × 1.0                                                  | × 1.25                     |
+| Open World rings (`openWorldRings`)                                         | render 2, low detail 4                                         | render 3, low detail 6             | render 3, low detail 6                                 | render 3, low detail 6     |
 
 Exact values: [m03-runtime-api.md §8.4](../architecture/m03-runtime-api.md); generated decor density:
 [m11-runtime-api.md §11.4](../architecture/m11-runtime-api.md) (scatter instances are thinned by rank, so a switch
@@ -396,7 +472,17 @@ scroll-factor parallax cards on `low`, water transmission and caustics (M13), sp
 
 Never switched off by quality, because they carry readability: rim, colored shadows and the shadow floor, contact
 (blob) shadows, the hull outlines on the player, collectibles and hazards (principles §3.5), the tilt-shift look (lite
-on low), grading, vignette, grain, the sky gradient and fog.
+on low), grading, vignette, grain, the sky gradient and fog. Since M21 also the Lighting Mood, the environment light
+(a smaller map and one roughness level on `low`, never off), the haze, the shafts (Shaft Cards below `high`), the Texture
+Bakes (smaller, never dropped: an over-budget Level halves its largest bakes, TAE2024), Mesh Detail and the Grass Field
+(thinner, never removed) ([look-targets.md](look-targets.md#rules-for-every-look-target)).
+
+The M21 rows ([m21-runtime-api.md §3.2](../architecture/m21-runtime-api.md#32-new-qualitysettings-fields-and-the-ultra-row))
+are the cost of the visual fidelity work; every number is TUNED against the Look Targets, and `grassBlades` and
+`pipelineBudget` equal `limits.grassBlades` and `limits.pipelines` of `tools/perf/budgets.json`. `ultra` is never the
+start Quality and never the target of Adaptive Quality's step up (`AUTO_QUALITY_LEVELS`); Players opt in, and Adaptive
+Quality steps down from it to `high` ([ADR 0129](../adr/0129-ultra-quality-and-smaa-without-taa.md)). No temporal
+anti-aliasing ships on any level.
 
 The M18 rows are asset and simulation cost, not look: `textureMipSkip` drops the top KTX2 mip level of textures of
 512 px and more when they load, `meshLodBias` draws the next coarser mesh LOD (and generated meshes one detail level
@@ -410,7 +496,7 @@ Manifest lists ([m18-runtime-api.md §10–§11](../architecture/m18-runtime-api
 render resolution first (0.5 to the Player's `resolutionScale`, which never rebuilds), and Adaptive Quality steps the
 level down only when that sits at its floor and Frames stay over 1.25 × the frame budget for 3 s; it steps up at most
 once per Game, only with GPU timing headroom ([ADR 0119](../adr/0119-adaptive-quality-resolution-first-then-quality-steps.md)).
-Neither ever changes a Style Vector value. URLs accept `?quality=low|medium|high|auto`.
+Neither ever changes a Style Vector value. URLs accept `?quality=low|medium|high|ultra|auto`.
 
 ## Accessibility layers
 

@@ -163,6 +163,16 @@ eager.
 - The Gameplay Kit's `navMap` Resource is a Nav Map that `kitNav` fills from `game.critical`
   ([docs/gameplay-kit.md](../../docs/gameplay-kit.md#walkable-data-and-pathfinding)).
 
+## Implicit Components (M21)
+
+Some engine hooks add a Component with its defaults to every Entity of a kind (the default
+`grassBender` of every Character with a Character Controller, M21 §12.1). That Component is not
+authored content, so `registerImplicitComponent(world, name, appliesTo)` (returns its removal)
+declares it: Level and Prefab saves (`levelDocumentFromWorld`, `prefabDocumentFromWorld`) leave
+`name` out of an Entity that `appliesTo` (`ImplicitComponentFilter`) accepts while every field
+holds its default, so load → save keeps authored Levels unchanged. A changed value is saved as
+usual.
+
 ## Later milestones
 
 - Entity removal in Prefab Variants (a format change); impostors for far Chunks.

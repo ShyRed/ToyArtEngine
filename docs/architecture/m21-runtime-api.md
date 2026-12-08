@@ -412,6 +412,10 @@ rigs of §8.1; other rigs use one map of `shadowMapSize`. All numbers TUNED.
   `"ultra"` falls back to defaults through its existing invalid-settings path (TAE6xxx warning),
   which is acceptable for Local Settings. Recorded in ADR 0129.
 
+- Implementation note (E): the engine's String Tables name the keys
+  `engine.settings.quality.ultra` (the label) and `engine.settings.quality.ultraHint` (the hint),
+  like the other `engine.settings.*` keys.
+
 ---
 
 ## 4. Style Preset v3: Lighting Moods, environment, haze and shafts (STY-14)
@@ -502,6 +506,10 @@ export interface ShaftStyle {
   `resolveStyle`, `game.style.push` and `registry.registerLayer` (a registered layer's `mood` must
   exist in a registered preset); a Style Zone whose layer names an unknown Mood is skipped and
   warned once per Entity.
+- Implementation note (E): the resolved Mood label is `game.style.preset.mood` (the resolved
+  preset carries it); there is no `game.style.resolved`. `StyleSpec` has no `preset` form, so a
+  Level picks a Mood with `{ "blend": { "storybook": 1 }, "overrides": { "mood":
+  "golden-backlight" } }`; `docs/procedural-art.md` uses that form.
 
 ### 4.3 Migration v2 → v3 and fixture
 
@@ -1223,6 +1231,8 @@ M11 part and slot limits.
   is a `toyPrimitive@1` cylinder and `gourd.lobed` a `cactus@1` barrel with a stem crown. The
   `plant@1` forms and `toyPrimitive@1` keep the family bake from style (`bush.clump`,
   `flower.cluster`, `post.round-fence`); every other part of the new Generators names its bake.
+- Implementation note (E): the shipped `post.round-fence` pins `toyPrimitive` version 2 (stream
+  S's Mesh Detail version), not version 1 as the note above says.
 
 ### 14.2 Shipped Recipes
 
@@ -1455,6 +1465,9 @@ export interface RenderTime {
   they have at that time (`renderTimeOffsetS`). The scan (`render_time_scan_test.ts`) allows the
   wall clock only in the files that time CPU work (frame work, apply budgets, the GPU test
   harness). The flash overlay keeps the real-time clock (Flash Limiter safety, M18 §13).
+- Implementation note (E): the render backend, not the engine, holds Dynamic Resolution and
+  Adaptive Quality and skips the Luminance Guard readback while frozen (the quality controller
+  and the browser render backend read `renderer.time.frozen`).
 
 ---
 
@@ -1689,6 +1702,10 @@ plane AO 1; cavity < 1; convex edge curvature > 0; determinism) and `mesh_detail
 `bake_spec_test.ts`, `bake_cache_key_test.ts`, `grass_density_test.ts`, editor grass brush command
 tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, TAE9723),
 `art_sheet_layout_test.ts`, `bitmap_font_test.ts`, alloc gates for the systems of I7.
+
+- Implementation note (E): no WebGL2 gap was found: every node of `M21_RENDER_NODES` has a
+  WebGL2 path (SMAA replaces MSAA where the scene pass cannot multisample, the others run as on
+  WebGPU); `docs/procedural-art.md#webgl2` records this.
 
 ### 20.2 CI changes
 

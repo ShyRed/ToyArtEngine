@@ -63,14 +63,14 @@ Nothing may depend on `engine`, and no package below `editor` may import `editor
 ```mermaid
 flowchart BT
   core["core<br/>ECS, loop, time, scheduler,<br/>events, math, easing, registry"]
-  render["render<br/>three.js WebGPU, cameras, toy material,<br/>outlines, post FX, cutouts, particles"]
+  render["render<br/>three.js WebGPU, cameras, toy material,<br/>outlines, post FX, cutouts, particles,<br/>environment light, bakes, grass, Impostors"]
   physics["physics<br/>Rapier, colliders,<br/>character controller, axis locks"]
   input["input<br/>actions, axes, contexts,<br/>rebinding, glyphs"]
   audio["audio<br/>mixer, voices, spatial, music,<br/>zones, impacts, toy-synth worklet"]
-  animation["animation<br/>tweens, feel (squash, lean, idle),<br/>animator, Animation Graphs"]
+  animation["animation<br/>tweens, feel (squash, lean, idle),<br/>animator, Animation Graphs,<br/>Toy Figure clips, Face Decals"]
   assets["assets<br/>Asset registry, manifest, Data Documents,<br/>loaders by type, hot reload (three-free)"]
-  style["style<br/>Style Presets, Style Vector,<br/>blends, layers, zones"]
-  procgen["procgen<br/>Generator contract, cosmetic meshes,<br/>SFX synth, music sequencer"]
+  style["style<br/>Style Presets, Style Vector,<br/>blends, layers, zones,<br/>Lighting Moods"]
+  procgen["procgen<br/>Generator contract, cosmetic meshes,<br/>SFX synth, music sequencer,<br/>Mesh Detail, Toy Figures, Generation Cache"]
   world["world<br/>Levels, Prefabs, entity documents,<br/>Chunk Keys, World dumps; later streaming,<br/>Floating Origin"]
   net["net<br/>Accounts, HTTP, settings mirror,<br/>realtime client, Rooms, replication,<br/>prediction; generated protocol"]
   ui["ui<br/>Overlay Slots, Bound Values, Screens,<br/>UI Theme, String Tables, Glyphs;<br/>optional Preact binding"]
@@ -113,6 +113,7 @@ flowchart BT
   editor --> ui
   editor --> input
   editor --> style
+  editor --> procgen
   editor --> assets
   editor --> core
   editor -. "types + seams via the Editor Host" .-> render
@@ -608,6 +609,67 @@ changes a Style Vector value; only a Quality switch rebuilds.
   Player Colours (`ui`), `input.toggleMode`, `physics.assists` and `time.assistScale`. Every
   full-screen flash goes through `renderer.flash()` and its Flash Limiter, and every post graph ends
   in a Luminance Guard ([ADR 0123](../adr/0123-full-screen-flashes-are-limited.md)).
+
+### Visual fidelity (M21)
+
+Contract: [m21-runtime-api.md](m21-runtime-api.md); guide
+[procedural-art.md](../procedural-art.md). Everything that makes a toy scene look finished is
+generated at load, varies by uniforms, textures and instance counts only, and is checked by a
+frozen-time capture. Only a Quality switch or a Level load (inside the warm-up) builds a pipeline.
+
+```mermaid
+flowchart LR
+  style_pkg["style<br/>Style Preset v3:<br/>Moods expanded per contributor"] --> vector["Style Vector<br/>(resolved light, haze, shafts,<br/>bake strengths)"]
+  vector --> env["render: environment<br/>cube + PMREM on light change,<br/>SH probe every Frame"]
+  vector --> post["render: post graph per Quality<br/>god rays, SMAA, contact shadows"]
+  procgen_pkg["procgen (Generation Pool)<br/>meshes + Mesh Detail,<br/>Toy Figures"] --> engine_glue["engine glue<br/>toyFigureModels, warm-up phases"]
+  procgen_pkg --> gen_draws["render: generated draws<br/>toyDetail, bake per family,<br/>Impostor cards"]
+  engine_glue --> figures["render: SkinnedMesh +<br/>Face Decal"]
+  bakes["render: Texture Bakes<br/>(fixed TSL graph per Bake Recipe)"] --> gen_draws
+  cache[("IndexedDB<br/>Generation Cache")] <--> bakes
+  cache <--> engine_glue
+  vector --> grass["render: Grass Fields<br/>(vertex-stage blades)"]
+```
+
+- **Light.** `@toyart/style` expands each contributor's Lighting Mood before blending
+  (`expandMood`), so Moods blend through the Style Vector like any value
+  ([ADR 0125](../adr/0125-lighting-moods-expand-before-blending.md)). Render renders a sky-only
+  cube of the resolved style and PMREMs it into one persistent target when the light inputs move
+  (never per Frame), and evaluates an L2 spherical-harmonics probe on the CPU every Frame; both feed
+  the toy lighting model's indirect term ([ADR 0124](../adr/0124-environment-light-from-the-resolved-style.md)).
+  Haze reaches the sky through the sky node; shafts are a god-ray post stage on `high`/`ultra` and
+  instanced Shaft Cards below.
+- **Image quality.** `ultra` is a fourth, opt-in Quality; SMAA replaces the FXAA downgrade above
+  `low` and no temporal anti-aliasing ships ([ADR 0129](../adr/0129-ultra-quality-and-smaa-without-taa.md)).
+  `shadowMode(quality, rig, backend)` picks one fitted map or two cascades and PCF or PCSS; shaped
+  blob shadows and contact-AO patches share one instanced draw.
+- **Surface.** Every mesh Generator ends with `finishMesh`, which computes Mesh Detail (AO,
+  curvature, wear) in the Generation Pool; render carries it in a `toyDetail` attribute. Texture
+  Bakes are rendered at load by one fixed TSL graph per Bake Recipe into mipmapped RGBA8 textures;
+  every toy material samples exactly one bake texture, so a bake never changes a graph. Bakes,
+  Toy Figure meshes and face atlases are cached best effort in the IndexedDB Generation Cache
+  (`@toyart/procgen`, DOM-only and lazy; [ADR 0126](../adr/0126-texture-bakes-and-the-generation-cache.md)).
+- **Density.** Grass Field blades are built in the vertex stage from the instance index per 8 m
+  tile with no per-instance buffers; Grass Benders go into a fixed uniform array. Recipes marked
+  `impostor` bake hemi-octahedral atlases on the GPU and switch to dithered instanced cards far
+  away ([ADR 0127](../adr/0127-grass-field-and-impostors.md)). The editor paints grass density
+  through pure helpers in `@toyart/procgen`, so it still never loads a render module.
+- **Characters.** The Visual Component `toyFigure` is defined in the engine because it ties three
+  packages together: the engine glue generates the figure with `toyFigure@1` in the Generation
+  Pool, retargets `@toyart/animation`'s one clip set onto it and paints its face atlas, and fills
+  the Resource `toyFigureModels`; render draws it through the ordinary model path as a skinned model
+  ([ADR 0128](../adr/0128-toy-figures-share-one-rig-and-clip-set.md)). The engine registers the
+  built-in graph `anim.toy-figure` over the built-in mesh meta `mesh.toy-figure`.
+- **Load.** The engine's Level prewarm runs the phases `baking` (generation, bakes, Impostor
+  atlases) and `warmingUp` (`renderer.prewarm()`: shadow mode, environment, `compileAsync`, then
+  three hidden Frames through the real shadow and post passes) behind the loading Screen;
+  `renderer.stats.pipelines` is budgeted per Quality.
+- **Time.** `renderer.time` is the one render clock every shader time input reads; freezing it
+  (`?frozen=`) makes art-heavy captures deterministic on the pinned CI backend.
+- **Layering.** All M21 runtime code lives in render's lazy backend chunk or behind `import()`
+  (bake runner, grass renderer, Impostor baker, figure mesh, Generation Cache, Toy Figure glue and
+  clip data); eager code adds Components, Quality rows, Style v3 types and the migration, facades
+  and automation members.
 
 ## 5. Network replication
 

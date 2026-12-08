@@ -13,7 +13,10 @@ M18 adds the Colour Vision Layers over the Signal Slots and their check (A11Y-02
 [m18-runtime-api.md §13.2](../../docs/architecture/m18-runtime-api.md#132-colour-vision-a11y-02),
 ADR 0121). The layer data is not registered eagerly: the engine's settings applier loads it and
 calls `registerColorVisionLayers` the first time a Player picks a mode; the built-in
-`reduceMotion` layer is registered in every registry as before.
+`reduceMotion` layer is registered in every registry as before. M21 makes Style Presets version 3
+with Lighting Moods, environment light, haze in the sky, shafts and per-family Texture Bakes
+(STY-14, [m21-runtime-api.md §4](../../docs/architecture/m21-runtime-api.md#4-style-preset-v3-lighting-moods-environment-haze-and-shafts-sty-14),
+ADR 0125; see [Lighting Moods](#lighting-moods-m21)).
 
 The binding API contract is [docs/architecture/m03-runtime-api.md §3–§4](../../docs/architecture/m03-runtime-api.md#3-toyartstyle-schema-additions-presets-as-json-palettes)
 ([M01 §4](../../docs/architecture/m01-runtime-api.md) where M03 does not change it). The art
@@ -93,6 +96,42 @@ game.world.spawn({
   Style Preset `version` 2 and `stylePreset` format 2 added these; saved format 1 documents migrate
   with the Diorama values (fixture `testdata/stylepreset_v1.stylepreset.json`).
 
+## Lighting Moods (M21)
+
+Style Preset `version` 3 (`stylePreset` format 3) adds:
+
+- `mood` (the active Mood id) and `moods` (named `LightingMood`s): partial overrides of the
+  `MOOD_SECTIONS` only (`lighting`, `sky`, `fog`, `shafts`, `post.grade`, `post.bloom` and the
+  palette keys `sky`, `horizon`, `bounce`, `shadowTint`, `aoTint`). `validateStylePreset` throws
+  TAE4015 for a Mood outside them or a `mood` that names no key; `moodProblems` lists them.
+  Diorama ships `warm-afternoon` (its own values), `misty-morning` and `bright-noon`; Storybook
+  `soft-daylight` (its own values), `golden-backlight` and `bright-noon`. Their numbers are in
+  `docs/art-style/diorama.md` and `storybook.md`.
+- `lighting.environment` (`EnvironmentLightStyle`: `intensity`, `reflection`, 0–2),
+  `fog.skyAmount` (0–1) and `shafts` (`ShaftStyle`: `strength`, `color`, `decay`, `length`,
+  `motes`), read by render's environment light and light shafts.
+- `materials[family].bake` (`MaterialBakeStyle`: `recipe` from `STYLE_BAKE_RECIPES` or `"none"`,
+  `strength`, `normalStrength`, `tileM`) and the optional `materials[family].wear`. The bake recipe
+  is discrete (a blend never mixes two recipes, the heaviest contributor wins); the
+  strengths blend. `STYLE_BAKE_RECIPES` repeats procgen's `BAKE_RECIPES` (style imports only core;
+  `packages/render/src/bake_recipes_sync_test.ts` keeps them equal).
+
+**Resolution.** `expandMood` turns each contributor into the values its Mood stands for before it
+blends: a preset is merged with `moods[mood]`; an override that sets `mood` takes the Mood from the
+first base preset that defines it (heaviest first, `StyleBase.moodSources`) under its own fields.
+So a Style Layer, a Style Zone or a Level override with `{ mood: "misty-morning" }` blends value by
+value (colours in OKLab), and `style.preset.mood` (discrete, heaviest contributor; a layer at
+weight ≥ 0.5) is only a label. A Mood no base preset defines throws TAE4016 from `resolveStyle`,
+`style.push`, `registry.registerLayer` and a Level load; a Style Zone with such a layer is skipped
+and warned once per Entity.
+
+**Migration.** `upgradeStylePresetV2` (registered in `STYLE_PRESET_DOCUMENT_MIGRATIONS`; v1 runs
+v1 → v2 → v3) adds `mood: "default"`, `moods: { default: {} }`, `shafts.strength` 0,
+`lighting.environment` 0 / 0, `fog.skyAmount` 0 and a `none` bake per family
+(`STYLE_PRESET_V3_DEFAULTS`), so a migrated preset looks as before (fixture
+`testdata/stylepreset_v2.stylepreset.json`). `completeStylePreset` keeps a partial preset's own
+`moods` and otherwise takes Diorama's.
+
 ## Exports
 
 | Export                                               | What it does                                                                                              |
@@ -118,6 +157,9 @@ game.world.spawn({
 | `SIGNAL_SLOTS`, `SIGNAL_PALETTE_SLOTS`, ...          | Since M18: the Signal Slots (palette, UI and Player Colour groups) and `GROUND_SLOTS`.                    |
 | `registerColorVisionLayers`, `colorVisionLayerId`    | Since M18: registers the Style Layers `colorVision.<mode>` (priority `COLOR_VISION_LAYER_PRIORITY` 1000). |
 | `colorVisionProblems`, `assertColorVisionSafe`       | Since M18: the colour vision ΔE check of `checkStylePreset` on its own; TAE4014 (`colorVisionError`).     |
+| `expandMood`, `MOOD_SECTIONS`, `LightingMood`        | Since M21: a contributor's Mood as concrete values (pure); the sections a Mood may touch; the Mood type.  |
+| `EnvironmentLightStyle`, `ShaftStyle`                | Since M21: `lighting.environment` and `shafts` of Style Preset v3.                                        |
+| `STYLE_BAKE_RECIPES`, `MaterialBakeStyle`, ...       | Since M21: the Bake Recipes a family may name (`StyleBakeRecipe`) and `materials[family].bake`.           |
 
 ## Rules
 

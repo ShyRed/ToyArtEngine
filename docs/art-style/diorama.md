@@ -170,7 +170,9 @@ vs felt grass stays distinct (ΔE 0.34). NPCs follow the same rule: their main c
 | Shadows       | PCF, 2048 (high), radius 3 texels, tint `#5A5B9E` at 0.45, min brightness 0.58 |           |                                                                                                                   |
 | Shading       | `soft` (`toonMix` 0) with wrap 0.30 (no hard toon bands)                       |           |                                                                                                                   |
 
-Time-of-day variants (blend between them in OKLab over 2–5 s when time changes):
+Time-of-day variants (blend between them in OKLab over 2–5 s when time changes). These are art
+direction for a future day cycle (STY-12); the preset ships the static Lighting Moods below, and a
+Game fades between Moods with a Style Layer:
 
 | Variant | Key color | Key intensity | Key elevation | Hemisphere sky / ground | Shadow tint | Grade                                                      |
 | ------- | --------- | ------------- | ------------- | ----------------------- | ----------- | ---------------------------------------------------------- |

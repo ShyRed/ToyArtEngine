@@ -518,6 +518,47 @@ and [docs/performance.md](../../docs/performance.md).
   heap and texture MB, device losses, flash stats), `__toyart.platform()`,
   `__toyart.loseDevice()` and `__toyart.state().firstPlayableMs`.
 
+## Visual fidelity (M21)
+
+Contract: [docs/architecture/m21-runtime-api.md](../../docs/architecture/m21-runtime-api.md);
+guide [docs/procedural-art.md](../../docs/procedural-art.md).
+
+- **Re-exports** (§2.2): the `ultra` Quality (`AUTO_QUALITY_LEVELS`, `AntialiasMethod`), the
+  Components `GrassField`, `GrassBender`, `ShaftCard`, `ContactShadow`, `ToyFigureFace` and
+  `ToyFigure`, the renderer member types (`RenderTime`, `RenderEnvironment`, `TextureBakes`,
+  `RenderGrass`, `RenderImpostors` and their stats), `grassBendOffset` and the grass, Impostor,
+  environment and warm-up constants; Style v3 (`LightingMood`, `ShaftStyle`,
+  `EnvironmentLightStyle`, `expandMood`, `MOOD_SECTIONS`); procgen's `TextureBakeSpec`,
+  `BAKE_RECIPES`, `BAKE_RECIPE_VERSIONS`, `computeMeshDetail`, `openGenerationCache`, the Toy
+  Figure types, `TOY_RIG_BONES`, `FIGURE_PARTS` and `FACE_EXPRESSIONS`; animation's
+  `TOY_FIGURE_CLIPS`, `retargetClip` and `TOY_FIGURE_GRAPH_ID`; `GenerationLoadReport`.
+- **`ultra`.** `createGame({ quality })` accepts `"ultra"`, as do `?quality=ultra`, the `quality`
+  Console Command and the settings Screen's Quality row (last, with the hint
+  `engine.settings.quality.ultraHint`). The start pick for `"auto"` never returns it; a stored
+  `graphics.quality: "ultra"` is honoured (settings stay format v4).
+- **Toy Figures.** The Visual Component `toyFigure` (`ToyFigure`: optional `spec`, `archetype`,
+  `seed`, `graph` default `anim.toy-figure`) lives in the engine because it ties procgen,
+  animation and render together. A new one gets `model { asset: "mesh.toy-figure" }`,
+  `animator { graph }` and `toyFigureFace { blinkSeed: seed }`. The System `engine.toyFigures`
+  generates each figure in the Generation Pool at the Quality's `figureDetail` (2 in headless
+  Games; a Quality switch regenerates), cached under `figure`, retargets the clips and paints the
+  face atlas (cached under `bake`), and fills the Resource `toyFigureModels` that render draws; the
+  generation code loads through `import()` on the first figure. `engine.toyFigureMotion` (before
+  `animation.animator`) feeds `speed`, `grounded` and `verticalSpeed` from `characterState`.
+- **Default Grass Benders.** Every Entity with a `characterController` gets a default
+  `grassBender` when it appears (unless it has one); it is an implicit Component
+  (`registerImplicitComponent`), so saves leave it out while it holds its defaults.
+- **Pipeline Warm-up.** A Level load runs the loading phases `baking` ("Painting the toys…":
+  `generation.whenIdle()`, Texture Bakes and Impostor atlases) and `warmingUp` ("Getting ready…":
+  `renderer.prewarm()`) behind the loading Screen (`GameLoadingPhase`,
+  `GAME_LOADING_PHASE_KEYS`).
+- **Frozen time.** `?frozen=<seconds>` (dev and automation builds) freezes `renderer.time` from the
+  first Frame; while frozen the renderer holds Dynamic Resolution, turns off Adaptive Quality and
+  skips the Luminance Guard readback.
+- **Automation.** `__toyart.perf()` adds `pipelines` and `pipelinesSinceWarmUp`;
+  `__toyart.generation.loadReport()` answers the `GenerationLoadReport` of the last Level load
+  (not recorded yet: it answers `null`).
+
 ## Must NOT
 
 - Contain feature logic of its own; features live in the specific packages. The glue Systems only

@@ -22,15 +22,16 @@ underlying rules (for example: both use colored shadows; Diorama tints them viol
 
 ## How to use these docs
 
-| File                                     | Read it when you…                                                                                                          |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| [principles.md](principles.md)           | need the shared rules: shapes, color, lighting rig, material families, outlines, post, animation, VFX, UI, do's and don'ts |
-| [diorama.md](diorama.md)                 | build or tune a top-down / three-quarter Level                                                                             |
-| [storybook.md](storybook.md)             | build or tune a side-scrolling Level, parallax, living props, transformation events                                        |
-| [audio-style.md](audio-style.md)         | write music, design SFX presets, set up adaptive music or the mix                                                          |
-| [asset-authoring.md](asset-authoring.md) | import a glTF/texture/audio file, write a procedural recipe, or prompt an AI to make assets                                |
-| [style-system.md](style-system.md)       | implement or use the style in code: `StylePreset` shape, package ownership, blending, quality                              |
-| [look-targets.md](look-targets.md)       | build a showcase scene or judge whether a Level looks finished: the four Look Targets and what makes a scene read as done  |
+| File                                         | Read it when you…                                                                                                          |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| [principles.md](principles.md)               | need the shared rules: shapes, color, lighting rig, material families, outlines, post, animation, VFX, UI, do's and don'ts |
+| [diorama.md](diorama.md)                     | build or tune a top-down / three-quarter Level                                                                             |
+| [storybook.md](storybook.md)                 | build or tune a side-scrolling Level, parallax, living props, transformation events                                        |
+| [audio-style.md](audio-style.md)             | write music, design SFX presets, set up adaptive music or the mix                                                          |
+| [asset-authoring.md](asset-authoring.md)     | import a glTF/texture/audio file, write a procedural recipe, or prompt an AI to make assets                                |
+| [style-system.md](style-system.md)           | implement or use the style in code: `StylePreset` shape, package ownership, blending, quality                              |
+| [look-targets.md](look-targets.md)           | build a showcase scene or judge whether a Level looks finished: the four Look Targets and what makes a scene read as done  |
+| [../procedural-art.md](../procedural-art.md) | use the M21 procedural art in a Game: Lighting Moods, environment light, Texture Bakes, grass, Impostors, Toy Figures      |
 
 ## Conventions used in every file
 
