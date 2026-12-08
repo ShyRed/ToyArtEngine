@@ -123,7 +123,8 @@ through the Admin API and checks tick time, downstream per client, memory growth
 disconnects (**TAE9720** on a failed check, **TAE9721** on a failed setup).
 
 Memory growth compares live heaps, measured after a full garbage collection at 25 % of the run
-(the browser waits up to half the run for its Open World to settle) and at its end: the server's through `POST /api/admin/gc`, the browser's through CDP
+(the browser waits up to half the run for its Open World to settle and its generated content to
+be applied) and at its end: the server's through `POST /api/admin/gc`, the browser's through CDP
 `HeapProfiler.collectGarbage`. A sampled heap still holds garbage that no collection has freed
 yet, so in a short run it grows without any leak. The end may exceed the 25 % value by 10 % plus
 16 MB; the absolute budgets (tick, downstream, the browser heap maximum) apply to every sample.

@@ -5,13 +5,14 @@
  * in a loop with the keyboard. Every 10 s it reads `performance.memory.usedJSHeapSize`;
  * {@link BrowserSession.collect} reads it right after a full collection (CDP
  * `HeapProfiler.collectGarbage`), the live heap the growth check compares, optionally once the
- * page's Open World has settled (`__toyart.openWorld.whenSettled`); console errors are
- * collected. Mobile: 390 × 844, touch, device scale 3, a 4× CPU throttle, `low`.
+ * page is ready (its Open World settled and its generated content applied, {@link pageReadiness});
+ * console errors are collected. Mobile: 390 × 844, touch, device scale 3, a 4× CPU throttle, `low`.
  *
  * @module
  */
 
 import { type Browser, chromium, type Page } from "playwright";
+import { type PageReadiness, pageReadiness } from "./page_readiness.ts";
 import type { BrowserHeapSample, BrowserSessionResult, LiveHeap } from "./soak_report.ts";
 
 /** Chromium flags: deterministic WebGL2 on SwiftShader plus precise heap sizes. */
@@ -43,12 +44,12 @@ export interface BrowserSessionOptions {
 export interface BrowserSession {
   /**
    * Measures the live JS heap (a full collection first) and keeps it for the result. With
-   * `settledWithinMs`, first waits up to that long for the page's Open World to settle; `settled`
-   * says whether it did (true when the page has no Open World).
+   * `readyWithinMs`, first waits up to that long for the page to be ready (its Open World settled,
+   * then its generation idle); `readiness` says what it reached ("ready" without a wait).
    */
   collect(
-    options?: { readonly settledWithinMs?: number },
-  ): Promise<LiveHeap & { readonly settled: boolean }>;
+    options?: { readonly readyWithinMs?: number },
+  ): Promise<LiveHeap & { readonly readiness: PageReadiness }>;
   /** Stops walking and sampling, closes the browser and returns what it measured. */
   stop(): Promise<BrowserSessionResult>;
 }
@@ -101,22 +102,14 @@ export async function startBrowserSession(options: BrowserSessionOptions): Promi
     const walking = walkInLoop(page);
     return {
       async collect(collectOptions = {}) {
-        const settled = collectOptions.settledWithinMs === undefined ? true : await page.evaluate(
-          (timeoutMs) => {
-            const openWorld = (globalThis as {
-              __toyart?: { openWorld?: { whenSettled(o: { timeoutMs: number }): Promise<void> } };
-            }).__toyart?.openWorld;
-            return openWorld === undefined
-              ? true
-              : openWorld.whenSettled({ timeoutMs }).then(() => true, () => false);
-          },
-          collectOptions.settledWithinMs,
-        );
+        const readiness: PageReadiness = collectOptions.readyWithinMs === undefined
+          ? "ready"
+          : await page.evaluate(pageReadiness, collectOptions.readyWithinMs);
         await cdp.send("HeapProfiler.collectGarbage");
         const live = { atS: options.elapsedS(), bytes: await usedHeap() };
         if (live.bytes < 0) throw new Error("the page reported no heap size");
         liveHeap.push(live);
-        return { ...live, settled };
+        return { ...live, readiness };
       },
       async stop() {
         clearInterval(timer);
