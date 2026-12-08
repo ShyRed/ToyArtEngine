@@ -276,6 +276,9 @@ Components follow the M18 note: PascalCase constants over camelCase registered n
   `neutralMeshDetail`, `GENERATION_CACHE_MAX_BYTES`, the cache option and stats types,
   `TOY_FIGURE_ARCHETYPES`, `FigurePartSlot` and `FigureBone`; `@toyart/render` exports
   `RenderGrass`, `RenderImpostors`, `ENVIRONMENT_CHANGE_DELTA_E` and the grass bend constants.
+- Implementation note (N): `@toyart/render` also exports the density grid helpers the editor
+  shares (§12.4): `decodeGrassDensity`, `encodeGrassDensity`, `paintDensity`, `densityCoverage`,
+  `grassGridSize` and the types `GrassDensityDecode`, `GrassDensityGrid`, `GrassDensitySource`.
 
 ### 2.3 Bundle
 
@@ -889,6 +892,17 @@ unless the Entity already has one.
   packed as `GRASS_BENDER_STRIDE` = 5 floats (x, y, z, radius, strength), the layout of the
   uniform array, and writes the tip offset in metres per metre of blade height, capped at
   `GRASS_MAX_BEND` = 0.7.
+- Implementation note (N): the blades and cards are lit node materials (they take the scene's
+  lights and shadows like the ground). A field's heights are a 33 × 33 float (R32F) texture read
+  with four `textureLoad`s and a bilinear blend, since R16 float is not filterable everywhere. The
+  plan reaches the shader as a tile records texture (two rows per tile: local origin, first
+  instance, width, depth, fade) that the vertex stage binary-searches by instance index, so no
+  per-instance buffers exist; a tile's instance count is its blade count divided by its density
+  coverage so that the kept blades match the budget. Fields are axis-aligned (the transform's
+  rotation is ignored). Open World fields come from the Chunks of `criticalInput` Entities
+  outside the low-detail ring and follow the Critical Data revision; Edit Layer sculpting is not
+  followed until the Chunk's Critical Data changes. An invalid density grid logs TAE2025 each
+  time the field changes and the field draws nothing until it is valid.
 
 ### 12.3 Budgets
 
@@ -905,6 +919,12 @@ create a field covering the brush area (`editor.grass.createField`). In an Open 
 brush's existing `paint` mode with material `grass` is the way to grow grass (server ops,
 unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` live in
 `render/src/grass/grass_density.ts` and are shared by the editor.
+
+- Implementation note (N): `editor.grass.createField` is the id of the confirm dialog; on yes the
+  same gesture adds a `grassField` Entity (its side `max(2, ceil(2 × radius))` m, `cellM` 0.5,
+  density all zero) and the stroke paints into it, so the creation and the stroke undo together.
+  The Kit brush gets the mode as a third `KitBrushMode` (`"grass"`); the Terrain brush gets a
+  `grass` toggle beside its existing modes. Editor code lives in `packages/editor/src/grass_brush/`.
 
 ---
 
@@ -923,6 +943,18 @@ unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` liv
   draw with complementary screen-door dither (no transparency, no sort, no pop).
 - Impostors re-bake when the Mood's key direction moves more than 15° (shading is baked).
 - `renderer.impostors.stats: ImpostorStats { species; instances; atlasBytes; bakedMs }`.
+
+- Implementation note (N): an instance is an Entity with an Impostor Recipe, and its drawn meshes
+  swap as one. Over the fade band the card dithers in (`impostorCardCovers`) while the mesh stays
+  whole, and the mesh is hidden once the card covers fully; dithering the mesh side
+  (`impostorMeshCovers`, already pure and tested) needs a fade input in the generated content's
+  toy material graph, owned by another stream. Atlases are baked on the GPU after the species'
+  meshes first draw (one species per Frame) and kept per backend, not stored in the Generation
+  Cache. Card batches are keyed by 64 m cell rather than Chunk Key, which is the same grid. Pure
+  helpers: `render/src/impostors/impostor_fade.ts` (`impostorStartM`, `impostorFade`,
+  `impostorDraw`, the Bayer 4 × 4 dither) and `impostor_rebake.ts` (`impostorsNeedRebake`). The
+  card shader flips each cell's rows on the WebGPU backend only (its render targets are top row
+  first); the WebGL2 path is not covered by a GPU test yet.
 
 ---
 
