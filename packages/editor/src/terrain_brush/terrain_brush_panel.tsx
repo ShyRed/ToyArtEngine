@@ -21,6 +21,7 @@ import {
   usesHeightStrength,
 } from "./terrain_brush_state.ts";
 import { TERRAIN_BRUSH_TOOL } from "./terrain_brush_tool.ts";
+import { GrassBrushFields } from "../grass_brush/grass_brush_panel.tsx";
 
 /** Panel labels of the modes. */
 const MODE_LABELS: Readonly<Record<TerrainBrushMode, string>> = {
@@ -104,10 +105,12 @@ export function TerrainBrushView({ context }: { readonly context: EditorContext 
   const internals = sessionInternals(context.session);
   const state = terrainBrushState(context.session);
   const active = internals.ui.extensionTool.value === TERRAIN_BRUSH_TOOL.name;
-  const choose = (mode: TerrainBrushMode) => {
-    state.mode.value = mode;
+  const choose = (mode: TerrainBrushMode | "grass") => {
+    state.grass.value = mode === "grass";
+    if (mode !== "grass") state.mode.value = mode;
     internals.ui.extensionTool.value = TERRAIN_BRUSH_TOOL.name;
   };
+  const grass = state.grass.value;
   const notice = state.notice.value;
   return (
     <section aria-label="Terrain">
@@ -121,13 +124,24 @@ export function TerrainBrushView({ context }: { readonly context: EditorContext 
               type="radio"
               name="toyart-editor-terrain-mode"
               data-editor-terrain-mode={mode}
-              checked={state.mode.value === mode}
+              checked={!grass && state.mode.value === mode}
               onChange={() => choose(mode)}
             />
             {MODE_LABELS[mode]}
           </label>
         ))}
+        <label>
+          <input
+            type="radio"
+            name="toyart-editor-terrain-mode"
+            data-editor-terrain-mode="grass"
+            checked={grass}
+            onChange={() => choose("grass")}
+          />
+          Grass
+        </label>
       </fieldset>
+      {grass ? <GrassBrushFields context={context} /> : null}
       <label class="tae-field">
         <span>Radius (m)</span>
         <input

@@ -2,7 +2,8 @@
 /**
  * The "Kit Pieces" panel (EDT-09, M11 contract §13.1, left dock): the Kit Sets
  * (`recipes.list({ generator: "kitPiece" })`), paint or erase, the piece override, the rotation
- * and the height layer of the Kit brush. Choosing a Kit Set also activates the brush.
+ * and the height layer of the Kit brush, and its `grass` mode (M21 §12.4). Choosing a Kit Set also
+ * activates the brush.
  *
  * @module
  */
@@ -13,6 +14,10 @@ import type { EditorContext, EditorPanel } from "../extensions/define_extension.
 import { sessionInternals } from "../session/editor_state.ts";
 import { kitBrushState, kitSetNames } from "./kit_brush_state.ts";
 import { KIT_BRUSH_TOOL } from "./kit_brush_tool.ts";
+import { GrassBrushFields } from "../grass_brush/grass_brush_panel.tsx";
+
+/** Panel labels of the modes. */
+const MODE_LABELS = { paint: "Paint", erase: "Erase", grass: "Grass" } as const;
 
 /** The panel body. */
 function KitPiecesView({ context }: { readonly context: EditorContext }): VNode {
@@ -48,18 +53,23 @@ function KitPiecesView({ context }: { readonly context: EditorContext }): VNode 
       {kits.length === 0 ? <p>No Kit Sets: add a kitPiece Generator Preset.</p> : null}
       <fieldset>
         <legend>Mode</legend>
-        {(["paint", "erase"] as const).map((mode) => (
+        {(["paint", "erase", "grass"] as const).map((mode) => (
           <label key={mode}>
             <input
               type="radio"
               name="toyart-editor-kit-mode"
+              data-editor-kit-mode={mode}
               checked={state.mode.value === mode}
-              onChange={() => state.mode.value = mode}
+              onChange={() => {
+                state.mode.value = mode;
+                if (mode === "grass") internals.ui.extensionTool.value = KIT_BRUSH_TOOL.name;
+              }}
             />
-            {mode === "paint" ? "Paint" : "Erase"}
+            {MODE_LABELS[mode]}
           </label>
         ))}
       </fieldset>
+      {state.mode.value === "grass" ? <GrassBrushFields context={context} /> : null}
       <label class="tae-field">
         <span>Piece</span>
         <select

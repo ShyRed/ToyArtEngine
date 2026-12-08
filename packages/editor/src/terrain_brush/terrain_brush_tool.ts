@@ -10,6 +10,8 @@
  * - Strokes are Game World edits the server computes; they are not Level document edits, so they
  *   have no undo step.
  * - Without an Open World seam or terrain under the cursor the panel shows TAE9613.
+ * - In `grass` mode (M21 §12.4) the brush paints a Level's Grass Field density through undoable
+ *   Editor Commands instead (`grass_brush/grass_brush_stroke.ts`); it needs no Open World.
  *
  * @module
  */
@@ -24,6 +26,12 @@ import type { EditorOpenWorldSeam } from "../open_world_seam.ts";
 import { sessionInternals } from "../session/editor_state.ts";
 import { type TerrainBrushState, terrainBrushState } from "./terrain_brush_state.ts";
 import { brushCircle, terrainUnderRay } from "./terrain_pick.ts";
+import {
+  grassBrushOverlay,
+  grassPointerDown,
+  grassPointerMove,
+  grassPointerUp,
+} from "../grass_brush/grass_brush_stroke.ts";
 import {
   beginTerrainStroke,
   BROWSER_STROKE_CLOCK,
@@ -105,6 +113,10 @@ export const TERRAIN_BRUSH_TOOL: EditorTool = {
   shortcut: "KeyT",
   onPointerDown(event, context) {
     const state = terrainBrushState(context.session);
+    if (state.grass.value) {
+      void grassPointerDown(event, context);
+      return;
+    }
     const seam = context.host.openWorld;
     if (seam === undefined) {
       showUnavailable(state, "the Game is not in a Room");
@@ -131,15 +143,23 @@ export const TERRAIN_BRUSH_TOOL: EditorTool = {
   },
   onPointerMove(event, context) {
     const state = terrainBrushState(context.session);
+    if (state.grass.value) {
+      grassPointerMove(event, context);
+      return;
+    }
     const point = hoverAt(context, state, event.x, event.y);
     const stroke = strokes.get(context.session);
     if (stroke === undefined || point === null || (event.buttons & 1) === 0) return;
     stroke.move(point);
   },
   onPointerUp(_event, context) {
+    grassPointerUp(context);
     const stroke = strokes.get(context.session);
     if (stroke === undefined) return;
     stroke.end();
   },
-  overlay: brushOverlay,
+  overlay: (context) =>
+    terrainBrushState(context.session).grass.value
+      ? grassBrushOverlay(context)
+      : brushOverlay(context),
 };
