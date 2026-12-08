@@ -214,6 +214,7 @@ export class BrowserRenderBackend implements RenderBackend {
       backend,
       settings: () => this.settings,
       clock: this.#clock,
+      materials: parts.materials,
     });
     this.#stats = new FrameStats(options.stats);
 

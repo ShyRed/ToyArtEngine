@@ -30,6 +30,14 @@ export interface FamilyParams {
   readonly emissiveIntensity: number;
   readonly emissivePulsePeriodS: number;
   readonly emissivePulseAmount: number;
+  /** Texture Bake albedo strength, 0–1 (M21 §11.1). */
+  readonly bakeStrength: number;
+  /** Texture Bake normal strength, 0–1. */
+  readonly bakeNormalStrength: number;
+  /** Metres per bake tile (the sampling scale). */
+  readonly bakeTileM: number;
+  /** Edge-wear band strength from the mesh detail, 0–1 (M21 §10; absent = 0). */
+  readonly wear: number;
 }
 
 /** A writable {@link FamilyParams} (callers keep one and refill it). */
@@ -52,6 +60,10 @@ const FIELD_PATHS: Readonly<Record<keyof FamilyParams, string>> = {
   emissiveIntensity: "emissive.intensity",
   emissivePulsePeriodS: "emissive.pulsePeriodS",
   emissivePulseAmount: "emissive.pulseAmount",
+  bakeStrength: "bake.strength",
+  bakeNormalStrength: "bake.normalStrength",
+  bakeTileM: "bake.tileM",
+  wear: "wear",
 };
 
 /** Every value name, in a fixed order. */
@@ -103,6 +115,10 @@ export function createFamilyParams(): MutableFamilyParams {
     emissiveIntensity: 0.5,
     emissivePulsePeriodS: 0.5,
     emissivePulseAmount: 0.5,
+    bakeStrength: 0.5,
+    bakeNormalStrength: 0.5,
+    bakeTileM: 0.5,
+    wear: 0.5,
   };
 }
 
@@ -131,6 +147,10 @@ export function readFamilyParams(
   out.emissiveIntensity = vector[o[12]];
   out.emissivePulsePeriodS = vector[o[13]];
   out.emissivePulseAmount = vector[o[14]];
+  out.bakeStrength = vector[o[15]];
+  out.bakeNormalStrength = vector[o[16]];
+  out.bakeTileM = vector[o[17]];
+  out.wear = vector[o[18]];
   return out;
 }
 

@@ -69,7 +69,7 @@ export class LooseDraws {
       const t = placement.transforms;
       const footprint = placement.footprintScale ?? 1;
       for (const part of entry.parts) {
-        const material = materials.acquire(part.family, false);
+        const material = materials.acquire(part.family, false, part.part.bake);
         const mesh = new (withExtras(three).Mesh)(drawGeometry(three, part), material);
         mesh.name = `generated:loose:${owner}:${part.family}`;
         mesh.userData.entityId = owner;

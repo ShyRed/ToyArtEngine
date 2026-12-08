@@ -16,6 +16,7 @@ import type { RenderGrass } from "../grass/grass_types.ts";
 import type { RenderImpostors } from "../impostors/impostor_types.ts";
 import type { RenderClock } from "./render_time.ts";
 import type { Scene, ThreeModule, WebGPURenderer } from "./three_types.ts";
+import type { ToyMaterialBakeHooks } from "./materials/toy_materials.ts";
 import { createBackendEnvironment } from "./environment/create_environment.ts";
 import { createBackendBakes } from "./bakes/create_bakes.ts";
 import { createBackendGrass } from "./grass/create_grass.ts";
@@ -32,6 +33,8 @@ export interface VisualMemberContext {
   readonly settings: () => QualitySettings;
   /** `renderer.time` (M21 §16). */
   readonly clock: RenderClock;
+  /** The toy material cache, where the Texture Bakes install their binder (§11.2); absent in tests. */
+  readonly materials?: { setBakeHooks(hooks: ToyMaterialBakeHooks | null): void };
 }
 
 /** The lifecycle hooks every member has besides its public face. */

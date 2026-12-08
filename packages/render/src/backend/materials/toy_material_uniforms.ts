@@ -6,7 +6,19 @@
  * @module
  */
 
-import type { Color, ThreeModule, TslUniform } from "../three_types.ts";
+import type { Color, Texture, ThreeModule, TslNode, TslUniform } from "../three_types.ts";
+import { neutralBakeTexture } from "../bakes/bake_textures.ts";
+
+/**
+ * The material's Texture Bake (M21 §11.2): a texture node whose `value` the bake binder swaps
+ * (neutral 1×1 until the bake is resident); graphs sample it through {@link BakeMapNode.sample},
+ * so a swap is a binding change, never a build.
+ */
+export interface BakeMapNode extends TslNode {
+  value: Texture;
+  /** A sample of this texture at `uv` (shares the texture binding). */
+  sample(uv: TslNode): TslNode;
+}
 
 /** The per-material uniforms (§6.2 table). */
 export interface ToyMaterialUniforms {
@@ -38,6 +50,18 @@ export interface ToyMaterialUniforms {
   readonly parallaxContrast: TslUniform<number>;
   /** Linear sRGB second color of the `placeholder` kind (`hazard`, M04 §12.7); unused by other kinds. */
   readonly accentColor: TslUniform<Color>;
+  /** M21 §11: the material's bake texture (see {@link BakeMapNode}). */
+  readonly bakeMap: BakeMapNode;
+  /** `materials[family].bake.strength`: albedo, cavity and roughness change of the bake. */
+  readonly bakeStrength: TslUniform<number>;
+  /** `materials[family].bake.normalStrength`. */
+  readonly bakeNormalStrength: TslUniform<number>;
+  /** Bake tiles per metre (`1 / tileM`; a part's own spec wins over style). */
+  readonly bakeFrequency: TslUniform<number>;
+  /** M21 §10: `materials[family].wear`, the edge-wear band of the mesh detail. */
+  readonly wear: TslUniform<number>;
+  /** M21 §10: `lighting.shadows.aoStrength`, the cavity darkening of the mesh detail's AO. */
+  readonly meshAoStrength: TslUniform<number>;
 }
 
 /** Number uniform names, in a fixed order (tests and the write audit iterate them). */
@@ -65,11 +89,19 @@ export const TOY_MATERIAL_NUMBER_UNIFORMS: readonly Exclude<
   "parallaxTint",
   "parallaxLightness",
   "parallaxContrast",
+  "bakeStrength",
+  "bakeNormalStrength",
+  "bakeFrequency",
+  "wear",
+  "meshAoStrength",
 ];
 
-/** A fresh uniform set with neutral values (no detail, no emission, rim scale 1, no parallax). */
+/**
+ * A fresh uniform set with neutral values (no detail, no emission, rim scale 1, no parallax, the
+ * neutral bake at strength 0, no wear, no mesh AO).
+ */
 export function createToyMaterialUniforms(three: ThreeModule): ToyMaterialUniforms {
-  const { uniform } = three.TSL;
+  const { uniform, texture } = three.TSL;
   return {
     baseColor: uniform(new three.Color("#ffffff")),
     roughness: uniform(0.5),
@@ -93,5 +125,11 @@ export function createToyMaterialUniforms(three: ThreeModule): ToyMaterialUnifor
     parallaxLightness: uniform(0),
     parallaxContrast: uniform(1),
     accentColor: uniform(new three.Color("#ffffff")),
+    bakeMap: texture(neutralBakeTexture(three)) as BakeMapNode,
+    bakeStrength: uniform(0),
+    bakeNormalStrength: uniform(0),
+    bakeFrequency: uniform(1),
+    wear: uniform(0),
+    meshAoStrength: uniform(0),
   };
 }

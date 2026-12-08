@@ -53,15 +53,20 @@ Deno.test("mesh kinds read toyBindPosition; cutouts keep positionLocal", () => {
   assert(!attributes.includes(TOY_BIND_POSITION_ATTRIBUTE));
 });
 
-Deno.test("solidTextured samples its map; solid never samples a texture", () => {
+/** Textures sampled besides the bake map (M21 §11.2: every graph samples exactly one bake). */
+function nonBakeTextures(textures: readonly unknown[]): unknown[] {
+  return textures.filter((texture) => !(texture as { name?: string }).name?.startsWith("bake:"));
+}
+
+Deno.test("solidTextured samples its map; solid samples only its bake", () => {
   const { create, textures } = spiedFactory();
   const map = { colorSpace: "srgb" } as unknown as Texture;
   create(graphKeyOf("felt", "solidTextured", "full"), { map });
-  assertEquals(textures.length, 1);
-  assertStrictEquals(textures[0], map);
+  assertEquals(nonBakeTextures(textures), [map]);
   const plain = spiedFactory();
   plain.create(graphKeyOf("felt", "solid", "full"));
-  assertEquals(plain.textures.length, 0);
+  assertEquals(nonBakeTextures(plain.textures).length, 0);
+  assertEquals(plain.textures.length, 1, "the neutral bake");
 });
 
 Deno.test("solidTextured uses the family's recipe; placeholder has none", () => {

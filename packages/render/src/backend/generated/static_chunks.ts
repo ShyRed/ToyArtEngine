@@ -196,7 +196,7 @@ export class StaticChunks {
     }
     if (entry === null) return;
     const meshes = entry.parts.map((part) => {
-      const material = materials.acquire(part.family, false);
+      const material = materials.acquire(part.family, false, part.part.bake);
       const mesh = new (withExtras(three).Mesh)(drawGeometry(three, part), material);
       mesh.name = `generated:static:${chunk}:${part.family}`;
       mesh.castShadow = true;

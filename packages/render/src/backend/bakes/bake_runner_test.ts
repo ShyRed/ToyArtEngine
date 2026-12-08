@@ -1,0 +1,199 @@
+import { assert, assertEquals, assertNotStrictEquals, assertStrictEquals } from "@std/assert";
+import { captureLogs } from "@toyart/core";
+import type { GenerationCache, TextureBakeSpec } from "@toyart/procgen";
+import type { Texture, ThreeModule } from "../three_types.ts";
+import { BakeRunner, type BakeRunnerOptions } from "./bake_runner.ts";
+import { bakeGpuBytes, neutralBakeTexture } from "./bake_textures.ts";
+import type { BakePixelSource } from "./gpu_bake_source.ts";
+
+class FakeTexture {
+  disposed = false;
+  name = "";
+  needsUpdate = false;
+  constructor(readonly image: Uint8Array, readonly width: number) {}
+  dispose() {
+    this.disposed = true;
+  }
+}
+
+function fakeThree(): ThreeModule {
+  return {
+    DataTexture: FakeTexture,
+    RGBAFormat: 1023,
+    UnsignedByteType: 1009,
+    LinearFilter: 1006,
+    LinearMipmapLinearFilter: 1008,
+    RepeatWrapping: 1000,
+    NoColorSpace: "",
+  } as unknown as ThreeModule;
+}
+
+function memoryCache(): GenerationCache & { readonly map: Map<string, Uint8Array> } {
+  const map = new Map<string, Uint8Array>();
+  const stats = { hits: 0, misses: 0, bytes: 0, failures: 0 };
+  return {
+    map,
+    stats,
+    get: (namespace, key) => Promise.resolve(map.get(`${namespace}/${key}`) ?? null),
+    put(namespace, key, bytes) {
+      map.set(`${namespace}/${key}`, bytes);
+      return Promise.resolve();
+    },
+  };
+}
+
+function fakeSource(fail = false): BakePixelSource & { renders: number; warms: number } {
+  return {
+    renders: 0,
+    warms: 0,
+    render(_spec, values, sizePx) {
+      this.renders++;
+      if (fail) return Promise.reject(new Error("device lost"));
+      return Promise.resolve(new Uint8Array(sizePx * sizePx * 4).fill(values.features % 256));
+    },
+    warm() {
+      this.warms++;
+    },
+    dispose() {},
+  };
+}
+
+function runner(overrides: Partial<BakeRunnerOptions> = {}) {
+  const three = fakeThree();
+  const cache = memoryCache();
+  const source = fakeSource();
+  let clock = 0;
+  const options: BakeRunnerOptions = {
+    three,
+    source,
+    cache: Promise.resolve(cache),
+    backend: "webgpu",
+    quality: () => ({ sizePx: 128, budgetBytes: 64 * 1024 * 1024 }),
+    levelName: () => "yard",
+    now: () => clock += 5,
+    ...overrides,
+  };
+  return { three, cache, source, runner: new BakeRunner(options) };
+}
+
+const GRAIN: TextureBakeSpec = { recipe: "grain", seed: 3 };
+const LUMPS: TextureBakeSpec = { recipe: "lumps", seed: 3 };
+
+Deno.test("a bake starts neutral and hands its listeners the baked texture", async () => {
+  const { three, runner: bakes, source } = runner();
+  const seen: Texture[] = [];
+  const lease = bakes.acquire(GRAIN, (texture) => seen.push(texture));
+  assertStrictEquals(lease.texture, neutralBakeTexture(three));
+  await bakes.whenIdle();
+  assertEquals(seen.length, 1);
+  assertEquals((seen[0] as unknown as FakeTexture).width, 128);
+  assertEquals(source.renders, 1);
+  assertEquals(source.warms, 1);
+  assertEquals(bakes.stats.resident, 1);
+  assertEquals(bakes.stats.gpuBytes, bakeGpuBytes(128));
+  assertEquals(bakes.stats.rendered, 1);
+  assertEquals(bakes.stats.cacheMisses, 1);
+  assert(bakes.stats.totalMs > 0);
+});
+
+Deno.test("identical specs share one texture; it is freed when the last use releases", async () => {
+  const { runner: bakes, source } = runner();
+  const a = bakes.acquire(GRAIN, () => {});
+  const b = bakes.acquire({ ...GRAIN, params: {} }, () => {});
+  await bakes.whenIdle();
+  assertEquals(source.renders, 1);
+  assertEquals(bakes.stats.resident, 1);
+  a.release();
+  assertEquals(bakes.stats.resident, 1);
+  b.release();
+  b.release(); // twice is harmless
+  assertEquals(bakes.stats.resident, 0);
+  assertEquals(bakes.stats.gpuBytes, 0);
+});
+
+Deno.test("a second runner reads the pixels from the cache instead of rendering", async () => {
+  const first = runner();
+  first.runner.acquire(GRAIN, () => {});
+  await first.runner.whenIdle();
+  const second = runner({ cache: Promise.resolve(first.cache) });
+  const seen: Texture[] = [];
+  second.runner.acquire(GRAIN, (texture) => seen.push(texture));
+  await second.runner.whenIdle();
+  assertEquals(second.source.renders, 0);
+  assertEquals(second.runner.stats.cacheHits, 1);
+  assertEquals(second.runner.stats.rendered, 0);
+  const cached = [...first.cache.map.values()][0];
+  assertEquals((seen[0] as unknown as FakeTexture).image, cached, "the same pixels, cold or warm");
+});
+
+Deno.test("over the budget the largest bakes are halved and TAE2024 names the Level once", async () => {
+  const logs = captureLogs();
+  try {
+    const budget = bakeGpuBytes(128) + bakeGpuBytes(64);
+    const { runner: bakes } = runner({
+      quality: () => ({ sizePx: 128, budgetBytes: budget }),
+    });
+    const sizes: number[] = [];
+    bakes.acquire(GRAIN, (t) => sizes.push((t as unknown as FakeTexture).width));
+    bakes.acquire(LUMPS, (t) => sizes.push((t as unknown as FakeTexture).width));
+    await bakes.whenIdle();
+    assertEquals(sizes.toSorted((a, b) => a - b), [64, 128]);
+    assert(bakes.stats.gpuBytes <= budget);
+    const warnings = logs.records.filter((record) => record.code === "TAE2024");
+    assertEquals(warnings.length, 1);
+    assert(warnings[0].message.includes('"yard"'));
+  } finally {
+    logs.dispose();
+  }
+});
+
+Deno.test("a failed bake keeps the neutral texture and logs TAE2022", async () => {
+  const logs = captureLogs();
+  try {
+    const { three, runner: bakes } = runner({ source: fakeSource(true) });
+    const seen: Texture[] = [];
+    const lease = bakes.acquire(GRAIN, (texture) => seen.push(texture));
+    await bakes.whenIdle();
+    assertEquals(seen, []);
+    assertStrictEquals(lease.texture, neutralBakeTexture(three));
+    assertEquals(logs.records.filter((record) => record.code === "TAE2022").length, 1);
+    assertEquals(bakes.stats.resident, 0);
+  } finally {
+    logs.dispose();
+  }
+});
+
+Deno.test("without a GPU source a miss stays neutral silently", async () => {
+  const logs = captureLogs();
+  try {
+    const { runner: bakes } = runner({ source: null });
+    const seen: Texture[] = [];
+    bakes.acquire(GRAIN, (texture) => seen.push(texture));
+    await bakes.whenIdle();
+    assertEquals(seen, []);
+    assertEquals(logs.records.filter((record) => record.level === "warn").length, 0);
+  } finally {
+    logs.dispose();
+  }
+});
+
+Deno.test("a Quality switch re-bakes at the new size and frees the old texture", async () => {
+  let sizePx = 128;
+  const { runner: bakes } = runner({
+    quality: () => ({ sizePx, budgetBytes: 64 * 1024 * 1024 }),
+  });
+  const seen: FakeTexture[] = [];
+  bakes.acquire(GRAIN, (texture) => seen.push(texture as unknown as FakeTexture));
+  await bakes.whenIdle();
+  sizePx = 256;
+  bakes.applyQuality();
+  await bakes.whenIdle();
+  assertEquals(seen.map((texture) => texture.width), [128, 256]);
+  assert(seen[0].disposed);
+  assert(!seen[1].disposed);
+  assertNotStrictEquals(seen[0], seen[1]);
+  assertEquals(bakes.stats.resident, 1);
+  assertEquals(bakes.stats.gpuBytes, bakeGpuBytes(256));
+  bakes.dispose();
+  assert(seen[1].disposed);
+});
