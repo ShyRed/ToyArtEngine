@@ -370,6 +370,16 @@ export function liveReferenceAtS(durationS: number): number {
   return durationS * 0.25;
 }
 
+/**
+ * How long the browser's reference waits past {@link liveReferenceAtS} for its Open World to
+ * settle (every Chunk built as its Streaming Ring wants), s: another quarter of the run, so the
+ * reference is taken at half the run at the latest (§16.3). A page still building its rings holds
+ * the Chunks it will keep; measured then, the steady world would count as growth.
+ */
+export function liveReferenceSettleS(durationS: number): number {
+  return durationS * 0.25;
+}
+
 function noSampleAfterWarmup(data: SoakRunData, needed = 1): string {
   return `fewer than ${needed} samples after the ${data.warmupS} s warm-up (run longer than the warm-up)`;
 }

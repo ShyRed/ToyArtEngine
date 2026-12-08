@@ -6,6 +6,7 @@ import {
   KB,
   liveGrowthOf,
   liveReferenceAtS,
+  liveReferenceSettleS,
   MB,
   soakFailure,
   type SoakLimits,
@@ -152,6 +153,8 @@ Deno.test("the server's live heap may grow 10 % plus 16 MB from a quarter of the
   assertStringIncludes(unmeasured.detail, "not measured");
   assertEquals(liveGrowthOf([], LIMITS), null);
   assertEquals(liveReferenceAtS(120), 30);
+  // The browser's reference waits for its Open World at most until half the run.
+  assertEquals(liveReferenceAtS(120) + liveReferenceSettleS(120), 60);
 });
 
 Deno.test("desync fails over 0.1 m and when no pair ever saw each other", () => {

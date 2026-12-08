@@ -4,7 +4,8 @@
  * through the server as a tab-scoped guest, joins the bots' Room and walks its Player Character
  * in a loop with the keyboard. Every 10 s it reads `performance.memory.usedJSHeapSize`;
  * {@link BrowserSession.collect} reads it right after a full collection (CDP
- * `HeapProfiler.collectGarbage`), the live heap the growth check compares; console errors are
+ * `HeapProfiler.collectGarbage`), the live heap the growth check compares, optionally once the
+ * page's Open World has settled (`__toyart.openWorld.whenSettled`); console errors are
  * collected. Mobile: 390 × 844, touch, device scale 3, a 4× CPU throttle, `low`.
  *
  * @module
@@ -40,8 +41,14 @@ export interface BrowserSessionOptions {
 
 /** A running browser session. */
 export interface BrowserSession {
-  /** Measures the live JS heap now (a full collection first) and keeps it for the result. */
-  collect(): Promise<LiveHeap>;
+  /**
+   * Measures the live JS heap (a full collection first) and keeps it for the result. With
+   * `settledWithinMs`, first waits up to that long for the page's Open World to settle; `settled`
+   * says whether it did (true when the page has no Open World).
+   */
+  collect(
+    options?: { readonly settledWithinMs?: number },
+  ): Promise<LiveHeap & { readonly settled: boolean }>;
   /** Stops walking and sampling, closes the browser and returns what it measured. */
   stop(): Promise<BrowserSessionResult>;
 }
@@ -93,12 +100,23 @@ export async function startBrowserSession(options: BrowserSessionOptions): Promi
     const timer = setInterval(() => void sample(), options.intervalMs ?? 10_000);
     const walking = walkInLoop(page);
     return {
-      async collect() {
+      async collect(collectOptions = {}) {
+        const settled = collectOptions.settledWithinMs === undefined ? true : await page.evaluate(
+          (timeoutMs) => {
+            const openWorld = (globalThis as {
+              __toyart?: { openWorld?: { whenSettled(o: { timeoutMs: number }): Promise<void> } };
+            }).__toyart?.openWorld;
+            return openWorld === undefined
+              ? true
+              : openWorld.whenSettled({ timeoutMs }).then(() => true, () => false);
+          },
+          collectOptions.settledWithinMs,
+        );
         await cdp.send("HeapProfiler.collectGarbage");
         const live = { atS: options.elapsedS(), bytes: await usedHeap() };
         if (live.bytes < 0) throw new Error("the page reported no heap size");
         liveHeap.push(live);
-        return live;
+        return { ...live, settled };
       },
       async stop() {
         clearInterval(timer);

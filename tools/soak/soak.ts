@@ -27,6 +27,7 @@ import {
   formatSoakSummary,
   type LiveHeap,
   liveReferenceAtS,
+  liveReferenceSettleS,
   soakFailure,
   type SoakLimits,
   type SoakReport,
@@ -162,9 +163,10 @@ export async function runSoak(options: SoakOptions): Promise<number> {
         desync.push(...compareBotPairs(bots, options.seed, round++, elapsedS()));
       }
     }, SAMPLE_INTERVAL_MS);
-    // §16.3: live heaps (each after a full collection) at a quarter of the run and at the end.
+    // §16.3: live heaps (each after a full collection) at a quarter of the run and at the end;
+    // the browser's reference waits up to another quarter for its Open World to settle.
     const serverLiveHeap: LiveHeap[] = [];
-    const measureLiveHeaps = async () => {
+    const measureLiveHeaps = async (browserSettledWithinMs?: number) => {
       const atS = elapsedS();
       try {
         const process = await api.collect();
@@ -172,13 +174,21 @@ export async function runSoak(options: SoakOptions): Promise<number> {
       } catch (error) {
         console.warn(`The server live heap was not measured: ${describe(error)}`);
       }
-      await browser?.collect().catch((error) =>
-        console.warn(`The browser live heap was not measured: ${describe(error)}`)
-      );
+      try {
+        const live = await browser?.collect({ settledWithinMs: browserSettledWithinMs });
+        if (live !== undefined && !live.settled) {
+          console.warn(
+            `The browser's Open World had not settled at ${live.atS.toFixed(0)} s; ` +
+              "its live heap reference includes Chunks still being built.",
+          );
+        }
+      } catch (error) {
+        console.warn(`The browser live heap was not measured: ${describe(error)}`);
+      }
     };
     let referenceMeasured: Promise<void> = Promise.resolve();
     const referenceTimer = setTimeout(() => {
-      referenceMeasured = measureLiveHeaps();
+      referenceMeasured = measureLiveHeaps(liveReferenceSettleS(durationS) * 1000);
     }, liveReferenceAtS(durationS) * 1000);
     const progress = setInterval(() => {
       const last = sampler.samples.at(-1);
