@@ -9,6 +9,10 @@
  *   **TAE7004** once per Entity and Asset ID, with the Asset ID, the Entity and its Stable ID. The
  *   block is swapped for the model when the handle becomes ready (and back when it fails).
  *
+ * Since M21 (§15.2): a slot whose asset is `mesh.toy-figure` takes its handle from
+ * `figures/figure_models.ts` (the Entity's generated Toy Figure) instead of the Asset registry,
+ * and gets its Face Decal once the instance is built.
+ *
  * New model and placeholder objects are new render objects (U3 allows them, §12.8); swapping never
  * rebuilds an existing one. Placement (the only position writes) stays in `render_sync.ts`; the
  * skinned pose is sampled by `skinning_system.ts`.
@@ -18,6 +22,7 @@
 
 import { type AssetHandle, type AssetRegistry, assetsErrors } from "@toyart/assets";
 import { type EntityId, getLogger, type Unsubscribe, type World } from "@toyart/core";
+import { FigureModels } from "../figures/figure_models.ts";
 import type { GeometryCache } from "../geometry_cache.ts";
 import type { ToyMaterials } from "../materials/toy_materials.ts";
 import {
@@ -92,11 +97,14 @@ export class ModelSync {
   readonly #unsubscribe: Unsubscribe[] = [];
   readonly #style = readModelStyle(undefined);
   readonly #context;
+  /** Since M21: Toy Figure handles and Face Decals. */
+  readonly figures: FigureModels;
   #assets: AssetRegistry | null | undefined = undefined;
   #nextHullId = -1;
 
   constructor(options: ModelSyncOptions) {
     this.#options = options;
+    this.figures = new FigureModels(options.three, options.world);
     this.#context = {
       three: options.three,
       geometries: options.geometries,
@@ -183,6 +191,7 @@ export class ModelSync {
     for (const unsubscribe of this.#unsubscribe) unsubscribe();
     this.#unsubscribe.length = 0;
     for (const slot of [...this.slots]) this.#remove(slot.id);
+    this.figures.dispose();
   }
 
   #add(entity: ModelEntity, scene: Scene): void {
@@ -244,8 +253,10 @@ export class ModelSync {
     slot.state = "loading";
     const assets = this.#registry();
     const entry = assets?.entry(assetId);
+    const figure = this.figures.acquire(slot.entity, assetId);
+    if (figure !== null) slot.handle = figure;
     // "" is the default of a fresh model (no mesh chosen yet): the placeholder shows, nothing loads.
-    if (assets !== null && assetId !== "" && (entry === undefined || entry.type === "mesh")) {
+    else if (assets !== null && assetId !== "" && (entry === undefined || entry.type === "mesh")) {
       slot.handle = assets.acquire(assetId);
     }
     const textureEntry = textureId === null ? undefined : assets?.entry(textureId);
@@ -263,6 +274,7 @@ export class ModelSync {
     const instance = createModelInstance(this.#context, asset, slot.assetId, slot.style, texture);
     slot.instance = instance;
     slot.object.add(instance.root);
+    this.figures.attach(slot.entity, instance);
     slot.state = "ready";
     slot.handleVersion = handle.version;
     slot.textureVersion = slot.textureHandle?.version ?? -1;

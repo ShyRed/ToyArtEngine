@@ -68,7 +68,23 @@ export type {
 } from "./src/figures/toy_figure_clips.ts";
 export { retargetClip, TOY_FIGURE_CLIPS } from "./src/figures/toy_figure_clips.ts";
 export { TOY_FIGURE_GRAPH_ID } from "./src/figures/toy_figure_graph.ts";
-export { TOY_FIGURE_FACE_EXPRESSIONS, ToyFigureFace } from "./src/figures/face_expression.ts";
+export {
+  FACE_BLINK_CLOSED_S,
+  FACE_BLINK_INTERVAL_S,
+  FACE_HOLD_S,
+  FACE_TALK_HZ,
+  faceExpressionSystem,
+  TOY_FIGURE_FACE_EXPRESSIONS,
+  ToyFigureFace,
+  type ToyFigureFaceExpression,
+} from "./src/figures/face_expression.ts";
+export { TOY_FIGURE_MESH_ID, TOY_FIGURE_RIG_BONES } from "./src/figures/toy_figure_rig.ts";
+export {
+  TOY_FIGURE_GRAPH,
+  type ToyFigureMeshMeta,
+  toyFigureMeshMeta,
+} from "./src/figures/toy_figure_graph_document.ts";
+export { registerBuiltInAnimation } from "./src/animator/graph_library.ts";
 /** The animation error catalog (TAE5xxx), for sibling engine packages and tools. */
 export { animationErrors } from "./src/animation_errors.ts";
 export { animationInfo } from "./src/package_info.ts";

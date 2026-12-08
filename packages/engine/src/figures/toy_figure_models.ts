@@ -1,0 +1,83 @@
+/**
+ * Resource `toyFigureModels` (M21 contract §15.2): the generated Toy Figures by Entity, filled by
+ * the lazy glue (`toy_figure_glue.ts`) and read by render's model slots through
+ * `ToyFigureModelSource`. It also counts figures being generated, so tests and the warm-up can
+ * wait for them (`whenIdle`).
+ *
+ * Internal module.
+ *
+ * @module
+ */
+
+import { defineResource, type EntityId, type World } from "@toyart/core";
+import type { ToyFigureModel, ToyFigureModelSource } from "@toyart/render";
+import { TOY_FIGURE_MODELS_RESOURCE } from "@toyart/render";
+
+/** The store behind the Resource. */
+export class ToyFigureModels implements ToyFigureModelSource {
+  readonly #models = new Map<EntityId, ToyFigureModel>();
+  /** Figure detail each Entity was last requested at (-1 = none yet). */
+  readonly requested = new Map<EntityId, number>();
+  #pending = 0;
+  #idle: (() => void)[] = [];
+  #version = 0;
+
+  model(entity: EntityId): ToyFigureModel | undefined {
+    return this.#models.get(entity);
+  }
+
+  /** Stores the Entity's figure under the next version (render rebuilds it). */
+  set(entity: EntityId, model: Omit<ToyFigureModel, "version">): ToyFigureModel {
+    const stored = { ...model, version: ++this.#version };
+    this.#models.set(entity, stored);
+    return stored;
+  }
+
+  /** Forgets the Entity (despawned or no longer a figure). */
+  delete(entity: EntityId): void {
+    this.#models.delete(entity);
+    this.requested.delete(entity);
+  }
+
+  /** Figures being generated. */
+  get pending(): number {
+    return this.#pending;
+  }
+
+  /** Counts a generation in; call {@link finished} when it settles. */
+  started(): void {
+    this.#pending++;
+  }
+
+  /** Counts a generation out; resolves `whenIdle` waiters at 0. */
+  finished(): void {
+    this.#pending = Math.max(0, this.#pending - 1);
+    if (this.#pending > 0) return;
+    const waiters = this.#idle;
+    this.#idle = [];
+    for (const resolve of waiters) resolve();
+  }
+
+  /** Resolves when no figure is being generated. */
+  whenIdle(): Promise<void> {
+    if (this.#pending === 0) return Promise.resolve();
+    return new Promise((resolve) => this.#idle.push(resolve));
+  }
+
+  /** Figures stored. */
+  get size(): number {
+    return this.#models.size;
+  }
+}
+
+/** The Resource definition (the engine Plugin registers it). */
+export const ToyFigureModelsResource = defineResource(TOY_FIGURE_MODELS_RESOURCE, {
+  doc:
+    'Generated Toy Figures by Entity (M21 §15.2), drawn as the built-in mesh "mesh.toy-figure" (Toy Rig bones, the shared clips) and animated by the built-in graph "anim.toy-figure".',
+  create: (): ToyFigureModelSource => new ToyFigureModels(),
+});
+
+/** The World's store. */
+export function toyFigureModelsOf(world: World): ToyFigureModels {
+  return world.resource(TOY_FIGURE_MODELS_RESOURCE) as ToyFigureModels;
+}

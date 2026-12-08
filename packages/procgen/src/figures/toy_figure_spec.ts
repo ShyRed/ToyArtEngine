@@ -8,6 +8,8 @@
 
 import type { GeneratedMesh } from "../mesh/mesh_data.ts";
 
+export { TOY_RIG_BONES } from "./toy_rig.ts";
+
 /** Body plan of a Toy Figure. */
 export type ToyFigureArchetype = "humanoid" | "critter";
 
@@ -40,24 +42,6 @@ export interface ToyFigureSpec {
   detail: number;
 }
 
-/** Bone names of the Toy Rig, parent before child. */
-export const TOY_RIG_BONES: readonly string[] = Object.freeze([
-  "root",
-  "hips",
-  "spine",
-  "chest",
-  "neck",
-  "head",
-  "upperArm-l",
-  "hand-l",
-  "upperArm-r",
-  "hand-r",
-  "upperLeg-l",
-  "foot-l",
-  "upperLeg-r",
-  "foot-r",
-]);
-
 /** The swappable parts per slot (at least four each). */
 export const FIGURE_PARTS: Readonly<Record<FigurePartSlot, readonly string[]>> = Object.freeze({
   hat: Object.freeze(["cap", "beanie", "straw-hat", "crown"]),
@@ -66,7 +50,11 @@ export const FIGURE_PARTS: Readonly<Record<FigurePartSlot, readonly string[]>> =
   backpack: Object.freeze(["satchel", "rucksack", "basket", "wind-up-key"]),
 });
 
-/** One bone of a generated figure: its parent index (−1 for the root) and rest position, m. */
+/**
+ * One bone of a generated figure: its parent index (−1 for the root) and rest position, m,
+ * relative to the parent bone (the root's relative to the model origin). Rest rotations are
+ * identity, so a clip's quaternions are the bones' local rotations.
+ */
 export interface FigureBone {
   readonly name: string;
   readonly parent: number;
@@ -84,7 +72,7 @@ export interface GeneratedFigure {
   readonly bones: readonly FigureBone[];
   /** Hips height, m, for retargeting. */
   readonly hipsHeight: number;
-  /** Where the Face Decal sits on the head. */
+  /** Where the Face Decal sits on the head: centre in model space (rest pose), size in m. */
   readonly faceQuad: {
     readonly bone: "head";
     readonly center: [number, number, number];

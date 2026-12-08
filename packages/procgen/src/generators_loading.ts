@@ -31,6 +31,7 @@ export const SHIPPED_GENERATOR_NAMES: readonly string[] = [
   "rockStack",
   "scatterPoints",
   "terrainDressing",
+  "toyFigure",
   "toyPrimitive",
 ];
 

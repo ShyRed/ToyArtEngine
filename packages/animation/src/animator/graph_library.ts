@@ -8,6 +8,10 @@
  * request and animators using it restart (`resetAnimator`). Render reads `get(id)` for clip names,
  * morph names, masks and additive flags once per slot bind.
  *
+ * Since M21 (§15.3): built-in graphs and mesh metas ({@link registerBuiltInAnimation}, the Toy
+ * Figure glue registers `anim.toy-figure` and `mesh.toy-figure`). A built-in graph needs no Asset;
+ * any graph whose `model` is a built-in mesh compiles against that meta.
+ *
  * @module
  */
 
@@ -21,7 +25,7 @@ import {
 } from "@toyart/core";
 import type { AssetHandle, AssetRegistry, MeshMeta } from "@toyart/assets";
 import type { AnimationGraphDocument } from "./animation_graph_document.ts";
-import { compileAnimationGraph } from "./compile_graph.ts";
+import { compileAnimationGraph, type GraphMeshMeta } from "./compile_graph.ts";
 import type { CompiledAnimationGraph } from "./compiled_graph.ts";
 import type { CompiledGraph } from "./seams.ts";
 
@@ -65,6 +69,8 @@ interface GraphEntry {
 export class GraphLibrary implements AnimationGraphLibrary {
   readonly #world: World;
   readonly #entries = new Map<string, GraphEntry>();
+  readonly #builtInGraphs = new Map<string, Readonly<AnimationGraphDocument>>();
+  readonly #builtInMeshes = new Map<string, GraphMeshMeta>();
   #unsubscribe: Unsubscribe | null = null;
 
   constructor(world: World) {
@@ -112,6 +118,29 @@ export class GraphLibrary implements AnimationGraphLibrary {
     return entry?.status === "failed" ? entry.cause : "";
   }
 
+  /**
+   * Adds built-in graphs (served without an Asset) and mesh metas (a graph naming one as `model`
+   * compiles against it). Graphs requested before are compiled again on their next request.
+   */
+  registerBuiltIn(
+    graphs: readonly Readonly<AnimationGraphDocument>[],
+    meshes: Readonly<Record<string, GraphMeshMeta>>,
+  ): void {
+    for (const [id, meta] of Object.entries(meshes)) this.#builtInMeshes.set(id, meta);
+    for (const graph of graphs) {
+      this.#builtInGraphs.set(graph.id, graph);
+      const entry = this.#entries.get(graph.id);
+      if (entry === undefined) continue;
+      if (entry.handle !== null && entry.handle.status !== "released") entry.handle.release();
+      this.#entries.delete(graph.id);
+    }
+    for (const entry of this.#entries.values()) {
+      if (entry.compiled === null || Object.hasOwn(meshes, entry.compiled.document.model)) {
+        entry.dirty = true;
+      }
+    }
+  }
+
   /** Releases every handle (Plugin teardown). */
   dispose(): void {
     this.#unsubscribe?.();
@@ -123,6 +152,8 @@ export class GraphLibrary implements AnimationGraphLibrary {
   }
 
   #start(id: string): GraphEntry {
+    const builtIn = this.#builtInGraphs.get(id);
+    if (builtIn !== undefined) return this.#startBuiltIn(id, builtIn);
     const assets = this.#assets();
     const entry: GraphEntry = {
       id,
@@ -143,6 +174,26 @@ export class GraphLibrary implements AnimationGraphLibrary {
     return entry;
   }
 
+  /** A built-in graph: compiled at once against its mesh meta, no handle. */
+  #startBuiltIn(id: string, doc: Readonly<AnimationGraphDocument>): GraphEntry {
+    const entry: GraphEntry = {
+      id,
+      handle: null,
+      status: "loading",
+      compiled: null,
+      version: 0,
+      dirty: false,
+      error: undefined,
+      cause: "",
+    };
+    this.#entries.set(id, entry);
+    const meta = this.#builtInMeshes.get(doc.model);
+    if (meta === undefined) {
+      this.#fail(entry, undefined, `its mesh "${doc.model}" is not a built-in mesh meta`);
+    } else this.#compileWith(entry, doc, meta);
+    return entry;
+  }
+
   /** A changed Asset: the graph itself (its handle version changes too) or a graph's mesh. */
   #markChanged(id: string): void {
     for (const entry of this.#entries.values()) {
@@ -158,6 +209,8 @@ export class GraphLibrary implements AnimationGraphLibrary {
     if (doc === undefined || assets === null || doc.type !== "animationGraph") {
       return this.#fail(entry, undefined, `"${entry.id}" is not an animationGraph document`);
     }
+    const builtIn = this.#builtInMeshes.get(doc.model);
+    if (builtIn !== undefined) return this.#compileWith(entry, doc, builtIn);
     const mesh = assets.entry(doc.model);
     const meta = mesh?.meta as Partial<MeshMeta> | undefined;
     if (mesh === undefined || mesh.type !== "mesh" || meta?.clips === undefined) {
@@ -167,12 +220,20 @@ export class GraphLibrary implements AnimationGraphLibrary {
         `its mesh "${doc.model}" is not a mesh in the Asset Manifest (no clip metadata)`,
       );
     }
+    this.#compileWith(entry, doc, {
+      bones: meta.bones ?? [],
+      clips: meta.clips,
+      morphs: meta.morphs ?? [],
+    });
+  }
+
+  #compileWith(
+    entry: GraphEntry,
+    doc: Readonly<AnimationGraphDocument>,
+    meta: GraphMeshMeta,
+  ): void {
     try {
-      entry.compiled = compileAnimationGraph(doc, {
-        bones: meta.bones ?? [],
-        clips: meta.clips,
-        morphs: meta.morphs ?? [],
-      }, this.#world.registry);
+      entry.compiled = compileAnimationGraph(doc, meta, this.#world.registry);
       entry.status = "ready";
       entry.error = undefined;
       entry.cause = "";
@@ -205,4 +266,17 @@ export const AnimationGraphsResource = defineResource("animationGraphs", {
 /** The World's library with its internal members. */
 export function graphLibraryOf(world: World): GraphLibrary {
   return world.resource("animationGraphs") as GraphLibrary;
+}
+
+/**
+ * Registers built-in Animation Graphs and mesh metas on the World's `animationGraphs` Resource
+ * (M21 §15.3): the graphs are served without an Asset, and any graph whose `model` names one of
+ * the meshes compiles against that meta. Idempotent; animators bound to a replaced graph rebind.
+ */
+export function registerBuiltInAnimation(
+  world: World,
+  graphs: readonly Readonly<AnimationGraphDocument>[],
+  meshes: Readonly<Record<string, GraphMeshMeta>>,
+): void {
+  graphLibraryOf(world).registerBuiltIn(graphs, meshes);
 }

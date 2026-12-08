@@ -85,6 +85,7 @@ Deno.test("the procgen Plugin provides the Game's own Generators, then loadGener
     "scatterPoints",
     "terrainDressing",
     "testRing",
+    "toyFigure",
     "toyPrimitive",
   ]);
   sim.dispose();

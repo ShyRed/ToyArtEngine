@@ -19,6 +19,7 @@ import { referenceDiorama } from "./reference/reference_diorama.ts";
 import { referenceStorybook } from "./reference/reference_storybook.ts";
 import { thirdpersonPark } from "./thirdperson_park.ts";
 import { topdownYard } from "./topdown_yard.ts";
+import { toyFigureCrowd } from "./toy_figure_crowd.ts";
 
 /**
  * True in dev builds and builds made with `VITE_TOYART_AUTOMATION=true` (the e2e build). A module
@@ -40,6 +41,8 @@ export const sandboxLevels: Readonly<Record<string, LevelDefinition>> = {
   referenceDiorama: referenceDiorama(),
   referenceStorybook: referenceStorybook(),
   platformerStorybook: platformerStorybook(),
+  // M21 §15: 25 Toy Figures from seeds (PROC-35, ANI-16).
+  toyFigureCrowd: toyFigureCrowd(),
   // M18 §13.7: the Flash Limiter fixture, in dev and automation builds only (folded away otherwise).
   ...(FLASH_TEST_IN_BUILD ? { flashTest: flashTestLevel() } : {}),
 };
