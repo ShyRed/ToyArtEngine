@@ -1013,6 +1013,17 @@ Stream R records in an Implementation note any kind that needs a reload and why.
 `"destroyed"` reason is not ignored); WebGL2 calls `WEBGL_lose_context.loseContext()` and
 `restoreContext()` 100 ms later. It resolves when the restore finished or failed (timeout 10 s).
 
+- Implementation note (fix): §9.4, §17 `device_loss.e2e.ts`. The 10 s timeout counts from the
+  call, and on WebGL2 that time includes Chromium tearing down the lost context before it fires
+  `webglcontextlost`. On SwiftShader CI runners the page's main thread is blocked 0.7–2 s in that
+  teardown (a long animation frame with no script). The engine's recovery, from the event to
+  the first drawn Frame, took 514–618 ms in 9 of 9 diagnostic losses. Two CI runs out of about
+  ten timed out with exactly 5 Ticks advanced in 10 s: one block of about 10 s, then a single
+  catch-up Frame. The timeout stays 10 s. The test keeps waiting when `loseDevice()` times out:
+  up to 60 s from the call, until the loss is counted and `recovering` clears. It logs both
+  times. A failed recovery (TAE2018, TAE2019) keeps `recovering` true and still fails, and so do
+  every other assertion of the case (Entity count, the capture, no reload, one loss). A failed
+  assertion appends the page's main-thread log.
 - Implementation note (c): §9.4. `__toyart.loseDevice()` calls the renderer's
   `engineSeams.simulateDeviceLoss()` when the renderer has the seams and resolves `{ restored: false, ms: 0 }`
   otherwise (headless, or before R lands).
@@ -1831,7 +1842,7 @@ Every 10 s: `GET /api/admin/rooms/{id}` (tick and tick profile), `GET /api/admin
 | Server memory           | live heap (`POST /api/admin/gc`) at the end ≤ live heap at 25 % of the run × 1.10 + 16 MB                                        |
 | Desync                  | every 10 s, 8 seeded bot pairs: A's latest Snapshot position of B for server Tick t is within 0.1 m (TUNED) of what B sent for t |
 | Connections             | no unexpected disconnect and no refused join                                                                                     |
-| Browser (when not none) | heap max ≤ the device class budget; live heap at the end ≤ live heap at 25 % × 1.10 + 16 MB; no console error                   |
+| Browser (when not none) | heap max ≤ the device class budget; live heap at the end ≤ live heap at 25 % × 1.10 + 16 MB; no console error                    |
 
 `--browser desktop|mobile`: one headless Chromium page (`--enable-precise-memory-info`; mobile:
 390 × 844, touch, 4× CPU throttle, `quality=low`) joins the same Room through the sandbox page
