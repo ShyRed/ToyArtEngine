@@ -1815,6 +1815,14 @@ checks and are re-accepted once.
   and answer to the pipeline budget instead.
 - Implementation note (fix-4): `TOYART_VISUAL_CASES=<id>[,<id>...]` runs only those cases (a
   local rerun of one case; an unknown id fails).
+- Implementation note (fix-5): the shard estimates (`visual_shards.ts`) follow the `visual
+  timing` lines of CI run 48363317745, where two of eight shards ran over 8 minutes of test time
+  and one took 2. `look-glade-ultra` alone takes about 406 s (a cold generation at `ultra` and the
+  1920 × 1080 capture), so it runs in a shard of its own; the generation a Look Target does at a
+  Quality the shard has not opened is part of that case's estimate (a lower Quality warms little
+  of it), the Level's own cold open is 10 to 15 s, and the viewpoint crops and the Impostor fade
+  series carry their measured seconds (`MEASURED_CASE_SECONDS`). Every shard's estimate stays
+  under 7 minutes; the others come to about 5.5.
 
 ### 17.3 `deno task art:sheet`
 

@@ -4,11 +4,17 @@
  * glade case at `ultra` takes ten times as long as a reference case at `low`, so a round robin
  * over the manifest put several of the slow ones in one job and ran it past its time limit.
  *
- * The estimate is per Level and Quality (seconds of open, step and captures, read from CI logs),
- * cheaper for a case without the 1920 × 1080 readability capture, plus a cold open the first time
- * a shard opens a Level (generation, bakes and pipeline compiles behind the loading Screen; later
- * opens of the Level in the same job read the Generation Cache). The placement is deterministic.
- * Not a test file.
+ * The estimate is per Level and Quality (seconds of open, step and captures, read from the
+ * `visual timing` lines of CI logs), cheaper for a case without the 1920 × 1080 readability
+ * capture, plus a cold open the first time a shard opens a Level. A viewpoint crop costs what its
+ * view draws, not what its Level's base case does, so the crops have measured estimates of their
+ * own ({@link MEASURED_CASE_SECONDS}). The generation a Look Target does at a Quality the shard
+ * has not opened yet (Impostor atlases and Texture Bakes at that Quality's sizes, behind the
+ * loading Screen and in the first `whenIdle()`) is part of the case's estimate: a lower Quality of
+ * the same Level warms little of it. The placement is deterministic. Not a test file.
+ *
+ * Measured on CI run 48363317745 (eight shards): `look-glade-ultra` alone took 406 s, so it runs
+ * in a shard of its own; the other shards came to 134 to 488 s by the old estimate.
  *
  * @module
  */
@@ -19,24 +25,38 @@ import type { VisualShard } from "./visual_runner.ts";
 
 /** Estimated CI seconds of one case by Level and Quality (with the readability capture). */
 export const CASE_SECONDS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  referenceDiorama: { low: 25, medium: 40, high: 60, ultra: 90 },
-  referenceStorybook: { low: 25, medium: 40, high: 60, ultra: 90 },
-  lookMeadow: { low: 35, medium: 50, high: 80, ultra: 110 },
-  lookGlade: { low: 45, medium: 80, high: 150, ultra: 250 },
-  lookVillage: { low: 40, medium: 50, high: 80, ultra: 100 },
-  lookDesert: { low: 30, medium: 35, high: 70, ultra: 110 },
-  toyFigureCrowd: { low: 60, medium: 60, high: 60, ultra: 60 },
+  referenceDiorama: { low: 25, medium: 40, high: 55, ultra: 90 },
+  referenceStorybook: { low: 25, medium: 45, high: 55, ultra: 90 },
+  lookMeadow: { low: 20, medium: 30, high: 100, ultra: 180 },
+  lookGlade: { low: 40, medium: 90, high: 160, ultra: 400 },
+  lookVillage: { low: 20, medium: 40, high: 55, ultra: 85 },
+  lookDesert: { low: 40, medium: 30, high: 110, ultra: 60 },
+  toyFigureCrowd: { low: 45, medium: 45, high: 45, ultra: 45 },
 };
 
-/** Estimated CI seconds of a Level's first, cold open in a shard. */
+/**
+ * Measured CI seconds of the cases whose cost the Level × Quality table does not predict: the
+ * viewpoint crops (one pass each, no readability capture) and the Impostor fade series.
+ */
+export const MEASURED_CASE_SECONDS: Readonly<Record<string, number>> = {
+  "look-glade-godrays-ultra": 130,
+  "look-village-pcss-ultra": 50,
+  "mood-blend-zone-high": 120, // 95 s after lookGlade at low and medium in the same shard
+  "impostor-fade-series-0-high": 35,
+  "impostor-fade-series-1-high": 35,
+  "impostor-fade-series-2-high": 35,
+  "impostor-fade-series-3-high": 35,
+};
+
+/** Estimated CI seconds of a Level's first open in a shard (its content, behind the loading Screen). */
 export const COLD_OPEN_SECONDS: Readonly<Record<string, number>> = {
   referenceDiorama: 0,
   referenceStorybook: 0,
-  lookMeadow: 30,
-  lookGlade: 100,
-  lookVillage: 130,
-  lookDesert: 40,
-  toyFigureCrowd: 30,
+  lookMeadow: 10,
+  lookGlade: 10,
+  lookVillage: 10,
+  lookDesert: 15,
+  toyFigureCrowd: 0,
 };
 
 /** A case without the readability capture costs this share of the estimate. */
@@ -47,6 +67,8 @@ const UNKNOWN_CASE_SECONDS = 90;
 
 /** Estimated CI seconds of one case, without its Level's cold open. */
 export function estimatedCaseSeconds(visualCase: VisualCase): number {
+  const measured = MEASURED_CASE_SECONDS[visualCase.id];
+  if (measured !== undefined) return measured;
   const seconds = CASE_SECONDS[visualCase.level]?.[visualCase.quality] ?? UNKNOWN_CASE_SECONDS;
   return needsReadabilityCapture(visualCase) ? seconds : seconds * NO_READABILITY_FACTOR;
 }
