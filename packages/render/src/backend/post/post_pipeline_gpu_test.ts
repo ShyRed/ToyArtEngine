@@ -123,6 +123,9 @@ async function switchTo(sim: Simulation, backend: RenderBackend, level: QualityL
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
   await done;
+  // Texture Bakes the cache missed render one per Frame after a switch (M21 §11.2): let every
+  // re-bake at the new size land, so texture counts compare settled states.
+  await backend.bakes?.whenIdle();
   for (let index = 0; index < 3; index++) frame(sim, backend);
 }
 
