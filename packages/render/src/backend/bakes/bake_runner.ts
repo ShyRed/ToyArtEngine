@@ -99,6 +99,8 @@ export class BakeRunner {
   #open = true;
   /** Frames the pacing still rests before the next deferred bake. */
   #rest = 0;
+  /** {@link whenIdle} calls in progress. */
+  #draining = 0;
   #level = "";
   #budgetWarned = false;
   #disposed = false;
@@ -181,12 +183,26 @@ export class BakeRunner {
 
   /** Resolves when every requested bake is resident (or failed); renders deferred ones at once. */
   async whenIdle(): Promise<void> {
-    for (;;) {
-      if (this.#pump !== null) await this.#pump;
-      else if (this.#inFlight !== null) await this.#inFlight;
-      else if (this.#deferred.length > 0) this.#startDeferred(false);
-      else return;
+    this.#draining++;
+    try {
+      for (;;) {
+        if (this.#pump !== null) await this.#pump;
+        else if (this.#inFlight !== null) await this.#inFlight;
+        else if (this.#deferred.length > 0) this.#startDeferred(false);
+        else return;
+      }
+    } finally {
+      this.#draining--;
     }
+  }
+
+  /**
+   * True while a {@link whenIdle} call renders the remaining bakes. The backend keeps the last
+   * Frame meanwhile: a bake's pixel readback waits for its GPU fence, and on a software rasterizer
+   * every scene Frame queued in front of it made one bake take seconds (M21 §11.2).
+   */
+  get draining(): boolean {
+    return this.#draining > 0;
   }
 
   /** A Quality switch: every slot moves to the new size (re-baked, from cache when it can). */

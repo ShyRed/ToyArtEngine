@@ -484,7 +484,7 @@ export class BrowserRenderBackend implements RenderBackend {
     if (this.#capturing || this.#quality.switching || sceneCompileLock(this.#renderer).busy) {
       return;
     }
-    if (this.#levelDrawHold.held()) {
+    if (this.#levelDrawHold.held() || this.#visual.bakes.draining) {
       // The Level's pipelines compile in its warm-up, not one stalled Frame at a time (§9.1).
       visualMembersBeforeDraw(this.#visual); // bakes, environment and Impostors keep up
       return;

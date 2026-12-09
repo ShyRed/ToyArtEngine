@@ -50,6 +50,9 @@ export function createBackendBakes(context: VisualMemberContext): BackendBakes {
       return runner.stats;
     },
     whenIdle: () => runner.whenIdle(),
+    get draining() {
+      return runner.draining;
+    },
     whenCached: () => runner.whenCached(),
     startDeferred() {
       runner.startDeferred();

@@ -276,3 +276,26 @@ Deno.test("a new Level holds its misses until its warm-up; whenIdle renders them
   assertEquals(source.renders, 2);
   assertEquals(bakes.stats.resident, 2);
 });
+
+Deno.test("draining is true only while whenIdle renders the waiting bakes", async () => {
+  const seenWhileRendering: boolean[] = [];
+  const source = fakeSource();
+  const render = source.render.bind(source);
+  const { runner: bakes } = runner({
+    source: {
+      ...source,
+      render(spec, values, sizePx) {
+        seenWhileRendering.push(bakes.draining);
+        return render(spec, values, sizePx);
+      },
+    },
+  });
+  assertEquals(bakes.draining, false);
+  bakes.acquire(GRAIN, () => {});
+  bakes.acquire(LUMPS, () => {});
+  const idle = bakes.whenIdle();
+  assertEquals(bakes.draining, true);
+  await idle;
+  assertEquals(bakes.draining, false);
+  assertEquals(seenWhileRendering, [true, true]);
+});

@@ -75,6 +75,8 @@ export type BackendEnvironment = RenderEnvironment & VisualMemberHooks;
 export type BackendBakes = TextureBakes & VisualMemberHooks & {
   /** The Level warm-up is done: cache-missed bakes render from the next drawn Frame on (§11.2). */
   startDeferred(): void;
+  /** True while `whenIdle()` renders the remaining bakes at once. */
+  readonly draining: boolean;
 };
 /** `renderer.grass` with its backend hooks. */
 export type BackendGrass = RenderGrass & VisualMemberHooks & {
