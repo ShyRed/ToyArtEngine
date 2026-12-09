@@ -13,12 +13,13 @@
 import { defineResource, type EntityId, type World } from "@toyart/core";
 import type { ToyFigureModel, ToyFigureModelSource } from "@toyart/render";
 import { TOY_FIGURE_MODELS_RESOURCE } from "@toyart/render";
+import type { ToyFigureRequest } from "./toy_figure_request.ts";
 
 /** The store behind the Resource. */
 export class ToyFigureModels implements ToyFigureModelSource {
   readonly #models = new Map<EntityId, ToyFigureModel>();
-  /** Figure detail each Entity was last requested at (-1 = none yet). */
-  readonly requested = new Map<EntityId, number>();
+  /** What each Entity's figure was last requested with (detail and `toyFigure` data). */
+  readonly requested = new Map<EntityId, ToyFigureRequest>();
   #pending = 0;
   #idle: (() => void)[] = [];
   #version = 0;

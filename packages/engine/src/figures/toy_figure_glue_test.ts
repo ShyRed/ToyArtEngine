@@ -8,6 +8,7 @@
  */
 
 import { assert, assertEquals, assertExists } from "@std/assert";
+import { captureLogs } from "@toyart/core";
 import { FIGURE_TRIANGLE_BUDGETS } from "@toyart/procgen/generators";
 import { createGame } from "../create_game.ts";
 import { toyFigureModelsOf } from "./toy_figure_models.ts";
@@ -57,12 +58,12 @@ Deno.test("a detail change regenerates the figure; the newest request wins", asy
     const first = models.model(figure.id)!;
 
     // A Quality switch: the figure was requested at another detail, so the System asks again.
-    models.requested.set(figure.id, 0);
+    models.requested.set(figure.id, { ...models.requested.get(figure.id)!, detail: 0 });
     game.step(1);
     await models.whenIdle();
     const second = models.model(figure.id)!;
     assert(second.version > first.version);
-    assertEquals(models.requested.get(figure.id), HEADLESS_FIGURE_DETAIL);
+    assertEquals(models.requested.get(figure.id)?.detail, HEADLESS_FIGURE_DETAIL);
 
     const low = requestToyFigure(world, figure.id, 0);
     const high = requestToyFigure(world, figure.id, 3);
@@ -74,6 +75,63 @@ Deno.test("a detail change regenerates the figure; the newest request wins", asy
     world.despawn(figure);
     game.step(1);
     assertEquals(models.model(figure.id), undefined, "a despawned figure is forgotten");
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("an in-place edit of seed, spec or graph regenerates the figure (data-first)", async () => {
+  const game = await startedGame();
+  try {
+    const world = game.world;
+    const figure = world.spawn({ transform: {}, toyFigure: { archetype: "humanoid", seed: 1 } });
+    const models = toyFigureModelsOf(world);
+    game.step(1);
+    await models.whenIdle();
+    const first = models.model(figure.id)!;
+
+    // The inspector's SetFieldCommand writes in place: the Entity never leaves the query.
+    figure.toyFigure.seed = 7;
+    game.step(1);
+    await models.whenIdle();
+    const reseeded = models.model(figure.id)!;
+    assert(reseeded.version > first.version, "a seed edit regenerates");
+    assertEquals(models.requested.get(figure.id)?.seed, 7);
+
+    game.step(1);
+    await models.whenIdle();
+    assertEquals(models.model(figure.id)!.version, reseeded.version, "unchanged data: no request");
+
+    figure.toyFigure.spec = {
+      archetype: "critter",
+      height: 0.6,
+      headScale: 0.5,
+      limbThickness: 0.5,
+      bodyRoundness: 0.5,
+      legLength: 0.5,
+      parts: {},
+      colors: { body: "hero-primary", accent: "hero-accent", skin: "cream", face: "ink" },
+      face: { eyes: "dot", mouth: "smile" },
+      detail: 2,
+    };
+    game.step(1);
+    await models.whenIdle();
+    const specced = models.model(figure.id)!;
+    assert(specced.version > reseeded.version, "a new spec regenerates");
+    figure.toyFigure.spec!.face.eyes = "button";
+    game.step(1);
+    await models.whenIdle();
+    assert(models.model(figure.id)!.version > specced.version, "a nested spec edit regenerates");
+
+    const logs = captureLogs(); // the custom graph is not in the manifest (TAE5006)
+    try {
+      figure.toyFigure.graph = "anim.custom-figure";
+      game.step(1);
+      assertEquals(figure.animator?.graph, "anim.custom-figure", "the animator follows the graph");
+      await models.whenIdle();
+    } finally {
+      logs.dispose();
+    }
   } finally {
     game.stop();
   }
