@@ -1,11 +1,11 @@
 /**
  * The M21 rules of the QA-04 runner (M21 contract §17.2): frozen queries, pending skips, probes per
- * Level, series-preserving shards and the pairwise "no pop" rule.
+ * Level, the case filter and the pairwise "no pop" rule.
  *
  * @module
  */
 
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { solidImage } from "../../../tools/visual/rgba_image.ts";
 import {
   readVisualManifest,
@@ -16,11 +16,12 @@ import {
   caseQuery,
   caseReadyTimeoutMs,
   checkedProbeNames,
+  filterVisualCases,
+  needsReadabilityCapture,
   pendingNote,
   REFERENCE_CASE_READY_TIMEOUT_MS,
   seriesPopFailure,
   seriesPops,
-  shardVisualCases,
 } from "./visual_cases.ts";
 import { LOOK_READY_TIMEOUT_MS } from "./look_checks.ts";
 
@@ -62,27 +63,32 @@ Deno.test("a pending case is skipped with a message naming its Level and stream"
 });
 
 Deno.test("only the reference Levels are held to the gear probe; the crowd has no hero", () => {
-  assert(checkedProbeNames("referenceDiorama").includes("gearReadable"));
-  assertEquals(checkedProbeNames("lookGlade"), ["noPureBlack", "heroReadable"]);
-  assertEquals(checkedProbeNames("toyFigureCrowd"), ["noPureBlack"]);
+  assert(checkedProbeNames(find("diorama-high")).includes("gearReadable"));
+  assertEquals(checkedProbeNames(find("look-glade-high")), ["noPureBlack", "heroReadable"]);
+  assertEquals(checkedProbeNames(find("figure-crowd-high")), ["noPureBlack"]);
 });
 
-Deno.test("visual shards partition the cases and keep a series in one shard", () => {
-  for (const count of [1, 3, 5, 7]) {
-    const shards = Array.from(
-      { length: count },
-      (_, i) => shardVisualCases(manifest.cases, { index: i + 1, count }),
-    );
-    assertEquals(
-      shards.flat().map((item) => item.id).sort(),
-      manifest.cases.map((item) => item.id).sort(),
-      `count ${count}`,
-    );
-    const holding = shards.filter((cases) => cases.some((c) => c.series === "impostor-fade"));
-    assertEquals(holding.length, 1, `count ${count}: one shard holds the series`);
-    assertEquals(holding[0].filter((c) => c.series === "impostor-fade").length, 4);
+Deno.test("a viewpoint case checks noPureBlack only and skips the readability capture", () => {
+  for (
+    const id of ["look-glade-godrays-ultra", "mood-blend-zone-high", "look-village-pcss-ultra"]
+  ) {
+    assertEquals(checkedProbeNames(find(id)), ["noPureBlack"], id);
+    assertEquals(needsReadabilityCapture(find(id)), false, id);
   }
-  assertEquals(shardVisualCases(manifest.cases, null).length, manifest.cases.length);
+  assertEquals(needsReadabilityCapture(find("figure-crowd-high")), false);
+  assertEquals(needsReadabilityCapture(find("look-glade-high")), true);
+  assertEquals(needsReadabilityCapture(find("negctl-environment-off")), true, "its probesPass");
+  assertEquals(needsReadabilityCapture(find("storybook-low")), true);
+});
+
+Deno.test("TOYART_VISUAL_CASES picks cases by id and rejects an unknown id", () => {
+  assertEquals(filterVisualCases(manifest.cases, undefined).length, manifest.cases.length);
+  assertEquals(filterVisualCases(manifest.cases, " ").length, manifest.cases.length);
+  assertEquals(
+    filterVisualCases(manifest.cases, "look-village-low, diorama-low").map((c) => c.id),
+    ["diorama-low", "look-village-low"],
+  );
+  assertThrows(() => filterVisualCases(manifest.cases, "look-nowhere-low"), Error, "look-nowhere");
 });
 
 function seriesManifest(): VisualManifest {

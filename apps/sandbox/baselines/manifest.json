@@ -23,7 +23,7 @@
     "maxTileFraction": 0.06,
     "maxMeanDeltaE": 0.006
   },
-  "programBudget": { "low": 64, "medium": 96, "high": 128, "ultra": 160 },
+  "programBudget": { "low": 80, "medium": 128, "high": 128, "ultra": 160 },
   "drawCallBudget": { "low": 120, "high": 300 },
   "backends": { "required": ["webgl2-swiftshader-linux"] },
   "cases": [

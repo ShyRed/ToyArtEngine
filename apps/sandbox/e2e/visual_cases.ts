@@ -1,7 +1,7 @@
 /**
  * The M21 rules of the QA-04 runner that do not touch the browser (M21 contract §17.2): the page
  * query of a case (frozen render time), pending cases, which checklist probes a Level is held to,
- * shards that keep a series together, and the pairwise "no pop" rule of a series. `visual.e2e.ts`
+ * the case filter and the pairwise "no pop" rule of a series (shards: `visual_shards.ts`). `visual.e2e.ts`
  * drives the browser and calls these. Not a test file.
  *
  * @module
@@ -15,7 +15,6 @@ import {
   type VisualCase,
   type VisualManifest,
 } from "../../../tools/visual/visual_manifest.ts";
-import type { VisualShard } from "./visual_runner.ts";
 import { LOOK_READY_TIMEOUT_MS } from "./look_checks.ts";
 
 /** How many times `maxMeanDeltaE` two consecutive captures of a series may differ (§17.2). */
@@ -48,44 +47,49 @@ export function pendingNote(visualCase: VisualCase): string | null {
   return `visual case ${visualCase.id} skipped: Level ${visualCase.level} is pending (${visualCase.pending})`;
 }
 
+/** The probes that read the capture at the art-style reference size (1920 × 1080). */
+export const READABILITY_PROBES: readonly string[] = ["heroReadable", "gearReadable"];
+
 /**
- * The checklist probes a case of `level` is held to: the M03 reference Levels carry the hero and
- * the gear; the Look Targets only a hero (their Toy Figure); the Toy Figure crowd has neither.
+ * The checklist probes a case is held to: the M03 reference Levels carry the hero and the gear;
+ * the Look Targets only a hero (their Toy Figure); the Toy Figure crowd has neither. A case with a
+ * `viewpoint` is a dedicated crop of one pass (god rays, PCSS, a Style Zone blend, an Impostor fade
+ * step): it keeps `noPureBlack`, and its Level's base case at that Quality checks the hero.
  */
-export function checkedProbeNames(level: VisualCase["level"]): readonly string[] {
+export function checkedProbeNames(
+  visualCase: Pick<VisualCase, "level" | "viewpoint">,
+): readonly string[] {
+  const level = visualCase.level;
   if (level === "referenceDiorama" || level === "referenceStorybook") {
     return ["noPureBlack", "heroReadable", "gearReadable"];
   }
-  return level === "toyFigureCrowd" ? ["noPureBlack"] : ["noPureBlack", "heroReadable"];
+  if (level === "toyFigureCrowd" || visualCase.viewpoint !== undefined) return ["noPureBlack"];
+  return ["noPureBlack", "heroReadable"];
 }
 
 /**
- * The cases of one visual shard: round robin over units in manifest order, where a unit is a case
- * or a whole series (placed where its first case is), so the pairwise series rule sees every
- * capture of its series in one run. The shards of one count partition the cases.
+ * Whether the case needs the 1920 × 1080 readability capture: only when it checks a readability
+ * probe (on SwiftShader that capture costs as much as the two 640 × 360 captures together).
  */
-export function shardVisualCases(
+export function needsReadabilityCapture(
+  visualCase: Pick<VisualCase, "level" | "viewpoint">,
+): boolean {
+  return checkedProbeNames(visualCase).some((name) => READABILITY_PROBES.includes(name));
+}
+
+/**
+ * `TOYART_VISUAL_CASES=<id>[,<id>...]`: only these cases (a local rerun of one failing case); all
+ * cases when unset or empty. Throws on an unknown id, so a typo cannot silently run nothing.
+ */
+export function filterVisualCases(
   cases: readonly VisualCase[],
-  shard: VisualShard | null,
+  value: string | undefined,
 ): VisualCase[] {
-  if (shard === null) return [...cases];
-  const units: VisualCase[][] = [];
-  const seriesUnits = new Map<string, VisualCase[]>();
-  for (const item of cases) {
-    if (item.series === undefined) {
-      units.push([item]);
-      continue;
-    }
-    const unit = seriesUnits.get(item.series);
-    if (unit !== undefined) {
-      unit.push(item);
-      continue;
-    }
-    const created = [item];
-    seriesUnits.set(item.series, created);
-    units.push(created);
-  }
-  return units.filter((_, position) => position % shard.count === shard.index - 1).flat();
+  const ids = (value ?? "").split(",").map((id) => id.trim()).filter((id) => id !== "");
+  if (ids.length === 0) return [...cases];
+  const unknown = ids.filter((id) => !cases.some((item) => item.id === id));
+  if (unknown.length > 0) throw new Error(`TOYART_VISUAL_CASES: no case ${unknown.join(", ")}`);
+  return cases.filter((item) => ids.includes(item.id));
 }
 
 /** One broken pair of a series. */

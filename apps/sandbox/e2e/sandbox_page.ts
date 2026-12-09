@@ -122,13 +122,19 @@ export function loggedCodes(page: Page): Promise<string[]> {
   return page.evaluate(() => window.__toyart!.errors().map((e) => e.code));
 }
 
-/** Every TAE2013 (recompile guard) entry of `__toyart.errors()` as "TAE2013 <message>". */
-export async function guardWarnings(page: Page): Promise<string[]> {
+/**
+ * Every `__toyart.errors()` entry with one of `codes` as "<code> <message>"; by default TAE2013
+ * (recompile guard).
+ */
+export async function guardWarnings(
+  page: Page,
+  codes: readonly string[] = ["TAE2013"],
+): Promise<string[]> {
   const entries = await page.evaluate(() =>
     // deno-lint-ignore no-window
     window.__toyart!.errors().map((e) => ({ code: e.code, message: e.message }))
   );
-  return entries.filter((e) => e.code === "TAE2013").map((e) => `${e.code} ${e.message}`);
+  return entries.filter((e) => codes.includes(e.code)).map((e) => `${e.code} ${e.message}`);
 }
 
 /** Number of distinct RGB colors (blank captures have very few). */

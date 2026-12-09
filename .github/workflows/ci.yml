@@ -25,7 +25,8 @@
 #             `look-village` and `look-desert` run each Look Target's warm-up, Quality and render
 #             node checks on one page, `look-load` its loads, `render-nodes` the forced-WebGL2
 #             render node Frames of the other Levels, `grass-bend` the grass bend, and the QA-04
-#             cases are split over five visual shards
+#             cases are split over eight visual shards balanced by estimated time
+#             (apps/sandbox/e2e/visual_shards.ts)
 #   bench   - QA-08, PERF-11 (M18 §15.1): deno task bench:check --artifact (TS benches with the
 #             calibration bench, the server benches through .NET); uploads bench-results, the
 #             artifact `deno task bench:accept` takes baselines from
@@ -116,14 +117,18 @@ jobs:
       matrix:
         # only/skip: prefixes of e2e file names; the last shard skips what the others run, so every
         # e2e file runs in exactly one shard. visual: the QA-04 cases of that job (index/count,
-        # round robin over the manifest). Both checked by apps/sandbox/e2e/e2e_shards_test.ts.
+        # balanced by estimated time, visual_shards.ts). Both checked by e2e_shards_test.ts.
         shard:
-          # M21 §20.2: five visual shards for the Look Target cases (a series stays in one shard).
-          - { name: visual-1, only: visual, skip: "", visual: 1/5 }
-          - { name: visual-2, only: visual, skip: "", visual: 2/5 }
-          - { name: visual-3, only: visual, skip: "", visual: 3/5 }
-          - { name: visual-4, only: visual, skip: "", visual: 4/5 }
-          - { name: visual-5, only: visual, skip: "", visual: 5/5 }
+          # M21 §20.2: eight visual shards for the Look Target cases, each estimated at most about
+          # 8 minutes of e2e on a runner (a series stays in one shard; visual_shards.ts).
+          - { name: visual-1, only: visual, skip: "", visual: 1/8 }
+          - { name: visual-2, only: visual, skip: "", visual: 2/8 }
+          - { name: visual-3, only: visual, skip: "", visual: 3/8 }
+          - { name: visual-4, only: visual, skip: "", visual: 4/8 }
+          - { name: visual-5, only: visual, skip: "", visual: 5/8 }
+          - { name: visual-6, only: visual, skip: "", visual: 6/8 }
+          - { name: visual-7, only: visual, skip: "", visual: 7/8 }
+          - { name: visual-8, only: visual, skip: "", visual: 8/8 }
           # M21 §9.2, §17.1, §20.1, §20.2: one shard per Look Target Level. look_targets.e2e.ts
           # opens the Level cold at high on one page, runs its warm-up play, then checks every
           # Quality and the Level's render node entries; the Glade's Qualities in three shards

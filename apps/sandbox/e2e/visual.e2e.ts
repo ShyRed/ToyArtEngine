@@ -16,13 +16,16 @@
  *    wait until ready.
  * 4. The case's `style` through `__toyart.setStyle` (instant).
  * 5. `step(30)`, then `capturePixels({ deterministic: true })` twice: byte-identical (U6, U12);
- *    then one capture at the art-style reference size (1920×1080) for the readability probes.
+ *    then, when the case checks a readability probe, one capture at the art-style reference size
+ *    (1920×1080) for them.
  * 6. Baseline from `baselines/<key>/<id>.png` or `baselines/local/<key>/<id>.png`; a missing one
  *    fails only when `TOYART_VISUAL_REQUIRE` lists the key (CI), else it is reported and skipped;
  *    `--local` writes missing local baselines.
  * 7. `match` passes when the comparator, the checklist pixel probes, the program and draw-call
- *    budgets and the guard log (no TAE2013, no errors) hold; a negative control passes only when
- *    the comparator fails against its `against` baseline ("comparator not sensitive" otherwise).
+ *    budgets and the guard log (no TAE2013, no TAE2023, no errors) hold (the program budget caps
+ *    the reference Levels; every case is held to its Quality's pipeline budget by TAE2023); a
+ *    negative control passes only when the comparator fails against its `against` baseline
+ *    ("comparator not sensitive" otherwise).
  *    `negctl-gear-outline-off` must also fail `gearReadable`: the probe sees the gear's outline. A
  *    negative control must also stay within its `differsAtMost` bounds and pass its `probesPass`
  *    probes (its difference is the intended change, not a broken frame).
@@ -31,14 +34,17 @@
  * 9. Artifacts in `apps/sandbox/e2e/out/visual/<key>/<id>/` and `report.json`.
  *
  * M21 (§17.2): a `frozen` case opens the page with `?frozen=<capture.frozenTimeS>`; `waitFor:
- * "generation"` waits for `__toyart.generation.whenIdle()` before stepping; a `viewpoint` moves the
+ * "generation"` waits for `__toyart.generation.whenIdle()` before stepping and again after it
+ * (the paused page's first Ticks request the Toy Figures); a `viewpoint` moves the
  * hero to that marker Entity first; a `pending` case (its Level does not exist yet) is skipped with
  * a message; the gear probe applies to the reference Levels only (`visual_cases.ts`); and the cases
- * of a `series` are compared pairwise after the run (the "no pop" rule fails the later case).
+ * of a `series` are compared pairwise after the run (the "no pop" rule fails the later case). A
+ * `viewpoint` case (a dedicated crop of one pass) checks `noPureBlack` only, so it takes no
+ * readability capture; its Level's base case at that Quality checks the hero.
  *
- * `TOYART_VISUAL_SHARD=<index>/<count>` runs only that shard's cases (round robin over the manifest
- * order, a series kept in one shard; CI runs the shards as parallel jobs and `deno task
- * visual:accept` merges their artifacts).
+ * `TOYART_VISUAL_SHARD=<index>/<count>` runs only that shard's cases (balanced by estimated time,
+ * a series kept in one shard: `visual_shards.ts`; CI runs the shards as parallel jobs and `deno
+ * task visual:accept` merges their artifacts).
  * Each case logs where its time goes (`visual timing <id>`).
  *
  * @module
@@ -54,15 +60,18 @@ import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { READABILITY_CAPTURE, runChecklistProbes } from "./checklist_probes.ts";
 import { capturePixels, guardWarnings, launchSwiftShader, openSandbox } from "./sandbox_page.ts";
 import type { RgbaImage } from "../../../tools/visual/rgba_image.ts";
+import { writePng } from "../../../tools/visual/png_encode.ts";
 import {
   caseQuery,
   caseReadyTimeoutMs,
   checkedProbeNames,
+  filterVisualCases,
+  needsReadabilityCapture,
   pendingNote,
   seriesPopFailure,
   seriesPops,
-  shardVisualCases,
 } from "./visual_cases.ts";
+import { shardVisualCases } from "./visual_shards.ts";
 import {
   backendKey,
   BROWSER_SETUP_CHANGED,
@@ -125,6 +134,12 @@ async function captureCase(page: Page, visualCase: VisualCase) {
   }
   // deno-lint-ignore no-window
   await page.evaluate((n) => window.__toyart!.step(n), ticks);
+  // The paused page's first Ticks request the Toy Figures (system `engine.toyFigures`): wait for
+  // them too, or a slow runner captures before and after a figure lands (U12).
+  if (visualCase.waitFor === "generation") {
+    // deno-lint-ignore no-window
+    await page.evaluate(() => window.__toyart!.generation.whenIdle());
+  }
   const options = { width, height, deterministic: true };
   const stepped = performance.now();
   const first = await capturePixels(page, options);
@@ -132,7 +147,9 @@ async function captureCase(page: Page, visualCase: VisualCase) {
   // deno-lint-ignore no-window
   const render = await page.evaluate(() => window.__toyart!.renderInfo());
   const captured = performance.now();
-  const readability = await capturePixels(page, { ...READABILITY_CAPTURE, deterministic: true });
+  const readability = needsReadabilityCapture(visualCase)
+    ? await capturePixels(page, { ...READABILITY_CAPTURE, deterministic: true })
+    : null;
   const timings = {
     stepMs: Math.round(stepped - started),
     capturesMs: Math.round(captured - stepped),
@@ -169,7 +186,10 @@ Deno.test({
     const writeLocal = Deno.env.get("TOYART_VISUAL_LOCAL") === "1";
     // CI splits the cases over parallel jobs (.github/workflows/ci.yml); locally all run.
     const shard = parseVisualShard(Deno.env.get("TOYART_VISUAL_SHARD"));
-    const selectedCases = shardVisualCases(manifest.cases, shard);
+    const selectedCases = filterVisualCases(
+      shardVisualCases(manifest.cases, shard),
+      Deno.env.get("TOYART_VISUAL_CASES"),
+    );
     if (shard !== null) {
       console.log(
         `visual shard ${shard.index}/${shard.count}: ${selectedCases.map((c) => c.id).join(", ")}`,
@@ -205,20 +225,28 @@ Deno.test({
           console.log(`visual timing ${visualCase.id}: ${JSON.stringify({ openMs, ...timings })}`);
           key = backendKey(info.render.backend, info.render.adapter);
           measuredKeys.add(key);
-          const guard = await guardWarnings(page);
+          // TAE2013 (recompile guard) and TAE2023 (the Quality's pipeline budget, M21 §9.2).
+          const guard = await guardWarnings(page, ["TAE2013", "TAE2023"]);
           const capture: CaseCapture = {
             actual: first,
             repeatable: sameBytes(first.rgba, second.rgba),
             programs: info.render.programs,
             drawCalls: info.render.drawCalls,
-            probes: runChecklistProbes(first, { hero: info.hero, gear: info.gear }, readability)
-              .filter((probe) => checkedProbeNames(visualCase.level).includes(probe.name)),
+            probes: runChecklistProbes(
+              first,
+              { hero: info.hero, gear: info.gear },
+              readability ?? first,
+            ).filter((probe) => checkedProbeNames(visualCase).includes(probe.name)),
             badCodes: [
               ...guard,
               ...consoleErrors.map((text) => `console error: ${text}`),
             ],
           };
           cases.push(await evaluateCase(manifest, visualCase, key, capture, { writeLocal }));
+          // Non-repeatable captures: keep the second one next to actual.png to see what moved.
+          if (!capture.repeatable) {
+            await writePng(new URL(`${key}/${visualCase.id}/second.png`, VISUAL_OUT_DIR), second);
+          }
           if (visualCase.series !== undefined) seriesCaptures.set(visualCase.id, first);
         } finally {
           await page.close();
@@ -253,9 +281,9 @@ Deno.test({
     assertEquals(cases.length, selectedCases.length - skipped);
     assertEquals(measuredKeys.size, 1, `every case measures one backend key: ${[...measuredKeys]}`);
     // Non-tautology of checklist item 6: without its outline the Diorama gear is not readable.
-    // (Checked by the shard that runs that case.)
+    // (Checked by the run that selects that case.)
     const gearOff = cases.find((item) => item.id === "negctl-gear-outline-off");
-    if (gearOff !== undefined || shard === null) {
+    if (selectedCases.some((item) => item.id === "negctl-gear-outline-off")) {
       const gearProbe = gearOff?.probes.find((probe) => probe.name === "gearReadable");
       assertEquals(
         gearProbe?.pass,

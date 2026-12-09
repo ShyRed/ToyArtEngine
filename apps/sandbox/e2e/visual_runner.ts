@@ -200,11 +200,19 @@ export interface CaseCapture {
   readonly programs: number;
   readonly drawCalls: number;
   readonly probes: readonly VisualProbeReport[];
-  /** Codes logged by the page that fail a case (errors, TAE2013). */
+  /** Codes logged by the page that fail a case (errors, TAE2013, TAE2023). */
   readonly badCodes: readonly string[];
 }
 
-/** Budget problems of a `match` case (step 10). */
+/** The STY-13 reference Levels, whose live shader stages the manifest's `programBudget` caps. */
+export const PROGRAM_BUDGET_LEVELS: readonly string[] = ["referenceDiorama", "referenceStorybook"];
+
+/**
+ * Budget problems of a `match` case (step 10). `programBudget` caps the live shader stages
+ * (`renderInfo().programs`) of the reference Levels (M03 §0 "Graph count": per reference Level);
+ * every other case is held to its Quality's pipeline budget by TAE2023 (M21 §9.2), which fails
+ * the case through its logged codes ({@link CaseCapture.badCodes}).
+ */
 export function budgetProblems(
   manifest: VisualManifest,
   visualCase: VisualCase,
@@ -212,7 +220,7 @@ export function budgetProblems(
 ): string[] {
   const problems: string[] = [];
   const programs = manifest.programBudget[visualCase.quality];
-  if (capture.programs > programs) {
+  if (PROGRAM_BUDGET_LEVELS.includes(visualCase.level) && capture.programs > programs) {
     problems.push(`programs ${capture.programs} > budget ${programs}`);
   }
   if (visualCase.level === "referenceDiorama" && !visualCase.style) {

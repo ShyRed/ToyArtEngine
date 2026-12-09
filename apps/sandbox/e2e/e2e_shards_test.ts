@@ -19,7 +19,7 @@ import {
   SERVED_APPS,
 } from "./serve_and_test.ts";
 import { parseVisualShard, type VisualShard } from "./visual_runner.ts";
-import { shardVisualCases } from "./visual_cases.ts";
+import { shardVisualCases } from "./visual_shards.ts";
 import { FRAME_BUDGET_CASES, frameBudgetCases } from "./frame_budget_cases.ts";
 import {
   inLevelShard,
@@ -591,8 +591,8 @@ Deno.test("M21 §20.2: the Look Target, render node and grass bend e2e run in th
   assertEquals(runIn("render_nodes.e2e.ts"), ["render-nodes"]);
   assertEquals(runIn("grass_bend.e2e.ts"), ["grass-bend"]);
   const visual = shards.filter((shard) => shard.visual !== null);
-  assertEquals(visual.length, 5, "five visual shards");
-  for (const shard of visual) assertEquals(shard.visual!.count, 5);
+  assertEquals(visual.length, 8, "eight visual shards (balanced by estimate, visual_shards.ts)");
+  for (const shard of visual) assertEquals(shard.visual!.count, 8);
 });
 
 /** The shards whose `only` takes `file`. */

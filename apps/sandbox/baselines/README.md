@@ -25,6 +25,10 @@ against `<key>/<id>.png` (committed) or `local/<key>/<id>.png`.
 
 - `expect: "match"` (default) passes when the comparator passes, every checklist pixel probe holds
   (`noPureBlack`, `heroReadable`, `gearReadable`) and the program and draw-call budgets hold.
+  `programBudget` caps the live shader stages of the two reference Levels (raised to `low` 80 and
+  `medium` 128 in M21, whose Level warm-up compiles every Quality-dependent pass); every case
+  also fails on TAE2023, its Quality's pipeline budget (M21 contract §9.2, §17.2).
+- `TOYART_VISUAL_CASES=<id>,...` runs only those cases (for a local rerun of one case).
 - `expect: "differs"` is a **negative control** (all outlines off, the gear's outline off, soft
   shading). It has no PNG of its own and must **fail** the comparator against its `against` case.
   If it passes, the run fails with `comparator not sensitive: <id> matched <against>`. Its
@@ -36,7 +40,8 @@ against `<key>/<id>.png` (committed) or `local/<key>/<id>.png`.
 
 Results go to `apps/sandbox/e2e/out/visual/<key>/<id>/{expected,actual,diff,compare}.png` and
 `apps/sandbox/e2e/out/visual/report.json`. CI splits the cases over parallel jobs
-(`TOYART_VISUAL_SHARD=<index>/<count>`, round robin over the manifest) and each job uploads that
+(`TOYART_VISUAL_SHARD=<index>/<count>`, balanced by the estimated time of each case in
+`apps/sandbox/e2e/visual_shards.ts`, a series in one shard) and each job uploads that
 folder as a `visual-regression-visual-<index>` artifact on every run (`if: always()`).
 
 ## The comparator and its thresholds

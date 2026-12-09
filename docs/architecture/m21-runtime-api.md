@@ -879,6 +879,12 @@ toys…") and `loading.warmingUp` ("Getting ready…").
   the first shown Frames froze for 230–750 ms (no `requestAnimationFrame` while the main thread
   was idle), which `pipelinesSinceWarmUp` never saw. That time is now part of `warmUpMs` and play
   starts smooth; the canvas shows the Level from that Frame on, a wait before it is playable.
+- Implementation note (fix-4): `game.generation.whenIdle()` (and so `__toyart.generation.whenIdle()`)
+  now also waits for `toyFigureModels.whenIdle()`, as step 1 says: a figure builds through its
+  lazily loaded glue, and while the glue loads no pool job is pending yet, so the old wait
+  resolved with every figure still missing. The system `engine.toyFigures` requests figures in
+  `postTick`, so a page opened with `paused=1` requests them only in its first stepped Tick; the
+  visual runner therefore waits for generation again after `step(30)` (§17.2).
 
 ### 9.2 Pipeline count and budget
 
@@ -1674,6 +1680,29 @@ export interface RenderTime {
   lookGlade at `high` took 55 to 66 s locally; with the hold `grass_bend.e2e.ts` (a cold open and
   three such captures) took 1 min 46 s instead of 3 to 4 min. On a GPU the readback takes about
   one Frame.
+- Implementation note (fix-4): a deterministic capture plans the camera-distance members from its
+  own snapped camera: after the snap, the cull and the editor's camera, `visualMembersPlanView`
+  runs the Grass Fields' and Impostors' per-Frame plan (tiles, benders, fades) again. Before, the
+  capture drew the plan of the last regular Frame, whose camera was still easing towards the
+  snapped one, so on a slow runner two captures in a row of `lookVillage`, `lookGlade` or
+  `lookMeadow` differed by the Frames drawn between them (U12). The authored Grass Fields' ground
+  heights still refresh one row per Frame (`AuthoredGrassFields.refreshHeights`), so blades over
+  colliders that arrived after the field rise over about 33 Frames per field; until that
+  converges two captures can differ (seen on `lookMeadow` with throttled CPU). That is left to the
+  grass owner.
+- Implementation note (fix-4): a deterministic capture skips its three warm-up renders when the
+  previous deterministic capture already rendered the same pipeline at the same size and nothing
+  was built since, its compile included (`CaptureTargets.isWarm`: node builds plus pipelines
+  created against the count recorded after that capture's render). Its graphs are settled, so the
+  renders would draw the same Frame again; the second capture of every visual case renders once
+  instead of four times. Any build, another size or another pipeline warms up as before.
+- Implementation note (fix-4): a deterministic capture settles the scene before its compile and
+  warm-up (`CaptureContext.settleScene`, step 1): it runs the render sync once at alpha 1, which
+  builds the model slots whose asset became ready since the last Frame (a Toy Figure generated
+  while the Tick is paused), and then waits for the Texture Bakes (`bakes.whenIdle()`, which this
+  step already did). Before, the capture's own sync in step 2 built such a slot after the warm-up
+  and after the style upload, so the first of two captures drew the figure without its bake and
+  without outline style, and the second (after a regular Frame) with both.
 
 ---
 
@@ -1742,6 +1771,33 @@ checks and are re-accepted once.
   IndexedDB Generation Cache stays warm after the first case of a Level and Quality; each page
   starts with empty Local Settings. Shard sizes against the 10-minute job limit follow from the
   `visual timing` lines of the CI runs.
+- Implementation note (fix-4): CI run 48338318775 failed every Look Target case it reached with
+  "the two deterministic captures differ". The Toy Figures (hero and extras) were missing from
+  the first capture and present in the second: the paused page requested them in the first Tick
+  of `step(30)`, after the runner's wait. A `waitFor: "generation"` case now waits for
+  `__toyart.generation.whenIdle()` again after stepping (which waits for figures since this fix,
+  §9.1), the capture builds a figure that became ready before its warm-up and style upload, and
+  it plans grass and Impostors from its own camera (§16). Reproduced and verified locally on
+  `lookVillage`, `lookDesert` and `lookGlade` (also with CDP CPU throttling ×6).
+  A non-repeatable case also writes its second capture (`second.png`) next to `actual.png`.
+- Implementation note (fix-4): a case with a `viewpoint` (a crop of one pass: god rays, PCSS, a
+  Style Zone blend, an Impostor fade step) checks `noPureBlack` only, and a case that checks no
+  readability probe (those and the Toy Figure crowd) takes no 1920 × 1080 capture; the hero of
+  each Look Target and Quality is checked by its base case. On SwiftShader that capture cost as
+  much as the two 640 × 360 captures together.
+- Implementation note (fix-4): `programBudget` caps the live shader stages of the STY-13
+  reference Levels, as M03 §0 states it ("per reference Level"); every case is held to its
+  Quality's pipeline budget by TAE2023 (§9.2), which now fails a case like TAE2013. The budget
+  rises from `low` 64 / `medium` 96 to 80 / 128 (`high` 128 and `ultra` 160 unchanged): the
+  Level warm-up compiles every Quality-dependent pass whether the Level draws it or not (§9.1:
+  the grass blade and card warm-up draws, the environment sky and PMREM, the Bake Recipes while a
+  bake misses the Generation Cache), which added about 27 to 36 stages at every Quality. Measured
+  on a cold Generation Cache (SwiftShader): `diorama-low` 69, `storybook-low` 67,
+  `diorama-medium` 111, `storybook-medium` 109, `diorama-high` 104, `storybook-high` 102 (before
+  M21: 42, 40, 77, 75, 74, 72). The Look Targets count far more stages (up to 157 at `medium`)
+  and answer to the pipeline budget instead.
+- Implementation note (fix-4): `TOYART_VISUAL_CASES=<id>[,<id>...]` runs only those cases (a
+  local rerun of one case; an unknown id fails).
 
 ### 17.3 `deno task art:sheet`
 
@@ -2099,6 +2155,26 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
   seen already dropped, but later ones of the window still kept, and reported the walk between
   them (3 m/s × 150–200 ms). `SentHistory` (`tools/soak/sent_history.ts`) answers null ("not
   compared") when the window reaches back past what it dropped.
+- Implementation note (fix-4): CI run 48338318775 timed out `visual-1` to `visual-3`,
+  `look-glade-high` and `render-nodes` at 10 minutes. Most of it was capture readbacks waiting
+  behind queued scene Frames (fixed by the readback draw hold, §16); the rest is made cheaper or
+  balanced:
+  - The visual shards grow from five to eight and are balanced by estimated CI time instead of a
+    round robin (`apps/sandbox/e2e/visual_shards.ts`): an estimate per Level and Quality (a case
+    without the 1920 × 1080 readability capture at 0.6 of it, §17.2), units of a case or a whole
+    series placed from the most expensive into the shard with the smallest resulting estimate,
+    counting a Level's cold open once per shard so the cases of one Level gather (a round robin
+    over the manifest gave shards of very different length). The estimates
+    (about 420 to 490 s per shard) come from local timings scaled to the runner; the `visual
+    timing` lines of the next CI runs retune them. `e2e_shards_test.ts` checks eight shards.
+  - `look_targets.e2e.ts` checks a render node entry without a `style` from the Quality check it
+    just ran on the same page and Quality (same Level, Quality and Frame state) instead of opening
+    a capture of its own; only entries with a style capture again (`needsOwnCapture` in
+    `render_nodes_list.ts`).
+  - On WebGL2 (SwiftShader) the Look Target and render node pages open at 160 × 90
+    (`checkViewport()` in `look_page.ts`): their captures render into a target of their own size,
+    so no checked pixel changes, but every regular Frame (warm-ups, `waitFrames`, scripted play)
+    shades a thirty-sixth of the pixels. The real-GPU WebGPU variant keeps 960 × 540, whose Frame times count.
 
 ### 20.3 Streams
 
