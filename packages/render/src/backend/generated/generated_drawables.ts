@@ -171,15 +171,19 @@ export class GeneratedDrawables implements GeneratedSink {
     this.statics.removeOwner(owner);
   }
 
-  /** Each Frame: recolor check, budgeted apply work, then placement and Static Batch rebuilds. */
-  sync(origin: Readonly<Vec3>): void {
+  /**
+   * Each Frame: recolor check, budgeted apply work, then placement and Static Batch rebuilds.
+   * `jobsSettled`: no generation job is in flight, so once the apply queue is empty too the Static
+   * Batches rebuild without waiting for their debounce.
+   */
+  sync(origin: Readonly<Vec3>, jobsSettled = false): void {
     const revision = this.#palette().revision;
     if (revision !== this.#revision) {
       this.#revision = revision;
       for (const entry of this.cache.refreshPalette()) this.#recolor(entry);
     }
     this.queue.run();
-    this.statics.sync(origin);
+    this.statics.sync(origin, jobsSettled && this.queue.pending === 0);
     this.instanced.sync(origin);
   }
 

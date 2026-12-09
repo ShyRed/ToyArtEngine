@@ -129,7 +129,9 @@ export class GeneratedContent implements GeneratedContentApi {
     this.#syncs++;
     this.#kits?.sync();
     this.#recipes?.sync();
-    this.drawables.sync(origin);
+    const jobsSettled = (this.#recipes?.pending ?? 0) === 0 && (this.#kits?.pending ?? 0) === 0 &&
+      this.#recipes?.waiting !== true;
+    this.drawables.sync(origin, jobsSettled);
   }
 
   /**

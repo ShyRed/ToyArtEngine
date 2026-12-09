@@ -187,16 +187,17 @@ export class StaticBatches {
 
   /**
    * Each Frame: hide and move owners (moving ones leave their Chunks and draw loose, resting ones
-   * are filed again), rebuild due Chunks, place draws at the Floating Origin.
+   * are filed again), rebuild due Chunks, place draws at the Floating Origin. `generationSettled`
+   * (no job in flight, nothing left to apply) makes every dirty Chunk due without its debounce.
    */
-  sync(origin: Readonly<Vec3>): void {
+  sync(origin: Readonly<Vec3>, generationSettled = false): void {
     this.#origin.x = origin.x;
     this.#origin.y = origin.y;
     this.#origin.z = origin.z;
     const now = this.#context.now();
     const owners = this.#ownerList;
     for (let index = 0; index < owners.length; index++) this.#syncOwner(owners[index], now);
-    const due = this.#plan.takeDue(now);
+    const due = this.#plan.takeDue(now, generationSettled);
     for (let index = 0; index < due.length; index++) {
       this.#chunks.rebuild(due[index], this.#plan.itemsOf(due[index]));
     }

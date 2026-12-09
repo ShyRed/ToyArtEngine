@@ -1817,6 +1817,11 @@ numbers (a test keeps them in sync).
   was drawn before `__toyart.state().ready`, while the Level loads and warms up; a long animation
   frame trace showed none after `generation.whenIdle()`. Measured on the window they pass at
   30.0 fps, p95 33.4 ms, p99 ≤ 33.5 ms.
+- Implementation note (main session): once generation has settled (no Recipe or Kit Grid job in
+  flight, no change waiting for its debounce, nothing left in the apply queue), every dirty Chunk's
+  Static Batch is due at once instead of `REGENERATE_DEBOUNCE_MS` after its last change
+  (`StaticBatchPlan.takeDue`): no further change is coming to wait for, as at the end of a Level
+  load. It takes the 100 ms debounce off `meshesMs`, cold and warm.
 
 ---
 
