@@ -1863,6 +1863,10 @@ numbers (a test keeps them in sync).
   PROVISIONAL until CI numbers are accepted: local cold first playable at `low` after the bake
   deferral was 3.6–4.4 s (it was 18–43 s before), × 1.5. `softwareGpuAllowanceMs` stays for the
   demo's `load_budget.e2e.ts`.
+- Implementation note (main session): CI numbers replace the provisional SwiftShader limit. With
+  the 128 px Texture Bake cap on a software rasterizer, the cold first playable Frame at `low` in
+  the `look-load` shard was 6.2–7.1 s (lookGlade slowest); `lookSoftwareGpuFirstPlayableMs` is
+  9000 ms, that × 1.25. PERF-03 itself stays judged on the real GPU (3.3–3.9 s).
 - Implementation note (Q): `probe:fps --ultra` is a mode for any case; it cannot be combined with
   `--mobile`. Its records carry an `-ultra` suffix and print `RECORDED` instead of a pass mark.
 - Implementation note (main session): `probe:fps` judges only the Frames of its measuring window

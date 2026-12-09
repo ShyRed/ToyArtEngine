@@ -119,7 +119,7 @@ export const DEFAULT_PERF_LIMITS: PerfLimits = {
     firstPlayableMs: 5000,
     throttleMbit: 20,
     softwareGpuAllowanceMs: 1500,
-    lookSoftwareGpuFirstPlayableMs: 7000,
+    lookSoftwareGpuFirstPlayableMs: 9000,
   },
   server: { tickMs: 10, tickBudgetMs: 50, downstreamKBps: 16, criticalChunkMs: 20, players: 64 },
   soak: { heapGrowthRatio: 0.1, heapGrowthSlackMb: 16 },

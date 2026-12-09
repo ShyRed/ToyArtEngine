@@ -47,7 +47,7 @@
     "load": {
       "coreGzipBytes": 1572864,
       "firstPlayableMs": 5000,
-      "lookSoftwareGpuFirstPlayableMs": 7000,
+      "lookSoftwareGpuFirstPlayableMs": 9000,
       "softwareGpuAllowanceMs": 1500,
       "throttleMbit": 20
     },

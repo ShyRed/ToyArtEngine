@@ -168,8 +168,8 @@ budgets for them. The binding contract is [M21 runtime API](architecture/m21-run
   real-GPU reference run recorded on the milestone page, not in SwiftShader. In CI
   `look_load.e2e.ts` (shard `look-load`) loads each Look Target from the production build at the
   M18 throttle at `low`. The cold load (`?nocache=1`, report `cache: "off"`) must reach the first
-  playable Frame within `load.lookSoftwareGpuFirstPlayableMs` on SwiftShader (7 s, provisional:
-  the slowest local measurement, 4.4 s, × 1.5, until CI numbers are accepted) and within
+  playable Frame within `load.lookSoftwareGpuFirstPlayableMs` on SwiftShader (9 s: the slowest CI
+  measurement, 7.1 s on lookGlade, × 1.25) and within
   `firstPlayableMs` on a real GPU. Two reloads with the cache on follow (the first fills it); the
   second must report `cache: "warm"`, and its generation work must be at most `warmCacheRatio` ×
   the cold one. Generation work is the report's `totalMs` without the Pipeline Warm-up
