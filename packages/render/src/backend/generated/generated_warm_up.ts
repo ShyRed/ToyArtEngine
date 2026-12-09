@@ -90,7 +90,8 @@ export function addGeneratedWarmUp(context: GeneratedWarmUpContext): GeneratedWa
   for (const family of MATERIAL_FAMILIES) {
     for (const instanced of [false, true]) {
       const geometry = warmUpGeometry(three, instanced);
-      const material = context.materials.acquire(family, instanced);
+      // A warm-up draw binds no Texture Bake: it compiles pipelines and draws no pixel.
+      const material = context.materials.acquire(family, instanced, null, "warmUp");
       const mesh = instanced
         ? new three.InstancedMesh(geometry, material, 1)
         : new three.Mesh(geometry, material);
@@ -103,7 +104,7 @@ export function addGeneratedWarmUp(context: GeneratedWarmUpContext): GeneratedWa
         mesh,
         dispose: () => {
           geometry.dispose();
-          context.materials.release(material);
+          context.materials.release(material, "warmUp");
         },
       });
     }

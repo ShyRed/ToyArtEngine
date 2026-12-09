@@ -44,6 +44,7 @@ function entry(family: MaterialFamilyId, bake: TextureBakeSpec | null = null) {
     parts: { family },
     bake,
     references: 1,
+    warmUpReferences: 0,
     handle: { uniforms: { bakeMap: { value: null as Texture | null } } },
   } as unknown as ToyMaterialEntry & { handle: { uniforms: { bakeMap: { value: Texture } } } };
 }

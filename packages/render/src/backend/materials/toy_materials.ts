@@ -58,15 +58,30 @@ export const PLACEHOLDER_ACCENT = "hazard";
 /** The tint of generated materials: white, so the vertex colors show unchanged (M11 §11.2). */
 export const GENERATED_TINT = "#FFFFFF";
 
+/**
+ * What a generated material is acquired for: `draw` (default) for content that draws, `warmUp` for
+ * the Level warm-up's invisible draws, which only compile pipelines. A material used by warm-up
+ * draws alone binds no Texture Bake (M21 §11.2): the warm-up never asks the Generation Cache for a
+ * bake that nothing draws (it would miss on every load) and the bake binding is no part of a
+ * pipeline.
+ */
+export type GeneratedMaterialUse = "draw" | "warmUp";
+
 /** Where generated content gets its materials (M11 §11.2); `toyMaterials.generatedMaterials()`. */
 export interface GeneratedMaterialSource {
   /**
    * The family's generated material, instanced (sway, tint, fade) or not (sway). Since M21: a part
    * with its own Texture Bake (`MeshData.bake`) gets a material of the same graph that samples that
-   * bake instead of the family's default.
+   * bake instead of the family's default. `use` defaults to `draw`.
    */
-  acquire(family: MaterialFamilyId, instanced: boolean, bake?: TextureBakeSpec | null): Material;
-  release(material: Material): void;
+  acquire(
+    family: MaterialFamilyId,
+    instanced: boolean,
+    bake?: TextureBakeSpec | null,
+    use?: GeneratedMaterialUse,
+  ): Material;
+  /** Gives back a material, with the `use` it was acquired for (default `draw`). */
+  release(material: Material, use?: GeneratedMaterialUse): void;
 }
 
 /**
@@ -78,6 +93,16 @@ export interface ToyMaterialBakeHooks {
   /** The entry's reference count went from 0 to 1 (`used` true) or from 1 to 0 (false). */
   used(entry: ToyMaterialEntry, used: boolean): void;
   detach(entry: ToyMaterialEntry): void;
+}
+
+/**
+ * The references of an entry that draw (M21 §11.2): only these bind a Texture Bake, warm-up draws
+ * do not ({@link GeneratedMaterialUse}).
+ */
+export function bakeUsersOf(
+  entry: Pick<ToyMaterialEntry, "references" | "warmUpReferences">,
+): number {
+  return entry.references - entry.warmUpReferences;
 }
 
 /** Shortest emissive pulse period (s) the closed-form phase divides by. */
@@ -98,6 +123,8 @@ export interface ToyMaterialEntry {
   readonly seedOffset: number;
   /** Meshes using it (acquire minus release). */
   references: number;
+  /** M21: the {@link references} of warm-up draws (`GeneratedMaterialUse` `warmUp`). */
+  warmUpReferences: number;
   /** Index in the dense entry list. */
   index: number;
   /** The family's slot in the integrated phases (`pulsePhaseSlot`). */
@@ -219,7 +246,7 @@ export class ToyMaterials implements ToyMaterialsApi {
    */
   generatedMaterials(): GeneratedMaterialSource {
     return {
-      acquire: (family, instanced, bake = null) =>
+      acquire: (family, instanced, bake = null, use = "draw") =>
         this.acquireEntry(
           {
             family,
@@ -232,21 +259,24 @@ export class ToyMaterials implements ToyMaterialsApi {
           instanced ? "generatedInstanced" : "generated",
           null,
           bake,
+          use,
         ).handle.material,
-      release: (material) => this.release(material),
+      release: (material, use = "draw") => this.release(material, use),
     };
   }
 
   /**
    * Like {@link acquire}, returning the cache entry (hulls read its base color uniform). `map` is
    * the texture of a `solidTextured` material, used only when the entry is created (the key's
-   * `map` part names it, so one key always means one texture).
+   * `map` part names it, so one key always means one texture). `use` `warmUp` counts the reference
+   * without binding a Texture Bake ({@link GeneratedMaterialUse}).
    */
   acquireEntry(
     parts: MaterialKeyParts,
     kind: ToyGraphKind = parts.kind,
     map: Texture | null = null,
     bake: TextureBakeSpec | null = null,
+    use: GeneratedMaterialUse = "draw",
   ): ToyMaterialEntry {
     const base = kind === "tuft" || isGeneratedKind(kind)
       ? `${materialKey(parts)}|${kind}`
@@ -271,6 +301,7 @@ export class ToyMaterials implements ToyMaterialsApi {
         map: ownMap,
         seedOffset: detailSeedOffset(familyDetailSeed(parts.family)),
         references: 0,
+        warmUpReferences: 0,
         index: this.#list.length,
         pulseSlot: pulsePhaseSlot(parts.family),
         bake,
@@ -292,7 +323,8 @@ export class ToyMaterials implements ToyMaterialsApi {
       if (entry.references === 0) this.#idle--;
     }
     entry.references++;
-    if (entry.references === 1) this.#bakeHooks?.used(entry, true);
+    if (use === "warmUp") entry.warmUpReferences++;
+    else if (bakeUsersOf(entry) === 1) this.#bakeHooks?.used(entry, true);
     return entry;
   }
 
@@ -301,13 +333,15 @@ export class ToyMaterials implements ToyMaterialsApi {
     return this.#byMaterial.get(material);
   }
 
-  /** Gives back a material from {@link acquire}. */
-  release(material: Material): void {
+  /** Gives back a material from {@link acquire} (`use` as acquired, default `draw`). */
+  release(material: Material, use: GeneratedMaterialUse = "draw"): void {
     const entry = this.#byMaterial.get(material);
     if (entry === undefined || entry.references === 0) return;
+    if (use === "warmUp" && entry.warmUpReferences === 0) return;
     entry.references--;
+    if (use === "warmUp") entry.warmUpReferences--;
+    else if (bakeUsersOf(entry) === 0) this.#bakeHooks?.used(entry, false);
     if (entry.references === 0) {
-      this.#bakeHooks?.used(entry, false);
       this.#idle++;
       if (this.#idle > MAX_IDLE_MATERIALS) this.#disposeIdle();
     }
@@ -395,7 +429,7 @@ export class ToyMaterials implements ToyMaterialsApi {
     if (hooks === null) return;
     for (const entry of this.#list) {
       hooks.attach(entry);
-      if (entry.references > 0) hooks.used(entry, true);
+      if (bakeUsersOf(entry) > 0) hooks.used(entry, true);
     }
   }
 

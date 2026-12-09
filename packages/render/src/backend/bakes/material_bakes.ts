@@ -16,7 +16,11 @@ import type { TextureBakeSpec } from "@toyart/procgen";
 import type { MaterialFamilyId } from "@toyart/style";
 import type { FamilyBakeRecipes } from "../../materials/family_bakes.ts";
 import { familyDetailSeed } from "../../materials/family_params.ts";
-import type { ToyMaterialBakeHooks, ToyMaterialEntry } from "../materials/toy_materials.ts";
+import {
+  bakeUsersOf,
+  type ToyMaterialBakeHooks,
+  type ToyMaterialEntry,
+} from "../materials/toy_materials.ts";
 import type { Texture, ThreeModule } from "../three_types.ts";
 import type { BakeLease, BakeRunner } from "./bake_runner.ts";
 import { bakeSpecKey } from "./bake_spec_key.ts";
@@ -68,7 +72,7 @@ export class MaterialBakes implements ToyMaterialBakeHooks {
     if (recipes === this.#recipes) return;
     this.#recipes = recipes;
     for (const [entry, binding] of this.#bindings) {
-      if (entry.references > 0) this.#bind(entry, binding);
+      if (bakeUsersOf(entry) > 0) this.#bind(entry, binding);
     }
   }
 

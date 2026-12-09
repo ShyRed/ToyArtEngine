@@ -1095,6 +1095,13 @@ export interface TextureBakeStats {
   Review sheet, `openLookPage`). `stats.totalMs` still counts all bake time since the Level load
   began; the load report's `bakesMs` is read when the warm-up ends, before any deferred bake
   starts, so it covers the cache uploads only (the report's shape is unchanged).
+- Implementation note (main session): the generated warm-up draws (`generated_warm_up.ts`, one
+  invisible draw per Material Family and variant) acquire their materials with the use `warmUp`
+  (`GeneratedMaterialUse`), which binds no Texture Bake. Before, each warm-up material bound its
+  family's default bake, so families that no generated content of the Level drew asked the
+  Generation Cache for a bake that was released, unbaked and unstored, when the warm-up ended:
+  four misses on every load of lookVillage (11 of 15 hits, below the 80 % `warm` mark). The bake
+  binding is no part of a pipeline, so the warm-up still compiles what the drawn content needs.
 
 ### 11.3 Generation Cache (procgen, DOM-only, lazy)
 
