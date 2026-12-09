@@ -3,7 +3,11 @@
  * trackers hand their placements to.
  *
  * - A placement with two or more instances becomes instanced batches (`instanced_batches.ts`); one
- *   with a single instance joins its Chunk's Static Batch (`static_batches.ts`).
+ *   with a single instance joins its Chunk's Static Batch (`static_batches.ts`). Since M21 (§13)
+ *   an Impostor owner (an Entity whose Recipe sets `"impostor": true`) keeps every placement on
+ *   its own instanced draws: the Impostor renderer finds an owner's meshes by `userData.entityId`
+ *   to bake its species, hide it behind its card and dither it over the fade band, and a Static
+ *   Batch has no mesh of its own per Entity.
  * - An owner's new content is applied by one task of the apply queue: it colors the new meshes in
  *   slices of `GENERATION_APPLY_VERTICES` (their bounding spheres with them), builds and stages
  *   the instanced draws one per slice (`prepared_draws.ts`), hands the singles to the Static
@@ -29,6 +33,7 @@ import { ApplyQueue, type ApplyTask, GENERATION_APPLY_VERTICES } from "./apply_q
 import { GeneratedMeshCache, type MeshEntry, type PaletteFrame } from "./generated_mesh_cache.ts";
 import type { GeneratedOwner, GeneratedPlacement, GeneratedSink } from "./generated_types.ts";
 import { InstancedBatches } from "./instanced_batches.ts";
+import { isImpostorRecipe } from "../impostors/impostor_owners.ts";
 import type { PreparedDraws } from "./prepared_draws.ts";
 import { TRANSFORM_FLOATS } from "./instance_data.ts";
 import { StaticBatches } from "./static_batches.ts";
@@ -58,6 +63,7 @@ export class GeneratedDrawables implements GeneratedSink {
   readonly queue: ApplyQueue;
   readonly instanced: InstancedBatches;
   readonly statics: StaticBatches;
+  readonly #world: World;
   readonly #palette: () => RevisedPaletteFrame;
   readonly #tasks = new Map<EntityId, ApplyTask>();
   /** Swaps waiting for the Static Batches to land, by owner (cancels them). */
@@ -68,6 +74,7 @@ export class GeneratedDrawables implements GeneratedSink {
 
   constructor(context: GeneratedDrawablesContext) {
     const now = context.now ?? (() => performance.now());
+    this.#world = context.world;
     this.#palette = context.palette;
     this.cache = new GeneratedMeshCache(context.three, context.colors, context.palette);
     this.queue = new ApplyQueue({ now });
@@ -96,9 +103,10 @@ export class GeneratedDrawables implements GeneratedSink {
     this.#cancelSwap(owner.id);
     const ready: { placement: GeneratedPlacement; entry: MeshEntry }[] = [];
     const singles: GeneratedPlacement[] = [];
+    const ownDraws = this.#isImpostorOwner(owner);
     for (const placement of placements) {
       const count = placement.transforms.length / TRANSFORM_FLOATS;
-      if (count >= 2) {
+      if (count >= 2 || (count === 1 && ownDraws)) {
         ready.push({ placement, entry: this.cache.acquire(placement.meshKey, placement.mesh) });
       } else if (count === 1) singles.push(placement);
     }
@@ -148,6 +156,12 @@ export class GeneratedDrawables implements GeneratedSink {
     };
     this.#tasks.set(owner.id, task);
     this.queue.push(task);
+  }
+
+  /** True when the owner's Recipe is an Impostor species (M21 §13): it keeps its own draws. */
+  #isImpostorOwner(owner: GeneratedOwner): boolean {
+    const recipe = (owner as { readonly recipe?: { readonly recipe?: string } }).recipe?.recipe;
+    return recipe !== undefined && isImpostorRecipe(this.#world, recipe);
   }
 
   removeOwner(owner: EntityId): void {
