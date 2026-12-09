@@ -33,12 +33,15 @@ import { type ReplicationState, replicationStateOf } from "./replication_state.t
 import { applySnapshot } from "./snapshot_apply.ts";
 
 /**
- * Seconds the page may keep running Frames without a Tick while Snapshots wait in the queue (Edit
- * Mode, a pause, a Screen that holds the Ticks) before it drops them and resynchronizes (TUNED
- * 2 s). Only time in which Frames ran counts (see {@link BACKLOG_STALL_GAP_MS}), and none between
- * `LevelChange` and `LevelStart`: the Level load holds the Ticks then, the server's Level ready
- * timeout bounds that hold, and a resume in the middle of the change would only delay it. A page
- * that runs no Frames at all (a hidden tab; a main thread or GPU busy for seconds) is bounded by
+ * Seconds Snapshots may wait in the queue while the Game stops its Ticks on purpose (Edit Mode, a
+ * pause, time scale 0, a Screen or another Tick hold) before the page drops them and
+ * resynchronizes (TUNED 2 s). `net.clock` counts that time once per Frame
+ * ({@link countBacklogFrame}): in full while the Ticks stop on purpose, however far apart the
+ * Frames run (an idle Edit Mode works one Frame a second), but at most
+ * {@link BACKLOG_STALL_GAP_MS} per Frame while Ticks are due, and none between `LevelChange` and
+ * `LevelStart`: the Level load holds the Ticks then, the server's Level ready timeout bounds that
+ * hold, and a resume in the middle of the change would only delay it. A page that runs no Frames
+ * at all (a hidden tab; a main thread or GPU busy for seconds) is bounded by
  * {@link MAX_BACKLOG_SNAPSHOT_SECONDS} alone (M21 contract, implementation note "CI fix,
  * replication backlog").
  */
@@ -51,12 +54,13 @@ export const MAX_QUEUED_SNAPSHOT_SECONDS = 2;
 export const MAX_BACKLOG_SNAPSHOT_SECONDS = 10;
 
 /**
- * A gap between two Frames longer than this counts as this long towards
+ * While Ticks are due, a gap between two Frames longer than this counts as this long towards
  * {@link MAX_QUEUED_SNAPSHOT_SECONDS} (TUNED 250 ms). A stall blocks the Frames and with them the
  * Ticks: a long main-thread task (a Level load), or `requestAnimationFrame` starved while the GPU
  * works through shader compiles, bakes or a heavy Frame, during which the message callbacks keep
  * queueing Snapshots. The next Frame ticks and drains that backlog: a stall is not a page that
- * stopped ticking, so it must not count.
+ * stopped ticking, so it must not count. A Game that stops its Ticks on purpose drains nothing at
+ * its next Frame, so there the whole gap counts.
  */
 export const BACKLOG_STALL_GAP_MS = 250;
 
@@ -104,32 +108,49 @@ export function subscribeToClient(
   ];
 }
 
-/**
- * Once per Frame (`net.clock`, before the Frame's Ticks), with the client's server time: while
- * Snapshots wait in the queue (outside a Level change), the time since the previous Frame counts
- * towards {@link MAX_QUEUED_SNAPSHOT_SECONDS}, at most {@link BACKLOG_STALL_GAP_MS}. A Frame that
- * then ticks drains the queue and starts the count again.
- */
-export function countBacklogFrame(state: ReplicationState, nowMs: number): void {
-  const last = state.backlogLastFrameMs;
-  state.backlogLastFrameMs = nowMs;
-  if (state.queuedSnapshots === 0 || state.levelPaused || Number.isNaN(last)) return;
-  state.backlogActiveMs += Math.min(Math.max(nowMs - last, 0), BACKLOG_STALL_GAP_MS);
+/** What {@link ticksStopped} reads of the `time` Resource. */
+export interface TickStopTime {
+  readonly paused: boolean;
+  readonly scale: number;
+  readonly holds: readonly string[];
 }
 
 /**
- * True when the queue must not take another Snapshot: Frames ran without a Tick for
- * {@link MAX_QUEUED_SNAPSHOT_SECONDS} while Snapshots waited, or the queue holds
- * {@link MAX_BACKLOG_SNAPSHOT_SECONDS} of them. Logs a warning then.
+ * True while the Game stops its Ticks on purpose: `time.pause()`, time scale 0 or a Tick hold (Edit
+ * Mode, a Screen, the hidden-page auto-pause, a Level switch). Allocation-free.
+ */
+export function ticksStopped(time: TickStopTime): boolean {
+  return time.paused || time.scale === 0 || time.holds.length > 0;
+}
+
+/**
+ * Once per Frame (`net.clock`, before the Frame's Ticks), with the client's server time: while
+ * Snapshots wait in the queue (outside a Level change), the time since the previous Frame counts
+ * towards {@link MAX_QUEUED_SNAPSHOT_SECONDS}: all of it when `stopped` ({@link ticksStopped}),
+ * else at most {@link BACKLOG_STALL_GAP_MS}. A Frame that then ticks drains the queue and starts
+ * the count again.
+ */
+export function countBacklogFrame(state: ReplicationState, nowMs: number, stopped: boolean): void {
+  const last = state.backlogLastFrameMs;
+  state.backlogLastFrameMs = nowMs;
+  if (state.queuedSnapshots === 0 || state.levelPaused || Number.isNaN(last)) return;
+  const gap = Math.max(nowMs - last, 0);
+  state.backlogActiveMs += stopped ? gap : Math.min(gap, BACKLOG_STALL_GAP_MS);
+}
+
+/**
+ * True when the queue must not take another Snapshot: Snapshots waited for
+ * {@link MAX_QUEUED_SNAPSHOT_SECONDS} without a Tick (as {@link countBacklogFrame} counts), or the
+ * queue holds {@link MAX_BACKLOG_SNAPSHOT_SECONDS} of them. Logs a warning then.
  */
 function backlogIsFull(client: RealtimeClient, state: ReplicationState): boolean {
   const tickRateHz = client.welcome?.tickRateHz ?? 20;
-  const ticklessFrames = state.backlogActiveMs >= MAX_QUEUED_SNAPSHOT_SECONDS * 1000;
-  if (!ticklessFrames && state.queuedSnapshots < MAX_BACKLOG_SNAPSHOT_SECONDS * tickRateHz) {
+  const waitedTooLong = state.backlogActiveMs >= MAX_QUEUED_SNAPSHOT_SECONDS * 1000;
+  if (!waitedTooLong && state.queuedSnapshots < MAX_BACKLOG_SNAPSHOT_SECONDS * tickRateHz) {
     return false;
   }
-  const why = ticklessFrames
-    ? `while Frames ran ${(state.backlogActiveMs / 1000).toFixed(1)} s without a Tick`
+  const why = waitedTooLong
+    ? `over ${(state.backlogActiveMs / 1000).toFixed(1)} s without a Tick`
     : `without a Tick, the most the queue holds`;
   state.log.warn(
     `${state.queuedSnapshots} Snapshots queued ${why}; dropping the remote state and resuming the connection for a full Snapshot.`,

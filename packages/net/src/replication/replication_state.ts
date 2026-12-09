@@ -222,9 +222,10 @@ export class ReplicationState {
   /** Snapshots in {@link queue} (capped while no Tick drains it). */
   queuedSnapshots = 0;
   /**
-   * Ms the page kept running Frames without a Tick while Snapshots waited in the queue, each gap
-   * between two Frames capped at `BACKLOG_STALL_GAP_MS`, so a stall (no Frame at all) does not
-   * count. Grows in `net.clock`, starts again from 0 when the queue is drained.
+   * Ms Snapshots waited in the queue without a Tick, as `countBacklogFrame` counts them: the whole
+   * gap between two Frames while the Game stops its Ticks on purpose, else at most
+   * `BACKLOG_STALL_GAP_MS` per Frame, so a stall (no Frame at all) does not count. Grows in
+   * `net.clock`, starts again from 0 when the queue is drained.
    */
   backlogActiveMs = 0;
   /** `clock.serverNow()` when the last Frame's `net.clock` ran; NaN before the first one. */

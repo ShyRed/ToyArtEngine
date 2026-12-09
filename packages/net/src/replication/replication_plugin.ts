@@ -12,9 +12,10 @@
  * | `net.send`        | `postTick` | labels `netSend` and `phaseEnd` (last)   |
  *
  * The client callbacks only queue messages; World changes happen in `net.receive`, inside Ticks.
- * The queue takes Snapshots while Frames run without Ticks (Edit Mode, a pause) for at most
- * {@link MAX_QUEUED_SNAPSHOT_SECONDS} (`net.clock` counts that time; a stall without Frames, such as
- * a hidden tab or a busy GPU, does not count) and at most {@link MAX_BACKLOG_SNAPSHOT_SECONDS} of
+ * The queue takes Snapshots while the Game stops its Ticks on purpose (Edit Mode, a pause, a Tick
+ * hold) for at most {@link MAX_QUEUED_SNAPSHOT_SECONDS} (`net.clock` counts that time, however far
+ * apart the Frames run; a stall without Frames while Ticks are due, such as a busy GPU, counts at
+ * most {@link BACKLOG_STALL_GAP_MS} per Frame) and at most {@link MAX_BACKLOG_SNAPSHOT_SECONDS} of
  * Snapshots in all: past that the rest is dropped, and the next Tick drops the Remote Copies and
  * resumes the connection for a full Snapshot.
  * Tick Systems read time only through `netTime` and `ctx.time` (invariant 7). Without a Room every
@@ -38,7 +39,12 @@ import { stepCorrection } from "./corrections.ts";
 import { NetEntity, NetRemote, NetTime } from "./net_components.ts";
 import { sendOwnedUpdate } from "./owned_updates.ts";
 import { stripRemoteCopy } from "./remote_copies.ts";
-import { countBacklogFrame, receiveSystem, subscribeToClient } from "./replication_receive.ts";
+import {
+  countBacklogFrame,
+  receiveSystem,
+  subscribeToClient,
+  ticksStopped,
+} from "./replication_receive.ts";
 import {
   attachReplicationState,
   ReplicationState,
@@ -161,7 +167,7 @@ const clockSystem = defineSystem({
       return;
     }
     const serverNow = client.clock.serverNow();
-    countBacklogFrame(state, serverNow);
+    countBacklogFrame(state, serverNow, ticksStopped(world.resource("time")));
     const now = followServerClock(state.frameServerNowMs, ctx.time.realDelta, serverNow);
     state.frameServerNowMs = now;
     time.serverNowMs = now;

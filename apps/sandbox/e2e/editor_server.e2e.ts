@@ -30,6 +30,7 @@ import { encodePng } from "../../../tools/visual/png_encode.ts";
 import { EXPECTED_CONSOLE_ERROR, waitUntilReady } from "./assets_page.ts";
 import {
   boxSelect,
+  describeBoxSelect,
   EDITOR_ROOT,
   editorState,
   enclosingRect,
@@ -154,7 +155,12 @@ async function moveSaveReloadAndConflict(browser: Browser, host: DevHost, conten
     const rect = await enclosingRect(page, CRATES);
     await boxSelect(page, rect.from, rect.to);
     const selected = (await editorState(page)).selection;
-    for (const uid of CRATES) assert(selected.includes(uid), `${uid} in ${selected.join(", ")}`);
+    if (!CRATES.every((uid) => selected.includes(uid))) {
+      // Seen on CI only (an empty Selection, before and after M21's backlog change): the failure
+      // says what the press met.
+      const report = await describeBoxSelect(page, rect, CRATES);
+      throw new Error(`the box select chose [${selected.join(", ")}]: ${report}`);
+    }
     // Move exactly the two crates; the last one is the primary (the gizmo pivot), and crate-1 sits
     // on the 0.25 m snapping grid, so a snapped drag moves both by exactly 2 m.
     await select(page, [CRATES[1], CRATES[0]]);

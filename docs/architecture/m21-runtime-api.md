@@ -2169,14 +2169,27 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
   ticking, and a resync makes it worse (the full Snapshot rebuilds every Remote Copy, and the
   server releases what the Player owned). Now `MAX_QUEUED_SNAPSHOT_SECONDS` (2 s) counts the time
   in which Frames ran without a Tick while Snapshots waited: `net.clock` (once per Frame) adds the
-  time since the previous Frame, capped at `BACKLOG_STALL_GAP_MS` (250 ms), and a Frame that
-  ticks drains the queue. Edit Mode, a pause and a Screen that holds the Ticks still resync after
-  2 s; a page that runs no Frames at all (starved, a long task, a hidden tab) is bounded by
-  `MAX_BACKLOG_SNAPSHOT_SECONDS` (10 s of Snapshots) alone and applies its backlog at the next
-  Tick. Level changes still count no time. The warning names the cause (Frames without a Tick,
-  or the full queue). `snapshot_backlog_test.ts` covers tickless Frames, a starved page, Frames
-  far apart, the stall burst, the Level change and the memory cap. `template_smoke.ts` polls the
-  Room join on a timer instead of in `requestAnimationFrame`.
+  time since the previous Frame, and a Frame that ticks drains the queue. While the Game stops its
+  Ticks on purpose (`ticksStopped`: `time.paused`, time scale 0 or any Tick hold, so Edit Mode, a
+  Screen, the hidden-page auto-pause) the whole gap counts; while Ticks are due a gap counts at
+  most `BACKLOG_STALL_GAP_MS` (250 ms). So Edit Mode, a pause and a Screen that holds the Ticks
+  resync after 2 s however far apart their Frames run; a page that runs no Frames at all
+  (starved, a long task) is bounded by `MAX_BACKLOG_SNAPSHOT_SECONDS` (10 s of Snapshots) alone
+  and applies its backlog at the next Tick. Level changes still count no time. The warning names
+  the cause (the time without a Tick, or the full queue). `snapshot_backlog_test.ts` covers
+  tickless Frames, a starved page, Frames far apart, an idle Edit Mode, a pause at 30 and 2 fps,
+  a stall while Ticks are due, the stall burst, the Level change and the memory cap.
+  `template_smoke.ts` polls the Room join on a timer instead of in `requestAnimationFrame`.
+  Follow-up: the first version capped every Frame gap at 250 ms, Ticks held or not; an idle Edit
+  Mode works one Frame a second (the Frame Rate Cap's `idle`, M18 §7), so it counted a quarter of
+  the time and Edit Mode ran into the 10 s memory cap instead (`editor-server`: "200 Snapshots
+  queued without a Tick, the most the queue holds" at 18.7 s). A resync requested in Edit Mode
+  changes nothing the editor shows: `net.receive` runs only in Ticks, so the Remote Copies are
+  dropped and the connection resumes at the first Tick after Edit Mode (or an editor step). That
+  `editor-server` run's failure itself (an empty Selection after the box select, "crate-1 in ")
+  has another cause: the same assertion failed before this note's first version (with the arrival
+  rule's warning at 14.3 s), and neither trace shows a socket close, so no resync was applied.
+  The test now reports what the box select met (`describeBoxSelect` in `editor_page.ts`).
 - Implementation note (CI fix, live critical change): `critical.e2e.ts` failed once with "B saw
   the change after 2171 ms" (budget 1 s), timed from the test calling A's preview to B's page
   polling the new revision, so it included two SwiftShader pages' main-thread delays on a shared
