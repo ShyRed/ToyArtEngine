@@ -9,6 +9,7 @@
  */
 
 import type { Page } from "playwright";
+import { READY_POLL_MS } from "./hello_scenario.ts";
 
 /** The sandbox Open World Level (`apps/sandbox/content/levels/open-world.level.json`). */
 export const OPEN_WORLD_LEVEL = "level.open-world";
@@ -128,7 +129,7 @@ export async function waitForOpenWorld(page: Page, timeout = 120_000): Promise<v
   await page.waitForFunction(
     () => (globalThis as unknown as OpenWorldGlobals).__toyart?.openWorld?.active === true,
     undefined,
-    { timeout },
+    { timeout, polling: READY_POLL_MS },
   );
 }
 

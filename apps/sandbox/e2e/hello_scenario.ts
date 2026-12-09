@@ -45,11 +45,19 @@ async function headlessToyTransform(): Promise<TransformJson> {
 
 /** How long the sandbox may take to become ready by default, ms. */
 export const READY_TIMEOUT_MS = 60_000;
+/**
+ * Poll interval of the ready checks, ms. A timer, not animation frames: on a loaded software-GPU
+ * runner a page's animation frames can stall while its timers and sockets still run.
+ */
+export const READY_POLL_MS = 250;
+/** How long the page may take to answer the report of a failed ready wait, ms. */
+const READY_REPORT_TIMEOUT_MS = 5_000;
 
 /**
  * Wait until `__toyart.state().ready`. The first page error or console error fails at once with
  * that error (a failed start removes `__toyart`, so waiting would only end in a bare timeout), and a
- * timeout names every console error seen so far. `timeoutMs` defaults to {@link READY_TIMEOUT_MS}.
+ * timeout names every console error seen so far and what the page reports then
+ * ({@link readinessReport}). `timeoutMs` defaults to {@link READY_TIMEOUT_MS}.
  */
 export async function waitUntilReady(
   page: Page,
@@ -66,6 +74,7 @@ export async function waitUntilReady(
   // deno-lint-ignore no-window
   const ready = page.waitForFunction(() => window.__toyart?.state().ready === true, undefined, {
     timeout: timeoutMs,
+    polling: READY_POLL_MS,
   });
   try {
     await Promise.race([ready, failed]);
@@ -73,8 +82,51 @@ export async function waitUntilReady(
     const seen = consoleErrors.length === 0 ? "none" : consoleErrors.join("\n");
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `The sandbox did not become ready: ${reason}\nConsole errors so far: ${seen}`,
+      `The sandbox did not become ready: ${reason}\nPage: ${await readinessReport(page)}\n` +
+        `Console errors so far: ${seen}`,
     );
+  }
+}
+
+/**
+ * What a page that did not become ready reports: `__toyart` present, its `state()` (ready, Frame,
+ * Tick, fps, first playable Frame, Room status), the page visibility and how long one animation
+ * frame took to come (null: none within 2 s). A page that does not answer within 5 s is named so:
+ * its main thread is blocked.
+ */
+export async function readinessReport(page: Page): Promise<string> {
+  const report = page.evaluate(async () => {
+    // deno-lint-ignore no-window
+    const toyart = window.__toyart;
+    const state = toyart?.state();
+    const start = performance.now();
+    const animationFrameMs = await new Promise<number | null>((resolve) => {
+      requestAnimationFrame(() => resolve(Math.round(performance.now() - start)));
+      setTimeout(() => resolve(null), 2_000);
+    });
+    return JSON.stringify({
+      toyart: toyart !== undefined,
+      ready: state?.ready,
+      frame: state?.frame,
+      tick: state?.tick,
+      fps: state?.fps,
+      firstPlayableMs: state?.firstPlayableMs,
+      room: state?.room.status,
+      visibility: document.visibilityState,
+      animationFrameMs,
+    });
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<string>((resolve) => {
+    timer = setTimeout(
+      () => resolve(`no answer within ${READY_REPORT_TIMEOUT_MS} ms`),
+      READY_REPORT_TIMEOUT_MS,
+    );
+  });
+  try {
+    return await Promise.race([report.catch((error) => `no report: ${error}`), timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
