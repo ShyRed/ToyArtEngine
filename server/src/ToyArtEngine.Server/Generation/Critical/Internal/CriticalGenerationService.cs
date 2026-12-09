@@ -28,6 +28,9 @@ internal sealed class CriticalGenerationService : ICriticalDataProvider, IHosted
     private readonly Channel<Flight> _ahead = NewQueue();
     private readonly SemaphoreSlim _available = new(0);
     private readonly CancellationTokenSource _stopping = new();
+
+    // Read instead of _stopping.Token: a token stays usable after its source is disposed.
+    private readonly CancellationToken _stoppingToken;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Flight> _flights = new(StringComparer.Ordinal);
     private Task[]? _workers;
@@ -75,6 +78,7 @@ internal sealed class CriticalGenerationService : ICriticalDataProvider, IHosted
         TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(options);
+        _stoppingToken = _stopping.Token;
         var cache = options.Cache ? repository : null;
         _runner = new CriticalChunkRunner(generators, recipes, cache, validators, options, metrics, logger, time);
         _janitor = cache is null ? null : new CriticalCacheJanitor(generators, cache, logger);
@@ -101,13 +105,13 @@ internal sealed class CriticalGenerationService : ICriticalDataProvider, IHosted
         {
             if (_stopped)
             {
-                throw new OperationCanceledException("The critical generation service has stopped.", _stopping.Token);
+                throw new OperationCanceledException("The critical generation service has stopped.", _stoppingToken);
             }
 
             var key = Flight.KeyOf(request);
             if (!_flights.TryGetValue(key, out flight!))
             {
-                flight = new Flight(key, request, CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token));
+                flight = new Flight(key, request, CancellationTokenSource.CreateLinkedTokenSource(_stoppingToken));
                 _flights.Add(key, flight);
                 created = true;
             }
@@ -169,7 +173,7 @@ internal sealed class CriticalGenerationService : ICriticalDataProvider, IHosted
         {
             foreach (var flight in _flights.Values)
             {
-                flight.Completion.TrySetCanceled(_stopping.Token);
+                flight.Completion.TrySetCanceled(_stoppingToken);
             }
 
             _flights.Clear();
@@ -180,6 +184,17 @@ internal sealed class CriticalGenerationService : ICriticalDataProvider, IHosted
     public async ValueTask DisposeAsync()
     {
         await StopAsync(CancellationToken.None).ConfigureAwait(false);
+
+        // The host's StopAsync may still wait for the workers (this StopAsync then returned at
+        // once), or may have given up on its budget: the workers read the stopping token and the
+        // queue semaphore until they end, so neither is freed before they do.
+        Task[] workers;
+        lock (_gate)
+        {
+            workers = [.. _workers ?? [], _janitorRun];
+        }
+
+        await Task.WhenAll(workers).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         _stopping.Dispose();
         _available.Dispose();
     }
@@ -196,7 +211,7 @@ internal sealed class CriticalGenerationService : ICriticalDataProvider, IHosted
                 return;
             }
 
-            _janitorRun = _janitor is null ? Task.CompletedTask : Task.Run(() => _janitor.RunAsync(_stopping.Token));
+            _janitorRun = _janitor is null ? Task.CompletedTask : Task.Run(() => _janitor.RunAsync(_stoppingToken));
             _workers = [.. Enumerable.Range(0, _workerCount).Select(_ => Task.Run(WorkAsync))];
         }
     }
@@ -207,13 +222,13 @@ internal sealed class CriticalGenerationService : ICriticalDataProvider, IHosted
         Interlocked.Increment(ref _queued);
         try
         {
-            await queue.Writer.WriteAsync(flight, _stopping.Token).ConfigureAwait(false);
+            await queue.Writer.WriteAsync(flight, _stoppingToken).ConfigureAwait(false);
             _available.Release();
         }
         catch (OperationCanceledException)
         {
             Interlocked.Decrement(ref _queued);
-            flight.Completion.TrySetCanceled(_stopping.Token);
+            flight.Completion.TrySetCanceled(_stoppingToken);
         }
     }
 
@@ -232,7 +247,7 @@ internal sealed class CriticalGenerationService : ICriticalDataProvider, IHosted
         {
             try
             {
-                await _available.WaitAsync(_stopping.Token).ConfigureAwait(false);
+                await _available.WaitAsync(_stoppingToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {

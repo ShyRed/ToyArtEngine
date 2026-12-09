@@ -318,6 +318,25 @@ public sealed class CriticalGenerationServiceTests
     }
 
     [Fact]
+    public async Task DisposingWhileTheHostStopsWaitsForTheWorkers()
+    {
+        // The host's StopAsync and the container's DisposeAsync can overlap: the second stop
+        // returns at once, so disposing must still wait for the workers before it frees the
+        // stopping token and the queue semaphore they read (CI saw ObjectDisposedException).
+        using var database = CriticalTestKit.Database();
+        var ground = new FakeGenerator("ground");
+        for (var round = 0; round < 50; round++)
+        {
+            var service = CriticalTestKit.Service(database, Content(CriticalTestKit.Step("ground", "ground")), [ground], CriticalTestKit.Options(workers: 4));
+            await service.StartAsync(TestContext.Current.CancellationToken);
+
+            var hostStop = service.StopAsync(CancellationToken.None);
+            await service.DisposeAsync();
+            await hostStop;
+        }
+    }
+
+    [Fact]
     public void TheSharingKeyIgnoresOverrideOrderButNotValues()
     {
         var a = CriticalTestKit.Request(RecipeName, overrides: new Dictionary<string, string> { ["x.a"] = "1", ["x.b"] = "2" });
