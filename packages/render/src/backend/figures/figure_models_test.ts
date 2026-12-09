@@ -26,7 +26,7 @@ import {
 import type { ToyFigureModel } from "../../figures/toy_figure_models.ts";
 import { modelSyncSetup, three } from "../models/model_sync_kit.ts";
 import { isSkinnedMesh, type SkinnedMesh } from "../three_types_skinning.ts";
-import { FACE_CELL_KEY } from "./face_material.ts";
+import { FACE_CELL_KEY, objectFaceCell } from "./face_material.ts";
 import { buildFigureAsset } from "./figure_mesh.ts";
 
 /** A figure model for `seed` (detail 1, a head-nod clip). */
@@ -154,8 +154,8 @@ Deno.test("a Toy Figure slot loads, draws with its Face Decal, rebuilds and foll
     .toyFigureFace;
   faceData.expression = "happy";
   (face as unknown as { onBeforeRender: () => void }).onBeforeRender();
-  const cell = face.material.userData[FACE_CELL_KEY] as { value: number };
-  assertEquals(cell.value, 2, "happy is atlas cell 2");
+  assertEquals(face.userData[FACE_CELL_KEY], 2, "happy is atlas cell 2");
+  assertEquals(objectFaceCell({ object: face }), 2, "the material's per-object cell reads it");
 
   models.set(figure.id, figureModel(4, 2));
   run();
@@ -166,4 +166,42 @@ Deno.test("a Toy Figure slot loads, draws with its Face Decal, rebuilds and foll
   simulation.world.despawn(figure);
   run();
   assertEquals(sync.models.figures.atlasCount, 0, "the atlas is freed with its last figure");
+});
+
+Deno.test("figures with the same face share one face material; each keeps its own expression", async () => {
+  const models = new Map<EntityId, ToyFigureModel>();
+  const { simulation, sync, run } = await modelSyncSetup(undefined, {}, [figuresPlugin(models)]);
+  const faceName = FaceStandIn.name as never;
+  const spawn = (expression: string) => {
+    const figure = simulation.world.spawn({
+      transform: {},
+      model: { asset: "mesh.toy-figure" },
+      readability: { role: "character" },
+    });
+    simulation.world.add(figure, faceName, { expression } as never);
+    models.set(figure.id, figureModel(4));
+    return figure;
+  };
+  const first = spawn("neutral");
+  const second = spawn("happy");
+  run();
+  const faceOf = (id: EntityId) => {
+    let found: SkinnedMesh | undefined;
+    sync.models.slotOf(id)!.instance!.root.traverse((object) => {
+      if (object.name === "toy-figure-face" && isSkinnedMesh(object)) found = object;
+    });
+    return found!;
+  };
+  const a = faceOf(first.id), b = faceOf(second.id);
+  assert(a.material === b.material, "one material for the same atlas and ink");
+  assertEquals(sync.models.figures.faceMaterialCount, 1);
+  assertEquals([a.userData[FACE_CELL_KEY], b.userData[FACE_CELL_KEY]], [0, 2]);
+
+  simulation.world.despawn(first);
+  run();
+  assertEquals(sync.models.figures.faceMaterialCount, 1, "the other figure still draws it");
+  simulation.world.despawn(second);
+  run();
+  assertEquals(sync.models.figures.faceMaterialCount, 0);
+  assertEquals(sync.models.figures.atlasCount, 0);
 });
