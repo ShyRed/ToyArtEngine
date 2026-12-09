@@ -218,7 +218,7 @@ budgets for them. The binding contract is [M21 runtime API](architecture/m21-run
   `look-desert`); locally,
   unset, they run every Level. On SwiftShader Texture Bakes are capped at 128 px, so a Quality
   switch re-bakes nothing there.
-- **Visual cases**: the visual run has eight shards (`visual-1` to `visual-8`), balanced by the
+- **Visual cases**: the visual run has ten shards (`visual-1` to `visual-10`), balanced by the
   estimated CI time of each case (`apps/sandbox/e2e/visual_shards.ts`); the M21 look cases
   are frozen at render time 12.5 s and wait for generation. A case series (the Impostor fade) stays
   in one shard and its neighbours must differ by less than twice `maxMeanDeltaE`.

@@ -14,7 +14,9 @@
  * the same Level warms little of it. The placement is deterministic. Not a test file.
  *
  * Measured on CI run 48363317745 (eight shards): `look-glade-ultra` alone took 406 s, so it runs
- * in a shard of its own; the other shards came to 134 to 488 s by the old estimate.
+ * in a shard of its own; the other shards came to 134 to 488 s by the old estimate. Recalibrated
+ * on run 48401134630, a slow runner: the god-ray crop, the Impostor fade series and a village case
+ * that cold-opens its Level took about twice their old estimates and ran one shard out of time.
  *
  * @module
  */
@@ -25,13 +27,13 @@ import type { VisualShard } from "./visual_runner.ts";
 
 /** Estimated CI seconds of one case by Level and Quality (with the readability capture). */
 export const CASE_SECONDS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  referenceDiorama: { low: 25, medium: 40, high: 55, ultra: 90 },
-  referenceStorybook: { low: 25, medium: 45, high: 55, ultra: 90 },
-  lookMeadow: { low: 20, medium: 30, high: 100, ultra: 180 },
-  lookGlade: { low: 40, medium: 90, high: 160, ultra: 400 },
-  lookVillage: { low: 20, medium: 40, high: 55, ultra: 85 },
-  lookDesert: { low: 40, medium: 30, high: 110, ultra: 60 },
-  toyFigureCrowd: { low: 45, medium: 45, high: 45, ultra: 45 },
+  referenceDiorama: { low: 25, medium: 45, high: 65, ultra: 100 },
+  referenceStorybook: { low: 30, medium: 50, high: 75, ultra: 110 },
+  lookMeadow: { low: 35, medium: 50, high: 90, ultra: 160 },
+  lookGlade: { low: 40, medium: 70, high: 210, ultra: 400 },
+  lookVillage: { low: 20, medium: 40, high: 75, ultra: 120 },
+  lookDesert: { low: 30, medium: 55, high: 110, ultra: 95 },
+  toyFigureCrowd: { low: 70, medium: 70, high: 70, ultra: 70 },
 };
 
 /**
@@ -39,13 +41,15 @@ export const CASE_SECONDS: Readonly<Record<string, Readonly<Record<string, numbe
  * viewpoint crops (one pass each, no readability capture) and the Impostor fade series.
  */
 export const MEASURED_CASE_SECONDS: Readonly<Record<string, number>> = {
-  "look-glade-godrays-ultra": 130,
-  "look-village-pcss-ultra": 50,
-  "mood-blend-zone-high": 120, // 95 s after lookGlade at low and medium in the same shard
-  "impostor-fade-series-0-high": 35,
-  "impostor-fade-series-1-high": 35,
-  "impostor-fade-series-2-high": 35,
-  "impostor-fade-series-3-high": 35,
+  "look-glade-godrays-ultra": 210,
+  "look-village-pcss-ultra": 60,
+  "mood-blend-zone-high": 120, // 85 to 95 s after lookGlade at low and medium in the same shard
+  "impostor-fade-series-0-high": 70,
+  "impostor-fade-series-1-high": 70,
+  "impostor-fade-series-2-high": 70,
+  "impostor-fade-series-3-high": 70,
+  // A village case at `high` in a shard that has not opened the village: 127 s to open on run 48401134630.
+  "negctl-environment-off": 160,
 };
 
 /** Estimated CI seconds of a Level's first open in a shard (its content, behind the loading Screen). */
@@ -54,8 +58,8 @@ export const COLD_OPEN_SECONDS: Readonly<Record<string, number>> = {
   referenceStorybook: 0,
   lookMeadow: 10,
   lookGlade: 10,
-  lookVillage: 10,
-  lookDesert: 15,
+  lookVillage: 30,
+  lookDesert: 25,
   toyFigureCrowd: 0,
 };
 

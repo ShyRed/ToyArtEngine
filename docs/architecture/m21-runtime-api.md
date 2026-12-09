@@ -2257,6 +2257,10 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
     over the manifest gave shards of very different length). The estimates
     (about 420 to 490 s per shard) come from local timings scaled to the runner; the `visual
     timing` lines of the next CI runs retune them. `e2e_shards_test.ts` checks eight shards.
+    Implementation note: on CI run 48401134630, a slow runner ran `visual-5` out of its 10 minutes
+    (the god-ray crop, the Impostor fade series and a village case cold-opening its Level took
+    about twice their estimates). The estimates were recalibrated from that run and the shards
+    grew to ten, about 330 s each (`look-glade-ultra` alone at 410 s).
   - `look_targets.e2e.ts` checks a render node entry without a `style` from the Quality check it
     just ran on the same page and Quality (same Level, Quality and Frame state) instead of opening
     a capture of its own; only entries with a style capture again (`needsOwnCapture` in

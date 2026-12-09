@@ -43,8 +43,12 @@ async function headlessToyTransform(): Promise<TransformJson> {
   return transform;
 }
 
-/** How long the sandbox may take to become ready by default, ms. */
-export const READY_TIMEOUT_MS = 60_000;
+/**
+ * How long the sandbox may take to become ready by default, ms. A hang guard, not a budget (ADR
+ * 0130): a slow CI runner took 68.7 s to a second page's first playable Frame while the first page
+ * still ran (run 48401134630). The first playable budgets are timed by `checkTimingBudget`.
+ */
+export const READY_TIMEOUT_MS = 120_000;
 /**
  * Poll interval of the ready checks, ms. A timer, not animation frames: on a loaded software-GPU
  * runner a page's animation frames can stall while its timers and sockets still run.

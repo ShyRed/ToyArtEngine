@@ -15,6 +15,7 @@ import {
   NO_READABILITY_FACTOR,
   shardVisualCases,
 } from "./visual_shards.ts";
+import { VISUAL_SHARD_COUNT } from "./ci_shards.ts";
 
 const manifest = await readVisualManifest(new URL("../baselines/manifest.json", import.meta.url));
 
@@ -58,19 +59,22 @@ Deno.test("a case without the readability capture is estimated cheaper", () => {
 });
 
 Deno.test("a measured case uses its own estimate, and names a manifest case", () => {
-  assertEquals(estimatedCaseSeconds(find("look-glade-godrays-ultra")), 130);
+  assertEquals(estimatedCaseSeconds(find("look-glade-godrays-ultra")), 210);
   for (const id of Object.keys(MEASURED_CASE_SECONDS)) find(id);
 });
 
 /** Test-time limit of one visual job (CI: ~40 s of setup on top, under 8 minutes in all). */
 const SHARD_LIMIT_SECONDS = 7 * 60;
 
+/** The shard count CI uses. */
+const SHARD_COUNT = VISUAL_SHARD_COUNT;
+
 Deno.test("shards balance the estimate: within a quarter of the mean, or one costly case alone", () => {
-  const seconds = estimatedShardSeconds(manifest.cases, 8);
+  const seconds = estimatedShardSeconds(manifest.cases, SHARD_COUNT);
   const mean = seconds.reduce((sum, value) => sum + value, 0) / seconds.length;
   for (let i = 0; i < seconds.length; i++) {
     if (seconds[i] < mean * 1.25) continue;
-    const cases = shardVisualCases(manifest.cases, { index: i + 1, count: 8 });
+    const cases = shardVisualCases(manifest.cases, { index: i + 1, count: SHARD_COUNT });
     assertEquals(cases.length, 1, `shard ${i + 1} over the mean: ${seconds.join(", ")}`);
   }
   assert(Math.max(...seconds) <= SHARD_LIMIT_SECONDS, `estimates ${seconds.join(", ")}`);
@@ -78,8 +82,8 @@ Deno.test("shards balance the estimate: within a quarter of the mean, or one cos
 
 Deno.test("cases of one Level share a shard when the balance allows (one cold open)", () => {
   const shards = Array.from(
-    { length: 8 },
-    (_, i) => shardVisualCases(manifest.cases, { index: i + 1, count: 8 }),
+    { length: SHARD_COUNT },
+    (_, i) => shardVisualCases(manifest.cases, { index: i + 1, count: SHARD_COUNT }),
   );
   const villageShards = shards.filter((cases) => cases.some((c) => c.level === "lookVillage"));
   const villageCases = manifest.cases.filter((c) => c.level === "lookVillage").length;

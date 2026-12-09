@@ -25,7 +25,7 @@
 #             `look-village` and `look-desert` run each Look Target's warm-up, Quality and render
 #             node checks on one page, `look-load` its loads, `render-nodes` the forced-WebGL2
 #             render node Frames of the other Levels, `grass-bend` the grass bend, and the QA-04
-#             cases are split over eight visual shards balanced by estimated time
+#             cases are split over ten visual shards balanced by estimated time
 #             (apps/sandbox/e2e/visual_shards.ts)
 #   bench   - QA-08, PERF-11 (M18 §15.1): deno task bench:check --artifact (TS benches with the
 #             calibration bench, the server benches through .NET); uploads bench-results, the

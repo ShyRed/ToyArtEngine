@@ -41,8 +41,11 @@ export interface CiShard {
   readonly why: string;
 }
 
-/** The number of QA-04 visual shards (M21 §20.2: each estimated at most about 8 minutes). */
-export const VISUAL_SHARD_COUNT = 8;
+/**
+ * The number of QA-04 visual shards (M21 §20.2): each estimated at about 5.5 minutes of tests on a
+ * slow runner, so a 40 % slower runner still ends under the 10-minute job limit.
+ */
+export const VISUAL_SHARD_COUNT = 10;
 
 const visualShards: CiShard[] = Array.from({ length: VISUAL_SHARD_COUNT }, (_, index) => ({
   name: `visual-${index + 1}`,

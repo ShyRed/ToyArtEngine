@@ -560,8 +560,8 @@ Deno.test("M21 §20.2: the Look Target, render node and grass bend e2e run in th
   assertEquals(runIn("render_nodes.e2e.ts"), ["render-nodes"]);
   assertEquals(runIn("grass_bend.e2e.ts"), ["grass-bend"]);
   const visual = shards.filter((shard) => shard.visual !== null);
-  assertEquals(visual.length, 8, "eight visual shards (balanced by estimate, visual_shards.ts)");
-  for (const shard of visual) assertEquals(shard.visual!.count, 8);
+  assertEquals(visual.length, 10, "ten visual shards (balanced by estimate, visual_shards.ts)");
+  for (const shard of visual) assertEquals(shard.visual!.count, 10);
 });
 
 /** The shards whose `only` takes `file`. */
