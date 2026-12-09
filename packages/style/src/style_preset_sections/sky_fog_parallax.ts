@@ -46,6 +46,8 @@ export interface FogStyle {
   heightDensity: number;
   heightFalloff: number;
   baseHeight: number;
+  /** 0–1: how far height and distance haze reach into the sky (M21 §4.1); 0 = the M03 sky. */
+  skyAmount: number;
 }
 
 /** One Parallax Layer's atmospheric look (storybook.md "Parallax layers"). */

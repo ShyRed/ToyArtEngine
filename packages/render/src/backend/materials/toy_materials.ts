@@ -43,6 +43,8 @@ import { toyThree } from "./toy_three.ts";
 import { pulsePhaseSlot } from "../tick_phases.ts";
 import type { ToySharedUniforms } from "./toy_uniforms.ts";
 import { setMaterialWireframe } from "../wireframe.ts";
+import type { TextureBakeSpec } from "@toyart/procgen";
+import { bakeSpecKey } from "../bakes/bake_spec_key.ts";
 
 /**
  * Unused materials kept for reuse before they are disposed (M01). Keys are references, so this
@@ -56,11 +58,51 @@ export const PLACEHOLDER_ACCENT = "hazard";
 /** The tint of generated materials: white, so the vertex colors show unchanged (M11 §11.2). */
 export const GENERATED_TINT = "#FFFFFF";
 
+/**
+ * What a generated material is acquired for: `draw` (default) for content that draws, `warmUp` for
+ * the Level warm-up's invisible draws, which only compile pipelines. A material used by warm-up
+ * draws alone binds no Texture Bake (M21 §11.2): the warm-up never asks the Generation Cache for a
+ * bake that nothing draws (it would miss on every load) and the bake binding is no part of a
+ * pipeline.
+ */
+export type GeneratedMaterialUse = "draw" | "warmUp";
+
 /** Where generated content gets its materials (M11 §11.2); `toyMaterials.generatedMaterials()`. */
 export interface GeneratedMaterialSource {
-  /** The family's generated material, instanced (sway, tint, fade) or not (sway). */
-  acquire(family: MaterialFamilyId, instanced: boolean): Material;
-  release(material: Material): void;
+  /**
+   * The family's generated material, instanced (sway, tint, fade) or not (sway). Since M21: a part
+   * with its own Texture Bake (`MeshData.bake`) gets a material of the same graph that samples that
+   * bake instead of the family's default. `use` defaults to `draw`.
+   */
+  acquire(
+    family: MaterialFamilyId,
+    instanced: boolean,
+    bake?: TextureBakeSpec | null,
+    use?: GeneratedMaterialUse,
+  ): Material;
+  /** Gives back a material, with the `use` it was acquired for (default `draw`). */
+  release(material: Material, use?: GeneratedMaterialUse): void;
+}
+
+/**
+ * Who binds Texture Bakes to toy materials (M21 §11.2, `bakes/material_bakes.ts`): told when an
+ * entry is created, starts or stops being used, and is disposed.
+ */
+export interface ToyMaterialBakeHooks {
+  attach(entry: ToyMaterialEntry): void;
+  /** The entry's reference count went from 0 to 1 (`used` true) or from 1 to 0 (false). */
+  used(entry: ToyMaterialEntry, used: boolean): void;
+  detach(entry: ToyMaterialEntry): void;
+}
+
+/**
+ * The references of an entry that draw (M21 §11.2): only these bind a Texture Bake, warm-up draws
+ * do not ({@link GeneratedMaterialUse}).
+ */
+export function bakeUsersOf(
+  entry: Pick<ToyMaterialEntry, "references" | "warmUpReferences">,
+): number {
+  return entry.references - entry.warmUpReferences;
 }
 
 /** Shortest emissive pulse period (s) the closed-form phase divides by. */
@@ -81,10 +123,16 @@ export interface ToyMaterialEntry {
   readonly seedOffset: number;
   /** Meshes using it (acquire minus release). */
   references: number;
+  /** M21: the {@link references} of warm-up draws (`GeneratedMaterialUse` `warmUp`). */
+  warmUpReferences: number;
   /** Index in the dense entry list. */
   index: number;
   /** The family's slot in the integrated phases (`pulsePhaseSlot`). */
   readonly pulseSlot: number;
+  /** M21: the part's own Texture Bake; null = the family's default bake from style. */
+  readonly bake: TextureBakeSpec | null;
+  /** M21: `bake.tileM` of the part's own bake (the sampling scale); null = style's tileM. */
+  readonly bakeTileM: number | null;
 }
 
 /** Options of {@link ToyMaterials}. */
@@ -107,6 +155,10 @@ export interface ToyMaterialsOptions {
 }
 
 const ENVIRONMENT_RIM_SCALE = styleChannel("rim.environmentScale");
+/** `lighting.shadows.aoStrength` (the post AO binds it; materials read it for mesh-detail AO). */
+const MESH_AO_STRENGTH = styleChannel("lighting.shadows.aoStrength");
+/** Smallest bake tile, metres (style and specs keep tileM ≥ 0.05). */
+const MIN_BAKE_TILE_M = 0.05;
 
 /** Style Vector offsets of `parallax.l<n>.{tint,lightness,contrast}`. */
 const PARALLAX_OFFSETS: readonly (readonly [number, number, number])[] = [0, 1, 2, 3, 4, 5].map(
@@ -136,6 +188,8 @@ export class ToyMaterials implements ToyMaterialsApi {
   #appliedRevision = -1;
   readonly #shared: ToySharedUniforms;
   readonly #pulsePhases: Readonly<Float64Array> | null;
+  /** M21: who binds Texture Bakes to the entries (`setBakeHooks`). */
+  #bakeHooks: ToyMaterialBakeHooks | null = null;
 
   constructor(three: ThreeModule, shared: ToySharedUniforms, options: ToyMaterialsOptions = {}) {
     this.#materialClass = options.materialClass ?? "full";
@@ -192,7 +246,7 @@ export class ToyMaterials implements ToyMaterialsApi {
    */
   generatedMaterials(): GeneratedMaterialSource {
     return {
-      acquire: (family, instanced) =>
+      acquire: (family, instanced, bake = null, use = "draw") =>
         this.acquireEntry(
           {
             family,
@@ -203,24 +257,31 @@ export class ToyMaterials implements ToyMaterialsApi {
             kind: "solid",
           },
           instanced ? "generatedInstanced" : "generated",
+          null,
+          bake,
+          use,
         ).handle.material,
-      release: (material) => this.release(material),
+      release: (material, use = "draw") => this.release(material, use),
     };
   }
 
   /**
    * Like {@link acquire}, returning the cache entry (hulls read its base color uniform). `map` is
    * the texture of a `solidTextured` material, used only when the entry is created (the key's
-   * `map` part names it, so one key always means one texture).
+   * `map` part names it, so one key always means one texture). `use` `warmUp` counts the reference
+   * without binding a Texture Bake ({@link GeneratedMaterialUse}).
    */
   acquireEntry(
     parts: MaterialKeyParts,
     kind: ToyGraphKind = parts.kind,
     map: Texture | null = null,
+    bake: TextureBakeSpec | null = null,
+    use: GeneratedMaterialUse = "draw",
   ): ToyMaterialEntry {
-    const key = kind === "tuft" || isGeneratedKind(kind)
+    const base = kind === "tuft" || isGeneratedKind(kind)
       ? `${materialKey(parts)}|${kind}`
       : materialKey(parts);
+    const key = bake === null ? base : `${base}|bake:${bakeSpecKey(bake)}`;
     let entry = this.#byKey.get(key);
     if (entry === undefined) {
       const ownMap = kind === "solidTextured" ? map : null;
@@ -240,12 +301,16 @@ export class ToyMaterials implements ToyMaterialsApi {
         map: ownMap,
         seedOffset: detailSeedOffset(familyDetailSeed(parts.family)),
         references: 0,
+        warmUpReferences: 0,
         index: this.#list.length,
         pulseSlot: pulsePhaseSlot(parts.family),
+        bake,
+        bakeTileM: bake?.tileM ?? null,
       };
       this.#byKey.set(key, entry);
       this.#byMaterial.set(handle.material, entry);
       this.#list.push(entry);
+      this.#bakeHooks?.attach(entry);
       if (this.#lastUniforms !== null && this.#lastStyle !== null) {
         this.#write(entry, this.#lastUniforms, this.#lastStyle);
       }
@@ -258,6 +323,8 @@ export class ToyMaterials implements ToyMaterialsApi {
       if (entry.references === 0) this.#idle--;
     }
     entry.references++;
+    if (use === "warmUp") entry.warmUpReferences++;
+    else if (bakeUsersOf(entry) === 1) this.#bakeHooks?.used(entry, true);
     return entry;
   }
 
@@ -266,11 +333,14 @@ export class ToyMaterials implements ToyMaterialsApi {
     return this.#byMaterial.get(material);
   }
 
-  /** Gives back a material from {@link acquire}. */
-  release(material: Material): void {
+  /** Gives back a material from {@link acquire} (`use` as acquired, default `draw`). */
+  release(material: Material, use: GeneratedMaterialUse = "draw"): void {
     const entry = this.#byMaterial.get(material);
     if (entry === undefined || entry.references === 0) return;
+    if (use === "warmUp" && entry.warmUpReferences === 0) return;
     entry.references--;
+    if (use === "warmUp") entry.warmUpReferences--;
+    else if (bakeUsersOf(entry) === 0) this.#bakeHooks?.used(entry, false);
     if (entry.references === 0) {
       this.#idle++;
       if (this.#idle > MAX_IDLE_MATERIALS) this.#disposeIdle();
@@ -350,9 +420,25 @@ export class ToyMaterials implements ToyMaterialsApi {
     return [...this.#list];
   }
 
+  /**
+   * M21 §11.2: installs who binds Texture Bakes to these materials (null removes it); entries that
+   * already exist are attached (and marked used) at once.
+   */
+  setBakeHooks(hooks: ToyMaterialBakeHooks | null): void {
+    this.#bakeHooks = hooks;
+    if (hooks === null) return;
+    for (const entry of this.#list) {
+      hooks.attach(entry);
+      if (bakeUsersOf(entry) > 0) hooks.used(entry, true);
+    }
+  }
+
   /** Disposes every material. */
   dispose(): void {
-    for (const entry of this.#list) entry.handle.material.dispose();
+    for (const entry of this.#list) {
+      this.#bakeHooks?.detach(entry);
+      entry.handle.material.dispose();
+    }
     this.#byKey.clear();
     this.#byMaterial.clear();
     this.#list.length = 0;
@@ -362,6 +448,7 @@ export class ToyMaterials implements ToyMaterialsApi {
   #disposeIdle(): void {
     for (const entry of [...this.#list]) {
       if (entry.references > 0) continue;
+      this.#bakeHooks?.detach(entry);
       entry.handle.material.dispose();
       this.#byKey.delete(entry.key);
       this.#byMaterial.delete(entry.handle.material);
@@ -395,6 +482,13 @@ export class ToyMaterials implements ToyMaterialsApi {
     u.detailSeed.value = entry.seedOffset;
     u.emissiveIntensity.value = vector[o[F.emissiveIntensity]];
     u.emissivePulseAmount.value = vector[o[F.emissivePulseAmount]];
+    // M21 §10, §11: bake strengths and scale, edge wear, mesh-detail AO.
+    u.bakeStrength.value = vector[o[F.bakeStrength]];
+    u.bakeNormalStrength.value = vector[o[F.bakeNormalStrength]];
+    u.bakeFrequency.value = 1 /
+      Math.max(entry.bakeTileM ?? vector[o[F.bakeTileM]], MIN_BAKE_TILE_M);
+    u.wear.value = vector[o[F.wear]];
+    u.meshAoStrength.value = vector[MESH_AO_STRENGTH];
     this.#writePhase(entry, uniforms);
     u.rimScale.value = parts.rimScale *
       (parts.roleClass === "environment" ? vector[ENVIRONMENT_RIM_SCALE] : 1);

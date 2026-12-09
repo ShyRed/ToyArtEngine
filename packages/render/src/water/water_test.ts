@@ -127,6 +127,9 @@ function waterThree() {
     PlaneGeometry,
     MeshBasicNodeMaterial,
     Mesh,
+    // M21 §5.2: the environment probe the water tint reads.
+    Vector3: recording.Vector3,
+    CubeRenderTarget: (recording as unknown as Record<string, unknown>).CubeRenderTarget,
   } as unknown as ThreeModule;
   return { three, scene, disposed, Color };
 }

@@ -4,7 +4,7 @@
   "doc": "A 1–1.6 m rounded boulder.",
   "extends": null,
   "generator": "rock",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "rock.boulder",
   "params": {
     "chunkiness": 0.3,

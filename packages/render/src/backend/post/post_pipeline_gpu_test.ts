@@ -46,6 +46,8 @@ function freshStats(): MutableRenderStats {
     programs: 0,
     nodeBuilds: 0,
     pipelinesCreated: 0,
+    pipelines: 0,
+    pipelinesSinceWarmUp: 0,
     materials: 0,
     gpuMs: null,
     scale: 1,
@@ -121,6 +123,9 @@ async function switchTo(sim: Simulation, backend: RenderBackend, level: QualityL
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
   await done;
+  // Texture Bakes the cache missed render one per Frame after a switch (M21 §11.2): let every
+  // re-bake at the new size land, so texture counts compare settled states.
+  await backend.bakes?.whenIdle();
   for (let index = 0; index < 3; index++) frame(sim, backend);
 }
 
@@ -189,6 +194,33 @@ Deno.test({
       }
       assertEquals(renderer.info.memory.textures, baseline, "textures after 3 round trips");
     } finally {
+      backend.dispose();
+      sim.dispose();
+    }
+  },
+});
+
+Deno.test({
+  name: "post pipeline on WebGPU: ultra renders contact shadows, PCSS and MSAA without errors",
+  ignore: !hasAdapter,
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const logs = captureLogs();
+    const { sim, backend, stats } = await startBackend("ultra");
+    try {
+      for (let index = 0; index < 5; index++) frame(sim, backend);
+      assertEquals(backend.effects.antialias, "msaa4");
+      assert(stats.drawCalls > 0, "the ultra graph draws");
+      const pixels = await backend.capturePixels({ width: 160, height: 90, deterministic: true });
+      let lit = 0;
+      for (let index = 0; index < pixels.rgba.length; index += 4) {
+        if (pixels.rgba[index] + pixels.rgba[index + 1] + pixels.rgba[index + 2] > 30) lit++;
+      }
+      assert(lit > 1000, `the ultra Frame is not black (${lit} lit pixels)`);
+      assertEquals(logs.records.filter((record) => record.level === "error"), []);
+    } finally {
+      logs.dispose();
       backend.dispose();
       sim.dispose();
     }

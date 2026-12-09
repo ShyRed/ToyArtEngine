@@ -10,17 +10,18 @@ const format: DocumentFormat<StylePresetDocument> = defineDocumentFormat<StylePr
 );
 
 function documentOf(id: string, preset: unknown): Record<string, unknown> {
-  return { type: "stylePreset", formatVersion: 2, id, preset };
+  return { type: "stylePreset", formatVersion: 3, id, preset };
 }
 
 const V1_FIXTURE = new URL("../testdata/stylepreset_v1.stylepreset.json", import.meta.url);
 
-Deno.test("a v1 stylePreset document migrates to v2 with the Diorama Audio Feel values", async () => {
+Deno.test("a v1 stylePreset document migrates through v2 to v3 with the Diorama Audio Feel values", async () => {
   const raw = JSON.parse(await Deno.readTextFile(V1_FIXTURE));
   assertEquals([raw.formatVersion, raw.preset.version], [1, 1]);
   const loaded = loadDocument(format, raw, { registry: null });
-  assertEquals(loaded.formatVersion, 2);
-  assertEquals(loaded.preset.version, 2);
+  assertEquals(loaded.formatVersion, 3);
+  assertEquals(loaded.preset.version, 3);
+  assertEquals(loaded.preset.mood, "default");
   const audio = loaded.preset.audio;
   // v1 values are kept.
   assertEquals([audio.musicStyle, audio.reverb.wet], ["night-garden", 0.2]);

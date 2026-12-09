@@ -4,7 +4,7 @@
   "doc": "A 1.6 × 4 m plank bridge on two beams with rails.",
   "extends": null,
   "generator": "building",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "bridge.plank",
   "params": {
     "chimney": false,

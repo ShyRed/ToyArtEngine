@@ -23,7 +23,10 @@ import {
 } from "@toyart/core";
 import {
   Camera,
+  ContactShadow,
   FeltTufts,
+  GrassBender,
+  GrassField,
   GroupCamera,
   GroupCameraTarget,
   Light,
@@ -33,6 +36,7 @@ import {
   ParallaxLayer,
   ParticleEmitter,
   Readability,
+  ShaftCard,
   Water,
 } from "./components.ts";
 import { Decal } from "./decals/decal_component.ts";
@@ -130,6 +134,11 @@ const RENDER_COMPONENTS = [
   GroupCameraTarget,
   // M16 §16: the decal Component (visual); the renderer part loads on the first decal.
   Decal,
+  // M21 §6.3, §8.2, §12.1 (visual).
+  GrassField,
+  GrassBender,
+  ShaftCard,
+  ContactShadow,
 ] as const;
 
 /** Every render event (registered in headless and browser Games alike). */

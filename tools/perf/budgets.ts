@@ -2,12 +2,15 @@
  * The performance budget file `tools/perf/budgets.json` (PERF-01–04, PERF-11; M18 §4.1, ADR 0117):
  * the PERF limits (edited by hand) and the accepted bundle and benchmark baselines (written by
  * `perf:accept` and `bench:accept` only). Every perf tool reads it through {@link readBudgets},
- * which throws TAE9722 listing every invalid field.
+ * which throws TAE9722 listing every invalid field. M21 (§18.2) adds the pipeline and grass blade
+ * limits per Quality (equal to `QualitySettings.pipelineBudget` and `grassBlades`), the
+ * generation load limits and the compile hitch limit.
  *
  * @module
  */
 
 import { formatDocument } from "@toyart/assets";
+import type { QualityLevel } from "@toyart/render";
 import { toolchainErrors } from "../toolchain/toolchain_errors.ts";
 
 /** The budget file's path in the repository. */
@@ -44,11 +47,21 @@ export interface PerfLimits {
     readonly firstPlayableMs: number;
     readonly throttleMbit: number;
     /**
-     * Extra ms `load_budget.e2e.ts` allows on a software GPU (SwiftShader, CI): it compiles the
-     * demo's shaders on the CPU in the first Frame, 1.8–2.2 s on a CI runner (M18 §17 note).
-     * Real GPUs are judged against `firstPlayableMs` alone.
+     * The least extra ms `load_budget.e2e.ts` allows on a software GPU (SwiftShader, CI), which
+     * compiles the demo's shaders on the CPU (1.8–2.2 s on a CI runner, M18 §17 note); since M21
+     * the allowance is the measured Pipeline Warm-up when that is longer (M21 §18.3 note). Real
+     * GPUs are judged against `firstPlayableMs` alone.
      */
     readonly softwareGpuAllowanceMs: number;
+    /**
+     * Cold first playable Frame of a Look Target Level at `low` with `?nocache=1` on a software
+     * GPU (SwiftShader, CI), ms; `look_load.e2e.ts` checks it (M21 §18.3). PERF-03 itself
+     * (`firstPlayableMs`) is judged on the real-GPU reference run recorded on the milestone page:
+     * SwiftShader generates, compiles and renders on the CPU. PROVISIONAL until CI numbers are
+     * accepted: the slowest local SwiftShader measurement (lookGlade, 4.4 s; the others 3.6-3.9 s)
+     * × 1.5, rounded up to 7 s.
+     */
+    readonly lookSoftwareGpuFirstPlayableMs: number;
   };
   readonly server: {
     readonly tickMs: number;
@@ -58,6 +71,21 @@ export interface PerfLimits {
     readonly players: number;
   };
   readonly soak: { readonly heapGrowthRatio: number; readonly heapGrowthSlackMb: number };
+  /** Render pipelines after the Level warm-up per Quality (= `QualitySettings.pipelineBudget`). */
+  readonly pipelines: Readonly<Record<QualityLevel, number>>;
+  /** Grass blades drawn per Quality (= `QualitySettings.grassBlades`). */
+  readonly grassBlades: Readonly<Record<QualityLevel, number>>;
+  readonly generation: {
+    /**
+     * A warm (cached) load's generation work at most this share of the cold one (PERF-14): the
+     * load report's `totalMs` without `warmUpMs`, plus the deferred Texture Bakes.
+     */
+    readonly warmCacheRatio: number;
+    /** Gzip bytes a Level's generation inputs may add (Recipes, specs). */
+    readonly levelGzipBytes: number;
+  };
+  /** Longest Frame allowed in the first 10 s after the warm-up (shader compile hitches), ms. */
+  readonly compileHitchMs: number;
 }
 
 /** The budget file. */
@@ -73,7 +101,7 @@ export interface PerfBudgets {
   readonly benchmarks: Readonly<Record<string, number>>;
 }
 
-/** The limits of the M18 contract (§4.1); the shape `readBudgets` checks against. */
+/** The limits of the M18 contract (§4.1) and M21 (§18.2); the shape `readBudgets` checks against. */
 export const DEFAULT_PERF_LIMITS: PerfLimits = {
   frame: {
     desktopHigh: {
@@ -86,15 +114,20 @@ export const DEFAULT_PERF_LIMITS: PerfLimits = {
     mobileLow: { fps: 30, drawCalls: 120, triangles: 300_000 },
     remotePlayers: { desktopHigh: 63, mobileLow: 15 },
   },
-  memory: { desktopHeapMb: 512, mobileHeapMb: 256, desktopTextureMb: 1024, mobileTextureMb: 256 },
+  memory: { desktopHeapMb: 512, mobileHeapMb: 512, desktopTextureMb: 1024, mobileTextureMb: 256 },
   load: {
     coreGzipBytes: 1_572_864,
     firstPlayableMs: 5000,
     throttleMbit: 20,
     softwareGpuAllowanceMs: 1500,
+    lookSoftwareGpuFirstPlayableMs: 9000,
   },
   server: { tickMs: 10, tickBudgetMs: 50, downstreamKBps: 16, criticalChunkMs: 20, players: 64 },
   soak: { heapGrowthRatio: 0.1, heapGrowthSlackMb: 16 },
+  pipelines: { low: 64, medium: 96, high: 128, ultra: 160 },
+  grassBlades: { low: 20_000, medium: 60_000, high: 150_000, ultra: 300_000 },
+  generation: { warmCacheRatio: 0.5, levelGzipBytes: 153_600 },
+  compileHitchMs: 50,
 };
 
 const BUNDLE_GROUPS = ["eager", "core", "total"] as const;

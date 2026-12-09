@@ -14,6 +14,7 @@ Deno.test("presets: the §9.3 table, in table order", () => {
     "sparkle",
     "hitStars",
     "dustMotes",
+    "shaftMotes",
   ]);
   const row = (name: keyof typeof PARTICLE_PRESETS) => {
     const p = PARTICLE_PRESETS[name];
@@ -86,6 +87,18 @@ Deno.test("presets: the §9.3 table, in table order", () => {
     4.0,
     0,
     0.5,
+    "emissive",
+  ]);
+  // M21 §6.3: motes drifting in light shafts (smaller, slower, longer-lived than dustMotes).
+  assertEquals(row("shaftMotes"), [
+    "star",
+    [1, 1],
+    [0.025, 0.045],
+    [0.02, 0.06],
+    "up",
+    5.0,
+    0,
+    0.6,
     "emissive",
   ]);
   assertEquals(PARTICLE_PRESETS.collectBurst.colors, ["collectible", "cream"]);

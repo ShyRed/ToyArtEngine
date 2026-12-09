@@ -116,6 +116,8 @@
     "engine.settings.quality.high": "High",
     "engine.settings.quality.low": "Low",
     "engine.settings.quality.medium": "Medium",
+    "engine.settings.quality.ultra": "Ultra",
+    "engine.settings.quality.ultraHint": "For strong graphics cards.",
     "engine.settings.readableFont": "Readable font",
     "engine.settings.rebind": "Rebind",
     "engine.settings.reduceFlashing": "Reduce flashing",

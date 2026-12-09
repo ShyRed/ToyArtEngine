@@ -30,6 +30,39 @@ export { building } from "./src/grammar/building_generator.ts";
 export { plant } from "./src/plants/plant_generator.ts";
 export { rock } from "./src/rocks/rock_generator.ts";
 export { decorScatter } from "./src/scatter/decor_scatter_generator.ts";
+// Nature Generators (M21 §14.1, PROC-36).
+export { mushroom } from "./src/nature/mushroom_generator.ts";
+export { cactus } from "./src/nature/cactus_generator.ts";
+export { rockStack } from "./src/nature/rock_stack_generator.ts";
+
+// Toy Figures (M21 §15.1, PROC-35): the Generator, its spec rules, the face atlas and the cache codec.
+export {
+  buildToyFigure,
+  FIGURE_TRIANGLE_BUDGETS,
+  toyFigure,
+} from "./src/figures/toy_figure_generator.ts";
+export {
+  FIGURE_EYES,
+  FIGURE_MOUTHS,
+  randomToyFigureSpec,
+  toyFigureParams,
+  toyFigureSpecOfParams,
+  toyFigureSpecProblems,
+  validateToyFigureSpec,
+} from "./src/figures/toy_figure_rules.ts";
+export type { FaceStyle } from "./src/figures/face_atlas_spec.ts";
+export {
+  FACE_ATLAS_CELL_PX,
+  FACE_ATLAS_COLUMNS,
+  FACE_ATLAS_ROWS,
+  FACE_ATLAS_VERSION,
+  faceAtlasCacheKey,
+  faceAtlasCell,
+  faceAtlasCellPx,
+} from "./src/figures/face_atlas_spec.ts";
+export { paintFaceAtlas } from "./src/figures/face_atlas_paint.ts";
+export { decodeGeneratedFigure, encodeGeneratedFigure } from "./src/figures/figure_codec.ts";
+export { RIG, TOY_RIG_PARENTS } from "./src/figures/toy_rig.ts";
 
 // Dressing Critical Data (M12 §12.1, §12.2): terrain mesh, the avoid shapes and terrain of input.critical.
 export type { TerrainDressingInput } from "./src/critical/terrain_dressing_generator.ts";
@@ -74,11 +107,10 @@ export {
 } from "./src/mesh/mesh_ops.ts";
 export {
   applyToyShading,
-  applyVertexAo,
   applyVerticalGradient,
-  VERTEX_AO_DEFAULTS,
   VERTICAL_GRADIENT_DEFAULTS,
 } from "./src/mesh/shading.ts";
+export { finishMesh } from "./src/mesh/finish_mesh.ts";
 export { generatedMeshBytes, hashGeneratedMesh } from "./src/mesh/mesh_hash.ts";
 export type { StaticMergeItem } from "./src/mesh/static_merge.ts";
 export { mergeStaticItems } from "./src/mesh/static_merge.ts";

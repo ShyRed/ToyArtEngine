@@ -146,3 +146,22 @@ Deno.test("adaptive quality: a step down from one level leaves the step up into 
   memory.steppedFrom.add("high");
   assertEquals(new AdaptiveQuality("low", memory).probing, true, "low to medium is still open");
 });
+
+Deno.test("adaptive quality: steps down ultra → high (M21 §3.3)", () => {
+  const input = sample();
+  input.intervalMs = 30;
+  input.dynamicAtFloor = true;
+  input.dynamicAtCeiling = false;
+  assertEquals(run(new AdaptiveQuality("ultra"), input, 10_000), "high");
+});
+
+Deno.test("adaptive quality: never steps up into ultra, and does not probe from high or ultra", () => {
+  const input = sample();
+  input.gpuMs = 0.1 * TARGET_MS;
+  input.frameWorkMs = 0.1 * TARGET_MS;
+  for (const level of ["high", "ultra"] as const) {
+    const quality = new AdaptiveQuality(level);
+    assertEquals(quality.probing, false, level);
+    assertEquals(run(quality, input, 30_000), null, level);
+  }
+});

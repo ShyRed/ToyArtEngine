@@ -8,7 +8,8 @@
  */
 
 import type { Entity, QuerySpec, World } from "@toyart/core";
-import type { AssetRegistry, LoadProgress } from "@toyart/assets";
+import type { AssetRegistry } from "@toyart/assets";
+import type { LoadingProgress } from "./widgets/loading_screen.ts";
 import type { StyleState } from "@toyart/style";
 import type { Anchor, AnchorOptions, UiProjector } from "./anchors/anchors.ts";
 import type { BindOptions, Bound, QuerySelector, Selector } from "./bindings/bound.ts";
@@ -123,7 +124,7 @@ export interface UiRuntimeInternal {
   detachOverlay(): void;
   setProjector(projector: UiProjector | null): void;
   /** The only loading input; ui never reads LevelControl. */
-  setLoadingSource(read: () => Readonly<LoadProgress> | null): void;
+  setLoadingSource(read: () => Readonly<LoadingProgress> | null): void;
   setReduceMotion(on: boolean): void;
   pointerLockLost(cause: "player" | "engine"): void;
   fullscreenLeft(): void;

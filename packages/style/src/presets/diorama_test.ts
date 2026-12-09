@@ -206,7 +206,11 @@ Deno.test("dioramaPreset carries the M03 §3.4 rows", () => {
     heightDensity: 0,
     heightFalloff: 1,
     baseHeight: 0,
+    skyAmount: 0.25, // M21 §4.4: the warm-afternoon Mood's light haze reaches the sky
   });
+  // M21 §4.4 (TUNED): environment light and soft shafts of the warm-afternoon Mood.
+  assertEquals(p.lighting.environment, { intensity: 0.8, reflection: 0.6 });
+  assertEquals([p.shafts.strength, p.shafts.motes], [0.3, 0.2]);
   assertEquals(p.sky.zenith, "sky");
   assertEquals(p.sky.clouds, { coverage: 0, scale: 25, speed: 0.5, color: "cream" });
 });

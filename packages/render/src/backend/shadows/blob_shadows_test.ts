@@ -26,6 +26,10 @@ function slot(id: number, role: MeshSlot["role"], x: number, baseY: number): Mes
     footprintX: 1,
     footprintZ: 0.5,
     groundY: Number.NaN,
+    feelX: 1,
+    feelY: 1,
+    feelZ: 1,
+    entity: { id },
   } as unknown as MeshSlot;
 }
 
@@ -113,4 +117,69 @@ Deno.test("blob height shrinks opacity and grows the radius; low clamps alpha to
   blobs.setFloorChannel(true);
   blobs.update([high], frame);
   assertEquals(blobs.alphaCap, 1);
+});
+
+/** A slot with `contactShadow` (and optionally a rigid body) on its Entity. */
+function shapedSlot(
+  id: number,
+  role: MeshSlot["role"],
+  contactShadow: Record<string, unknown>,
+  rigidBody?: { kind: string },
+): MeshSlot {
+  const base = slot(id, role, 0, 0) as unknown as Record<string, unknown>;
+  base.object = { visible: true, quaternion: { x: 0, y: 0, z: 0, w: 1 } };
+  base.entity = {
+    id,
+    contactShadow: {
+      shape: "auto",
+      scale: { x: 1, y: 1 },
+      ao: true,
+      aoStrength: 0.6,
+      ...contactShadow,
+    },
+    ...(rigidBody === undefined ? {} : { rigidBody }),
+  };
+  return base as unknown as MeshSlot;
+}
+
+Deno.test("M21 §8.2: an auto shape over aspect 1.3 is an oval; a capsule keeps its kind", () => {
+  const { blobs, frame } = setup();
+  blobs.update([shapedSlot(1, "player", { ao: false })], frame); // footprint 1 × 0.5
+  assertEquals(blobs.mesh.count, 1);
+  const [kind, aspect, softness] = blobs.shapeOf(0);
+  assertEquals([kind, softness], [0, 0]);
+  assertAlmostEquals(aspect, 2, 1e-6);
+  const matrices = blobs.mesh.instanceMatrix.array;
+  assertAlmostEquals(matrices[0], 1.2, 1e-6, "2 × 0.6 × 1 wide");
+  assertAlmostEquals(matrices[10], 0.6, 1e-6, "2 × 0.6 × 0.5 deep");
+  blobs.update([shapedSlot(1, "player", { ao: false, shape: "capsule" })], frame);
+  assertEquals(blobs.shapeOf(0)[0], 1);
+});
+
+Deno.test("M21 §8.2: a squashed body widens its blob", () => {
+  const { blobs, frame } = setup();
+  const squashed = slot(1, "player", 0, 0);
+  squashed.feelX = 1.25;
+  squashed.feelY = 0.6;
+  squashed.feelZ = 1.25;
+  blobs.update([squashed], frame);
+  assertAlmostEquals(blobs.mesh.instanceMatrix.array[0], 1.2 * 1.25 * 1.2, 1e-6);
+});
+
+Deno.test("M21 §8.2: static props get a soft contact-AO decal placed once; dynamic bodies none", () => {
+  const { blobs, frame } = setup();
+  const prop = shapedSlot(5, "environment", {});
+  const crate = shapedSlot(6, "environment", {}, { kind: "dynamic" });
+  blobs.update([prop, crate], frame);
+  assertEquals(blobs.mesh.count, 1, "the prop's decal only (environment has no blob)");
+  assertEquals(blobs.shapeOf(0)[2], 1, "decals are soft");
+  assert(blobs.alphaOf(0) > 0);
+  for (let index = 0; index < 5; index++) blobs.update([prop, crate], frame);
+  assertEquals(blobs.contactAo.placements, 1, "a still prop is placed once");
+  prop.worldPosition.x = 3;
+  blobs.update([prop], frame);
+  assertEquals(blobs.contactAo.placements, 2, "a moved prop is placed again");
+  assertAlmostEquals(blobs.mesh.instanceMatrix.array[12], 3, 1e-6);
+  blobs.update([], frame);
+  assertEquals(blobs.contactAo.size, 0, "decals of props no longer drawn are dropped");
 });

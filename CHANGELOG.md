@@ -22,8 +22,16 @@ Each version section uses the headings `Added`, `Changed`, `Fixed`, `Removed`, `
   hold-to-toggle, game speed, jump and aim assist), `renderer.flash` with the Flash Limiter, Room
   tick phases in the admin API, and `deno task soak`. Guides: `docs/mobile.md`,
   `docs/accessibility.md`, `docs/performance.md`.
+- Milestone M21 "Visual Fidelity": Style Preset v3 with Lighting Moods, a procedural environment
+  map, sky haze and god rays, the opt-in `ultra` Quality (SMAA, two shadow cascades, PCSS and
+  contact shadows), the Level Pipeline Warm-up, Mesh Detail, Texture Bakes, Grass Fields, Impostors,
+  `toyFigure@1` Toy Figures, the IndexedDB Generation Cache, four Look Target Levels and
+  `deno task art:sheet`. Guide: `docs/procedural-art.md`.
 
 ### Changed
+
+- The mobile JS heap budget (PERF-02) is 512 MB, like desktop (it was 256 MB): TAE9050 warns and
+  the `memory-mobile` soak fails above it. The mobile texture budget stays 256 MB.
 
 - Local Settings move to version 4 and the Asset Manifest to version 5; both migrate on load.
 - The realtime message codec is generated into `protocol_codec.g.ts` and loads when a socket

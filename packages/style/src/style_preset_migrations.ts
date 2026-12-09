@@ -6,6 +6,10 @@
  * are written out here (not read from the shipped preset) so the migration never changes when the
  * shipped presets are retuned.
  *
+ * v2 -> v3 (M21 contract §4.3): the Style Preset goes to `version` 3 and gains a single empty
+ * Lighting Mood `default`, shafts at strength 0, the environment light at 0/0, `fog.skyAmount` 0
+ * and a `none` bake on every Material Family: a migrated custom preset looks exactly as it did.
+ *
  * @module
  */
 
@@ -65,6 +69,67 @@ export function upgradeStylePresetV1(preset: unknown): unknown {
   };
 }
 
+/** The Style Preset v3 values a v2 preset gets (M21 §4.3): every new look switched off. */
+export const STYLE_PRESET_V3_DEFAULTS: {
+  readonly mood: "default";
+  readonly shafts: {
+    readonly strength: number;
+    readonly color: string;
+    readonly decay: number;
+    readonly length: number;
+    readonly motes: number;
+  };
+  readonly environment: { readonly intensity: number; readonly reflection: number };
+  readonly skyAmount: number;
+  readonly bake: {
+    readonly recipe: "none";
+    readonly strength: number;
+    readonly normalStrength: number;
+    readonly tileM: number;
+  };
+} = Object.freeze({
+  mood: "default",
+  shafts: Object.freeze({ strength: 0, color: "#FFF2D0", decay: 0.95, length: 0.5, motes: 0 }),
+  environment: Object.freeze({ intensity: 0, reflection: 0 }),
+  skyAmount: 0,
+  bake: Object.freeze({ recipe: "none", strength: 0, normalStrength: 0, tileM: 1 }),
+});
+
+/**
+ * A Style Preset of `version` 2 as `version` 3 (see the module doc). Fields already present are
+ * kept. Pure: returns a new object. Anything that is not an object is returned unchanged
+ * (validation reports it).
+ */
+export function upgradeStylePresetV2(preset: unknown): unknown {
+  if (!isRecord(preset)) return preset;
+  const defaults = STYLE_PRESET_V3_DEFAULTS;
+  const lighting = isRecord(preset.lighting) ? preset.lighting : {};
+  const fog = isRecord(preset.fog) ? preset.fog : {};
+  const materials = isRecord(preset.materials) ? preset.materials : undefined;
+  const moods = isRecord(preset.moods) ? preset.moods : { [defaults.mood]: {} };
+  return {
+    ...preset,
+    version: 3,
+    mood: preset.mood ?? defaults.mood,
+    moods,
+    shafts: { ...defaults.shafts, ...(isRecord(preset.shafts) ? preset.shafts : {}) },
+    lighting: { ...lighting, environment: lighting.environment ?? { ...defaults.environment } },
+    fog: { ...fog, skyAmount: fog.skyAmount ?? defaults.skyAmount },
+    ...(materials === undefined ? {} : { materials: withDefaultBakes(materials) }),
+  };
+}
+
+/** Every Material Family entry with a `none` bake where it has none. */
+function withDefaultBakes(materials: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [family, entry] of Object.entries(materials)) {
+    result[family] = isRecord(entry) && entry.bake === undefined
+      ? { ...entry, bake: { ...STYLE_PRESET_V3_DEFAULTS.bake } }
+      : entry;
+  }
+  return result;
+}
+
 /** One step of the `stylePreset` format (structurally a `DocumentMigration` of `@toyart/assets`). */
 export interface StylePresetDocumentMigration {
   readonly from: number;
@@ -82,6 +147,15 @@ export const STYLE_PRESET_DOCUMENT_MIGRATIONS: readonly StylePresetDocumentMigra
       migrate: (body: Record<string, unknown>) => ({
         ...body,
         preset: upgradeStylePresetV1(body.preset),
+      }),
+    },
+    {
+      from: 2,
+      doc:
+        'Style Preset version 3: one empty Lighting Mood "default", shafts, environment light, fog.skyAmount and Material Family bakes, all off.',
+      migrate: (body: Record<string, unknown>) => ({
+        ...body,
+        preset: upgradeStylePresetV2(body.preset),
       }),
     },
   ]);

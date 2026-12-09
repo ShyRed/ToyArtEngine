@@ -140,7 +140,7 @@ Deno.test("quality switch: same level resolves at once; unknown level throws TAE
   const { controller, events } = harness();
   await controller.request("high");
   assertEquals(events, []);
-  const error = assertThrows(() => controller.request("ultra" as QualityLevel));
+  const error = assertThrows(() => controller.request("extreme" as QualityLevel));
   assert(isToyArtError(error, "TAE2009"));
 });
 
@@ -211,4 +211,14 @@ Deno.test("adaptive quality: a slow 3 s at the dynamic resolution floor steps do
   } finally {
     logs.dispose();
   }
+});
+
+Deno.test("adaptive quality: off while the render clock is frozen (M21 §16)", async () => {
+  const { controller } = harness();
+  controller.autoQuality = true;
+  controller.frozen = true;
+  for (let frame = 0; frame < 120 + 400; frame++) controller.frame(sample(30));
+  await settle(controller);
+  assertEquals(controller.level, "high");
+  assertEquals(controller.probing, false);
 });

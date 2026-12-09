@@ -80,8 +80,8 @@ Deno.test("terrainDressing: lod 2 keeps every 4th sample of 65, every sample of 
 
 function library() {
   return createRecipeLibrary([
-    singleRecipe("tree.test", "plant", { generatorVersion: 1 }),
-    singleRecipe("rock.test", "rock", { generatorVersion: 1 }),
+    singleRecipe("tree.test", "plant", { generatorVersion: 2 }),
+    singleRecipe("rock.test", "rock", { generatorVersion: 2 }),
     stepRecipe("chunk.test", [
       {
         id: "ground",

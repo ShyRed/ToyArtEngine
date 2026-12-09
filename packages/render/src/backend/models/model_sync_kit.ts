@@ -19,6 +19,7 @@ import {
   definePlugin,
   defineResource,
   field,
+  type Plugin,
   type Simulation,
   vec3,
 } from "@toyart/core";
@@ -109,6 +110,7 @@ export async function toyEntry(): Promise<AssetManifestEntry> {
 export async function modelSyncSetup(
   entries?: Record<string, AssetManifestEntry>,
   graphs: Record<string, CompiledGraphView> = {},
+  plugins: readonly Plugin[] = [],
 ): Promise<ModelSyncSetup> {
   entries ??= { "mesh.char-windup-toy": await toyEntry() };
   const source: TestSource = {
@@ -142,6 +144,7 @@ export async function modelSyncSetup(
       createRenderPlugin({ mode: "headless" }),
       createAssetsPlugin({ manifest, source, verifyHashes: false }),
       animationStandIn,
+      ...plugins,
     ],
   });
   const world = simulation.world;

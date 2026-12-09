@@ -31,6 +31,12 @@ export interface RecipeDocument {
   readonly params: Readonly<Record<string, unknown>>;
   /** Non-empty exactly when generator is null. */
   readonly steps: readonly RecipeStep[];
+  /**
+   * Optional (M21 §13, REN-39): true marks the Recipe's output as an Impostor species (one Recipe
+   * name plus variant seed): beyond the Impostor distance its instances draw as cards baked from
+   * the mesh. Absent = false; the format stays version 1.
+   */
+  readonly impostor?: boolean;
 }
 
 /** One step of a step Recipe. */

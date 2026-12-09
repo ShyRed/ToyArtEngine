@@ -66,6 +66,8 @@ export class QualityController<P extends SwitchPipeline = SwitchPipeline>
   autoQuality: boolean;
   /** False while the page is hidden (Adaptive Quality ignores those Frames). */
   pageVisible = true;
+  /** Since M21 (§16): true while the render clock is frozen (Adaptive Quality off). */
+  frozen = false;
   readonly #targets: QualityTargets<P>;
   readonly #adaptive: AdaptiveQuality;
   #level: QualityLevel;
@@ -90,7 +92,7 @@ export class QualityController<P extends SwitchPipeline = SwitchPipeline>
    * timestamps then (M18 §5.3).
    */
   get probing(): boolean {
-    return this.autoQuality && this.pageVisible && this.#adaptive.probing;
+    return this.autoQuality && this.pageVisible && !this.frozen && this.#adaptive.probing;
   }
 
   get level(): QualityLevel {
@@ -145,7 +147,7 @@ export class QualityController<P extends SwitchPipeline = SwitchPipeline>
     }
     if (this.#switching) return;
     const adaptive = this.#adaptive;
-    const step = adaptive.frame(sample, this.autoQuality && this.pageVisible);
+    const step = adaptive.frame(sample, this.autoQuality && this.pageVisible && !this.frozen);
     if (step === null) return;
     if (QUALITY_LEVELS.indexOf(step) < QUALITY_LEVELS.indexOf(adaptive.level)) {
       log.warn(

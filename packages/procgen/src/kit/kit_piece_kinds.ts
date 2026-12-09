@@ -4,7 +4,10 @@
  * @module
  */
 
-/** Every Kit Piece kind the `kitPiece` Generator builds. */
+/**
+ * Every Kit Piece kind the `kitPiece` Generator builds; `kitPiece@2` added the two ledges (M21
+ * §14.1), which tile as area pieces.
+ */
 export const KIT_PIECE_KINDS = [
   "floor",
   "wall",
@@ -14,6 +17,8 @@ export const KIT_PIECE_KINDS = [
   "roof",
   "fence",
   "path",
+  "scallopedLedge",
+  "roundedStoneLedge",
 ] as const;
 
 /** One Kit Piece kind. */

@@ -22,6 +22,7 @@ import { type EntityId, type EntityWith, getLogger, isToyArtError } from "@toyar
 import { encodePresetContribution } from "../vector/encode_override.ts";
 import { encodeOverride, type StyleContribution } from "../vector/encode_override.ts";
 import { expandPaletteOverride } from "../resolve_style.ts";
+import { expandMood } from "../moods/expand_mood.ts";
 import { styleErrors } from "../style_errors.ts";
 import type { StyleRegistry } from "../style_registry.ts";
 import type { LayerRecord, StyleStack } from "../layers/style_stack.ts";
@@ -199,9 +200,10 @@ export class ZoneTracker {
       layer = this.#registry.layer(styleId);
     } catch (error) {
       if (!isToyArtError(error, "TAE4007")) throw error;
-      return encodePresetContribution(this.#registry.preset(styleId), stack.index);
+      return encodePresetContribution(expandMood(this.#registry.preset(styleId)), stack.index);
     }
-    const expanded = expandPaletteOverride(layer, stack.lookup);
+    // M21 §4.2: a zone's Lighting Mood; TAE4016 is warned once per Entity and the zone ignored.
+    const expanded = expandMood(expandPaletteOverride(layer, stack.lookup), stack.baseMoodSources);
     return encodeOverride(expanded, stack.baseTemplate, stack.index);
   }
 }

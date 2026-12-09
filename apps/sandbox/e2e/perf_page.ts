@@ -46,6 +46,8 @@ export interface OpenAutomationPageOptions {
   readonly beforeGoto?: (page: Page, context: BrowserContext) => Promise<void>;
   /** Console errors that are expected and do not fail the readiness wait. */
   readonly tolerate?: RegExp;
+  /** How long the page may take to become ready, ms; default {@link READY_TIMEOUT_MS}. */
+  readonly readyTimeoutMs?: number;
 }
 
 /** Opens `url` in a fresh context and waits until `__toyart.state().ready`. */
@@ -71,7 +73,7 @@ export async function openAutomationPage(
   try {
     // deno-lint-ignore no-window
     await page.waitForFunction(() => window.__toyart?.state().ready === true, undefined, {
-      timeout: READY_TIMEOUT_MS,
+      timeout: options.readyTimeoutMs ?? READY_TIMEOUT_MS,
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

@@ -19,7 +19,7 @@ Server: C# .NET 11, ASP.NET Core, SQLite. Distributed as NuGet packages, with a 
 
 ## Status
 
-**Pre-alpha.** Milestones M00–M18 and M20 of the [roadmap](docs/roadmap/README.md) are done: a Game
+**Pre-alpha.** Milestones M00–M18, M20 and M21 of the [roadmap](docs/roadmap/README.md) are done: a Game
 built with the engine runs in the browser with toon rendering, physics, Character Controllers,
 Levels, UI and an in-game editor, plays online in server-hosted Rooms with saves, and dresses its
 Levels with procedural toy meshes on top of terrain, layouts and spawns that the server generates
@@ -38,8 +38,11 @@ export for running it in production; the engine ships as five lockstep NuGet pac
 tagged release pipeline. Games adapt to the device: touch controls per camera style, a start
 Quality from the device's capabilities, dynamic resolution, a frame rate cap and recovery from a
 lost GPU, plus accessibility settings for text size, colour vision, high contrast, motion,
-flashes and assists, with performance budgets checked in CI. Next is M19, the 1.0 release
-candidate. What each milestone delivered is on its roadmap page.
+flashes and assists, with performance budgets checked in CI. Scenes look finished without a
+download: environment light and haze, light shafts, baked surface detail, dense grass that bends
+around Characters, distant Impostors and generated Toy Figures, at up to an opt-in `ultra`
+Quality. Next are M22 (UI and showcase polish) and M23 (performance hardening), then M19, the 1.0
+release candidate. What each milestone delivered is on its roadmap page.
 
 ## Make a Game
 

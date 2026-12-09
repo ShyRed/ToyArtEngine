@@ -57,6 +57,8 @@ Deno.test("schema has one entry per StylePreset section", () => {
   assertEquals(Object.keys(stylePresetFields), [
     "id",
     "version",
+    "mood",
+    "moods",
     "palette",
     "lighting",
     "shading",
@@ -73,6 +75,7 @@ Deno.test("schema has one entry per StylePreset section", () => {
     "sky",
     "fog",
     "parallax",
+    "shafts",
   ]);
 });
 

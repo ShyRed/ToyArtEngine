@@ -17,7 +17,9 @@ import { warmUpRender } from "./warm_up.ts";
 export interface QualityTargetsInput {
   readonly three: ThreeModule;
   readonly renderer: WebGPURenderer;
-  readonly counters: Pick<RenderCountersApi, "beginQualitySwitch" | "endQualitySwitch">;
+  readonly counters:
+    & Pick<RenderCountersApi, "beginQualitySwitch" | "endQualitySwitch">
+    & Partial<Pick<RenderCountersApi, "markWarmedUp">>;
   /** Holds the pipeline in use. */
   readonly backend: { pipeline: PostPipeline };
   readonly buildPipeline: (level: QualityLevel) => PostPipeline;
@@ -45,7 +47,10 @@ export function createQualityTargets(input: QualityTargetsInput): QualityTargets
     },
     applySettings: input.apply,
     buildPipeline: input.buildPipeline,
-    warmUp: (pipeline) => warmUpRender(input.three, input.renderer, pipeline),
+    warmUp: (pipeline) => {
+      warmUpRender(input.three, input.renderer, pipeline);
+      input.counters.markWarmedUp?.(); // M21 §9.2: a Quality switch is a warm-up too
+    },
     swap: (pipeline, level) => {
       // Resizing clears the canvas bitmap, so it happens only now, together with the swap.
       input.showPixelRatioCap(qualitySettings(level).pixelRatioCap);

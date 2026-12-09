@@ -39,7 +39,7 @@ Deno.test("a sheet has count cells of size px, one seed per cell, and a sidecar"
   assertEquals(image.height, 2 * 48 + 3 * SHEET_GUTTER);
   assertEquals(sheet.sidecar.name, "tree.round-oak");
   assertEquals(sheet.sidecar.generator, "plant");
-  assertEquals(sheet.sidecar.generatorVersion, 1);
+  assertEquals(sheet.sidecar.generatorVersion, 2);
   assertEquals(sheet.sidecar.seeds, [0, 1, 2, 3].map((i) => objectSeed(42, i)));
   assertEquals(sheet.sidecar.triangles.length, 4);
   assert(sheet.sidecar.triangles.every((count) => count > 0));

@@ -61,7 +61,7 @@ Deno.test("spawn records: preset ranges, scaled acceleration and size, birth and
     const preset = PARTICLE_PRESETS[name];
     for (let index = 0; index < 20; index++) {
       writeSpawnRecord(record, name, draw(random), index, 20, at(1.25, 0), vfx);
-      assertEquals(record.twinkle, name === "dustMotes" ? 0.4 : 0);
+      assertEquals(record.twinkle, name === "dustMotes" ? 0.4 : name === "shaftMotes" ? 0.3 : 0);
       const speed = Math.hypot(record.vx, record.vy, record.vz);
       if (preset.direction === "none" || preset.direction === "orbit") {
         assertEquals(speed, 0, name);

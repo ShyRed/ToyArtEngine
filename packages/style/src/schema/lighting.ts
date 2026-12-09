@@ -66,4 +66,8 @@ export const lightingFields = {
       doc: "Disc radius as a multiple of the footprint width (larger of X and Z extents).",
     }),
   }, { doc: "Contact blob shadows under characters and props; never switched off by quality." }),
+  environment: field.object({
+    intensity: ratio("Diffuse weight of the SH probe on every Material Family.", 2),
+    reflection: ratio("Weight of the glossy environment-map reflection.", 2),
+  }, { doc: "Environment light (M21); 0/0 is the M03 look." }),
 } satisfies Fields;

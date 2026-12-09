@@ -21,6 +21,7 @@ import type { StylePalette, StylePreset } from "./style_preset.ts";
 import { audioFeelRuleProblems } from "./validate_audio_feel.ts";
 import { m03RuleProblems } from "./validate_style_rules.ts";
 import { paletteFields } from "./schema/palette.ts";
+import { moodProblems, validateMoods } from "./moods/lighting_mood.ts";
 
 /** Gameplay slots every palette must define (principles.md §3.5). */
 export const REQUIRED_PALETTE_SLOTS: readonly string[] = [
@@ -47,9 +48,12 @@ const MAX_BANDS = 5;
  * Validates every field and range; throws TAE4001 listing every problem. Toon mode without bands is
  * a problem. A top-level `"$schema"` string (the editor hint every `*.style.json` starts with, §3.3)
  * is ignored and left out of the returned preset, so a parsed preset file registers as it is.
+ * Lighting Mood problems (a section a Mood may not touch, an active `mood` that is not a key of
+ * `moods`) throw TAE4015 first.
  */
 export function validateStylePreset(value: unknown): StylePreset {
   const preset = withoutSchemaKey(value);
+  if (isRecord(preset)) validateMoods(preset); // TAE4015 before the schema's unknown-field report
   const problems = styleProblems(preset);
   if (problems.length > 0) {
     throw styleErrors.invalidStylePreset({ id: presetIdOf(preset) }, problems);
@@ -91,6 +95,7 @@ export function styleRuleProblems(preset: Record<string, unknown>): ValidationPr
   vfxRules(field(field(preset, "vfx"), "palette"), slots, problems);
   m03RuleProblems(preset, problems);
   audioFeelRuleProblems(preset, problems);
+  problems.push(...moodProblems(preset));
   return problems;
 }
 

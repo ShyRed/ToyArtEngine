@@ -19,7 +19,7 @@
 
 import { getLogger } from "@toyart/core";
 import { BINDING_PRESETS, type Haptics, type Input, type TouchLayoutSettings } from "@toyart/input";
-import type { Renderer } from "@toyart/render";
+import type { QualityLevel, Renderer } from "@toyart/render";
 import type { StyleLayer, StyleState } from "@toyart/style";
 import { type UiRuntime, type UiRuntimeInternal, uiRuntimeInternal } from "@toyart/ui";
 import { engineErrors } from "../engine_errors.ts";
@@ -222,7 +222,7 @@ export function createSettingsApplier(
           renderer.autoQuality = true;
         } else {
           renderer.autoQuality = false;
-          renderer.setQuality(value as "low" | "medium" | "high").catch((error) =>
+          renderer.setQuality(value as QualityLevel).catch((error) =>
             log.warn(
               engineErrors.staleSettingsValue({ field: "quality", reason: messageOf(error) }),
             )

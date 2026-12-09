@@ -114,7 +114,7 @@ Deno.test("an invalid unit resets alone: hapticsIntensity 1.2 keeps every Bindin
 Deno.test("each unit is independent: a bad locale, quality, theme or game key resets only itself", () => {
   const cases: [Record<string, unknown>, (value: typeof DEFAULT_SETTINGS) => unknown, unknown][] = [
     [{ locale: "German" }, (v) => v.locale, undefined],
-    [{ quality: "ultra" }, (v) => v.quality, undefined],
+    [{ quality: "extreme" }, (v) => v.quality, undefined],
     [{ theme: "" }, (v) => v.theme, "style"],
     [{ game: { "Bad Key": "x", ok: "y" } }, (v) => v.game, {}],
     [

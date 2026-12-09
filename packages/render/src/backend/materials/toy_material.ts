@@ -22,7 +22,11 @@ import { type DetailRecipeId, FAMILY_DETAIL_RECIPE, type MaterialFamilyId } from
 import type { ToyMaterialKind } from "../../materials/material_key.ts";
 import type { ParticleVertexStage } from "../seams.ts";
 import type { Texture, Tsl, TslNode } from "../three_types.ts";
+import { bakeTerm } from "./bake_term.ts";
 import { buildDetailNodes, type DetailContext } from "./detail/detail_node.ts";
+import { detailTerm, edgeHighlightSource } from "./detail_term.ts";
+import { environmentTerm } from "./environment_term.ts";
+import { impostorFadeMask } from "./impostor_fade_term.ts";
 import { oklabNodes } from "./oklab_nodes.ts";
 import { periodicPosition } from "./periodic.ts";
 import { INSTANCE_TINT_ATTRIBUTE } from "../generated/generated_attributes.ts";
@@ -114,6 +118,8 @@ export interface ToyGraph {
   readonly roughnessNode: TslNode;
   readonly metalnessNode: TslNode;
   readonly positionNode: TslNode | null;
+  /** Since M21: the generated kinds' Impostor fade mask (true = draw the pixel); null = none. */
+  readonly maskNode: TslNode | null;
 }
 
 /** The tuft vertex stage (stream D, `backend/scatter/tuft_vertex.ts`): the swayed position. */
@@ -202,6 +208,14 @@ export function buildToyGraph(
     edgeBand: key.kind === "cutoutFront" ? attribute(EDGE_BAND_ATTRIBUTE, "float") : null,
   };
   const detail = buildDetailNodes(tsl, key.recipe, key.materialClass, context);
+  // M21 seams (bake, mesh detail, environment light): a null member adds no node.
+  const terms = { tsl, shared, material: m, key };
+  const bake = bakeTerm(terms, {
+    position: context.position,
+    normal: detail.normal ?? tsl.normalView,
+  });
+  const meshDetail = detailTerm(terms);
+  const environment = environmentTerm(terms);
 
   // OKLab edits: gradient, hue shift toward 270° at the bottom, edge highlight, detail.
   let color = lab.toOklab(base);
@@ -217,10 +231,13 @@ export function buildToyGraph(
   const gradient = generated
     ? tint?.x ?? tsl.float(0)
     : mix(shared.gradientBottom, shared.gradientTop, height01);
-  const lightness = gradient
-    .add(edgeHighlight(tsl, shared))
-    .add(detail.albedoL)
-    .add(patternLightness(tsl, key));
+  // One edge highlight per pixel: generated meshes take theirs from the mesh detail term.
+  let lightness = gradient.add(detail.albedoL).add(patternLightness(tsl, key));
+  if (edgeHighlightSource(key.kind) === "screenSpace") {
+    lightness = lightness.add(edgeHighlight(tsl, shared));
+  }
+  if (bake.albedoL !== null) lightness = lightness.add(bake.albedoL);
+  if (meshDetail.lightness !== null) lightness = lightness.add(meshDetail.lightness);
   color = vec3(color.x.add(lightness), color.y, color.z);
   if (key.kind === "cutoutEdge") color = vec3(color.x.add(0.1), color.y.mul(0.5), color.z.mul(0.5));
 
@@ -232,6 +249,11 @@ export function buildToyGraph(
     colorNode = colorNode.mul(tsl.texture(inputs.map, tsl.uv()).xyz);
   }
   if (key.kind === "placeholder") colorNode = placeholderChecker(tsl, colorNode, m, lab);
+  if (environment.diffuse !== null) colorNode = colorNode.add(colorNode.mul(environment.diffuse));
+  if (environment.reflection !== null) colorNode = colorNode.add(environment.reflection);
+  let roughnessNode: TslNode = m.roughness;
+  if (bake.roughness !== null) roughnessNode = roughnessNode.add(bake.roughness);
+  if (meshDetail.roughness !== null) roughnessNode = roughnessNode.add(meshDetail.roughness);
 
   const pulse = sin(m.emissivePulsePhase.mul(2 * Math.PI))
     .mul(m.emissivePulseAmount)
@@ -242,11 +264,12 @@ export function buildToyGraph(
 
   return {
     colorNode,
-    normalNode: detail.normal ?? particleNormal,
+    normalNode: bake.normal ?? detail.normal ?? particleNormal,
     emissiveNode: emissive,
-    roughnessNode: m.roughness,
+    roughnessNode,
     metalnessNode: m.metalness,
     positionNode,
+    maskNode: impostorFadeMask(terms),
   };
 }
 

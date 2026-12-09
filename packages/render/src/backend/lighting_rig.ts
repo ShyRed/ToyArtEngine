@@ -8,6 +8,10 @@
  *   Quality switches only (U3); `shadow.intensity = w(lighting.shadows.enabled)` and
  *   `shadow.radius = softnessTexels`, so style turns shadows off without a rebuild. Its shadow
  *   camera covers the visible ground plus 4 m and is snapped to the shadow texel grid.
+ * - Since M21 (§8.1): the key light's shadow mode (`setShadowMode`): no map, one fitted map or two
+ *   cascades (`shadows/cascades.ts`), PCF or PCSS (`shadows/pcss_filter.ts`), changed only at
+ *   start, on a Quality switch or a Level load. Bias defaults: `bias` −0.0002 and `normalBias`
+ *   0.6 × the texel world size of the map (each cascade's own).
  * - Back light: `lighting.back.*` (intensity 0 when the preset has none), no shadow.
  * - Nothing here reads `style.preset`; style writes only colors, intensities, directions and the
  *   shadow's reference properties (§0.1: free).
@@ -21,7 +25,15 @@ import "../components.ts";
 import { keyLightDirection } from "../lighting/light_params.ts";
 import type { QualitySettings } from "../quality.ts";
 import { createShadowFit, fitShadowCamera } from "../shadows/shadow_fit.ts";
+import {
+  sameShadowMode,
+  SHADOW_DEPTH_BIAS,
+  type ShadowMode,
+  shadowNormalBias,
+} from "../shadows/shadow_mode.ts";
 import type { ColorResolver } from "./color_resolver.ts";
+import { createCascades, type KeyLightCascades } from "./shadows/cascades.ts";
+import type { CsmShadowNodeConstructor } from "./three_types_post.ts";
 import { LightPool } from "./light_pool.ts";
 import { KEY_LIGHT_FLAG } from "./materials/toy_lighting_model.ts";
 import type { ShadowWithIntensity } from "./materials/toy_three.ts";
@@ -38,9 +50,28 @@ import type {
 
 /** Distance of the directional lights from their target along their direction, meters. */
 const LIGHT_DISTANCE = 60;
-/** Shadow bias and normal bias (principles.md §4). */
-const SHADOW_BIAS = -0.0005;
-const SHADOW_NORMAL_BIAS = 0.02;
+
+/**
+ * Since M21 (§13): the key light's `userData` key of its direction in the Mood's own frame (a
+ * `Vec3` toward the light from `lighting.key.*` with the camera yaw left out), written every
+ * Frame. A camera-space key turns with the camera; Impostors compare this one, so orbiting the
+ * camera never re-bakes them.
+ */
+export const KEY_MOOD_DIRECTION_USER_DATA = "toyartKeyMoodDirection";
+
+/** What a shadow mode change builds with: three's cascade node class and the PCSS filter node. */
+export interface ShadowNodeFactories {
+  /** `CSMShadowNode` (null without the addon: cascades fall back to one fitted map). */
+  readonly csm: CsmShadowNodeConstructor | null;
+  /** The PCSS filter node (created once per renderer). */
+  readonly pcss: () => unknown;
+}
+
+/** The shadow fields three reads beyond `LightShadow` (three 0.187). */
+interface NodeShadow {
+  shadowNode?: unknown;
+  filterNode?: unknown;
+}
 
 /** Inputs of `render.lights` (the same Frame object as `render.sync`). */
 export type LightsFrame = SyncFrame;
@@ -79,10 +110,15 @@ export class LightingRig {
   /** The fixed pool of point and spot lights (§7.7). */
   readonly pool: LightPool;
   readonly #direction: Vec3 = vec3.create();
+  /** The key direction without the camera yaw ({@link KEY_MOOD_DIRECTION_USER_DATA}). */
+  readonly #moodDirection: Vec3 = vec3.create();
   readonly #scratch: Vec3 = vec3.create();
   readonly #fit = createShadowFit();
   #shadowMapSize: number;
   #shadowHalfExtent = 0;
+  /** Since M21 (§8.1): the applied shadow mode (null until the first `setShadowMode`). */
+  #mode: ShadowMode | null = null;
+  #cascades: KeyLightCascades | null = null;
 
   constructor(
     three: ThreeModule,
@@ -94,8 +130,9 @@ export class LightingRig {
     this.key = new three.DirectionalLight();
     this.key.name = "toyart:keyLight";
     this.key.userData[KEY_LIGHT_FLAG] = true;
-    this.key.shadow.bias = SHADOW_BIAS;
-    this.key.shadow.normalBias = SHADOW_NORMAL_BIAS;
+    this.key.userData[KEY_MOOD_DIRECTION_USER_DATA] = this.#moodDirection;
+    this.key.shadow.bias = SHADOW_DEPTH_BIAS;
+    this.key.shadow.normalBias = 0; // set from the fitted map's texel size (§8.1)
     const shadowCamera = this.key.shadow.camera;
     shadowCamera.near = 0.5;
     shadowCamera.far = LIGHT_DISTANCE * 2;
@@ -138,6 +175,39 @@ export class LightingRig {
     this.pool.resize(quality.maxLocalLights, quality.maxSpotLights);
   }
 
+  /** The applied shadow mode (null before the first {@link setShadowMode}). */
+  get shadowMode(): ShadowMode | null {
+    return this.#mode;
+  }
+
+  /** True while the key light renders through two cascades. */
+  get cascaded(): boolean {
+    return this.#cascades !== null;
+  }
+
+  /**
+   * Since M21 (§8.1): applies a shadow mode. Only at start, on a Quality switch or on a Level load
+   * (inside the recompile-guard exemption): a changed mode rebuilds the key light's shadow nodes,
+   * so every lit material rebuilds once. Returns false (and changes nothing) for the same mode.
+   */
+  setShadowMode(mode: ShadowMode, factories: ShadowNodeFactories): boolean {
+    if (this.#mode !== null && sameShadowMode(this.#mode, mode)) return false;
+    this.#mode = mode;
+    const shadow = this.key.shadow as typeof this.key.shadow & NodeShadow;
+    const filter = mode.filter === "pcss" ? factories.pcss() : null;
+    // Frees the old shadow nodes (cascades included) and the map; the lights rebuild at the next
+    // render with the new nodes (three 0.187 `AnalyticLightNode.disposeShadow`).
+    this.key.dispose();
+    this.#cascades = mode.maps === 2 && factories.csm !== null
+      ? createCascades(factories.csm, this.key, filter)
+      : null;
+    shadow.shadowNode = this.#cascades?.node;
+    shadow.filterNode = this.#cascades === null && filter !== null ? filter : undefined;
+    this.#shadowMapSize = -1;
+    this.#applyShadowMap(mode.size);
+    return true;
+  }
+
   /** `render.lights`: lights from the Frame's Style Vector, the shadow fit and the pool. */
   update(frame: LightsFrame): void {
     const vector = frame.uniforms.frameVector;
@@ -150,6 +220,7 @@ export class LightingRig {
     shadow.radius = vector[CHANNEL.softness];
     directionInput.elevationDeg = vector[CHANNEL.keyElevation];
     directionInput.azimuthDeg = vector[CHANNEL.keyAzimuth];
+    keyLightDirection(this.#moodDirection, directionInput, 0);
     keyLightDirection(this.#direction, directionInput, yaw);
     fitShadowCamera(
       {
@@ -162,6 +233,7 @@ export class LightingRig {
     );
     this.#place(this.key, this.#fit.center, frame);
     this.#fitShadowCamera(this.#fit.halfExtent);
+    this.#cascades?.update(shadow); // M21 §8.1: style values, normal bias and splits per cascade
 
     writeLinearColor(vector, CHANNEL.backColor, this.back.color);
     this.back.intensity = vector[CHANNEL.backIntensity];
@@ -209,6 +281,15 @@ export class LightingRig {
     camera.top = halfExtent;
     camera.bottom = -halfExtent;
     camera.updateProjectionMatrix();
+    this.#applyNormalBias();
+  }
+
+  /** 0.6 texel world sizes of the fitted map (§8.1). */
+  #applyNormalBias(): void {
+    this.key.shadow.normalBias = shadowNormalBias(
+      2 * this.#shadowHalfExtent,
+      Math.max(this.#shadowMapSize, 0),
+    );
   }
 
   #applyShadowMap(size: number): void {
@@ -219,5 +300,6 @@ export class LightingRig {
     this.key.shadow.mapSize.y = Math.max(size, 1);
     // three frees and recreates the map at the new size only after dispose().
     this.key.shadow.dispose();
+    this.#applyNormalBias();
   }
 }

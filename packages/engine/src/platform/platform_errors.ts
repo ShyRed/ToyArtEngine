@@ -44,7 +44,7 @@ export const platformErrorTemplates = {
         p.usedMb.toFixed(0)
       } MB, over the ${p.deviceClass} budget of ${p.budgetMb} MB.`,
     why: () =>
-      "PERF-02 budgets: JS heap 512 MB (desktop) / 256 MB (mobile), texture memory 1024 MB / 256 MB; above them devices of that class run out of memory or reload the page.",
+      "PERF-02 budgets: JS heap 512 MB (desktop and mobile), texture memory 1024 MB / 256 MB; above them devices of that class run out of memory or reload the page.",
     fix: () =>
       "Unload Assets you no longer need, use smaller or KTX2 textures, stream fewer Chunks, and look for growing collections (__toyart.perf() reports heapMb and textureMb).",
   }),

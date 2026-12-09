@@ -28,6 +28,23 @@ export function percentile(sorted: readonly number[], p: number): number {
   return sorted[index];
 }
 
+/**
+ * The newest Frames of `frameTimes` (ms, oldest first) that fill a measuring window of
+ * `windowMs`: walks back from the newest Frame until the durations add up to the window (the
+ * oldest Frame taken may start just before it). `renderer.frameTimes()` keeps the last 600
+ * Frames, which at 30 fps is 20 s, longer than warm-up plus measurement, so without this the
+ * mobile run also counted the Level's load Frames.
+ */
+export function windowFrames(frameTimes: readonly number[], windowMs: number): number[] {
+  let sum = 0;
+  let start = frameTimes.length;
+  while (start > 0 && sum < windowMs) {
+    start--;
+    sum += frameTimes[start];
+  }
+  return frameTimes.slice(start);
+}
+
 /** Mean fps and Frame-time percentiles of `frameTimes` (ms). */
 export function frameStats(frameTimes: readonly number[]) {
   const sorted = [...frameTimes].sort((a, b) => a - b);

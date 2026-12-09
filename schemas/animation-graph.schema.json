@@ -76,7 +76,7 @@
           },
           "name": {
             "type": "string",
-            "description": "camelCase: \"footstep\".",
+            "description": "camelCase: \"footstep\"; optionally namespaced: \"face.happy\" (M21 §15.4).",
             "maxLength": 32
           },
           "timeS": {

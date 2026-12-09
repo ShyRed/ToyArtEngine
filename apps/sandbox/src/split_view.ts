@@ -23,6 +23,8 @@ import {
   type BrowserGame,
   createGame,
   isToyArtError,
+  QUALITY_LEVELS,
+  type QualityLevel,
   type RendererPreference,
   type StyleSpec,
 } from "@toyart/engine";
@@ -34,7 +36,7 @@ import { mountStyleControls, sliderBlend } from "./style_controls.ts";
 /** The page options the split view forwards to panes 1 and 2. */
 export interface SplitViewPageOptions {
   readonly renderer?: RendererPreference;
-  readonly quality?: "auto" | "low" | "medium" | "high";
+  readonly quality?: "auto" | QualityLevel;
 }
 
 /** What one pane's Game is created with (besides its container). */
@@ -48,7 +50,7 @@ export interface SplitPaneSpec {
   readonly debug?: boolean;
   readonly urlOptions?: boolean;
   readonly renderer?: RendererPreference;
-  readonly quality?: "auto" | "low" | "medium" | "high";
+  readonly quality?: "auto" | QualityLevel;
   /** Where the pane keeps its Local Settings; undefined: the page default (pane 3 only). */
   readonly settings?: { readonly storage: "memory" };
 }
@@ -84,7 +86,7 @@ export function splitViewPanes(page: SplitViewPageOptions): readonly SplitPaneSp
 }
 
 const RENDERERS: readonly string[] = ["auto", "webgpu", "webgl2"];
-const QUALITIES: readonly string[] = ["auto", "low", "medium", "high"];
+const QUALITIES: readonly string[] = ["auto", ...QUALITY_LEVELS];
 
 /** `?renderer=` and `?quality=` of the page, when valid (pane 3 validates and logs them itself). */
 export function pageOptionsFrom(params: URLSearchParams): SplitViewPageOptions {

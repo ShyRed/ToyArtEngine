@@ -15,7 +15,8 @@ export type ParticlePresetName =
   | "smoke"
   | "sparkle"
   | "hitStars"
-  | "dustMotes";
+  | "dustMotes"
+  | "shaftMotes";
 
 /** The names in table order (used by field.enum). */
 export const PARTICLE_PRESET_NAMES: readonly [ParticlePresetName, ...ParticlePresetName[]] = [
@@ -28,6 +29,7 @@ export const PARTICLE_PRESET_NAMES: readonly [ParticlePresetName, ...ParticlePre
   "sparkle",
   "hitStars",
   "dustMotes",
+  "shaftMotes",
 ];
 
 /** One Particle Preset: the shape, amount, motion and look of a burst (§9.3 table). */
@@ -80,6 +82,10 @@ export const PARTICLE_PRESETS: Readonly<Record<ParticlePresetName, ParticlePrese
       "sunflower",
     ], "toon"),
     dustMotes: preset("star", [1, 1], [0.04, 0.07], [0.05, 0.15], "up", 4.0, 0, 0.5, [
+      "cream",
+    ], "emissive"),
+    // M21 §6.3 (TUNED): motes drifting in light shafts, spawned by `backend/shafts/shaft_motes.ts`.
+    shaftMotes: preset("star", [1, 1], [0.025, 0.045], [0.02, 0.06], "up", 5.0, 0, 0.6, [
       "cream",
     ], "emissive"),
   });

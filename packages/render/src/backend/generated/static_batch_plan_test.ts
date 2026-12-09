@@ -72,3 +72,21 @@ Deno.test("static batches: changes every Frame never starve a Chunk past the max
   assert(time - 16 >= 500 && time - 16 < 520, `due at ${time - 16} ms`);
   assertEquals([...plan.chunksOf(A)], ["0,0"]);
 });
+
+Deno.test("static batches: settled generation makes every dirty Chunk due without the debounce", () => {
+  const plan = new StaticBatchPlan<string>();
+  plan.setOwnerItems(A, [item("a", 10, 10)], 0);
+  plan.setOwnerItems(B, [item("b", 70, 10)], 5);
+  assertEquals(plan.takeDue(10), [], "jobs still in flight: the debounce holds");
+  assertEquals([...plan.takeDue(10, true)].sort(), ["0,0", "1,0"], "settled: due at once");
+  assertEquals(plan.takeDue(10, true), [], "clean Chunks are not due again");
+  assertEquals(plan.dirty, false);
+});
+
+Deno.test("static batches: a Chunk's items come in owner order, whatever order they arrived in", () => {
+  const plan = new StaticBatchPlan<string>();
+  plan.setOwnerItems(B, [item("b", 10, 10)], 0);
+  plan.setOwnerItems(A, [item("a1", 12, 10), item("a2", 14, 10)], 0);
+  // The same merge job on every load, so its result is found in the Generation Cache.
+  assertEquals(plan.itemsOf("0,0").map((entry) => entry.mesh), ["a1", "a2", "b"]);
+});

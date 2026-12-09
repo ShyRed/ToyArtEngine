@@ -84,7 +84,7 @@ public static class ProtocolInfo
     public const int Version = 6;
 
     /// <summary>First 16 hex chars of SHA-256 over the canonical schema description (diagnostics only).</summary>
-    public const string SchemaHash = "22433f8c830e9351";
+    public const string SchemaHash = "a8e0bed3042ba1bd";
 
     /// <summary>The direction of message <paramref name="id"/>; throws for an unknown id.</summary>
     public static ProtocolDirection DirectionOf(int id) => id switch
@@ -3161,9 +3161,9 @@ public static class ProtocolValidation
             return "piece" + ": " + "required";
         }
         
-        if (value.Piece.Length > 16)
+        if (value.Piece.Length > 24)
         {
-            return "piece" + ": " + "string of " + value.Piece.Length + " characters exceeds 16";
+            return "piece" + ": " + "string of " + value.Piece.Length + " characters exceeds 24";
         }
         
         if (value.Rotation < 0 || value.Rotation > 3)

@@ -13,8 +13,11 @@ import { resolveRecipe } from "@toyart/procgen/generators";
 import type { EditorSession } from "../session/editor_session.ts";
 import type { KitPlane } from "./kit_cells.ts";
 
-/** Paint adds cells, erase removes them (Alt while painting erases too). */
-export type KitBrushMode = "paint" | "erase";
+/**
+ * Paint adds cells, erase removes them (Alt while painting erases too); `grass` paints the density
+ * of a Grass Field instead (M21 §12.4, `grass_brush/`).
+ */
+export type KitBrushMode = "paint" | "erase" | "grass";
 
 /** The brush settings and feedback of one session. */
 export interface KitBrushState {

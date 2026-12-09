@@ -3,11 +3,13 @@
  * editor's "Save as Style Preset" as the `data` Asset `data.style-<name>`:
  *
  * ```json
- * { "type": "stylePreset", "formatVersion": 2, "id": "data.style-dusk", "preset": { ... } }
+ * { "type": "stylePreset", "formatVersion": 3, "id": "data.style-dusk", "preset": { ... } }
  * ```
  *
  * Format 2 (M14 §13) holds a Style Preset of `version` 2; documents of format 1 migrate on load
- * (`style_preset_migrations.ts`: the new Audio Feel fields get the Diorama values).
+ * (`style_preset_migrations.ts`: the new Audio Feel fields get the Diorama values). Format 3
+ * (M21 §4.3) holds a Style Preset of `version` 3; format 2 documents migrate on load (one empty
+ * Lighting Mood, the new looks switched off).
  *
  * At Game start and on document change the engine registers every loaded `data.style-*`
  * document's preset under its `preset.id`, so Levels can name it.
@@ -35,7 +37,7 @@ export const STYLE_PRESET_DOCUMENT_PREFIX = "data.style-";
 export interface StylePresetDocument {
   readonly $schema?: string;
   readonly type: "stylePreset";
-  readonly formatVersion: 2;
+  readonly formatVersion: 3;
   /** `data.style-<name>`. */
   readonly id: string;
   /** The complete preset; registered under `preset.id`. */
@@ -48,7 +50,7 @@ export interface StylePresetDocument {
  */
 export interface StylePresetDocumentFormat {
   readonly type: "stylePreset";
-  readonly formatVersion: 2;
+  readonly formatVersion: 3;
   readonly doc: string;
   readonly assetType: "data";
   readonly fileSuffix: string;
@@ -62,10 +64,10 @@ export interface StylePresetDocumentFormat {
   ): void;
 }
 
-/** The `stylePreset` format (v2; see the module doc). */
+/** The `stylePreset` format (v3; see the module doc). */
 export const stylePresetDocumentFormat: StylePresetDocumentFormat = {
   type: "stylePreset",
-  formatVersion: 2,
+  formatVersion: 3,
   doc:
     "A Style Preset saved from the editor (data.style-<name>), registered under its preset.id at Game start.",
   assetType: "data",

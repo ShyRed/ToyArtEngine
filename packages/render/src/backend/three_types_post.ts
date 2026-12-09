@@ -118,7 +118,61 @@ export interface PostAddons {
     options?: { readonly resolutionScale?: number },
   ): BlurNode;
   fxaa(input: PostNode): PostNode;
+  /** Since M21 (§7): `smaa()` of `SMAANode.js` (three render targets, disposed with the graph). */
+  smaa(input: PostNode): SmaaNode;
+  /**
+   * Since M21 (§8.1): the cascaded shadow node class (`CSMShadowNode.js`). Optional: test doubles
+   * and stand-ins without it keep one fitted shadow map.
+   */
+  readonly csm?: CsmShadowNodeConstructor;
 }
+
+/** `SMAANode` (addon): an effect node with its own render targets. */
+export interface SmaaNode extends PostNode {
+  dispose(): void;
+}
+
+/** The `CSMShadowNode` constructor data the cascades use (three 0.187). */
+export interface CsmShadowNodeData {
+  readonly cascades: number;
+  readonly maxFar: number;
+  readonly mode: "practical" | "uniform" | "logarithmic" | "custom";
+  readonly lightMargin: number;
+  readonly customSplitsCallback?: (
+    cascades: number,
+    near: number,
+    far: number,
+    breaks: number[],
+  ) => void;
+}
+
+/** `CSMShadowNode` (addon, three 0.187): the members `backend/shadows/cascades.ts` uses. */
+export interface CsmShadowNode {
+  fade: boolean;
+  /** Null until the node's first build. */
+  readonly camera: unknown;
+  /** The cascades' placeholder lights, created at the node's first build. */
+  readonly lights: readonly {
+    readonly shadow: {
+      bias: number;
+      normalBias: number;
+      intensity: number;
+      radius: number;
+      filterNode?: unknown;
+      readonly mapSize: { readonly width: number };
+      readonly camera: { readonly left: number; readonly right: number; far: number };
+    };
+  }[];
+  /** Recomputes the cascade splits and bounds (after a camera projection change). */
+  updateFrustums(): void;
+  dispose(): void;
+}
+
+/** `new CSMShadowNode(light, data)`. */
+export type CsmShadowNodeConstructor = new (
+  light: unknown,
+  data: CsmShadowNodeData,
+) => CsmShadowNode;
 
 /** The TSL functions and nodes the post, sky and fog graphs use (`three/webgpu`'s `TSL`). */
 export interface PostTsl {

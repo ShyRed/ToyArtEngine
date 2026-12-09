@@ -16,6 +16,7 @@ import {
   openAudioPage,
 } from "./audio_page.ts";
 import {
+  type AudioStallWindow,
   type BeatTiming,
   type ChangeRecord,
   newChanges,
@@ -47,6 +48,19 @@ export const MUSIC_BOX_VIEWPORT = { width: 320, height: 180 } as const;
 /** Opens the music box page (`?level=musicBox`) with the audio probe. */
 export function openMusicBox(browser: Browser): Promise<AudioPage> {
   return openAudioPage(browser, MUSIC_BOX_QUERY, MUSIC_BOX_VIEWPORT);
+}
+
+/**
+ * Waits for `__toyart.generation.whenIdle()`: the Level's generated content is applied and every
+ * Texture Bake is resident (M21 §11.2). Bakes the Generation Cache missed render after the first
+ * playable Frame, and on SwiftShader each one holds the main thread for a long Frame; the timed
+ * steps start after them.
+ */
+export async function waitForGenerationIdle(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    (globalThis as unknown as { __toyart: { generation: { whenIdle(): Promise<void> } } })
+      .__toyart.generation.whenIdle()
+  );
 }
 
 /** `__toyart.audio.music.state()`. */
@@ -165,11 +179,19 @@ export interface ScriptRun {
   readonly stepBars: readonly number[];
   /** Changes recorded after the first step, through two bars after the last one. */
   readonly changes: readonly ChangeRecord[];
+  /**
+   * Audio time (s) at which each bar from the first step's through two after the last step's
+   * starts, by bar: the boundaries the engine decides layer changes on.
+   */
+  readonly barStartS: Readonly<Record<number, number>>;
+  /** The stretches in which the page ran no task while the script ran, on the audio clock. */
+  readonly audioStalls: readonly AudioStallWindow[];
 }
 
 /**
  * Sets each intensity of `steps` in the middle of consecutive bars of `score`, then waits two more
- * bars so every change has been scheduled, and returns the bars and the new changes.
+ * bars so every change has been scheduled, and returns the bars, the new changes, the bars' audio
+ * times and the stalls a watch recorded meanwhile (see {@link startStallWatch}).
  */
 export async function runIntensityScript(
   page: Page,
@@ -178,13 +200,99 @@ export async function runIntensityScript(
 ): Promise<ScriptRun> {
   const before = await musicChanges(page);
   const stepBars: number[] = [];
+  await startStallWatch(page);
   let bar = -1;
-  for (const value of steps) {
-    bar = await waitForMidBar(page, score, bar + 1, { intensity: value });
-    stepBars.push(bar);
+  try {
+    for (const value of steps) {
+      bar = await waitForMidBar(page, score, bar + 1, { intensity: value });
+      stepBars.push(bar);
+    }
+    await waitForMidBar(page, score, bar + 2);
+  } catch (error) {
+    await stopStallWatch(page).catch(() => {});
+    throw error;
   }
-  await waitForMidBar(page, score, bar + 2);
-  return { stepBars, changes: newChanges(before, await musicChanges(page)) };
+  const stalls = await stopStallWatch(page);
+  const barStartS = await page.evaluate(([first, last]) => {
+    const game = (globalThis as unknown as { game: MusicClockGlobals }).game;
+    const clock = game.audio.music.clock;
+    const times: Record<number, number> = {};
+    for (let b = first; b <= last; b++) times[b] = clock.timeOfBeat(b * clock.beatsPerBar);
+    return times;
+  }, [stepBars[0], bar + 2] as const);
+  return {
+    stepBars,
+    changes: newChanges(before, await musicChanges(page)),
+    barStartS,
+    audioStalls: stalls.map((stall) => [stall.startAudioS, stall.endAudioS] as const),
+  };
+}
+
+/** The part of the sandbox's `globalThis.game` the music helpers read. */
+interface MusicClockGlobals {
+  readonly audio: {
+    readonly runtime: { readonly context: { readonly currentTime: number } } | null;
+    readonly music: {
+      readonly clock: { readonly beatsPerBar: number; timeOfBeat(beat: number): number };
+    };
+  };
+}
+
+/**
+ * A stall window with both clocks: `performance.now()` (ms) and the audio context's `currentTime`
+ * (s, NaN before the audio runtime exists) at the two heartbeat ticks around it.
+ */
+export interface ClockedStall {
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly startAudioS: number;
+  readonly endAudioS: number;
+}
+
+/** The stall watch's page-side state. */
+interface StallWatch {
+  readonly stalls: [number, number, number, number][];
+  readonly stop: () => void;
+}
+
+/**
+ * Starts a stall watch in the page (one at a time): a 1 ms `setInterval` heartbeat (4 ms after the
+ * browser's clamp, a few microseconds of work per tick) that records every interval longer than
+ * {@link STALL_GAP_MS} as a {@link ClockedStall}: a time in which the page ran no task, so no beat
+ * timer and no music scheduler pass could run either.
+ */
+export async function startStallWatch(page: Page): Promise<void> {
+  await page.evaluate((gapMs) => {
+    const game = (globalThis as unknown as { game?: MusicClockGlobals }).game;
+    const audioNow = () => game?.audio.runtime?.context.currentTime ?? Number.NaN;
+    const stalls: [number, number, number, number][] = [];
+    let last = performance.now();
+    let lastAudio = audioNow();
+    const heartbeat = setInterval(() => {
+      const now = performance.now();
+      const audio = audioNow();
+      if (now - last > gapMs) stalls.push([last, now, lastAudio, audio]);
+      last = now;
+      lastAudio = audio;
+    }, 1);
+    const watch: StallWatch = { stalls, stop: () => clearInterval(heartbeat) };
+    Object.assign(globalThis, { __musicStallWatch: watch });
+  }, STALL_GAP_MS);
+}
+
+/** Stops the stall watch {@link startStallWatch} started and returns what it recorded. */
+export async function stopStallWatch(page: Page): Promise<ClockedStall[]> {
+  const stalls = await page.evaluate(() => {
+    const watch = (globalThis as unknown as { __musicStallWatch: StallWatch }).__musicStallWatch;
+    watch.stop();
+    return watch.stalls;
+  });
+  return stalls.map(([startMs, endMs, startAudioS, endAudioS]) => ({
+    startMs,
+    endMs,
+    startAudioS,
+    endAudioS,
+  }));
 }
 
 /** What {@link logBeats} returns. */
@@ -194,38 +302,16 @@ export interface BeatLog {
   readonly stalls: StallWindow[];
 }
 
-/** The stall watch's page-side state while {@link logBeats} runs. */
-interface StallWatch {
-  readonly stalls: [number, number][];
-  readonly stop: () => void;
-}
-
-/**
- * Starts the beat log and a stall watch, waits `ms`, and returns both. The stall watch is a 1 ms
- * `setInterval` heartbeat (4 ms after the browser's clamp, a few microseconds of work per tick)
- * that records every interval longer than {@link STALL_GAP_MS} as a {@link StallWindow}: a time
- * in which the page ran no task, so no beat timer could fire either.
- */
+/** Starts the beat log and a stall watch ({@link startStallWatch}), waits `ms`, returns both. */
 export async function logBeats(page: Page, ms: number): Promise<BeatLog> {
-  await page.evaluate((gapMs) => {
-    const stalls: [number, number][] = [];
-    let last = performance.now();
-    const heartbeat = setInterval(() => {
-      const now = performance.now();
-      if (now - last > gapMs) stalls.push([last, now]);
-      last = now;
-    }, 1);
-    const watch: StallWatch = { stalls, stop: () => clearInterval(heartbeat) };
-    Object.assign(globalThis, { __beatStallWatch: watch });
-    (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.startBeatLog();
-  }, STALL_GAP_MS);
+  await startStallWatch(page);
+  await page.evaluate(() =>
+    (globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.startBeatLog()
+  );
   await page.waitForTimeout(ms);
-  return await page.evaluate(() => {
-    const beats = [
-      ...(globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.stopBeatLog(),
-    ];
-    const watch = (globalThis as unknown as { __beatStallWatch: StallWatch }).__beatStallWatch;
-    watch.stop();
-    return { beats, stalls: watch.stalls };
-  });
+  const beats = await page.evaluate(() => [
+    ...(globalThis as unknown as AudioPageGlobals).__toyart!.audio.music.stopBeatLog(),
+  ]);
+  const stalls = await stopStallWatch(page);
+  return { beats, stalls: stalls.map((stall) => [stall.startMs, stall.endMs] as const) };
 }

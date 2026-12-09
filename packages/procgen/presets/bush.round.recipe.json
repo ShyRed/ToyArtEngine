@@ -4,7 +4,7 @@
   "doc": "A round felt bush of a few lobes, 0.6–1.1 m.",
   "extends": null,
   "generator": "plant",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "bush.round",
   "params": {
     "accentSlot": "mint",

@@ -112,6 +112,18 @@ Deno.test({
       const style = await page.evaluate(() => window.__toyart!.style());
       assertEquals(style.base.blend, { storybook: 1 });
 
+      // M21 §9.1: the loading screen stays up through Shelf 1's warm-up and blocks the Player's
+      // input (the "blocked" context), so an Escape pressed before the Level is playable is not a
+      // pause. The route's Ticks run while it warms up; wait for its load report and the screen.
+      await page.waitForFunction(
+        () =>
+          // deno-lint-ignore no-window
+          window.__toyart!.generation.loadReport()?.level === "shelfOne" &&
+          document.querySelector("[data-toy-loading]") === null,
+        undefined,
+        { timeout: READY_TIMEOUT_MS },
+      );
+
       // Escape opens the pause menu (Frames keep running while the route is paused); axe finds no
       // violation in it and decides every contrast check (exit criterion 7).
       await page.keyboard.press("Escape");

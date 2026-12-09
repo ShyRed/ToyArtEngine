@@ -1,6 +1,7 @@
 /**
- * Generator `building@1` (PROC-07; M11 contract §10.2, §10.3): a building from grammar rules and
- * the Kit Pieces of a Kit Set. House types differ only in params and rules.
+ * Generator `building@2` (PROC-07; M11 contract §10.2, §10.3; version 2 adds Mesh Detail, M21 §10):
+ * a building from grammar rules and the Kit Pieces of a Kit Set. House types differ only in params
+ * and rules.
  *
  * @module
  */
@@ -9,7 +10,7 @@ import { createData, field } from "@toyart/core";
 import { defineGenerator } from "../generator.ts";
 import { KIT_PIECE_PARAMS, type KitPieceParams } from "../kit/kit_piece_params.ts";
 import type { GeneratedMesh, MeshSocket } from "../mesh/mesh_data.ts";
-import { generatedMesh } from "../mesh/mesh_ops.ts";
+import { finishMesh } from "../mesh/finish_mesh.ts";
 import { SHIPPED_RECIPES } from "../recipes/shipped_presets.ts";
 import { BuildingContext, type BuildingParams } from "./building_context.ts";
 import { placeFences, placeFilling, placeFloor, placeWalls } from "./building_pieces.ts";
@@ -17,7 +18,7 @@ import { placeChimney, placeRoof, type RoofInfo } from "./building_roofs.ts";
 import { evaluateGrammar, type GrammarAttachment } from "./evaluate_grammar.ts";
 import { COTTAGE_RULES, type GrammarRule, grammarRulesField } from "./grammar_rules.ts";
 
-/** What building@1 reads as input: the resolved Recipes of its `recipeParams` (the Kit Set). */
+/** What building@2 reads as input: the resolved Recipes of its `recipeParams` (the Kit Set). */
 export interface BuildingInput {
   readonly recipes?: Readonly<
     Record<string, { readonly params: Readonly<Record<string, unknown>> }>
@@ -25,7 +26,7 @@ export interface BuildingInput {
 }
 
 /**
- * `building@1`: evaluates `rules` (§10.1) on a `width` × `depth` lot and merges every attached
+ * `building@2`: evaluates `rules` (§10.1) on a `width` × `depth` lot and merges every attached
  * Kit Piece with groupByFamily (one part per family, at most 4). Returns a `door` socket at the
  * front door when the rules placed one.
  *
@@ -41,7 +42,7 @@ export interface BuildingInput {
  */
 export const building = defineGenerator({
   name: "building",
-  version: 1,
+  version: 2,
   doc: "A building from grammar rules (extrude, split, repeat, attach) and a Kit Set's pieces.",
   output: "mesh",
   recipeParams: ["kit"],
@@ -84,7 +85,7 @@ export const building = defineGenerator({
       },
     });
     const sockets = placeAttachments(ctx, attachments);
-    return generatedMesh(ctx.parts, sockets);
+    return finishMesh(ctx.parts, sockets, { seed });
   },
 });
 

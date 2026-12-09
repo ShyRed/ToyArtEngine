@@ -8,7 +8,7 @@ import type { LogLevel, Perspective, Plugin, Seed, SystemErrorPolicy } from "@to
 import type { GamepadLike, InputOptions } from "@toyart/input";
 import type { PhysicsOptions } from "@toyart/physics";
 import type { Generator } from "@toyart/procgen";
-import type { RendererPreference } from "@toyart/render";
+import type { QualityLevel, RendererPreference } from "@toyart/render";
 import type { StyleOverride, StylePalette, StylePreset, StyleSpec } from "@toyart/style";
 import type { AssetOptions } from "@toyart/assets";
 import type { AudioOptions } from "@toyart/audio";
@@ -151,8 +151,11 @@ export interface BrowserGameOptions extends GameOptionsBase {
   readonly container: HTMLElement | string;
   /** Default "auto". `?renderer=` overrides. */
   readonly renderer?: RendererPreference;
-  /** M01; "auto" = coarse pointer -> low, else high, then the step-down monitor. */
-  readonly quality?: "auto" | "low" | "medium" | "high";
+  /**
+   * M01; "auto" = the start pick from the Capability Report, then Adaptive Quality. Since M21
+   * `"ultra"` is accepted too (never picked by "auto").
+   */
+  readonly quality?: "auto" | QualityLevel;
   /**
    * Debug overlay (F3) and debug drawing. Default: dev builds (Vite import.meta.env.DEV).
    * `?debug=1|0` overrides only in dev builds or builds with VITE_TOYART_AUTOMATION=true (§8.5).

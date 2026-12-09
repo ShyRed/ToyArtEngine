@@ -160,3 +160,27 @@ Deno.test("emissive pulse: each material reads its family's integrated phase eve
   assertEquals(felt.handle.uniforms.emissivePulsePhase.value, 0.25);
   assertEquals(clay.handle.uniforms.emissivePulsePhase.value, 0.75);
 });
+
+Deno.test("M21 §11.2: warm-up draws share the generated material but bind no Texture Bake", () => {
+  const { materials } = setup();
+  const calls: string[] = [];
+  materials.setBakeHooks({
+    attach: () => {},
+    used: (entry, used) => calls.push(`${entry.kind}:${used}`),
+    detach: () => {},
+  });
+  const generated = materials.generatedMaterials();
+  const warmUp = generated.acquire("clay", false, null, "warmUp");
+  assertEquals(calls, [], "a warm-up draw alone binds no bake");
+  const drawn = generated.acquire("clay", false);
+  assertStrictEquals(drawn, warmUp, "one material, so the warm-up compiles the drawn pipeline");
+  assertEquals(calls, ["generated:true"], "content that draws binds the bake");
+  generated.release(warmUp, "warmUp");
+  assertEquals(calls, ["generated:true"], "the warm-up ending keeps the drawn content's bake");
+  generated.release(drawn);
+  assertEquals(calls, ["generated:true", "generated:false"]);
+  // Released warm-up references never unbind the bake of drawing content.
+  const again = generated.acquire("clay", false);
+  generated.release(again, "warmUp");
+  assertEquals(materials.entryOf(again)!.references, 1, "a warm-up release without one is ignored");
+});

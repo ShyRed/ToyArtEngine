@@ -99,6 +99,8 @@ export type { LevelScript, LevelScripts } from "./src/level/level_scripts.ts";
 export { findSpawnPoint, placeAtSpawnPoint } from "./src/level/spawn_points.ts";
 export type { LevelSaveOptions } from "./src/level/save_level.ts";
 export { levelDocumentFromWorld } from "./src/level/save_level.ts";
+export type { ImplicitComponentFilter } from "./src/level/implicit_components.ts";
+export { registerImplicitComponent } from "./src/level/implicit_components.ts";
 export type { LevelDiff } from "./src/level/hot_apply.ts";
 export { applyLevelDiff, diffResolvedLevels } from "./src/level/hot_apply.ts";
 export type { ResolvedLevel, ResolvedLevelEntry } from "./src/seams.ts";

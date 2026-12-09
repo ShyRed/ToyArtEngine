@@ -25,6 +25,11 @@
 import { getLogger } from "@toyart/core";
 import { renderErrors } from "../render_errors.ts";
 import type { RenderCountersApi } from "./seams.ts";
+import {
+  livePipelineCount,
+  type PipelineCacheOwner,
+  PipelinesSinceWarmUp,
+} from "./quality/pipeline_count.ts";
 
 /** The three.js `RenderObject` members the guard reads. */
 export interface GuardedRenderObject {
@@ -72,6 +77,7 @@ export class RenderCounters implements RenderCountersApi {
   readonly #acquired = new WeakSet<object>();
   readonly #warned = new Set<string>();
   readonly #restore: (() => void)[] = [];
+  readonly #sinceWarmUp = new PipelinesSinceWarmUp();
   #exemptions = 0;
   /** The fresh render object whose getForRender call is running, and its earlier acquisitions. */
   #pending: object | null = null;
@@ -89,14 +95,33 @@ export class RenderCounters implements RenderCountersApi {
       renderer.debug.onNodeBuilderCreated = previousHook;
     });
     this.#wrap(renderer.backend, "createProgram", () => this.programsCreated++);
-    this.#wrap(renderer.backend, "createRenderPipeline", () => this.pipelinesCreated++);
-    this.#wrap(renderer.backend, "createComputePipeline", () => this.pipelinesCreated++);
+    const created = () => {
+      this.pipelinesCreated++;
+      this.#sinceWarmUp.created(this.#exemptions > 0);
+    };
+    this.#wrap(renderer.backend, "createRenderPipeline", created);
+    this.#wrap(renderer.backend, "createComputePipeline", created);
     this.#wrapGetForRender(renderer._nodes);
   }
 
   /** Live GPU shader stages (net; hides churn, so tests check the cumulative counters too). */
   get programs(): number {
     return this.#renderer.info.memory.programs;
+  }
+
+  /** Since M21 (§9.2): render pipelines (WebGPU) or programs (WebGL2) alive now. */
+  get pipelines(): number {
+    return livePipelineCount(this.#renderer as PipelineCacheOwner);
+  }
+
+  /** Since M21 (§9.2): pipelines created outside the exemption windows since the last warm-up. */
+  get pipelinesSinceWarmUp(): number {
+    return this.#sinceWarmUp.count;
+  }
+
+  /** Since M21 (§9.2): a warm-up (Level or Quality switch) finished. */
+  markWarmedUp(): void {
+    this.#sinceWarmUp.markWarmedUp();
   }
 
   /** True inside an exemption window. */

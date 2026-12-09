@@ -268,7 +268,7 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
     this.#player.setCapacity(
       level === "low" ? Math.min(this.#maxVoices, MAX_VOICES_LOW) : this.#maxVoices,
     );
-    this.#player.setPanningModel(level === "high" ? "HRTF" : "equalpower");
+    this.#player.setPanningModel(level === "high" || level === "ultra" ? "HRTF" : "equalpower");
     this.music.setNoteSlots(level === "low" ? MUSIC_NOTE_SLOTS_LOW : MUSIC_NOTE_SLOTS);
   }
 

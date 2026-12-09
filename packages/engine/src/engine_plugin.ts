@@ -26,6 +26,14 @@ import { cameraControlSystem } from "./glue/camera_control_system.ts";
 import { type CameraPhysicsSeam, createCameraPhysicsSeam } from "./glue/camera_physics_seam.ts";
 import { CameraZone, createCameraZonesSystem } from "./glue/camera_zones.ts";
 import { AssistTarget } from "./touch/assist_target_component.ts";
+import { ToyFigure } from "./figures/toy_figure_component.ts";
+import { ToyFigureModelsResource } from "./figures/toy_figure_models.ts";
+import {
+  installToyFigureHooks,
+  reserveToyFigureAnimation,
+  toyFigureMotionSystem,
+  toyFiguresSystem,
+} from "./figures/toy_figure_system.ts";
 import { TouchTapped } from "./touch/touch_tapped_event.ts";
 import { targetAssistAimSystem, targetAssistFaceSystem } from "./touch/target_assist_systems.ts";
 import { PageVisibilityChanged } from "./platform/page_visibility_event.ts";
@@ -50,6 +58,7 @@ import { engineCatalogFormat } from "./catalog/engine_catalog_format.ts";
 import { tableFormat } from "./net/table_format.ts";
 import { createLevelPortalsSystem } from "./glue/level_portals.ts";
 import { installAnimatorLint } from "./glue/animator_lint.ts";
+import { installDefaultGrassBenders } from "./grass/default_grass_benders.ts";
 import { installLevelWiring } from "./level_wiring.ts";
 import { createLevelPrewarm, type LevelPrewarm } from "./level_prewarm.ts";
 import { PlayerInput } from "./player_input.ts";
@@ -201,10 +210,17 @@ export function createEnginePlugin(
     name: "engine",
     doc: ENGINE_PLUGIN_DOC,
     // M18 §6, §12.6: the Assist Target Component, touch taps and page visibility.
-    components: [PlayerInput, CameraZone, StreamedChunk, AssistTarget],
+    components: [PlayerInput, CameraZone, StreamedChunk, AssistTarget, ToyFigure],
     events: [Recentered, TouchTapped, PageVisibilityChanged],
     // M16 §2.2: the internal gameLink Resource (createGame fills it with the Game handle).
-    resources: [SettingsResource, ConsoleCommandsResource, NetResource, GameLinkResource],
+    // M21 §15.2: the generated Toy Figures render draws.
+    resources: [
+      SettingsResource,
+      ConsoleCommandsResource,
+      NetResource,
+      GameLinkResource,
+      ToyFigureModelsResource,
+    ],
     systems: {
       cameraControl: cameraControlSystem,
       playerIntent: playerIntentSystem,
@@ -214,6 +230,9 @@ export function createEnginePlugin(
       levelPortals: createLevelPortalsSystem(wiring.levels),
       feelTriggers: feelTriggersSystem,
       levelFellOut: levelFellOutSystem,
+      // M21 §15.2, §15.3: Toy Figure generation and the graph params from characterState.
+      toyFigures: toyFiguresSystem,
+      toyFigureMotion: toyFigureMotionSystem,
       // M11 §12.4: runtime colliders of painted Kit Pieces.
       ...createGenerationSystems(),
       // M13 §6.2, §8: Recenters, Open World streaming and the stall hold.
@@ -243,6 +262,10 @@ export function createEnginePlugin(
       }
       wiring.cameraPhysics.bind(world);
       const removeLint = installAnimatorLint(world);
+      // M21 §12.1: Characters part the grass.
+      const removeGrassBenders = installDefaultGrassBenders(world);
+      reserveToyFigureAnimation(world);
+      const removeFigureHooks = installToyFigureHooks(world);
       const content = installLevelWiring(world);
       // M11 §12.2: Project Recipes follow manifest changes.
       const unwatchRecipes = installGenerationWiring(world);
@@ -256,6 +279,8 @@ export function createEnginePlugin(
         unwatchRecipes();
         wiring.cameraPhysics.unbind();
         removeLint();
+        removeGrassBenders();
+        removeFigureHooks();
         content.dispose();
       };
     },

@@ -1,8 +1,8 @@
 /**
  * Error catalog of the tooling range TAE97xx (M07 §8): prerequisites, Client Sync, the Game
  * build, `deno task dev --clients` (TAE9708, M09 §12) and the release and Docker tools
- * (TAE9711-TAE9716, M17 §16), and the performance budget, benchmark and soak tools (TAE9717-TAE9722,
- * M18 §18). The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707
+ * (TAE9711-TAE9716, M17 §16), the performance budget, benchmark and soak tools (TAE9717-TAE9722,
+ * M18 §18), and the visual manifest and Art Review sheet (TAE9723-TAE9724, M21 §19). The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707
  * themselves (with the same titles); the Deno tools raise the rest through the factories below.
  *
  * Shipped in the `ToyArtEngine.Client` package under `tools/` and copied into the template's
@@ -309,6 +309,28 @@ export const toolchainErrorTemplates = {
       "The budget file (type perfBudgets, formatVersion 1) holds the PERF limits and the accepted baselines every perf check reads (ADR 0117).",
     fix: () =>
       "Fix the listed fields by hand (limits only); bundles and benchmarks are written by perf:accept and bench:accept.",
+  }),
+  /** `tools/visual/visual_manifest.ts`: a version 1 visual manifest (M21 §17.2). */
+  visualManifestV1: entry<{ path: string }>({
+    code: "TAE9723",
+    title: "Visual manifest version 1",
+    level: "error",
+    what: (p) => `${p.path} is a version 1 visual manifest.`,
+    why: () =>
+      "Visual manifest version 2 adds the ultra Quality, frozen-time cases, per-case thresholds with a reason and waitFor; version 1 is no longer read.",
+    fix: () =>
+      'Migrate it to version 2: set "version": 2, add "ultra" to programBudget and give every thresholds override a thresholdReason.',
+  }),
+  /** `deno task art:sheet`: a capture failed (M21 §17.3). */
+  artSheetCaptureFailed: entry<{ subject: string; errors: readonly string[] }>({
+    code: "TAE9724",
+    title: "Art Review capture failed",
+    level: "error",
+    what: (p) => `art:sheet could not capture "${p.subject}":\n- ${p.errors.join("\n- ")}`,
+    why: () =>
+      "Every Art Review sheet cell must render without page errors; a failed subject would hide a broken look.",
+    fix: () =>
+      "Open the subject's page with the same URL, fix the errors it logs, and run art:sheet again.",
   }),
 };
 

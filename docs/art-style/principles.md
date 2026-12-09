@@ -172,16 +172,44 @@ the light is behind the scene. So `azimuthDeg` 35 / `elevationDeg` 50 lights the
 from the viewer's side, and shadows fall down-right and away from the viewer. Directions are camera-relative so the
 look survives camera yaw changes; a world-locked sun is an opt-in (`lighting.key.space = "world"`).
 
+### 4.1 Environment light, haze and shafts (M21)
+
+Light has depth: glossy and satin surfaces reflect a soft sky, distance fades into haze, and light
+you can see falls through openings. Nothing is lit by a flat ambient colour alone
+([look-targets.md](look-targets.md#what-makes-a-scene-read-as-finished)).
+
+| Element           | Technique                                                                                                     | Defaults (Diorama / Storybook default Mood)                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Environment light | Procedural cube map of the resolved sky, prefiltered on light changes; L2 spherical-harmonics probe per Frame | `lighting.environment` intensity 0.8 / 0.7, reflection 0.6 / 0.5    |
+| Diffuse           | Hemisphere light mixed toward the probe by `intensity` (0 = hemisphere only, the M03 look)                    | —                                                                   |
+| Reflection        | Each family's glossy term samples the map at its roughness, × `reflection` × `specularWeight`                 | `low`: one fixed roughness level of a 64 px map                     |
+| Haze in the sky   | `fog.skyAmount` mixes the fog colour into the sky toward the horizon                                          | 0.25 / 0                                                            |
+| Light shafts      | God rays (screen-space radial blur toward the sun) on `high`/`ultra`; additive Shaft Cards on `low`/`medium`  | `shafts` strength 0.3 / 0, colour `#FFF2D0`, decay 0.95, length 0.5 |
+| Motes             | Drifting specks inside shafts; still (not hidden) under reduced motion                                        | `shafts.motes` 0.2 / 0                                              |
+
+**Lighting Moods.** Key, back light, hemisphere, sky, fog and haze, shafts, grade and bloom come in
+named, static sets per Style Preset (Style Preset v3, `moods`), picked by a Level or a Style Zone
+and blended value by value like every other style section
+([ADR 0125](../adr/0125-lighting-moods-expand-before-blending.md)). A Mood changes the light, never
+the palette's object colours, materials, shapes or camera. Shipped Moods and their numbers:
+[diorama.md](diorama.md#lighting-moods-m21-sty-14) and
+[storybook.md](storybook.md#lighting-moods-m21-sty-14). There is no animated day cycle; a time of
+day is a Mood.
+
+### 4.2 Shadows
+
 Shadow settings:
 
-| Parameter             | Default                                                                      | Notes                                                      |
-| --------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Shadow type           | PCF (`PCFShadowMap`) with `light.shadow.radius` = penumbra radius below      | VSM allowed if it stays soft without light bleeding        |
-| Map size              | 2048 (high), 1024 (medium), 512 (low)                                        | Low may use blob shadows only                              |
-| Shadow camera extent  | fit to visible area + 4 m                                                    | Follows the camera, snapped to texel size to avoid shimmer |
-| `bias` / `normalBias` | −0.0005 / 0.02                                                               |                                                            |
-| Penumbra softness     | radius 3 texels (≈ 4–8 cm)                                                   | Shadows are soft but readable, never razor sharp           |
-| Contact (blob) shadow | dark-tinted disc under characters/props, opacity 0.35, radius 0.6× footprint | Always on, even when real shadows are off                  |
+| Parameter             | Default                                                                                                   | Notes                                                                        |
+| --------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Shadow type           | PCF (`PCFShadowMap`) with `light.shadow.radius` = penumbra radius below                                   | PCSS (contact-hardening) on `ultra`, light size 0.5 × the softness in texels |
+| Map size              | 2048 (high, ultra), 1024 (medium), none (low)                                                             | Low uses blob shadows only                                                   |
+| Cascades (M21)        | 2 for the follow, orbit and free rigs and every Open World camera on `medium`+, split λ 0.6 over 80 m     | Three-quarter and side-scroller rigs keep one fitted map                     |
+| Shadow camera extent  | fit to visible area + 4 m                                                                                 | Follows the camera, snapped to texel size to avoid shimmer                   |
+| `bias` / `normalBias` | −0.0002 / 0.6 texel world size (M21, `normalBias` first)                                                  | Tuned for bevelled geometry                                                  |
+| Penumbra softness     | radius 3 texels (≈ 4–8 cm)                                                                                | Shadows are soft but readable, never razor sharp                             |
+| Contact (blob) shadow | shaped blob (disc, capsule or oval by footprint) tinted `shadowTint`, opacity 0.35, radius 0.6× footprint | Always on, even when real shadows are off; squashes with the body            |
+| Contact AO (M21)      | soft dark patch at the base of static props, radius 1.2 × footprint                                       | All Qualities; screen-space contact shadows on `ultra` only                  |
 
 ## 5. Material families
 
@@ -224,7 +252,8 @@ Do not use `MeshToonNodeMaterial` (its gradient-map ramp cannot crossfade or car
 
 \* Toon bands apply only when `toonMix` > 0 (Storybook uses 1); M03 draws 3 bands for every family (a per-family
 band count is deferred). "+ spec" adds a toon specular blob (threshold 0.92, softness 0.03); in data it is the
-family's `specularWeight` (1 for the "+ spec" families and `vinyl`, 0 otherwise). Each family's micro detail is one
+family's `specularWeight` (1 for the "+ spec" families, 0.3 for `vinyl` since M21 so that environment reflections
+keep the hero readable, 0 otherwise). Each family's micro detail is one
 fixed Detail Recipe; the Style Preset tunes only its scale and strength. `gelWater` transmission and `glassMarble`
 refraction are not drawn in M03 (water arrives in M13). The exact numbers per preset live in
 `packages/style/presets/*.style.json`.
@@ -267,14 +296,22 @@ but **secondary** renderable for props, far background layers (Storybook L4–L5
 
 Hand-painted look = every large surface has a gentle vertical gradient and soft occlusion.
 
-| Effect                   | Rule                                                                                           | Default                 |
-| ------------------------ | ---------------------------------------------------------------------------------------------- | ----------------------- |
-| Vertical gradient        | Multiply albedo along object-local height (bounding box): top lighter, bottom darker (OKLab L) | top +0.06, bottom −0.10 |
-| Gradient hue shift       | Bottom shifts toward shadow tint hue                                                           | 8° toward 270°          |
-| Ground-contact darkening | Extra darkening within 0.15 m of the ground plane                                              | −0.08 L                 |
-| Vertex-color AO          | Procedural meshes bake cavity AO into vertex colors                                            | strength 0.5            |
-| Screen-space AO          | GTAO tinted with `aoTint` (see [§8](#8-post-processing))                                       | radius 0.6 m            |
-| Painted edge highlight   | Convex edges (curvature) slightly lighter, like dry-brushed paint                              | +0.04 L                 |
+| Effect                   | Rule                                                                                                                                  | Default                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Vertical gradient        | Multiply albedo along object-local height (bounding box): top lighter, bottom darker (OKLab L)                                        | top +0.06, bottom −0.10           |
+| Gradient hue shift       | Bottom shifts toward shadow tint hue                                                                                                  | 8° toward 270°                    |
+| Ground-contact darkening | Extra darkening within 0.15 m of the ground plane                                                                                     | −0.08 L                           |
+| Mesh Detail AO (M21)     | Generated meshes carry hemisphere AO per vertex (voxel ray march, all parts at once); cavities darken × `shadows.aoStrength`, floored | replaces the M11 vertex AO        |
+| Screen-space AO          | GTAO tinted with `aoTint` (see [§8](#8-post-processing))                                                                              | radius 0.6 m                      |
+| Painted edge highlight   | Convex edges (Mesh Detail curvature) slightly lighter, like dry-brushed paint                                                         | +0.04 L (`shading.edgeHighlight`) |
+| Edge wear (M21)          | Convex edges × seeded noise get a lighter, less glossy band per family                                                                | `materials[family].wear` 0–0.5    |
+
+Detail comes at two scales on every large surface. The **pattern scale** is a tileable Texture
+Bake per Material Family (stitching, grain, ripples, layer lines, glaze, painted strokes, speckle,
+lumps; `materials[family].bake`), baked on the GPU at load and sampled triplanar in metres. The
+**micro scale** is the family's Detail Recipe (§5.1). Both stay subtle: the squint test at play
+distance sees only the gradient and the shading. Recipes and numbers:
+[procedural-art.md](../procedural-art.md#texture-bakes).
 
 ## 7. Outlines and rim
 
@@ -300,17 +337,19 @@ with MRT outputs color, depth, normal, emissive and the shadow floor, followed b
 matters. Effects a Quality Preset drops are absent from its graph; effects a Style Preset turns off stay in the graph
 at weight 0, so a style blend never rebuilds it ([ADR 0035](../adr/0035-quality-presets-are-the-only-rebuild-trigger.md)).
 
-| # | Effect            | Purpose                                | Default parameters                                                                                              | Notes                                                                                                                                                |
-| - | ----------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0 | Anti-aliasing     | Clean edges                            | MSAA 4× on the scene pass when supported                                                                        | Rounded silhouettes depend on good AA                                                                                                                |
-| 1 | Ambient occlusion | Soft contact darkening                 | GTAO, radius 0.6 m, intensity 0.6, tinted `aoTint`, half resolution                                             | Off on low quality (vertex AO + blob shadows remain)                                                                                                 |
-| 2 | Depth of field    | Miniature feel                         | Preset-specific: Diorama `tiltShift`, Storybook `stage` (blurred foreground + background, sharp gameplay plane) | Before bloom so blurred highlights do not double-bloom                                                                                               |
-| 3 | Bloom             | Glow on sparkles, highlights, emissive | threshold 0.9 (linear), strength 0.2, radius 0.5                                                                | Reads the emissive channel only (emissive surfaces, glints, emissive particles)                                                                      |
-| 4 | Tone mapping      | HDR → display                          | `NeutralToneMapping`, exposure 1.0                                                                              |                                                                                                                                                      |
-| 5 | FXAA              | Fallback AA                            | Only when MSAA is unavailable or on low quality                                                                 | Runs on the tone-mapped, sRGB-encoded image, before grading                                                                                          |
-| 6 | Color grade       | Unify palette                          | saturation 1.05, contrast 1.02, lift `#F4EEFF` at 3 % (shadows never black), gain warm `#FFF6E8` at 4 %         | Temperature, lift and gain in linear; saturation and contrast in OKLab; then an L floor of 0.22 after grain. 32³ LUT per preset/biome deferred (M13) |
-| 7 | Vignette          | Focus + "looking into a box"           | intensity 0.2, smoothness 0.5, color = ink (not black)                                                          | Preset-specific                                                                                                                                      |
-| 8 | Film grain        | Tactile softness                       | amount 0.02 (0–0.04), luminance-only, updated at 24 fps                                                         | Off in Storybook                                                                                                                                     |
+| #  | Effect                | Purpose                                | Default parameters                                                                                              | Notes                                                                                                                                                                   |
+| -- | --------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0  | Anti-aliasing         | Clean edges                            | MSAA 4× on the scene pass when supported                                                                        | Rounded silhouettes depend on good AA                                                                                                                                   |
+| 1  | Ambient occlusion     | Soft contact darkening                 | GTAO, radius 0.6 m, intensity 0.6, tinted `aoTint`, half resolution (full on `ultra`)                           | Off on low quality (Mesh Detail AO + blob shadows remain)                                                                                                               |
+| 1b | Contact shadows (M21) | Thin contacts the shadow map misses    | 16-step depth ray march toward the key light over 0.4 m, floored like every shadow                              | `ultra` only                                                                                                                                                            |
+| 2b | God rays (M21)        | Light you can see                      | Sky/sun mask radially blurred toward the sun in 32 samples, × `shafts.strength`, tinted `shafts.color`          | `high` (half resolution) and `ultra` (full); after the edge ink, before depth of field. `low`/`medium` draw Shaft Cards instead                                         |
+| 2  | Depth of field        | Miniature feel                         | Preset-specific: Diorama `tiltShift`, Storybook `stage` (blurred foreground + background, sharp gameplay plane) | Before bloom so blurred highlights do not double-bloom                                                                                                                  |
+| 3  | Bloom                 | Glow on sparkles, highlights, emissive | threshold 0.9 (linear), strength 0.2, radius 0.5                                                                | Reads the emissive channel only (emissive surfaces, glints, emissive particles)                                                                                         |
+| 4  | Tone mapping          | HDR → display                          | `NeutralToneMapping`, exposure 1.0                                                                              |                                                                                                                                                                         |
+| 5  | FXAA / SMAA           | Fallback AA                            | FXAA on `low`; SMAA (M21) wherever a higher Quality cannot multisample the scene pass (`medium` on WebGL2)      | Runs on the tone-mapped, sRGB-encoded image, before grading. No temporal AA: it ghosts on hull outlines ([ADR 0129](../adr/0129-ultra-quality-and-smaa-without-taa.md)) |
+| 6  | Color grade           | Unify palette                          | saturation 1.05, contrast 1.02, lift `#F4EEFF` at 3 % (shadows never black), gain warm `#FFF6E8` at 4 %         | Temperature, lift and gain in linear; saturation and contrast in OKLab; then an L floor of 0.22 after grain. 32³ LUT per preset/biome deferred (M13)                    |
+| 7  | Vignette              | Focus + "looking into a box"           | intensity 0.2, smoothness 0.5, color = ink (not black)                                                          | Preset-specific                                                                                                                                                         |
+| 8  | Film grain            | Tactile softness                       | amount 0.02 (0–0.04), luminance-only, updated at 24 fps                                                         | Off in Storybook                                                                                                                                                        |
 
 UI is never part of this graph: it is HTML/CSS layered above the canvas (§11), so post effects never blur or tint it.
 
@@ -413,6 +452,24 @@ drops only segments, bevel rings and decoration.
 - **Open World Chunks** two or more Chunks from the ring centre use `lod = 1` and half the decor
   density; low-detail Chunks draw only their terrain (one static draw), so the horizon stays a
   calm, readable landscape rather than a field of tiny props.
+- **Impostors** (M21): generated trees, bushes and rocks whose Recipe sets `impostor: true` turn
+  into cards with a baked 8 × 8 hemi-octahedral image beyond 20 / 28 / 35 / 50 m (`low` to
+  `ultra`, × the draw distance scale), cross-faded over 4 m with a screen-door dither: no
+  transparency, no pop. The baked image carries the current Mood's shading and re-bakes when the
+  key light turns by more than 15°.
+- **Grass** (M21): Grass Field blades within 18 / 28 / 40 / 55 m, grass cards out to twice that
+  with a dithered fade; lower Qualities thin the blades, they never remove the field.
+- **Toy Figures** (M21) generate at the Quality's detail (0–3) within 1 500 / 2 500 / 4 000 / 6 000
+  triangles per figure; proportions, parts and the face stay the same at every detail.
+
+### 10.3 Ground cover (M21)
+
+Bare ground reads as unfinished. Lawns and meadows get a **Grass Field**: short blades (0.18 m by
+default) in the ground's Palette Slot, tips lighter and roots toward `aoTint`, with per-blade
+lightness noise, swaying with the shared wind and bending away from Characters (a Grass Bender
+pushes tips by `strength × (1 − d / radius)²`, at most 70 % of the blade height). Density is painted
+per 0.5 m cell, so paths, clearings and borders stay readable; a soft density edge reads better
+than a hard one. Numbers and painting: [procedural-art.md](../procedural-art.md#grass-fields).
 
 ## 11. UI (HTML/CSS)
 

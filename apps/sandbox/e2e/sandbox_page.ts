@@ -6,12 +6,12 @@
  * @module
  */
 
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 import type { CaptureOptions } from "@toyart/engine"; // also brings the Window.__toyart declaration
 import { base64ToBytes, type RgbaImage } from "../../../tools/visual/rgba_image.ts";
 import { decodePng } from "../../../tools/visual/png_decode.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
-import { baseUrl, waitUntilReady } from "./hello_scenario.ts";
+import { baseUrl, READY_TIMEOUT_MS, waitUntilReady } from "./hello_scenario.ts";
 
 /** Launch Playwright's Chromium with the pinned SwiftShader flags. */
 export function launchSwiftShader(): Promise<Browser> {
@@ -25,24 +25,44 @@ export interface SandboxPage {
   readonly consoleErrors: string[];
 }
 
-/** Open `/?<query>` at `width × height`, device scale 1, and wait until `__toyart` is ready. */
+/** Options of {@link openSandbox}. */
+export interface OpenSandboxOptions {
+  /** How long the page may take to become ready, ms (default: the hello scenario's 60 s). */
+  readonly readyTimeoutMs?: number;
+}
+
+/**
+ * Open `/?<query>` at `width × height` and wait until `__toyart` is ready. Given a `Browser`, the
+ * page gets its own fresh context at device scale 1; given a `BrowserContext`, the page shares that
+ * context's storage (the IndexedDB Generation Cache stays warm between pages) and the context's
+ * device scale.
+ */
 export async function openSandbox(
-  browser: Browser,
+  target: Browser | BrowserContext,
   query: string,
   size: { readonly width: number; readonly height: number },
+  options: OpenSandboxOptions = {},
 ): Promise<SandboxPage> {
-  const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1 });
+  const page = isBrowser(target)
+    ? await target.newPage({ viewport: size, deviceScaleFactor: 1 })
+    : await target.newPage();
+  if (!isBrowser(target)) await page.setViewportSize(size);
+  const readyTimeoutMs = options.readyTimeoutMs ?? READY_TIMEOUT_MS;
   // SwiftShader on a CI runner can block the page for longer than the default 30 s while it
   // compiles a Level's shaders.
-  page.setDefaultTimeout(120_000);
+  page.setDefaultTimeout(Math.max(120_000, readyTimeoutMs));
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
     if (m.type() === "error") consoleErrors.push(m.text());
   });
   page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
   await page.goto(`${baseUrl}/?${query}`);
-  await waitUntilReady(page, consoleErrors);
+  await waitUntilReady(page, consoleErrors, readyTimeoutMs);
   return { page, consoleErrors };
+}
+
+function isBrowser(target: Browser | BrowserContext): target is Browser {
+  return "newContext" in target;
 }
 
 /** `__toyart.capturePixels(options)` as an image. */
@@ -66,7 +86,11 @@ export async function stepAndRender(page: Page, frames: number): Promise<void> {
   }
 }
 
-/** Wait for `frames` animation frames of the page. */
+/**
+ * Wait for `frames` animation frames of the page. Not every animation frame works a Frame: the
+ * Frame Rate Cap skips some (at most 30 fps while paused, M18 §7), so a step that needs N Frames
+ * to have run waits with `waitFrames` (`perf_page.ts`, by `state().frame`).
+ */
 export async function renderFrames(page: Page, frames: number): Promise<void> {
   await page.evaluate((count) =>
     new Promise<void>((resolve) => {
@@ -102,13 +126,19 @@ export function loggedCodes(page: Page): Promise<string[]> {
   return page.evaluate(() => window.__toyart!.errors().map((e) => e.code));
 }
 
-/** Every TAE2013 (recompile guard) entry of `__toyart.errors()` as "TAE2013 <message>". */
-export async function guardWarnings(page: Page): Promise<string[]> {
+/**
+ * Every `__toyart.errors()` entry with one of `codes` as "<code> <message>"; by default TAE2013
+ * (recompile guard).
+ */
+export async function guardWarnings(
+  page: Page,
+  codes: readonly string[] = ["TAE2013"],
+): Promise<string[]> {
   const entries = await page.evaluate(() =>
     // deno-lint-ignore no-window
     window.__toyart!.errors().map((e) => ({ code: e.code, message: e.message }))
   );
-  return entries.filter((e) => e.code === "TAE2013").map((e) => `${e.code} ${e.message}`);
+  return entries.filter((e) => codes.includes(e.code)).map((e) => `${e.code} ${e.message}`);
 }
 
 /** Number of distinct RGB colors (blank captures have very few). */

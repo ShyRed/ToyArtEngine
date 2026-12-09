@@ -70,6 +70,7 @@ export const PREBUNDLED_DEPENDENCIES: readonly string[] = [
   "preact/hooks",
   "preact/jsx-dev-runtime",
   "three/webgpu",
+  "three/addons/csm/CSMShadowNode.js",
   "three/addons/libs/meshopt_decoder.module.js",
   "three/addons/loaders/DRACOLoader.js",
   "three/addons/loaders/GLTFLoader.js",
@@ -78,6 +79,7 @@ export const PREBUNDLED_DEPENDENCIES: readonly string[] = [
   "three/addons/tsl/display/FXAANode.js",
   "three/addons/tsl/display/GTAONode.js",
   "three/addons/tsl/display/GaussianBlurNode.js",
+  "three/addons/tsl/display/SMAANode.js",
   "three/addons/utils/SkeletonUtils.js",
 ];
 
@@ -111,10 +113,37 @@ export function toyartWorkerPlugin(): Plugin {
 
 /**
  * Path ends of the modules {@link toyartLazyCodecPlugin} marks free of side effects: the generated
- * realtime message codec of `@toyart/net`.
+ * realtime message codec of `@toyart/net` (M18 §2.3) and, since M21 (§2.3), modules a package's
+ * `mod.ts` re-exports but only lazy code uses: procgen's Mesh Detail, Generation Cache, Toy Rig,
+ * Bake Recipe table and error catalog (the Generation Pool and the generators entry use them), the
+ * Toy Figure clip keyframes (the figure glue loads them), and render's Style Binding tables (the
+ * backend reads them). Every listed module is data and functions without top-level effects.
  */
 export const SIDE_EFFECT_FREE_MODULES: readonly string[] = [
   "/net/src/generated/protocol_codec.g.ts",
+  "/procgen/src/mesh/mesh_detail.ts",
+  "/procgen/src/mesh/mesh_voxels.ts",
+  "/procgen/src/mesh/mesh_curvature.ts",
+  "/procgen/src/cache/generation_cache.ts",
+  "/procgen/src/figures/toy_rig.ts",
+  "/procgen/src/procgen_errors.ts",
+  "/procgen/src/bakes/bake_recipes.ts",
+  "/animation/src/figures/toy_figure_clips.ts",
+  "/animation/src/figures/toy_figure_clip_keys.ts",
+  "/animation/src/figures/toy_figure_clip_durations.ts",
+  "/animation/src/figures/toy_figure_graph_document.ts",
+  "/procgen/src/figures/face_quad.ts",
+  "/procgen/src/figures/face_atlas_spec.ts",
+  "/procgen/src/figures/toy_figure_spec.ts",
+  "/render/src/materials/style_bindings.ts",
+  "/render/src/materials/material_bindings.ts",
+  "/render/src/materials/unused_channels.ts",
+  "/render/src/camera/camera_bindings.ts",
+  "/render/src/cutouts/parallax_bindings.ts",
+  "/render/src/outline/outline_bindings.ts",
+  "/render/src/particles/vfx_bindings.ts",
+  "/render/src/post/post_bindings.ts",
+  "/render/src/sky/sky_bindings.ts",
 ];
 
 /**

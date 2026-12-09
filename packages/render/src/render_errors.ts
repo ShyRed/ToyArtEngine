@@ -5,6 +5,7 @@
  */
 
 import { defineErrors, errorTemplate, formatDidYouMean as hint } from "@toyart/core";
+import { QUALITY_LEVELS } from "./quality.ts";
 
 /** The catalog templates (code, title, level, text). Tests and docs read these. */
 export const renderErrorTemplates = {
@@ -96,7 +97,7 @@ export const renderErrorTemplates = {
     level: "error",
     what: (p) => `Quality Preset "${p.level}".`,
     why: (p) => `Quality Presets are a fixed set.${hint(p.candidates)}`,
-    fix: () => 'Use "low", "medium" or "high".',
+    fix: () => `Use one of ${QUALITY_LEVELS.map((level) => `"${level}"`).join(", ")}.`,
   }),
   invalidPaperCutout: errorTemplate<{ entity: number; reason: string }>()({
     code: "TAE2010",

@@ -14,8 +14,9 @@
  * 3. With `simulate({ latencyMs: 75, lossPercent: 2 })` on A (150 ms RTT, 2 % loss), A's own
  *    Player Character moves within 2 animation frames of a key press (Prediction).
  * 4. `dropConnection()` on A: the client reconnects and resumes, same `playerId` and Room, within
- *    5 s. Then the F2 Network panel on A: simulator inputs, JSON toggle, traffic rows, Drop
- *    connection (`rooms_network_panel.ts`).
+ *    5 s (a timing budget of `timing_budget.ts`; the resume itself is always asserted). Then the
+ *    F2 Network panel on A: simulator inputs, JSON toggle, traffic rows, Drop connection
+ *    (`rooms_network_panel.ts`).
  * 5. Version mismatch: `routeWebSocket("**\/ws")` answers the Hello with an encoded
  *    `Refused{ versionMismatch }`; `[data-toy-screen="engine.net.versionMismatch"]` shows a Reload
  *    button. M17 §4.4: a `Refused{ versionMismatch, "TAE8978", serverEngineVersion }` (another
@@ -59,6 +60,12 @@ import {
 import { jitterProblems } from "./rooms_jitter.ts";
 import { describeMainThread, startMainThreadLog } from "./main_thread_log.ts";
 import { checkNetworkPanel } from "./rooms_network_panel.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
+
+/** Step 4: a dropped connection resumes within this many ms (a timing budget). */
+const RESUME_BUDGET_MS = 5_000;
+/** How long the resume wait runs before the test fails as hung, ms. */
+const RESUME_HANG_GUARD_MS = 60_000;
 
 /** Steps 1–4 on two tab-scoped guests. */
 async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
@@ -183,8 +190,10 @@ ${await describeMainThread(b.page, "B")}`,
       window.__toyart!.room.simulate({ latencyMs: 0, jitterMs: 0, lossPercent: 0 });
     });
 
-    // 4. A dropped connection reconnects and resumes: same Player, same Room, within 5 s.
+    // 4. A dropped connection reconnects and resumes: same Player, same Room. The resume is
+    // asserted; "within 5 s" is a timing budget, and the wait itself only guards against a hang.
     const before = await roomState(a.page);
+    const droppedAt = Date.now();
     await a.page.evaluate(() => {
       // deno-lint-ignore no-window
       window.__toyart!.room.dropConnection();
@@ -197,8 +206,14 @@ ${await describeMainThread(b.page, "B")}`,
           state.roomId === wanted.roomId;
       },
       { playerId: before.playerId, roomId: before.roomId },
-      { timeout: 5_000 },
+      { timeout: RESUME_HANG_GUARD_MS },
     );
+    checkTimingBudget({
+      name: "rooms: resume after dropConnection()",
+      measuredMs: Date.now() - droppedAt,
+      limitMs: RESUME_BUDGET_MS,
+      detail: "same playerId and roomId, status connected",
+    });
     await checkNetworkPanel(a.page);
     assertEquals(a.consoleErrors, []);
     assertEquals(b.consoleErrors, []);

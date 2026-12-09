@@ -25,6 +25,7 @@ import { CriticalInputComponent } from "./critical/critical_input_component.ts";
 import { RecipeComponent } from "./recipe_component.ts";
 import { createRecipeLibrary, type RecipeLibrary } from "./recipes/recipe_library.ts";
 import { startupErrors } from "./startup_errors.ts";
+import { sessionGenerationCacheOf } from "./cache/session_cache.ts";
 import type { GenerationPool } from "./worker/generation_pool.ts";
 import { checkGenerationPoolSize } from "./worker/generation_pool_size.ts";
 
@@ -116,6 +117,8 @@ export function createProcgenPlugin(options: ProcgenPluginOptions = {}): Plugin 
       createPoolHandle(() =>
         loadedRuntime(world, "generationPool.get()").createGenerationPool({
           generators: world.resource("generators"),
+          // M21 §11.3: runs with `cache: true` answer from the session Generation Cache.
+          cache: sessionGenerationCacheOf(world),
           ...(options.generationWorkers === undefined ? {} : { size: options.generationWorkers }),
           ...(options.generationWorker === undefined
             ? {}

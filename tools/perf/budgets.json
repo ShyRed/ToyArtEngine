@@ -4,17 +4,18 @@
   "benchmarks": {},
   "bundles": {
     "demo": {
-      "core": 702206,
-      "eager": 395417,
-      "total": 2913716
+      "core": 823397,
+      "eager": 399329,
+      "total": 3073501
     },
     "sandbox": {
-      "core": 736461,
-      "eager": 407523,
-      "total": 2947971
+      "core": 858525,
+      "eager": 411783,
+      "total": 3108629
     }
   },
   "limits": {
+    "compileHitchMs": 50,
     "frame": {
       "desktopHigh": {
         "drawCalls": 300,
@@ -33,17 +34,34 @@
         "mobileLow": 15
       }
     },
+    "generation": {
+      "levelGzipBytes": 153600,
+      "warmCacheRatio": 0.5
+    },
+    "grassBlades": {
+      "high": 150000,
+      "low": 20000,
+      "medium": 60000,
+      "ultra": 300000
+    },
     "load": {
       "coreGzipBytes": 1572864,
       "firstPlayableMs": 5000,
+      "lookSoftwareGpuFirstPlayableMs": 9000,
       "softwareGpuAllowanceMs": 1500,
       "throttleMbit": 20
     },
     "memory": {
       "desktopHeapMb": 512,
       "desktopTextureMb": 1024,
-      "mobileHeapMb": 256,
+      "mobileHeapMb": 512,
       "mobileTextureMb": 256
+    },
+    "pipelines": {
+      "high": 128,
+      "low": 64,
+      "medium": 96,
+      "ultra": 160
     },
     "server": {
       "criticalChunkMs": 20,

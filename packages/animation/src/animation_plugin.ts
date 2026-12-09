@@ -1,7 +1,7 @@
 /**
  * Plugin "animation": Components `tweens`, the feel Components, `animator` and `animatorPose` (all
  * visual), events `tweenFinished` and `animationEvent`, Systems `animation.tweens`,
- * `animation.animator` and `animation.feel` (M03 contract §10.4, M04 §13), the hooks that keep a
+ * `animation.animator`, `animation.feel` and `animation.faceExpression` (M21 §15.4) (M03 contract §10.4, M04 §13), the hooks that keep a
  * `feelPose` on every Entity with a feel Component (§10.2) and an `animatorPose` on every Entity
  * with an `animator` (M04 §13.1), the Resource `animationGraphs` (compiled graphs) and the
  * `animationGraph` document format (registered on the `assets` Resource when the Game has one).
@@ -17,6 +17,11 @@ import { AnimatorPose, installAnimatorHooks } from "./animator/animator_pose_com
 import { animatorSystem } from "./animator/animator_system.ts";
 import { AnimationGraphsResource, graphLibraryOf } from "./animator/graph_library.ts";
 import { FEEL_COMPONENTS } from "./feel/feel_components.ts";
+import {
+  faceExpressionSystem,
+  installFaceHooks,
+  ToyFigureFace,
+} from "./figures/face_expression.ts";
 import { installFeelPoseHooks } from "./feel/feel_pose_hooks.ts";
 import { feelSystem } from "./feel/feel_system.ts";
 import { TweenFinished } from "./tween_finished_event.ts";
@@ -34,15 +39,22 @@ export const animationPlugin: Plugin = definePlugin({
   name: "animation",
   doc:
     "Tweens on numeric Component fields, the toy feel (squash, lean, idle, locomotion) and skeletal animation (animator, Animation Graphs).",
-  components: [Tweens, ...FEEL_COMPONENTS, Animator, AnimatorPose],
+  components: [Tweens, ...FEEL_COMPONENTS, Animator, AnimatorPose, ToyFigureFace],
   events: [TweenFinished, AnimationEvent],
   resources: [AnimationGraphsResource],
-  systems: { tweens: tweenSystem, animator: animatorSystem, feel: feelSystem },
+  systems: {
+    tweens: tweenSystem,
+    animator: animatorSystem,
+    feel: feelSystem,
+    faceExpression: faceExpressionSystem,
+  },
   setup: (world) => {
     registerGraphFormat(world);
     const removeFeelHooks = installFeelPoseHooks(world);
     const removeAnimatorHooks = installAnimatorHooks(world);
+    const removeFaceHooks = installFaceHooks(world);
     return () => {
+      removeFaceHooks();
       removeAnimatorHooks();
       removeFeelHooks();
       graphLibraryOf(world).dispose();

@@ -286,7 +286,7 @@ warnings) loads with `start()`.
   `game.platform.autoPause = false`.
 - **Memory warnings:** every 5 s the engine compares the JS heap (where the browser reports it) and
   the Asset registry's texture bytes with the budget of the device class (mobile with a coarse
-  pointer: 256 MB heap, 256 MB textures) and logs TAE9050 once per kind when over.
+  pointer: 512 MB heap, 256 MB textures) and logs TAE9050 once per kind when over.
 
 ```ts
 playButton.addEventListener("click", async () => {

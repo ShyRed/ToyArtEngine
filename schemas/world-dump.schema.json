@@ -4688,6 +4688,88 @@
               "shape"
             ]
           },
+          "contactShadow": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Optional blob shadow shape and contact-AO settings; Entities without it keep the disc blob from their bounds.",
+            "properties": {
+              "ao": {
+                "type": "boolean",
+                "description": "Static props: draw a soft contact-AO decal; ignored on Entities with a dynamic body."
+              },
+              "aoStrength": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Darkness of the AO decal (× lighting.shadows.aoStrength).",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "scale": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Footprint scale over the bounds-derived size.",
+                "properties": {
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              },
+              "shape": {
+                "description": "auto: oval when the footprint aspect > 1.3, else disc.",
+                "enum": [
+                  "auto",
+                  "disc",
+                  "capsule",
+                  "oval"
+                ]
+              }
+            },
+            "required": [
+              "ao",
+              "aoStrength",
+              "scale",
+              "shape"
+            ]
+          },
           "criticalInput": {
             "type": "object",
             "additionalProperties": false,
@@ -5461,6 +5543,208 @@
               "maxDeg",
               "spring",
               "velocityDeg"
+            ]
+          },
+          "grassBender": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Bends nearby grass blades away (Characters, rolling props).",
+            "properties": {
+              "radius": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m.",
+                    "maximum": 8,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "strength": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "radius",
+              "strength"
+            ]
+          },
+          "grassField": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A field of grass blades over an area; density painted per cell.",
+            "properties": {
+              "bladesPerM2": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Blades per m² at density 255 and high (scaled by the Quality budget).",
+                    "maximum": 4000,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "colorSlot": {
+                "type": "string",
+                "description": "Palette Slot of the ground below; tips are lighter, roots take aoTint.",
+                "maxLength": 64
+              },
+              "density": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Density grid of cellM cells.",
+                "properties": {
+                  "cellM": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "description": "Unit: m.",
+                        "maximum": 16,
+                        "minimum": 0.05
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "data": {
+                    "type": "string",
+                    "description": "Row-major density bytes (0 = none, 255 = full) as base64; \"\" = full everywhere.",
+                    "maxLength": 262144
+                  }
+                },
+                "required": [
+                  "cellM",
+                  "data"
+                ]
+              },
+              "height": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Unit: m.",
+                    "maximum": 4,
+                    "minimum": 0.01
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "seed": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "size": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Field size in m (x, z), centred on the transform; the field follows the ground below each blade. Unit: m.",
+                "properties": {
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              },
+              "wind": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "× WIND_DEFAULTS.",
+                    "maximum": 2,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "bladesPerM2",
+              "colorSlot",
+              "density",
+              "height",
+              "seed",
+              "size",
+              "wind"
             ]
           },
           "groupCamera": {
@@ -6278,7 +6562,9 @@
                         "stair",
                         "roof",
                         "fence",
-                        "path"
+                        "path",
+                        "scallopedLedge",
+                        "roundedStoneLedge"
                       ]
                     },
                     "rotation": {
@@ -7979,7 +8265,8 @@
                   "smoke",
                   "sparkle",
                   "hitStars",
-                  "dustMotes"
+                  "dustMotes",
+                  "shaftMotes"
                 ]
               },
               "rate": {
@@ -8932,6 +9219,94 @@
               "velocity"
             ]
           },
+          "shaftCard": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "An additive light shaft placed by a Level or Recipe; drawn at low and medium, faded out at high and above.",
+            "properties": {
+              "alignToLight": {
+                "type": "boolean",
+                "description": "Follow the key light direction (true) or keep the transform's rotation (false)."
+              },
+              "seed": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Mote placement."
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "size": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Unit: m.",
+                "properties": {
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              },
+              "strength": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "Multiplies shafts.strength; colour comes from shafts.color.",
+                    "maximum": 2,
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "alignToLight",
+              "seed",
+              "size",
+              "strength"
+            ]
+          },
           "spawnPoint": {
             "type": "object",
             "additionalProperties": false,
@@ -9306,6 +9681,318 @@
               "size",
               "style",
               "weight"
+            ]
+          },
+          "toyFigure": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "A procedural toy character, rendered with the shared Toy Figure clip set (PROC-35).",
+            "properties": {
+              "archetype": {
+                "description": "Body plan used when spec is absent.",
+                "enum": [
+                  "humanoid",
+                  "critter"
+                ]
+              },
+              "graph": {
+                "type": "string",
+                "description": "Animation Graph Asset ID; default the built-in \"anim.toy-figure\".",
+                "maxLength": 96,
+                "pattern": "^(|anim\\.[a-z0-9]+(-[a-z0-9]+)*)$"
+              },
+              "seed": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Seed of the random spec and of variation.",
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "spec": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "The figure's spec; absent = filled from seed and archetype.",
+                "properties": {
+                  "archetype": {
+                    "description": "Body plan.",
+                    "enum": [
+                      "humanoid",
+                      "critter"
+                    ]
+                  },
+                  "bodyRoundness": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "description": "Body roundness around 0.5. Unit: ratio.",
+                        "maximum": 1,
+                        "minimum": 0
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "colors": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Palette Slot ids.",
+                    "properties": {
+                      "accent": {
+                        "type": "string",
+                        "description": "Accent Palette Slot.",
+                        "maxLength": 64
+                      },
+                      "body": {
+                        "type": "string",
+                        "description": "Body Palette Slot.",
+                        "maxLength": 64
+                      },
+                      "face": {
+                        "type": "string",
+                        "description": "Face Palette Slot.",
+                        "maxLength": 64
+                      },
+                      "skin": {
+                        "type": "string",
+                        "description": "Skin Palette Slot.",
+                        "maxLength": 64
+                      }
+                    },
+                    "required": [
+                      "accent",
+                      "body",
+                      "face",
+                      "skin"
+                    ]
+                  },
+                  "detail": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "description": "0–3; the glue uses QualitySettings.figureDetail.",
+                        "maximum": 3,
+                        "minimum": 0
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "face": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Face style.",
+                    "properties": {
+                      "eyes": {
+                        "description": "Eye shape.",
+                        "enum": [
+                          "dot",
+                          "oval",
+                          "button"
+                        ]
+                      },
+                      "mouth": {
+                        "description": "Mouth set.",
+                        "enum": [
+                          "smile",
+                          "line",
+                          "open"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "eyes",
+                      "mouth"
+                    ]
+                  },
+                  "headScale": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "description": "Head size around the archetype default 0.5. Unit: ratio.",
+                        "maximum": 1,
+                        "minimum": 0
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "height": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "description": "Figure height. Unit: m.",
+                        "maximum": 2,
+                        "minimum": 0.4
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "legLength": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "description": "Leg length around 0.5. Unit: ratio.",
+                        "maximum": 1,
+                        "minimum": 0
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "limbThickness": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "description": "Limb thickness around 0.5. Unit: ratio.",
+                        "maximum": 1,
+                        "minimum": 0
+                      },
+                      {
+                        "enum": [
+                          "NaN",
+                          "Infinity",
+                          "-Infinity"
+                        ]
+                      }
+                    ]
+                  },
+                  "parts": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Swappable parts by slot.",
+                    "properties": {
+                      "backpack": {
+                        "type": "string",
+                        "description": "Backpack from FIGURE_PARTS.backpack; absent = none.",
+                        "maxLength": 64
+                      },
+                      "hair": {
+                        "type": "string",
+                        "description": "Hair from FIGURE_PARTS.hair; absent = none.",
+                        "maxLength": 64
+                      },
+                      "hat": {
+                        "type": "string",
+                        "description": "Hat from FIGURE_PARTS.hat; absent = none.",
+                        "maxLength": 64
+                      },
+                      "tool": {
+                        "type": "string",
+                        "description": "Tool from FIGURE_PARTS.tool; absent = none.",
+                        "maxLength": 64
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "archetype",
+                  "bodyRoundness",
+                  "colors",
+                  "detail",
+                  "face",
+                  "headScale",
+                  "height",
+                  "legLength",
+                  "limbThickness",
+                  "parts"
+                ]
+              }
+            },
+            "required": [
+              "archetype",
+              "graph",
+              "seed"
+            ]
+          },
+          "toyFigureFace": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Current expression of a Toy Figure's Face Decal (ANI-16).",
+            "properties": {
+              "blinkSeed": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "description": "Seed of the 2–5 s blink rhythm.",
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              },
+              "expression": {
+                "description": "The shown face expression.",
+                "enum": [
+                  "neutral",
+                  "blink",
+                  "happy",
+                  "hurt",
+                  "surprised",
+                  "talkA",
+                  "talkB"
+                ]
+              },
+              "holdS": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "description": "State: seconds the current expression still holds. Unit: s.",
+                    "minimum": 0
+                  },
+                  {
+                    "enum": [
+                      "NaN",
+                      "Infinity",
+                      "-Infinity"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "blinkSeed",
+              "expression",
+              "holdS"
             ]
           },
           "toyLocomotion": {

@@ -127,6 +127,36 @@ export function splitStalledBeats(
   return { judged, stalled };
 }
 
+/**
+ * A stretch of the audio clock in which the page ran no task, as the stall watch of
+ * `music_page.ts` records it: the context's `currentTime` (s) at the two heartbeat ticks around a
+ * {@link StallWindow}.
+ */
+export type AudioStallWindow = readonly [number, number];
+
+/**
+ * The bars a layer change made in the middle of bar `stepBar` may enter on, earliest first. The
+ * engine decides a bar boundary in a scheduler pass (every Frame and every 25 ms) in the
+ * `MUSIC_SWITCH_MARGIN_S` before it, and a boundary that passed while the page ran no task keeps
+ * the layers as they are (M15 §5.1, `conductor.ts`): the change enters on the next boundary
+ * instead. So the change enters on `stepBar + 1`, or one bar later for each following boundary
+ * that passed inside an audio stall window, and on no other bar. `barStartS(bar)` is the audio time
+ * of the start of `bar`.
+ */
+export function allowedChangeBars(
+  stepBar: number,
+  barStartS: (bar: number) => number,
+  stalls: readonly AudioStallWindow[],
+): number[] {
+  const bars = [stepBar + 1];
+  for (let bar = stepBar + 1;; bar++) {
+    const boundaryS = barStartS(bar);
+    const swallowed = stalls.some(([startS, endS]) => startS < boundaryS && boundaryS <= endS);
+    if (!swallowed) return bars;
+    bars.push(bar + 1);
+  }
+}
+
 /** One layer change or section switch (`__toyart.audio.music.changes()`). */
 export interface ChangeRecord {
   readonly kind: "layer" | "section";

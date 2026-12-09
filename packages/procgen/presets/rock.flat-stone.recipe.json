@@ -4,7 +4,7 @@
   "doc": "A low flat stepping stone.",
   "extends": null,
   "generator": "rock",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "rock.flat-stone",
   "params": {
     "chunkiness": 0.3,

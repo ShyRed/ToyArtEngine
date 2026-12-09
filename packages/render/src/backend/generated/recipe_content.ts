@@ -179,7 +179,9 @@ export class RecipeContent {
 
   /** True while a change waits for its debounce. */
   get waiting(): boolean {
-    for (const tracked of this.#tracked.values()) if (tracked.dueAt >= 0) return true;
+    // Walks the array, not the Map: a Map iterator allocates, and this runs every Frame (PERF-05).
+    const list = this.#list;
+    for (let index = 0; index < list.length; index++) if (list[index].dueAt >= 0) return true;
     return false;
   }
 
@@ -441,7 +443,10 @@ export class RecipeContent {
     tracked.inFlight++;
     this.#inFlight++;
     const onTimed = this.#chunkTimer(tracked, marker);
-    pool.run(job, { group: groupOf(id), transfer: critical !== undefined, onTimed }).then(
+    // M21 §11.3: cosmetic-only jobs answer from the Generation Cache on a warm load; jobs with
+    // Critical Data (large, transferred, Open World Chunks) always run.
+    const options = { group: groupOf(id), transfer: critical !== undefined, onTimed };
+    pool.run(job, { ...options, cache: critical === undefined }).then(
       (result) => {
         this.#settle(tracked);
         if (this.#tracked.get(id) !== tracked || tracked.submitted !== signature) return;

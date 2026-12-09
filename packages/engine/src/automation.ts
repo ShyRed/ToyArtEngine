@@ -9,6 +9,7 @@
  * @module
  */
 
+import type { GenerationLoadReport } from "./generation/load_report.ts";
 import {
   type ComponentName,
   coreErrors,
@@ -243,6 +244,8 @@ export interface AutomationHost {
   readonly firstPlayableMs?: () => number | null;
   /** An automation call counts as activity: an idle Edit Mode renders again (M18 §7). */
   readonly activity?: () => void;
+  /** Browser Games: the generation load report of the last Level load (M21 §18.1), or null. */
+  readonly generationLoadReport?: () => GenerationLoadReport | null;
 }
 
 const LEVEL_RANK: Readonly<Record<LogLevel, number>> = {

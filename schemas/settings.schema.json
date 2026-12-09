@@ -344,12 +344,13 @@
       "maxLength": 35
     },
     "quality": {
-      "description": "The Player's Quality Preset; absent = the Game's choice.",
+      "description": "The Player's Quality Preset; absent = the Game's choice. Since M21 also ultra (the enum only widens; still format 4).",
       "enum": [
         "auto",
         "low",
         "medium",
-        "high"
+        "high",
+        "ultra"
       ]
     },
     "theme": {

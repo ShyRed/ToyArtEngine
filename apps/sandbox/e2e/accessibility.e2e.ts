@@ -175,6 +175,11 @@ Deno.test({
             });
             assertEquals(knobs.tiltShiftScale, 0.5);
             assertEquals(knobs.cameraLagScale, 0.5);
+            // The fresh context's Generation Cache is empty, so the Level's Texture Bakes render
+            // in play after the first playable Frame (M21 §11.2): one landing between the two
+            // captures changes the ground (mean ΔE 0.0053), not the shake. All bakes first.
+            // deno-lint-ignore no-window
+            await page.evaluate(() => window.__toyart!.generation.whenIdle());
             await page.evaluate(() => {
               // deno-lint-ignore no-window
               const t = window.__toyart!;

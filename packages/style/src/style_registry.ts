@@ -57,6 +57,18 @@ export function createStyleRegistry(): StyleRegistry {
   }
 
   function registerLayer(id: string, layer: StyleOverride): void {
+    const mood = layer?.mood;
+    // M21 §4.2: a layer's Mood must exist in some registered preset (TAE4016).
+    if (
+      typeof mood === "string" && ![...presets.values()].some((p) => Object.hasOwn(p.moods, mood))
+    ) {
+      const known = [...new Set([...presets.values()].flatMap((p) => Object.keys(p.moods)))];
+      throw styleErrors.unknownLightingMood({
+        mood,
+        site: `Style Layer "${id}"`,
+        candidates: didYouMean(mood, known),
+      });
+    }
     if (claim("Style Layer", layers, id, layer)) layers.set(id, structuredClone(layer));
   }
 

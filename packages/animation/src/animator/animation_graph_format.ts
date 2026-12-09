@@ -38,7 +38,10 @@ export const animationGraphFormat: DocumentFormat<AnimationGraphDocument> = defi
         field.object({
           clip: field.string({ maxLength: 48 }),
           timeS: field.number({ min: 0, unit: "s" }),
-          name: field.string({ maxLength: 32, doc: 'camelCase: "footstep".' }),
+          name: field.string({
+            maxLength: 32,
+            doc: 'camelCase: "footstep"; optionally namespaced: "face.happy" (M21 §15.4).',
+          }),
         }),
         { maxLength: 256, doc: "Clip-time events (animationEvent)." },
       ),

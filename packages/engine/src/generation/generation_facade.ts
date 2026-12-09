@@ -6,6 +6,11 @@
  * awaiting `whenIdle()` never starts a worker (invariant 7); `run()` does, because it runs a job.
  * `run()`'s body loads with the generation code (`generation_run.ts`); a started Game has it.
  *
+ * Since M21 (§11.3): `cache` switches the World's session Generation Cache (Texture Bakes and Toy
+ * Figures) on or off, and the facade gives that cache `ENGINE_VERSION`, whose major.minor goes
+ * into every key. `whenIdle()` also waits for the Toy Figures being generated (M21 §9.1: "Toy
+ * Figures are ready when `generation.whenIdle()` resolves").
+ *
  * @module
  */
 
@@ -16,7 +21,11 @@ import {
   type RecipeLibrary,
   type RecipeOutput,
   recipesOf,
+  sessionGenerationCacheOf,
 } from "@toyart/procgen";
+import { TOY_FIGURE_MODELS_RESOURCE } from "@toyart/render";
+import { ENGINE_VERSION } from "../engine_version.g.ts";
+import { type ToyFigureModels, toyFigureModelsOf } from "../figures/toy_figure_models.ts";
 import { generatedContentOf, generatedContentStats } from "./generated_content_seam.ts";
 import { loadGeneration } from "./generation_wiring.ts";
 
@@ -60,22 +69,48 @@ export interface GenerationFacade {
    * its output. Unknown Recipe: TAE7905; a failed job: TAE7911.
    */
   run(recipe: string, options?: GameRecipeRunOptions): Promise<RecipeOutput>;
-  /** Resolves when no job is pending and no result waits to be applied. */
+  /**
+   * Resolves when no job is pending, no result waits to be applied and, since M21 (§9.1), no Toy
+   * Figure is being generated.
+   */
   whenIdle(): Promise<void>;
   /** Pool size, pending jobs, applied results, batches and instances. */
   stats(): GenerationStats;
+  /**
+   * Since M21 (§11.3): the Generation Cache (IndexedDB `toyart-generation`) serves Texture Bakes
+   * and Toy Figures when true (default). `false` bypasses it for the rest of the session (cold
+   * measurements, tests): nothing is looked up or stored. `?nocache=1` starts a browser Game with
+   * it off.
+   */
+  cache: boolean;
 }
 
 /** Rounds `whenIdle()` waits at most: a result applied in one round may queue another job. */
 const MAX_IDLE_ROUNDS = 64;
+
+/** The World's Toy Figure store, or null when no Plugin registered it. */
+function figuresOf(world: World): ToyFigureModels | null {
+  const registered = world.registry.resources().some((resource) =>
+    resource.name === TOY_FIGURE_MODELS_RESOURCE
+  );
+  return registered ? toyFigureModelsOf(world) : null;
+}
 
 /** Creates `game.generation` for a World with the procgen Plugin. */
 export function createGenerationFacade(world: World): GenerationFacade {
   const recipes = recipesOf(world);
   const handle = generationPoolOf(world);
   const poolPending = () => (handle.started ? handle.get().pending : 0);
+  const cache = sessionGenerationCacheOf(world);
+  cache.engineVersion = ENGINE_VERSION;
 
   return {
+    get cache(): boolean {
+      return cache.enabled;
+    },
+    set cache(on: boolean) {
+      cache.enabled = on;
+    },
     recipes,
     async run(recipe, options = {}) {
       const code = await loadGeneration(world);
@@ -86,7 +121,13 @@ export function createGenerationFacade(world: World): GenerationFacade {
         if (handle.started) await handle.get().whenIdle();
         const content = generatedContentOf(world);
         if (content !== null) await content.whenIdle();
-        if (poolPending() === 0 && (content?.stats().pendingJobs ?? 0) === 0) return;
+        // M21 §9.1: Toy Figures build through the glue and the pool; a Tick requests them.
+        const figures = figuresOf(world);
+        if (figures !== null) await figures.whenIdle();
+        if (
+          poolPending() === 0 && (content?.stats().pendingJobs ?? 0) === 0 &&
+          (figures?.pending ?? 0) === 0
+        ) return;
       }
     },
     stats() {

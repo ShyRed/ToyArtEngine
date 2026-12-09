@@ -112,7 +112,14 @@ Deno.test("toyartVite: builds mark the generated message codec free of side effe
     assertEquals(transform("code", id), { code: "code", map: null, moduleSideEffects: false });
   }
   assertEquals(transform("code", "/repo/packages/net/src/generated/protocol.g.ts"), null);
-  assertEquals(SIDE_EFFECT_FREE_MODULES, ["/net/src/generated/protocol_codec.g.ts"]);
+  assertEquals(SIDE_EFFECT_FREE_MODULES[0], "/net/src/generated/protocol_codec.g.ts");
+  for (const end of SIDE_EFFECT_FREE_MODULES) {
+    assertEquals(transform("code", `/repo/packages${end}`), {
+      code: "code",
+      map: null,
+      moduleSideEffects: false,
+    });
+  }
 });
 
 Deno.test("toyartVite({ editor: true }) defines VITE_TOYART_EDITOR for builds only (M08 §3.2)", () => {

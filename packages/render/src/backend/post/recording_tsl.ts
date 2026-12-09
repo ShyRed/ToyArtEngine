@@ -193,6 +193,8 @@ export function recordingThree(): RecordingThree {
         dispose: () => {},
       }) as ReturnType<PostAddons["gaussianBlur"]>,
     fxaa: (input) => recordedNode("fxaa", [input]) as ReturnType<PostAddons["fxaa"]>,
+    smaa: (input) =>
+      recordedNode("smaa", [input], { dispose: () => {} }) as ReturnType<PostAddons["smaa"]>,
   };
   class Color {
     r = 1;

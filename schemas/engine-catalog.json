@@ -509,6 +509,18 @@
       "visual": false
     },
     {
+      "authored": true,
+      "behavior": false,
+      "doc": "Optional blob shadow shape and contact-AO settings; Entities without it keep the disc blob from their bounds.",
+      "formerNames": [],
+      "name": "contactShadow",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/contactShadow.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
       "authored": false,
       "behavior": false,
       "doc": "Runtime only: the Chunk and Critical Data revision this Entity's recipe or Kit Grid uses.",
@@ -589,6 +601,30 @@
       "persist": true,
       "plugin": "animation",
       "schema": "components/followThrough.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Bends nearby grass blades away (Characters, rolling props).",
+      "formerNames": [],
+      "name": "grassBender",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/grassBender.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A field of grass blades over an area; density painted per cell.",
+      "formerNames": [],
+      "name": "grassField",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/grassField.schema.json",
       "version": 1,
       "visual": true
     },
@@ -931,6 +967,18 @@
     {
       "authored": true,
       "behavior": false,
+      "doc": "An additive light shaft placed by a Level or Recipe; drawn at low and medium, faded out at high and above.",
+      "formerNames": [],
+      "name": "shaftCard",
+      "persist": true,
+      "plugin": "render",
+      "schema": "components/shaftCard.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
       "doc": "A named place where atSpawnPoint Entities (the Player) arrive when a Level loads with this Spawn Point.",
       "formerNames": [],
       "name": "spawnPoint",
@@ -997,6 +1045,30 @@
       "persist": true,
       "plugin": "style",
       "schema": "components/styleZone.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "A procedural toy character, rendered with the shared Toy Figure clip set (PROC-35).",
+      "formerNames": [],
+      "name": "toyFigure",
+      "persist": true,
+      "plugin": "engine",
+      "schema": "components/toyFigure.schema.json",
+      "version": 1,
+      "visual": true
+    },
+    {
+      "authored": true,
+      "behavior": false,
+      "doc": "Current expression of a Toy Figure's Face Decal (ANI-16).",
+      "formerNames": [],
+      "name": "toyFigureFace",
+      "persist": true,
+      "plugin": "animation",
+      "schema": "components/toyFigureFace.schema.json",
       "version": 1,
       "visual": true
     },
@@ -1148,11 +1220,12 @@
     },
     {
       "type": "stylePreset",
-      "formatVersion": 2,
+      "formatVersion": 3,
       "assetType": "data",
       "fileSuffix": ".stylepreset.json",
       "migrations": [
-        "Style Preset version 2: Audio Feel gains listener, stereoWidth, sfx.pitchSemitones and sfx.roles (Diorama values)."
+        "Style Preset version 2: Audio Feel gains listener, stereoWidth, sfx.pitchSemitones and sfx.roles (Diorama values).",
+        "Style Preset version 3: one empty Lighting Mood \"default\", shafts, environment light, fog.skyAmount and Material Family bakes, all off."
       ],
       "schema": null
     },
@@ -1505,6 +1578,36 @@
       "title": "Quality stepped up"
     },
     {
+      "code": "TAE2021",
+      "level": "warn",
+      "package": "render",
+      "title": "Environment map regeneration failed"
+    },
+    {
+      "code": "TAE2022",
+      "level": "warn",
+      "package": "render",
+      "title": "Bake failed"
+    },
+    {
+      "code": "TAE2023",
+      "level": "warn",
+      "package": "render",
+      "title": "Pipeline budget exceeded"
+    },
+    {
+      "code": "TAE2024",
+      "level": "warn",
+      "package": "render",
+      "title": "Texture Bake budget exceeded"
+    },
+    {
+      "code": "TAE2025",
+      "level": "error",
+      "package": "render",
+      "title": "Invalid grass density grid"
+    },
+    {
       "code": "TAE3001",
       "level": "error",
       "package": "input",
@@ -1721,6 +1824,18 @@
       "title": "Signal colours too close for a colour vision mode"
     },
     {
+      "code": "TAE4015",
+      "level": "error",
+      "package": "style",
+      "title": "Invalid Lighting Mood"
+    },
+    {
+      "code": "TAE4016",
+      "level": "error",
+      "package": "style",
+      "title": "Unknown Lighting Mood"
+    },
+    {
       "code": "TAE5001",
       "level": "error",
       "package": "animation",
@@ -1791,6 +1906,12 @@
       "level": "error",
       "package": "animation",
       "title": "Unknown mask bone"
+    },
+    {
+      "code": "TAE5013",
+      "level": "error",
+      "package": "animation",
+      "title": "Unknown Toy Rig bone"
     },
     {
       "code": "TAE6001",
@@ -2421,6 +2542,24 @@
       "level": "error",
       "package": "procgen",
       "title": "Invalid Music Score"
+    },
+    {
+      "code": "TAE7963",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Texture Bake spec"
+    },
+    {
+      "code": "TAE7964",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Toy Figure spec"
+    },
+    {
+      "code": "TAE7965",
+      "level": "error",
+      "package": "procgen",
+      "title": "Toy Figure over its triangle budget"
     },
     {
       "code": "TAE8001",
@@ -3519,7 +3658,8 @@
             "smoke",
             "sparkle",
             "hitStars",
-            "dustMotes"
+            "dustMotes",
+            "shaftMotes"
           ]
         },
         "seed": {
@@ -3875,6 +4015,8 @@
                     "roof",
                     "fence",
                     "path",
+                    "scallopedLedge",
+                    "roundedStoneLedge",
                     "door",
                     "window",
                     "chimney"
@@ -4045,6 +4187,92 @@
           "min": 0
         }
       },
+      "version": 2
+    },
+    {
+      "doc": "Segmented toy cacti and lobed gourds: ribbed bodies with soft bumps, arms and crowns.",
+      "name": "cactus",
+      "output": "mesh",
+      "params": {
+        "arms": {
+          "default": 2,
+          "doc": "Arms of a column.",
+          "kind": "integer",
+          "max": 4,
+          "min": 0
+        },
+        "bodySlot": {
+          "default": "felt-grass",
+          "doc": "Palette Slot of the body.",
+          "kind": "string"
+        },
+        "crown": {
+          "default": "none",
+          "doc": "What tops the body.",
+          "kind": "enum",
+          "values": [
+            "none",
+            "flower",
+            "stem"
+          ]
+        },
+        "crownSlot": {
+          "default": "bubblegum",
+          "doc": "Palette Slot of the crown.",
+          "kind": "string"
+        },
+        "family": {
+          "default": "felt",
+          "doc": "Material Family of the body.",
+          "kind": "string"
+        },
+        "form": {
+          "default": "column",
+          "doc": "Body form.",
+          "kind": "enum",
+          "values": [
+            "column",
+            "barrel"
+          ]
+        },
+        "height": {
+          "default": 1.4,
+          "doc": "Body height.",
+          "kind": "number",
+          "max": 4,
+          "min": 0.1,
+          "unit": "m"
+        },
+        "radius": {
+          "default": 0.25,
+          "doc": "Body radius.",
+          "kind": "number",
+          "max": 1.5,
+          "min": 0.05,
+          "unit": "m"
+        },
+        "ribDepth": {
+          "default": 0.12,
+          "doc": "Groove depth between ribs.",
+          "kind": "number",
+          "max": 0.4,
+          "min": 0
+        },
+        "ribs": {
+          "default": 8,
+          "doc": "Ribs (lobes) around the body.",
+          "kind": "integer",
+          "max": 16,
+          "min": 0
+        },
+        "spikes": {
+          "default": 0.5,
+          "doc": "Soft bumps on the rib crests.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        }
+      },
       "version": 1
     },
     {
@@ -4156,7 +4384,7 @@
       "version": 1
     },
     {
-      "doc": "One Kit Piece (floor, wall, corner, ramp, stair, roof, fence, path) of a Kit Set.",
+      "doc": "One Kit Piece (floor, wall, corner, ramp, stair, roof, fence, path, scalloped or rounded-stone ledge) of a Kit Set.",
       "name": "kitPiece",
       "output": "mesh",
       "params": {
@@ -4216,7 +4444,9 @@
             "stair",
             "roof",
             "fence",
-            "path"
+            "path",
+            "scallopedLedge",
+            "roundedStoneLedge"
           ]
         },
         "sides": {
@@ -4257,10 +4487,98 @@
           "min": 0
         }
       },
+      "version": 2
+    },
+    {
+      "doc": "Giant and small toy mushrooms: scalloped vinyl caps with spots on curved clay stems.",
+      "name": "mushroom",
+      "output": "mesh",
+      "params": {
+        "capRadius": {
+          "default": 0.6,
+          "doc": "Cap radius.",
+          "kind": "number",
+          "max": 2.5,
+          "min": 0.03,
+          "unit": "m"
+        },
+        "capSlot": {
+          "default": "tomato",
+          "doc": "Palette Slot of the cap.",
+          "kind": "string"
+        },
+        "count": {
+          "default": 1,
+          "doc": "Mushrooms in a cluster.",
+          "kind": "integer",
+          "max": 7,
+          "min": 1
+        },
+        "height": {
+          "default": 1.2,
+          "doc": "Total height.",
+          "kind": "number",
+          "max": 4,
+          "min": 0.05,
+          "unit": "m"
+        },
+        "scallopDepth": {
+          "default": 0.1,
+          "doc": "Rim notch depth.",
+          "kind": "number",
+          "max": 0.3,
+          "min": 0
+        },
+        "scallops": {
+          "default": 0,
+          "doc": "Rim lobes; 0 = smooth.",
+          "kind": "integer",
+          "max": 16,
+          "min": 0
+        },
+        "spotSlot": {
+          "default": "cream",
+          "doc": "Palette Slot of the spots.",
+          "kind": "string"
+        },
+        "spots": {
+          "default": 6,
+          "doc": "Raised spots on the cap.",
+          "kind": "integer",
+          "max": 24,
+          "min": 0
+        },
+        "stemBulge": {
+          "default": 0.2,
+          "doc": "Extra radius at the base.",
+          "kind": "number",
+          "max": 0.6,
+          "min": 0
+        },
+        "stemCurve": {
+          "default": 0.1,
+          "doc": "Sideways bend of the stem.",
+          "kind": "number",
+          "max": 0.5,
+          "min": 0
+        },
+        "stemShare": {
+          "default": 0.3,
+          "doc": "Stem / cap radius.",
+          "kind": "number",
+          "max": 0.6,
+          "min": 0.1
+        },
+        "stemSlot": {
+          "default": "cream",
+          "doc": "Palette Slot of the stem.",
+          "kind": "string"
+        }
+      },
       "version": 1
     },
     {
-      "doc": "Trees, bushes, flowers and grass tufts with thick trunks and round felt canopies.",
+      "doc": "Trees, bushes, flowers, grass tufts, layered trees, fan palms and ferns with thick trunks and felt leaves.",
       "name": "plant",
       "output": "mesh",
       "params": {
@@ -4321,6 +4639,13 @@
           "doc": "Palette Slot of canopies (stems).",
           "kind": "string"
         },
+        "clusterCount": {
+          "default": 1,
+          "doc": "Flowers of a flower cluster.",
+          "kind": "integer",
+          "max": 7,
+          "min": 1
+        },
         "form": {
           "default": "tree",
           "doc": "Plant form.",
@@ -4329,7 +4654,10 @@
             "tree",
             "bush",
             "flower",
-            "tuft"
+            "tuft",
+            "layeredTree",
+            "fanPalm",
+            "fern"
           ]
         },
         "height": {
@@ -4339,6 +4667,13 @@
           "max": 8,
           "min": 0.1,
           "unit": "m"
+        },
+        "scallops": {
+          "default": 0,
+          "doc": "Rim lobes of leaf clumps (layeredTree, bush); 0 = smooth.",
+          "kind": "integer",
+          "max": 12,
+          "min": 0
         },
         "trunkRadius": {
           "default": 0.2,
@@ -4354,7 +4689,7 @@
           "kind": "string"
         }
       },
-      "version": 1
+      "version": 2
     },
     {
       "doc": "Boulders, pebble clusters and flat stones from squashed noisy blobs.",
@@ -4419,6 +4754,99 @@
           "kind": "number",
           "max": 1,
           "min": 0.3
+        }
+      },
+      "version": 2
+    },
+    {
+      "doc": "Stacks of rounded blocks, cliff tiers with rolled grass lips, and strewn toy bones.",
+      "name": "rockStack",
+      "output": "mesh",
+      "params": {
+        "bevel": {
+          "default": 0.3,
+          "doc": "Edge radius / block height.",
+          "kind": "number",
+          "max": 0.5,
+          "min": 0
+        },
+        "count": {
+          "default": 3,
+          "doc": "Blocks of a stack, bones.",
+          "kind": "integer",
+          "max": 6,
+          "min": 1
+        },
+        "depth": {
+          "default": 2,
+          "doc": "Cliff depth.",
+          "kind": "number",
+          "max": 8,
+          "min": 0.3,
+          "unit": "m"
+        },
+        "family": {
+          "default": "clay",
+          "doc": "Material Family of the blocks.",
+          "kind": "string"
+        },
+        "form": {
+          "default": "stack",
+          "doc": "What to build.",
+          "kind": "enum",
+          "values": [
+            "stack",
+            "cliffTier",
+            "bones"
+          ]
+        },
+        "height": {
+          "default": 2,
+          "doc": "Cliff height.",
+          "kind": "number",
+          "max": 8,
+          "min": 0.2,
+          "unit": "m"
+        },
+        "lipSlot": {
+          "default": "felt-grass",
+          "doc": "Palette Slot of rolled lips.",
+          "kind": "string"
+        },
+        "size": {
+          "default": 0.8,
+          "doc": "Block width.",
+          "kind": "number",
+          "max": 4,
+          "min": 0.1,
+          "unit": "m"
+        },
+        "slot": {
+          "default": "pebble-blue-gray",
+          "doc": "Palette Slot of the blocks.",
+          "kind": "string"
+        },
+        "squash": {
+          "default": 0.45,
+          "doc": "Block height / width.",
+          "kind": "number",
+          "max": 1,
+          "min": 0.1
+        },
+        "tiers": {
+          "default": 2,
+          "doc": "Cliff tiers.",
+          "kind": "integer",
+          "max": 4,
+          "min": 1
+        },
+        "width": {
+          "default": 4,
+          "doc": "Cliff width.",
+          "kind": "number",
+          "max": 16,
+          "min": 0.5,
+          "unit": "m"
         }
       },
       "version": 1
@@ -4507,6 +4935,164 @@
       "version": 1
     },
     {
+      "doc": "A skinned toy character (humanoid or critter) on the shared 14-bone Toy Rig.",
+      "name": "toyFigure",
+      "output": "figure",
+      "params": {
+        "archetype": {
+          "default": "humanoid",
+          "doc": "Body plan.",
+          "kind": "enum",
+          "values": [
+            "humanoid",
+            "critter"
+          ]
+        },
+        "bodyRoundness": {
+          "default": 0.5,
+          "doc": "Body roundness around 0.5.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "colors": {
+          "doc": "Palette Slot ids.",
+          "fields": {
+            "accent": {
+              "default": "hero-accent",
+              "doc": "Accent Palette Slot.",
+              "kind": "string",
+              "maxLength": 64
+            },
+            "body": {
+              "default": "hero-primary",
+              "doc": "Body Palette Slot.",
+              "kind": "string",
+              "maxLength": 64
+            },
+            "face": {
+              "default": "ink",
+              "doc": "Face Palette Slot.",
+              "kind": "string",
+              "maxLength": 64
+            },
+            "skin": {
+              "default": "cream",
+              "doc": "Skin Palette Slot.",
+              "kind": "string",
+              "maxLength": 64
+            }
+          },
+          "kind": "object"
+        },
+        "detail": {
+          "default": 2,
+          "doc": "0–3 (QualitySettings.figureDetail).",
+          "kind": "integer",
+          "max": 3,
+          "min": 0
+        },
+        "face": {
+          "doc": "Face style.",
+          "fields": {
+            "eyes": {
+              "default": "dot",
+              "doc": "Eye shape.",
+              "kind": "enum",
+              "values": [
+                "dot",
+                "oval",
+                "button"
+              ]
+            },
+            "mouth": {
+              "default": "smile",
+              "doc": "Mouth set.",
+              "kind": "enum",
+              "values": [
+                "smile",
+                "line",
+                "open"
+              ]
+            }
+          },
+          "kind": "object"
+        },
+        "headScale": {
+          "default": 0.5,
+          "doc": "Head size around the archetype default 0.5.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "height": {
+          "default": 1,
+          "doc": "Figure height.",
+          "kind": "number",
+          "max": 2,
+          "min": 0.4,
+          "unit": "m"
+        },
+        "legLength": {
+          "default": 0.5,
+          "doc": "Leg length around 0.5.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "limbThickness": {
+          "default": 0.5,
+          "doc": "Limb thickness around 0.5.",
+          "kind": "number",
+          "max": 1,
+          "min": 0
+        },
+        "parts": {
+          "doc": "Swappable parts by slot.",
+          "fields": {
+            "backpack": {
+              "field": {
+                "default": "",
+                "doc": "Backpack from FIGURE_PARTS.backpack; absent = none.",
+                "kind": "string",
+                "maxLength": 64
+              },
+              "kind": "optional"
+            },
+            "hair": {
+              "field": {
+                "default": "",
+                "doc": "Hair from FIGURE_PARTS.hair; absent = none.",
+                "kind": "string",
+                "maxLength": 64
+              },
+              "kind": "optional"
+            },
+            "hat": {
+              "field": {
+                "default": "",
+                "doc": "Hat from FIGURE_PARTS.hat; absent = none.",
+                "kind": "string",
+                "maxLength": 64
+              },
+              "kind": "optional"
+            },
+            "tool": {
+              "field": {
+                "default": "",
+                "doc": "Tool from FIGURE_PARTS.tool; absent = none.",
+                "kind": "string",
+                "maxLength": 64
+              },
+              "kind": "optional"
+            }
+          },
+          "kind": "object"
+        }
+      },
+      "version": 1
+    },
+    {
       "doc": "One toy primitive (rounded box, cylinder, pill, blob, lathe) fitting a size box.",
       "name": "toyPrimitive",
       "output": "mesh",
@@ -4559,7 +5145,7 @@
           "kind": "string"
         }
       },
-      "version": 1
+      "version": 2
     }
   ],
   "plugins": [
@@ -4631,9 +5217,22 @@
   ],
   "recipes": [
     {
+      "doc": "Two or three cream toy bones lying in the sand.",
+      "generator": "rockStack",
+      "generatorVersion": 1,
+      "name": "bones.toy",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "bones",
+        "decor",
+        "desert"
+      ]
+    },
+    {
       "doc": "A 1.6 × 4 m plank bridge on two beams with rails.",
       "generator": "building",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "bridge.plank",
       "origin": "engine",
       "steps": 0,
@@ -4644,9 +5243,22 @@
       ]
     },
     {
+      "doc": "A round bush of scalloped felt clumps.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "bush.clump",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "bush",
+        "plant",
+        "foliage"
+      ]
+    },
+    {
       "doc": "A round felt bush of a few lobes, 0.6–1.1 m.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "bush.round",
       "origin": "engine",
       "steps": 0,
@@ -4658,9 +5270,75 @@
       ]
     },
     {
+      "doc": "A barrel cactus with a pink flower crown.",
+      "generator": "cactus",
+      "generatorVersion": 1,
+      "name": "cactus.barrel",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "cactus",
+        "plant",
+        "decor",
+        "desert"
+      ]
+    },
+    {
+      "doc": "A column cactus with two or three arms and soft bumps on its ribs.",
+      "generator": "cactus",
+      "generatorVersion": 1,
+      "name": "cactus.column",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "cactus",
+        "plant",
+        "foliage",
+        "desert"
+      ]
+    },
+    {
+      "doc": "A two-tier cliff with rolled grass lips.",
+      "generator": "rockStack",
+      "generatorVersion": 1,
+      "name": "cliff.tier",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "rock",
+        "cliff"
+      ]
+    },
+    {
+      "doc": "A fern: serrated felt fronds arching out of the ground.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "fern.clump",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "fern",
+        "plant",
+        "foliage"
+      ]
+    },
+    {
+      "doc": "A cluster of three daisies on felt stems.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "flower.cluster",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "flower",
+        "plant",
+        "decor"
+      ]
+    },
+    {
       "doc": "A 0.25 m daisy: cream petals around a yellow center on a felt stem.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "flower.daisy",
       "origin": "engine",
       "steps": 0,
@@ -4671,9 +5349,21 @@
       ]
     },
     {
+      "doc": "A lobed vinyl gourd with a curled wooden stem.",
+      "generator": "cactus",
+      "generatorVersion": 1,
+      "name": "gourd.lobed",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "gourd",
+        "decor"
+      ]
+    },
+    {
       "doc": "A 0.18–0.3 m tuft of felt grass blades that sway at the tips.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "grass.tuft",
       "origin": "engine",
       "steps": 0,
@@ -4686,7 +5376,7 @@
     {
       "doc": "A 3 × 3 m gable cottage with a door, windows and a chimney.",
       "generator": "building",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "house.cottage",
       "origin": "engine",
       "steps": 0,
@@ -4699,7 +5389,7 @@
     {
       "doc": "A 2 × 2 m three-floor tower with a cone roof.",
       "generator": "building",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "house.tower",
       "origin": "engine",
       "steps": 0,
@@ -4712,7 +5402,7 @@
     {
       "doc": "Kit Set: cream walls, roof and floor pieces used by houses.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.cottage",
       "origin": "engine",
       "steps": 0,
@@ -4725,7 +5415,7 @@
     {
       "doc": "Kit Set: felt grass ground tiles, painted as an area.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.grass-floor",
       "origin": "engine",
       "steps": 0,
@@ -4738,7 +5428,7 @@
     {
       "doc": "Kit Set: a felt hedge painted as a line.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.hedge",
       "origin": "engine",
       "steps": 0,
@@ -4751,7 +5441,7 @@
     {
       "doc": "Kit Set: a cream wooden picket fence painted as a line.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.picket-fence",
       "origin": "engine",
       "steps": 0,
@@ -4764,7 +5454,7 @@
     {
       "doc": "Kit Set: a clay ramp, rotated by the brush.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.ramp",
       "origin": "engine",
       "steps": 0,
@@ -4774,9 +5464,35 @@
       ]
     },
     {
+      "doc": "Kit Set: a raised ledge faced with rounded stone lumps and a rolled grass lip.",
+      "generator": "kitPiece",
+      "generatorVersion": 2,
+      "name": "kit.rounded-stone-ledge",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "ledge",
+        "area"
+      ]
+    },
+    {
+      "doc": "Kit Set: a raised ledge faced with half-round scallops and a rolled grass lip.",
+      "generator": "kitPiece",
+      "generatorVersion": 2,
+      "name": "kit.scalloped-ledge",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "kit",
+        "ledge",
+        "area"
+      ]
+    },
+    {
       "doc": "Kit Set: clay stairs, rotated by the brush.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.stairs",
       "origin": "engine",
       "steps": 0,
@@ -4788,7 +5504,7 @@
     {
       "doc": "Kit Set: stepping stones on a soil bed, painted as an area.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.stone-path",
       "origin": "engine",
       "steps": 0,
@@ -4801,7 +5517,7 @@
     {
       "doc": "Kit Set: a low clay stone wall painted as a line.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.stone-wall",
       "origin": "engine",
       "steps": 0,
@@ -4814,7 +5530,7 @@
     {
       "doc": "Kit Set: wooden floor boards, painted as an area.",
       "generator": "kitPiece",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "kit.wood-floor",
       "origin": "engine",
       "steps": 0,
@@ -4825,9 +5541,46 @@
       ]
     },
     {
+      "doc": "A giant mushroom: a scalloped red cap with cream spots on a bulging stem.",
+      "generator": "mushroom",
+      "generatorVersion": 1,
+      "name": "mushroom.giant",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "mushroom",
+        "foliage"
+      ]
+    },
+    {
+      "doc": "A cluster of small spotted mushrooms.",
+      "generator": "mushroom",
+      "generatorVersion": 1,
+      "name": "mushroom.small-cluster",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "mushroom",
+        "decor"
+      ]
+    },
+    {
+      "doc": "A round wooden fence post with a bevelled top.",
+      "generator": "toyPrimitive",
+      "generatorVersion": 2,
+      "name": "post.round-fence",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "post",
+        "fence",
+        "decor"
+      ]
+    },
+    {
       "doc": "A 1–1.6 m rounded boulder.",
       "generator": "rock",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "rock.boulder",
       "origin": "engine",
       "steps": 0,
@@ -4839,7 +5592,7 @@
     {
       "doc": "A low flat stepping stone.",
       "generator": "rock",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "rock.flat-stone",
       "origin": "engine",
       "steps": 0,
@@ -4851,13 +5604,38 @@
     {
       "doc": "A cluster of 5–9 small pebbles.",
       "generator": "rock",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "rock.pebble-cluster",
       "origin": "engine",
       "steps": 0,
       "tags": [
         "rock",
         "pebble",
+        "decor"
+      ]
+    },
+    {
+      "doc": "A cairn of three or four rounded stone blocks.",
+      "generator": "rockStack",
+      "generatorVersion": 1,
+      "name": "rock.stack",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "rock",
+        "decor"
+      ]
+    },
+    {
+      "doc": "One flat, rounded stepping stone.",
+      "generator": "rockStack",
+      "generatorVersion": 1,
+      "name": "rock.stepping-stone",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "rock",
+        "path",
         "decor"
       ]
     },
@@ -4877,8 +5655,48 @@
     {
       "doc": "A fir of three stacked felt cones on a short trunk.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "tree.cone-fir",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "tree",
+        "plant",
+        "foliage"
+      ]
+    },
+    {
+      "doc": "A fan palm: a ringed, leaning trunk under a crown of drooping fronds.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "tree.fan-palm",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "tree",
+        "plant",
+        "foliage",
+        "desert"
+      ]
+    },
+    {
+      "doc": "A slim layered birch: a pale trunk under small scalloped clumps.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "tree.layered-birch",
+      "origin": "engine",
+      "steps": 0,
+      "tags": [
+        "tree",
+        "plant",
+        "foliage"
+      ]
+    },
+    {
+      "doc": "A layered oak: four stacked scalloped felt clumps on a thick trunk.",
+      "generator": "plant",
+      "generatorVersion": 2,
+      "name": "tree.layered-oak",
       "origin": "engine",
       "steps": 0,
       "tags": [
@@ -4890,7 +5708,7 @@
     {
       "doc": "A lollipop tree: a straight trunk under a single felt ball.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "tree.lollipop",
       "origin": "engine",
       "steps": 0,
@@ -4903,7 +5721,7 @@
     {
       "doc": "A round oak: thick trunk, one branch pair, a stacked round felt canopy.",
       "generator": "plant",
-      "generatorVersion": 1,
+      "generatorVersion": 2,
       "name": "tree.round-oak",
       "origin": "engine",
       "steps": 0,
@@ -5059,6 +5877,11 @@
       "doc": "Simulation time: Ticks, Frames, interpolation alpha, time scale and pause.",
       "name": "time",
       "plugin": "core"
+    },
+    {
+      "doc": "Generated Toy Figures by Entity (M21 §15.2), drawn as the built-in mesh \"mesh.toy-figure\" (Toy Rig bones, the shared clips) and animated by the built-in graph \"anim.toy-figure\".",
+      "name": "toyFigureModels",
+      "plugin": "engine"
     },
     {
       "doc": "The Game's UI: Overlay Slots, Bound Values, Screens, theme, localization, Glyphs, toasts and dialogs.",
@@ -5287,6 +6110,39 @@
     },
     {
       "after": [
+        "world.levelSettings"
+      ],
+      "before": [
+        "core.hierarchy"
+      ],
+      "doc": "Teleports the physics body of an Entity that fell below the Level's kill plane to the spawn point world.levelSettings moved it to.",
+      "name": "engine.levelFellOut",
+      "order": 10,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [],
+      "before": [],
+      "doc": "Requests a generated Toy Figure for every toyFigure Entity whose figure is missing or was requested at another detail (Quality) or with other toyFigure data.",
+      "name": "engine.toyFigures",
+      "order": 11,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [],
+      "before": [
+        "animation.animator"
+      ],
+      "doc": "Feeds the Toy Figure graph params speed, grounded and verticalSpeed from characterState.",
+      "name": "engine.toyFigureMotion",
+      "order": 12,
+      "phase": "postTick",
+      "plugin": "engine"
+    },
+    {
+      "after": [
         "animation.tweens"
       ],
       "before": [
@@ -5294,7 +6150,7 @@
       ],
       "doc": "Advances every animator's Animation Graph by one Tick (params, transitions, blends, events, blink, stepping) into animatorPose.",
       "name": "animation.animator",
-      "order": 10,
+      "order": 13,
       "phase": "postTick",
       "plugin": "animation"
     },
@@ -5307,22 +6163,20 @@
       ],
       "doc": "Evaluates squash, lean, jiggle, idle motion, follow-through, toy locomotion and cutout motion into feelPose.",
       "name": "animation.feel",
-      "order": 11,
+      "order": 14,
       "phase": "postTick",
       "plugin": "animation"
     },
     {
       "after": [
-        "world.levelSettings"
+        "animation.animator"
       ],
-      "before": [
-        "core.hierarchy"
-      ],
-      "doc": "Teleports the physics body of an Entity that fell below the Level's kill plane to the spawn point world.levelSettings moved it to.",
-      "name": "engine.levelFellOut",
-      "order": 12,
+      "before": [],
+      "doc": "Switches Toy Figure Face Decals on face.* animation events, blinks them on a seed and flaps the mouth while talking.",
+      "name": "animation.faceExpression",
+      "order": 15,
       "phase": "postTick",
-      "plugin": "engine"
+      "plugin": "animation"
     },
     {
       "after": [
@@ -5333,7 +6187,7 @@
       ],
       "doc": "Holds the characters this client simulates until the Level's Critical Data colliders exist, and lifts them out of the ground after a regeneration.",
       "name": "engine.criticalHold",
-      "order": 13,
+      "order": 16,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -5346,7 +6200,7 @@
       ],
       "doc": "Holds owned Entities at the border of a Chunk without colliders (a soft wall) and spawns in place until their Chunk has colliders, re-requests it, shows the loading hint, and clamps owned Entities into the Open World's bounds.",
       "name": "engine.openWorldHold",
-      "order": 14,
+      "order": 17,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -5355,7 +6209,7 @@
       "before": [],
       "doc": "Computes child transforms from their parent's transform and local offsets.",
       "name": "core.hierarchy",
-      "order": 15,
+      "order": 18,
       "phase": "postTick",
       "plugin": "core"
     },
@@ -5366,7 +6220,7 @@
       "before": [],
       "doc": "Forwards physics contactImpact events to the audio runtime for impactSound Entities and warns TAE9028 for impactSound colliders without impact events.",
       "name": "engine.audioImpacts",
-      "order": 16,
+      "order": 19,
       "phase": "postTick",
       "plugin": "engine"
     },
@@ -5377,7 +6231,7 @@
       "before": [],
       "doc": "Target Assist sticky aim: slows slot 0's look Axis while an Assist Target sits near the canvas centre.",
       "name": "engine.targetAssistAim",
-      "order": 17,
+      "order": 20,
       "phase": "postTick",
       "plugin": "engine"
     },

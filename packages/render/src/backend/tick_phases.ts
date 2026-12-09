@@ -10,7 +10,8 @@
  * the closed form (pulse phases drop whole cycles, which the sine ignores). Frames interpolate
  * between the last two Ticks by `alpha` like every other value (Frame time
  * `(tick − 1 + alpha) · fixedDelta`) into {@link TickPhases.frame}, which the sky and the toy
- * materials read. Tick-driven, hence deterministic (U6).
+ * materials read. Tick-driven, hence deterministic (U6). Since M21 (§16) a frozen render clock
+ * writes the closed form at the frozen time instead ({@link TickPhases.writeAt}).
  *
  * Pure and allocation-free per call (phases travel in arrays, never as returned doubles: U11).
  *
@@ -78,6 +79,22 @@ export class TickPhases {
         previous[slot] -= whole;
         current[slot] -= whole;
       }
+    }
+  }
+
+  /**
+   * M21 §16 (frozen render time): the closed form `rate · seconds` of every phase at this Style
+   * Vector's rates (pulse phases drop whole cycles), so a frozen capture does not depend on how
+   * many Ticks ran before it.
+   */
+  writeAt(vector: Readonly<Float64Array>, seconds: number): void {
+    const frame = this.frame;
+    for (let slot = 0; slot < SLOT_COUNT; slot++) {
+      const rate = slot === CLOUD_PHASE_SLOT
+        ? vector[CLOUD_SPEED]
+        : 1 / Math.max(vector[PULSE_PERIOD_OFFSETS[slot - 1]], MIN_PULSE_PERIOD_S);
+      const phase = rate * seconds;
+      frame[slot] = slot === CLOUD_PHASE_SLOT ? phase : phase - Math.floor(phase);
     }
   }
 

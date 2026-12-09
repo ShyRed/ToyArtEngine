@@ -5,7 +5,9 @@
  * Byte layout, little-endian: uint32 part count; per part: uint32 vertex count, uint32 index
  * count, positions, normals, uvs (float32), slotIndices (uint8), shade, sway (float32), indices
  * (uint32), uint32 slot count and each slot as (uint32 byte length, UTF-8), then the family the
- * same way; then uint32 socket count and per socket its name, position and normal (float32).
+ * same way, then detail (float32, 4 per vertex) and the bake as text (the canonical JSON of the
+ * spec with sorted keys, or "" for null; M21 §10); then uint32 socket count and per socket its
+ * name, position and normal (float32).
  *
  * @module
  */
@@ -37,6 +39,8 @@ export function generatedMeshBytes(mesh: GeneratedMesh): Uint8Array {
     writer.uint32(part.slots.length);
     for (const slot of part.slots) writer.text(slot);
     writer.text(part.family);
+    writer.floats(part.detail);
+    writer.text(part.bake === null ? "" : canonicalJson(part.bake));
   }
   writer.uint32(mesh.sockets.length);
   for (const socket of mesh.sockets) {
@@ -45,6 +49,19 @@ export function generatedMeshBytes(mesh: GeneratedMesh): Uint8Array {
     writer.floats(new Float32Array([p.x, p.y, p.z, n.x, n.y, n.z]));
   }
   return writer.finish();
+}
+
+/** JSON with object keys sorted at every depth (stable across key order). */
+function canonicalJson(value: unknown): string {
+  if (typeof value !== "object" || value === null) return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  const entries = Object.entries(value).filter(([, entry]) => entry !== undefined).sort((
+    [a],
+    [b],
+  ) => a < b ? -1 : a > b ? 1 : 0);
+  return `{${
+    entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`).join(",")
+  }}`;
 }
 
 /**

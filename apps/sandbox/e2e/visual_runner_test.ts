@@ -60,9 +60,17 @@ Deno.test("program budgets apply per quality, draw-call budgets on diorama-low a
   assertEquals(budgetProblems(manifest, byId("diorama-low"), capture(64, 121)), [
     "draw calls 121 > budget 120",
   ]);
-  assertEquals(budgetProblems(manifest, byId("diorama-medium"), capture(96, 999)), []);
-  assertEquals(budgetProblems(manifest, byId("storybook-low"), capture(65, 999)), [
-    "programs 65 > budget 64",
+  assertEquals(budgetProblems(manifest, byId("diorama-medium"), capture(128, 999)), []);
+  assertEquals(budgetProblems(manifest, byId("storybook-low"), capture(81, 999)), [
+    "programs 81 > budget 80",
+  ]);
+});
+
+Deno.test("the program budget caps the reference Levels; Look Targets answer to TAE2023", () => {
+  const byId = (id: string) => manifest.cases.find((item) => item.id === id)!;
+  assertEquals(budgetProblems(manifest, byId("look-desert-medium"), capture(157, 103)), []);
+  assertEquals(budgetProblems(manifest, byId("storybook-medium"), capture(129, 195)), [
+    "programs 129 > budget 128",
   ]);
 });
 

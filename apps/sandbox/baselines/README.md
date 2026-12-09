@@ -25,6 +25,10 @@ against `<key>/<id>.png` (committed) or `local/<key>/<id>.png`.
 
 - `expect: "match"` (default) passes when the comparator passes, every checklist pixel probe holds
   (`noPureBlack`, `heroReadable`, `gearReadable`) and the program and draw-call budgets hold.
+  `programBudget` caps the live shader stages of the two reference Levels (raised to `low` 80 and
+  `medium` 128 in M21, whose Level warm-up compiles every Quality-dependent pass); every case
+  also fails on TAE2023, its Quality's pipeline budget (M21 contract §9.2, §17.2).
+- `TOYART_VISUAL_CASES=<id>,...` runs only those cases (for a local rerun of one case).
 - `expect: "differs"` is a **negative control** (all outlines off, the gear's outline off, soft
   shading). It has no PNG of its own and must **fail** the comparator against its `against` case.
   If it passes, the run fails with `comparator not sensitive: <id> matched <against>`. Its
@@ -36,7 +40,8 @@ against `<key>/<id>.png` (committed) or `local/<key>/<id>.png`.
 
 Results go to `apps/sandbox/e2e/out/visual/<key>/<id>/{expected,actual,diff,compare}.png` and
 `apps/sandbox/e2e/out/visual/report.json`. CI splits the cases over parallel jobs
-(`TOYART_VISUAL_SHARD=<index>/<count>`, round robin over the manifest) and each job uploads that
+(`TOYART_VISUAL_SHARD=<index>/<count>`, balanced by the estimated time of each case in
+`apps/sandbox/e2e/visual_shards.ts`, a series in one shard) and each job uploads that
 folder as a `visual-regression-visual-<index>` artifact on every run (`if: always()`).
 
 ## The comparator and its thresholds
@@ -64,20 +69,31 @@ deno task visual              # build, preview, visual.e2e.ts only (TOYART_E2E=1
 deno task visual -- --local   # also write missing baselines under local/<your key>/
 ```
 
-A key without baselines reports "missing baseline" and still writes the actual PNGs; only keys in
-`TOYART_VISUAL_REQUIRE` (CI sets `webgl2-swiftshader-linux`) fail on a missing baseline.
+A key without baselines reports "missing baseline" and still writes the actual PNGs. On a key in
+`TOYART_VISUAL_REQUIRE` (CI sets `webgl2-swiftshader-linux`) a case without a baseline is a **new
+visual case** (ADR 0130): it passes when it captures the same twice and its probes and budgets
+hold, and fails otherwise. The CI gate's summary and `failures.json` list the new cases. A new case
+never needs a red run.
 
 ## Reviewing and accepting a look change
 
-1. Push. CI fails the changed cases (or reports missing baselines on the first run).
-2. Download every `visual-regression-*` artifact of the run, for example
-   `gh run download <run id> --pattern "visual-regression-*" --dir <folder>` (one subfolder each).
-3. `deno task visual:accept <folder>/visual-regression-*` merges their reports, copies `actual.png`
-   of every `match` case of `webgl2-swiftshader-linux` here and prints the diff summary. It refuses
-   any other backend key, and a set of artifacts that misses a case.
-4. Review `compare.png` (expected | actual | diff, differing pixels in red) of every changed case and
-   list those cases in the PR description.
-5. Commit the PNGs.
+1. Push. CI fails the changed cases and lists the new ones.
+2. Review `compare.png` (expected | actual | diff, differing pixels in red) of every changed case,
+   and `actual.png` of every new one, in the run's `visual-regression-*` artifacts. List the
+   changed cases in the PR description.
+3. `gh workflow run visual-accept.yml --ref <branch> -f run_id=<run id>`. The **Accept visual
+   baselines** workflow (`.github/workflows/visual-accept.yml`) takes only a finished CI run of the
+   branch tip. It downloads every `visual-regression-*` artifact of that run and runs
+   `deno task visual:accept` over them. Then it commits the PNGs and dispatches CI on the new
+   commit.
+
+Locally, the same takes three commands:
+
+1. `gh run download <run id> --pattern "visual-regression-*" --dir <folder>`
+2. `deno task visual:accept <folder>/visual-regression-*`. It merges the reports and copies
+   `actual.png` of every `match` case of `webgl2-swiftshader-linux` here. It refuses any other
+   backend key, and a set of artifacts that misses a case.
+3. Commit the PNGs.
 
 ## When everything must be regenerated
 

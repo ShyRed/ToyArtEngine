@@ -6,7 +6,10 @@ Status: M15. The Generator contract (PROC-01), the seed hierarchy (PROC-03), Rec
 Presets (PROC-02, PROC-16), the Generation Pool (PROC-04), generated meshes (PROC-05), the mesh and
 decor Generators (PROC-06–PROC-09, PROC-11), variation helpers (PROC-15) and GLB bakes (PROC-17)
 ship; M14 adds the SFX synth (PROC-13) and M15 the procedural music sequencer and the Toy
-Instruments (PROC-14). Binding contracts:
+Instruments (PROC-14). M21 adds Mesh Detail (PROC-34), the Texture Bake specs and the Generation
+Cache (PROC-33), the Nature Recipes v2 (PROC-36), the Toy Figure Generator (PROC-35) and the Grass
+Field density helpers ([m21-runtime-api.md](../../docs/architecture/m21-runtime-api.md) §10, §11,
+§12, §14, §15; guide [docs/procedural-art.md](../../docs/procedural-art.md)). Binding contracts:
 [m15-runtime-api.md §6–§8](../../docs/architecture/m15-runtime-api.md),
 [m14-runtime-api.md §9](../../docs/architecture/m14-runtime-api.md),
 [m11-runtime-api.md](../../docs/architecture/m11-runtime-api.md) and
@@ -87,24 +90,34 @@ bounds. Colors are Palette Slots, never hex values.
 - `MeshBuilder` builds one part; the primitives `roundedBox`, `bevelledCylinder`, `pill`, `blob`,
   `extrusion` and `lathe` bevel by the principles.md table.
 - `transformMesh`, `mergeMeshes`, `mirrorMesh`, `unionConvex`, `setSlot`, `groupByFamily`,
-  `boundsOf`, `generatedMesh`; shading with `applyVerticalGradient`, `applyVertexAo` and
-  `applyToyShading`.
+  `boundsOf`, `generatedMesh`; shading with `applyVerticalGradient` and `applyToyShading` (the
+  gradient only since M21); `finishMesh` groups the parts and runs `computeMeshDetail` (voxel
+  ray-marched AO, curvature and edge wear in `MeshData.detail`, M21 §10) as every shipped mesh
+  Generator's last step.
 - `hashGeneratedMesh` (MurmurHash3 over `generatedMeshBytes`) is what hash tests and Bake Metadata
   compare. `mergeStaticItems` merges placed meshes into one part per family (Static Batches).
 - `validateMeshData` and `validateGeneratedMesh` list every problem in one TAE7910.
 
 ## Shipped Generators
 
-| Generator         | Output | What                                                                                                 |
-| ----------------- | ------ | ---------------------------------------------------------------------------------------------------- |
-| `cutoutOutline@1` | data   | Simple CCW polygon (hill, cloud, bush, star, rect), pivot bottom-center; Paper Cutout outlines       |
-| `scatterPoints@1` | data   | Jittered-grid points over a rectangle, at least `minDistance` apart, row-major; felt tufts in render |
-| `toyPrimitive@1`  | mesh   | One bevelled toy shape (rounded box, cylinder, pill, blob, spinning-top lathe)                       |
-| `kitPiece@1`      | mesh   | One Kit Piece (floor, wall, corner, ramp, stair, roof, fence, path) shaped by its `sides` mask       |
-| `building@1`      | mesh   | A house from a shape grammar (extrude, split, repeat, attach) built from a Kit Set; ≤ 4 parts        |
-| `plant@1`         | mesh   | Trees, bushes, flowers and grass tufts with toy proportions and sway weights                         |
-| `rock@1`          | mesh   | Noise-displaced blobs, single or clustered                                                           |
-| `decorScatter@1`  | points | Poisson-disc points (Bridson, k = 30) with ranks, avoid shapes, density and clumping                 |
+| Generator         | Output | What                                                                                                                     |
+| ----------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `cutoutOutline@1` | data   | Simple CCW polygon (hill, cloud, bush, star, rect), pivot bottom-center; Paper Cutout outlines                           |
+| `scatterPoints@1` | data   | Jittered-grid points over a rectangle, at least `minDistance` apart, row-major; felt tufts in render                     |
+| `toyPrimitive@2`  | mesh   | One bevelled toy shape (rounded box, cylinder, pill, blob, spinning-top lathe)                                           |
+| `kitPiece@2`      | mesh   | One Kit Piece (floor, wall, corner, ramp, stair, roof, fence, path; since M21 `scallopedLedge`, `roundedStoneLedge`)     |
+| `building@2`      | mesh   | A house from a shape grammar (extrude, split, repeat, attach) built from a Kit Set; ≤ 4 parts                            |
+| `plant@2`         | mesh   | Trees, bushes, flowers and grass tufts with toy proportions and sway weights; since M21 `layeredTree`, `fanPalm`, `fern` |
+| `rock@2`          | mesh   | Noise-displaced blobs, single or clustered                                                                               |
+| `mushroom@1`      | mesh   | M21: giant and small mushrooms with scalloped, spotted vinyl caps on clay stems                                          |
+| `cactus@1`        | mesh   | M21: barrel and column cacti with arms, soft spike bumps and an optional flower crown                                    |
+| `rockStack@1`     | mesh   | M21: stacks of rounded blocks, cliff tiers with rolled grass lips, toy bones                                             |
+| `toyFigure@1`     | figure | M21: a skinned Toy Figure on the Toy Rig from a `ToyFigureSpec` (see [Visual fidelity](#visual-fidelity-m21))            |
+| `decorScatter@1`  | points | Poisson-disc points (Bridson, k = 30) with ranks, avoid shapes, density and clumping                                     |
+
+Every mesh Generator went to version 2 in M21 because `finishMesh` now fills Mesh Detail (their
+outputs changed). `plant@2` and `kitPiece@2` are supersets of version 1 (the registry holds one
+version per name), and every shipped Recipe pins version 2.
 
 Kit Pieces: `autoTile(cells, plane, tiling)` derives each cell's `sides` from its neighbours and
 `tileShape` names the result; the `kitGrid` Component stores the painted cells of one Kit Set
@@ -139,9 +152,18 @@ points with per-instance variation, and later steps can `avoid` earlier steps' i
 }
 ```
 
-- A **Generator Preset** is a named, seed-less single-Generator Recipe. The 22 shipped ones live in
-  `presets/` (`SHIPPED_RECIPES`): trees, a bush, a flower, a grass tuft, rocks, Kit Sets (`kit.*`),
-  houses, a plank bridge and `scatter.meadow`. Decor presets never use the reserved gameplay slots.
+- A **Generator Preset** is a named, seed-less single-Generator Recipe. The 40 shipped ones live in
+  `presets/` (`SHIPPED_RECIPES`): trees, bushes, flowers, a grass tuft, rocks, Kit Sets (`kit.*`),
+  houses, a plank bridge and `scatter.meadow`, plus the 18 M21 nature Recipes (`tree.layered-oak`,
+  `tree.layered-birch`, `tree.fan-palm`, `bush.clump`, `fern.clump`, `flower.cluster`,
+  `mushroom.giant`, `mushroom.small-cluster`, `cactus.column`, `cactus.barrel`, `gourd.lobed`,
+  `rock.stack`, `cliff.tier`, `rock.stepping-stone`, `kit.scalloped-ledge`,
+  `kit.rounded-stone-ledge`, `bones.toy`, `post.round-fence`). Decor presets never use the
+  reserved gameplay slots.
+- Since M21 a Recipe may set `"impostor": true` at its top level (optional; the format stays 1):
+  its output is an Impostor species that render draws as atlas cards far away. The shipped trees,
+  `bush.clump`, `fern.clump`, `mushroom.giant`, `cactus.column`, `rock.stack`, `cliff.tier` and
+  `rock.stepping-stone` set it.
 - The Resource `recipes` (`recipesOf(world)`, a `RecipeLibrary`) gets the shipped presets from
   `loadGenerators`; the engine adds the Project's after them. `resolveRecipe` gives complete params (defaults ← `extends` chain ←
   params ← overrides, ranges sampled with `paramSeed`); `runRecipe` gives distinct meshes and one
@@ -151,6 +173,46 @@ points with per-instance variation, and later steps can `avoid` earlier steps' i
   Component, never the output.
 - Errors TAE7904–TAE7909: invalid, unknown or duplicate Recipe, Generator Version mismatch, cycle,
   critical step on the client.
+
+## Visual fidelity (M21)
+
+- **Mesh Detail (PROC-34).** `MeshData.detail` holds 4 floats per vertex (`MESH_DETAIL_STRIDE`):
+  hemisphere AO (1 = open), curvature (−1..1, convex > 0), edge wear (0..1) and a spare.
+  `computeMeshDetail(mesh, options?)` (pure; voxel distance field ray march with a ground plane,
+  curvature over welded neighbours, wear = convexity × seeded noise) fills every part at once, so
+  parts occlude each other; `finishMesh(parts, sockets?, { seed })` in
+  `@toyart/procgen/generators` is the shared last step of every mesh Generator. `neutralMeshDetail`
+  is `(1, 0, 0, 0)`. `shade` holds the vertical gradient only; `applyVertexAo` is gone.
+  `terrainDressing@1` keeps neutral detail. Transferables, `validateMeshData` and
+  `hashGeneratedMesh` include `detail` and `bake`.
+- **Texture Bake specs (PROC-33).** `MeshData.bake` (`TextureBakeSpec | null`; `MeshBuilder.bake`)
+  names a part's own bake: `recipe` (`BakeRecipeId`, one of `BAKE_RECIPES`), `seed`, `params`,
+  `tileM`; null uses the family's bake from style. `BAKE_RECIPE_INFO` lists each recipe's params,
+  ranges, defaults and default `tileM`; `validateBakeSpec` (TAE7963); `bakeCacheKey(spec, sizePx,
+  backend)` fills every default, so specs that bake the same pixels share one key;
+  `BAKE_RECIPE_VERSIONS` are part of every key. The GPU graphs live in `@toyart/render`.
+- **Generation Cache.** `openGenerationCache(options?)` opens the IndexedDB database
+  `toyart-generation` (version 2: stores `bake`, `impostor`, `figure`, `job` plus an `entries`
+  metadata store for the LRU), capped at `GENERATION_CACHE_MAX_BYTES` (96 MiB); any failure turns it into a no-op for the
+  session (`stats.failures`). `createNoopGenerationCache()` and `createMemoryGenerationCache()`
+  for tests. `sessionGenerationCacheOf(world)` is the one cache a Game session shares (bakes,
+  figures, Impostors) with `enabled` (`game.generation.cache`, `?nocache=1`) and `engineVersion`.
+  Loaded lazily with the first lookup; never used by a Generator (Generators stay DOM-free).
+- **Toy Figures (PROC-35).** Types `ToyFigureSpec`, `ToyFigureArchetype` (`TOY_FIGURE_ARCHETYPES`),
+  `GeneratedFigure`, `FigureBone`, `FigurePartSlot`; `TOY_RIG_BONES` (14 bones, parent first),
+  `FIGURE_PARTS` (four per slot), `FACE_EXPRESSIONS` and the face atlas layout
+  (`FACE_ATLAS_COLUMNS` × `FACE_ATLAS_ROWS`, `faceAtlasCell`), `faceQuadOf` and
+  `faceSurfacePoint` (a face quad point wrapped onto the head ellipsoid) are eager. The Generator
+  `toyFigure@1` (output kind `figure`), `buildToyFigure`, `FIGURE_TRIANGLE_BUDGETS` (TAE7965),
+  `validateToyFigureSpec` (TAE7964), `randomToyFigureSpec(seed, archetype)`,
+  `toyFigureParams`/`toyFigureSpecOfParams`, the CPU face atlas painter `paintFaceAtlas` and the
+  cache codec `encodeGeneratedFigure`/`decodeGeneratedFigure` are in `@toyart/procgen/generators`.
+- **Nature (PROC-36).** `mushroom`, `cactus` and `rockStack` (and the M21 forms of `plant` and the
+  ledge kinds of `kitPiece`) are exported from `@toyart/procgen/generators`; each part names its
+  Material Family and bake.
+- **Grass Field density.** `decodeGrassDensity`, `encodeGrassDensity`, `paintDensity`,
+  `densityCoverage` and `grassGridSize` (eager, pure) read and paint a `grassField`'s base64
+  density grid; the grass renderer and the editor's grass brush share them.
 
 ## Generation Pool (PROC-04)
 
@@ -171,6 +233,12 @@ job that is not structured-cloneable; a worker that crashes is terminated and re
   creates the pool on first use, once `loadGenerators` installed the generation code; it is
   disposed with the World). A Level without `recipe` and
   `kitGrid` Components never starts a worker.
+- Since M21 (PERF-14) the pool keeps results in the session Generation Cache: a run with
+  `cache: true` whose Generators all ship with the engine (merges included) is looked up under
+  `job` (key: sha-256 of the job's bytes and its Generator ids) and answered without a worker on a
+  hit; a computed result is stored. Render passes it for Recipe jobs without Critical Data, Kit
+  Pieces and Static Batch merges, so a warm load of a Level starts no worker. Game Generators'
+  jobs always run (their code is in no key). A cached answer is not timed (`onTimed`, `jobMs`).
 - The default worker (`createDefaultGenerationWorker()`) serves the shipped Generators. A Game with
   its own Generators writes a module worker on the public entry `@toyart/procgen/worker`:
 
@@ -343,7 +411,8 @@ const meadow = generateSong(
 ## Responsibilities
 
 - Building blocks and meshes: kit pieces, rocks, plants and houses via simple grammars.
-- Procedural textures and materials.
+- Texture Bake specs (the GPU bake graphs are in render), Mesh Detail, Toy Figures and the
+  nature Generators (M21).
 - sfxr-style SFX synth with toy presets (`@toyart/procgen/sfx`).
 - Pattern-based generative music sequencer with style rules and adaptive layers, and the Toy
   Instruments (`@toyart/procgen/music`).
@@ -352,7 +421,9 @@ const meadow = generateSong(
 ## Must NOT
 
 - Implement CRITICAL generators (terrain collision, layouts, nav data, spawns, loot). Those are C# on the server; clients never regenerate critical data.
-- Touch the DOM or three.js scene graph directly, so generators can run in Web Workers.
+- Touch the DOM or three.js scene graph directly from generation code, so Generators can run in
+  Web Workers (the Generation Cache is the one DOM module: IndexedDB, loaded lazily on the main
+  thread).
 
 ## Dependencies
 

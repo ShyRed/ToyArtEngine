@@ -36,7 +36,10 @@ const SPIN_RAD_PER_S: Readonly<Record<ParticlePreset["shape"], number>> = {
   sphere: 0,
 };
 /** Emissive twinkle amplitude per preset: emissive × (1 − a + a · sin(2π · 1.5 · τ + seed)). */
-const TWINKLE: Readonly<Partial<Record<ParticlePresetName, number>>> = { dustMotes: 0.4 };
+const TWINKLE: Readonly<Partial<Record<ParticlePresetName, number>>> = {
+  dustMotes: 0.4,
+  shaftMotes: 0.3,
+};
 const DEG = Math.PI / 180;
 
 /**

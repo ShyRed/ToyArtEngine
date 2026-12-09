@@ -5,6 +5,7 @@
  */
 
 import { field, type Fields } from "@toyart/core";
+import { STYLE_BAKE_RECIPES } from "../style_preset_sections/materials.ts";
 import { ratio, seconds } from "./field_helpers.ts";
 
 /** Fields of MaterialFamilyStyle. */
@@ -37,4 +38,20 @@ export const materialFamilyFields = {
   }, { doc: "Emissive term, written to the bloom (emissive) channel." })),
   specularWeight: ratio("Toon/soft specular weight."),
   glazePooling: ratio("Glaze pooling in creases and toward the bottom."),
+  bake: field.object({
+    recipe: field.enum([...STYLE_BAKE_RECIPES, "none"], {
+      default: "none",
+      doc: 'Default Bake Recipe of the family, or "none".',
+    }),
+    strength: ratio("Albedo modulation strength of the bake; 0 = colour unchanged."),
+    normalStrength: ratio("Normal perturbation strength of the bake."),
+    tileM: field.number({
+      default: 1,
+      min: 0.05,
+      max: 16,
+      unit: "m",
+      doc: "Metres per texture tile.",
+    }),
+  }, { doc: "Default Texture Bake of the family (M21, the pattern scale)." }),
+  wear: field.optional(ratio("Edge-wear band strength from the mesh detail (M21); absent = 0.")),
 } satisfies Fields;

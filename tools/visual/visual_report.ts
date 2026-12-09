@@ -14,6 +14,12 @@ export type VisualCaseStatus =
   | "fail"
   /** No baseline for this backend key; the actual PNG was still written. */
   | "missing-baseline"
+  /**
+   * No baseline for a required backend key (CI), but the case captured the same twice and its
+   * budgets and probes held: its actual PNG waits for the Accept visual baselines workflow
+   * (ADR 0130). Does not fail the run; the CI Failure Report lists it.
+   */
+  | "new"
   /** `--local` wrote the actual PNG as the new local baseline. */
   | "baseline-written"
   /** expect "differs": the comparator failed as required (negative control). */

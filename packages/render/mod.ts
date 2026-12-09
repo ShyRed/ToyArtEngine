@@ -13,7 +13,9 @@
  * and skinning in docs/architecture/m04-runtime-api.md §12, and the M08 editor seams (picking, the
  * View Override, the selection outline, editor hide and lock, thumbnails) in
  * docs/architecture/m08-runtime-api.md §6, §8.1, §14.3 and §15.3, and the M20 Group Camera in
- * docs/architecture/m20-runtime-api.md §8.
+ * docs/architecture/m20-runtime-api.md §8, and the M21 visual fidelity members (`ultra`, Render
+ * Time, the environment light, Texture Bakes, Grass Fields, Impostors, Shaft Cards and contact
+ * shadows) in docs/architecture/m21-runtime-api.md.
  *
  * @module
  */
@@ -95,7 +97,7 @@ export { toonParamsFromStyle, toonSurfaceFromStyle } from "./src/materials/toon_
 export { threeQuarterPose } from "./src/camera/three_quarter_pose.ts";
 export { keyLightDirection, selectNearestLights } from "./src/lighting/light_params.ts";
 export { isLayerVisible, LAYER_CULL_DISTANCE } from "./src/culling/layer_culling.ts";
-export type { QualityLevel, QualitySettings } from "./src/quality.ts";
+export type { AntialiasMethod, QualityLevel, QualitySettings } from "./src/quality.ts";
 // M18 (§8–§10, §13): adaptive resolution, device loss events, Animation LOD, accessibility knobs
 // and Screen Flashes.
 export type { RenderAccessibility } from "./src/accessibility.ts";
@@ -105,7 +107,7 @@ export { DYNAMIC_RESOLUTION_MIN, DYNAMIC_RESOLUTION_STEP } from "./src/dynamic_r
 export type { FlashStats, ScreenFlashOptions } from "./src/flash.ts";
 export { FLASH_LIMIT_PER_SECOND } from "./src/flash.ts";
 export { RenderDeviceLost, RenderDeviceRestored } from "./src/device_events.ts";
-export { QUALITY_LEVELS, qualitySettings } from "./src/quality.ts";
+export { AUTO_QUALITY_LEVELS, QUALITY_LEVELS, qualitySettings } from "./src/quality.ts";
 export type { MaterialKeyParts, RoleClass, ToyMaterialKind } from "./src/materials/material_key.ts";
 export { materialKey } from "./src/materials/material_key.ts";
 export { DETAIL_RECIPE_VERSIONS } from "./src/materials/detail_params.ts";
@@ -151,3 +153,36 @@ export { createRenderPlugin } from "./src/render_plugin.ts";
 /** The render error catalog (TAE2xxx), for sibling engine packages and tools. */
 export { renderErrors } from "./src/render_errors.ts";
 export { renderInfo } from "./src/package_info.ts";
+// Since M21 (§2.2): Components, renderer member types and constants of the visual fidelity work.
+export { ContactShadow, GrassBender, GrassField, ShaftCard } from "./src/components.ts";
+export type { RenderTime } from "./src/render_time.ts";
+export type { EnvironmentStats, RenderEnvironment } from "./src/environment.ts";
+export { ENVIRONMENT_CHANGE_DELTA_E, ENVIRONMENT_MIN_INTERVAL_S } from "./src/environment.ts";
+export type { TextureBakes, TextureBakeStats } from "./src/bakes.ts";
+export type { GrassStats, RenderGrass } from "./src/grass/grass_types.ts";
+export { GRASS_MAX_BENDERS, GRASS_TILE_M } from "./src/grass/grass_types.ts";
+export { GRASS_BENDER_STRIDE, GRASS_MAX_BEND, grassBendOffset } from "./src/grass/grass_bend.ts";
+// The Grass Field density helpers live in @toyart/procgen (three-free, so the editor can load them).
+export {
+  decodeGrassDensity,
+  densityCoverage,
+  encodeGrassDensity,
+  grassGridSize,
+  paintDensity,
+} from "@toyart/procgen";
+export type { GrassDensityDecode, GrassDensityGrid, GrassDensitySource } from "@toyart/procgen";
+export type { ImpostorStats, RenderImpostors } from "./src/impostors/impostor_types.ts";
+export { IMPOSTOR_FADE_M } from "./src/impostors/impostor_types.ts";
+export { WARM_UP_FRAMES } from "./src/pipeline_warm_up.ts";
+// Since M21 (§15.2): the Toy Figure seam the engine glue fills.
+export type {
+  ToyFigureClip,
+  ToyFigureClipTrack,
+  ToyFigureFaceAtlas,
+  ToyFigureModel,
+  ToyFigureModelSource,
+} from "./src/figures/toy_figure_models.ts";
+export {
+  TOY_FIGURE_MESH_ASSET,
+  TOY_FIGURE_MODELS_RESOURCE,
+} from "./src/figures/toy_figure_models.ts";

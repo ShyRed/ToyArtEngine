@@ -11,6 +11,8 @@
  *   into a level it already stepped down from (that level measured too slow), and it does not count
  *   headroom while the target is relaxed (paused, unfocused or idle, §7): `T` is then the 30 fps
  *   (or 1 fps) background rate, not the gameplay budget the next level has to fit.
+ * - Since M21 (§3.3): steps down `ultra → high` like any step, but never steps up into `ultra`
+ *   (the step up stays inside {@link AUTO_QUALITY_LEVELS}).
  *
  * The once-per-Game memory ({@link AdaptiveQualityMemory}) outlives a backend, so a device loss
  * recovery does not grant a second step. Inputs travel in an {@link AdaptiveFrameSample} (no
@@ -19,7 +21,7 @@
  * @module
  */
 
-import { QUALITY_LEVELS, type QualityLevel } from "../../quality.ts";
+import { AUTO_QUALITY_LEVELS, QUALITY_LEVELS, type QualityLevel } from "../../quality.ts";
 import type { ResolutionFrameSample } from "./dynamic_resolution.ts";
 
 /** Frames ignored after start or a switch (compiles, warm-up hitches). */
@@ -96,8 +98,11 @@ export class AdaptiveQuality {
    */
   get probing(): boolean {
     if (this.#memory.steppedUp) return false;
-    const next = QUALITY_LEVELS.indexOf(this.#level) + 1;
-    return next < QUALITY_LEVELS.length && !this.#memory.steppedFrom.has(QUALITY_LEVELS[next]);
+    const index = AUTO_QUALITY_LEVELS.indexOf(this.#level);
+    if (index < 0) return false; // ultra: nothing above it the engine may pick
+    const next = index + 1;
+    return next < AUTO_QUALITY_LEVELS.length &&
+      !this.#memory.steppedFrom.has(AUTO_QUALITY_LEVELS[next]);
   }
 
   /** Start over after start() or any Quality switch: warm-up, empty windows. */
@@ -157,7 +162,7 @@ export class AdaptiveQuality {
     if (this.#headroomMs < ADAPTIVE_QUALITY_UP_HOLD_MS) return null;
     this.#memory.steppedUp = true;
     this.lastGpuMs = gpuMs;
-    return QUALITY_LEVELS[QUALITY_LEVELS.indexOf(this.#level) + 1];
+    return AUTO_QUALITY_LEVELS[AUTO_QUALITY_LEVELS.indexOf(this.#level) + 1];
   }
 
   /** Adds a Frame and drops the oldest ones the 3 s window no longer needs. */

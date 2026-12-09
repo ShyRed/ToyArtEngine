@@ -5,9 +5,10 @@
  * effects a Quality Preset drops are absent from its graph.
  *
  * Stages: 0 scene pass (MRT `output`, `normal`, `emissive`, `floor` on medium/high; MSAA samples
- * from the preset) → 1 AO (medium/high) → 2 edge ink (high) → 3 DoF (lite on low) → 4 bloom of
- * the `emissive` channel (medium/high) → 5 Neutral tone mapping → 6 sRGB encode → 7 FXAA (when
- * the preset uses it) → 8 grade → 9 vignette → 10 grain → 11 floor toe. Since M18 (§13.7) the
+ * from the preset) → 1 AO (medium/high) → 1b contact shadows (`ultra`, M21 §8.2) → 2 edge ink
+ * (high) → 2b god rays (`high`/`ultra`, M21 §6.2) → 3 DoF (lite on low) → 4 bloom of the
+ * `emissive` channel (medium/high) → 5 Neutral tone mapping → 6 sRGB encode → 7 FXAA or SMAA
+ * (when the preset uses one, M21 §7) → 8 grade → 9 vignette → 10 grain → 11 floor toe. Since M18 (§13.7) the
  * grade also mixes the Screen Flash and applies the Luminance Guard, and a small probe quad
  * ({@link LuminanceProbe}) measures the mean lightness for the guard.
  *
@@ -32,9 +33,13 @@ import { buildAoStage } from "./ao_stage.ts";
 import { buildBloomStage } from "./bloom_stage.ts";
 import { buildDofStage } from "./dof_stage.ts";
 import { buildFxaaStage } from "./fxaa_stage.ts";
+import { buildContactShadowsStage } from "./contact_shadows_stage.ts";
+import { buildGodRaysStage } from "./god_rays_stage.ts";
+import { buildSmaaStage } from "./smaa_stage.ts";
 import { buildGradeStage, buildToneMapAndEncode } from "./grade_stage.ts";
 import type { PostUniforms } from "./post_uniforms.ts";
 import { LuminanceProbe } from "../flash/luminance_probe.ts";
+import { sceneCompileLock } from "./scene_compile_lock.ts";
 
 /** Stage 2 (edge ink, §7.2, stream B): mixes ink into `color` where the MRT normal/depth break. */
 export type EdgeInkStage = (input: {
@@ -55,13 +60,19 @@ export interface PostPipelineOptions {
   readonly level: QualityLevel;
   readonly backend: "webgpu" | "webgl2";
   readonly uniforms: PostUniforms;
-  /** The shared `toyart_tickTime` uniform (grain, U6). */
+  /** The shared `toyart_tickTime` uniform, written from the render clock (grain, U6, M21 §16). */
   readonly tickTime: PostInput;
   /**
    * The scene pass's `floor` MRT output (medium/high): toy materials write their shadow floor with
    * alpha 1, every other material alpha 0 (`createToyFloorOutput`, materials/material_class.ts).
    */
   readonly floorOutput: PostInput;
+  /**
+   * The scene pass's `normal` MRT output: the view normal, alpha 1 where a surface receives
+   * contact shadows (`createToyNormalOutput`, materials/material_class.ts). Default
+   * `normalView` (alpha 1 everywhere).
+   */
+  readonly normalOutput?: PostInput;
   /** Stage 2 on `high` (`createEdgeInkStage`, outline/edge_pass.ts). */
   readonly edgeInk: EdgeInkStage;
 }
@@ -99,7 +110,7 @@ export class PostPipeline implements PostPipelineApi {
     if (stages.mrt) {
       const mrt = tsl.mrt({
         output: tsl.output,
-        normal: tsl.normalView,
+        normal: options.normalOutput ?? tsl.normalView,
         emissive: tsl.vec4(tsl.emissive, 1),
         floor: options.floorOutput, // toy materials: litReference · minBrightness (§6.3)
       });
@@ -133,6 +144,19 @@ export class PostPipeline implements PostPipelineApi {
     }
     this.#aoNode = aoNode;
 
+    // Stage 1b (M21 §8.2): screen-space contact shadows (ultra).
+    if (stages.contactShadows) {
+      const contact = buildContactShadowsStage({
+        tsl,
+        color,
+        scenePass,
+        camera: options.camera,
+        uniforms,
+      });
+      color = contact.color;
+      this.#disposables.push(...contact.disposables);
+    }
+
     // Stage 2: environment edge ink (high).
     const edgePass = stages.edgePass;
     if (edgePass) {
@@ -143,6 +167,19 @@ export class PostPipeline implements PostPipelineApi {
         weight: uniforms.edgeWeight,
         ink: uniforms.ink,
       });
+    }
+
+    // Stage 2b (M21 §6.2): god rays (high, ultra).
+    if (stages.godRayResolution > 0) {
+      const godRays = buildGodRaysStage({
+        tsl,
+        color,
+        viewZ: scenePass.getViewZNode(),
+        uniforms,
+        resolution: stages.godRayResolution,
+      });
+      color = godRays.color;
+      this.#disposables.push(...godRays.disposables);
     }
 
     // Stage 3: DoF over fixed blur levels.
@@ -167,9 +204,17 @@ export class PostPipeline implements PostPipelineApi {
 
     // Stages 5–11.
     const encoded = buildToneMapAndEncode(tsl, three, color);
-    const antialiased = stages.fxaa
-      ? buildFxaaStage(addons, this.#ownTexture(tsl.convertToTexture(encoded), encoded))
-      : encoded;
+    let antialiased = encoded;
+    if (stages.antialias === "fxaa") {
+      antialiased = buildFxaaStage(
+        addons,
+        this.#ownTexture(tsl.convertToTexture(encoded), encoded),
+      );
+    } else if (stages.antialias === "smaa") {
+      const smaa = buildSmaaStage(addons, this.#ownTexture(tsl.convertToTexture(encoded), encoded));
+      antialiased = smaa.color;
+      this.#disposables.push(...smaa.disposables);
+    }
     const output = buildGradeStage(tsl, antialiased, uniforms, options.tickTime);
 
     this.#pipeline = new three.RenderPipeline(options.renderer, output);
@@ -182,7 +227,7 @@ export class PostPipeline implements PostPipelineApi {
       edgePass,
       bloom: stages.bloomResolution > 0,
       dof: stages.dof,
-      antialias: stages.samples > 0 ? "msaa4" : "fxaa",
+      antialias: stages.antialias === "none" ? "msaa4" : stages.antialias,
       outline: "hull",
       hullRoles: HULL_ROLE_SETS[quality.outlineRoles],
       shadowMapSize: quality.shadowMapSize,
@@ -229,9 +274,13 @@ export class PostPipeline implements PostPipelineApi {
     this.#renderer.setSize(width, height, false);
   }
 
-  /** Compiles every visible render object in the scene pass's render context (§8.5 step 4). */
+  /**
+   * Compiles every visible render object in the scene pass's render context (§8.5 step 4), one
+   * compile per renderer at a time ({@link sceneCompileLock}, M21 §9.1).
+   */
   compile(): Promise<void> {
-    return this.scenePass.compileAsync(this.#renderer);
+    const renderer = this.#renderer;
+    return sceneCompileLock(renderer).run(() => this.scenePass.compileAsync(renderer));
   }
 
   dispose(): void {

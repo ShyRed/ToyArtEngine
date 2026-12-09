@@ -21,13 +21,17 @@ export type GeneratorsRuntimeModule = typeof GeneratorsRuntime;
  */
 export const SHIPPED_GENERATOR_NAMES: readonly string[] = [
   "building",
+  "cactus",
   "cutoutOutline",
   "decorScatter",
   "kitPiece",
+  "mushroom",
   "plant",
   "rock",
+  "rockStack",
   "scatterPoints",
   "terrainDressing",
+  "toyFigure",
   "toyPrimitive",
 ];
 

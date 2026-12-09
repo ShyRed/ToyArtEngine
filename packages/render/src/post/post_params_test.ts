@@ -3,7 +3,6 @@ import { dioramaPreset, srgbToLinear, storybookPreset, styleChannel } from "@toy
 import {
   aoComposite,
   createPostParams,
-  effectiveAntialias,
   postParamsFromVector,
   postStages,
   referenceScale,
@@ -97,7 +96,7 @@ Deno.test("aoComposite: shadow + blob + full AO never drop below minBrightness Ã
 Deno.test("postStages: AO absent on low, present on medium/high; MRT on medium/high", () => {
   const low = postStages("low", "webgpu");
   assertEquals([low.mrt, low.aoSamples, low.bloomResolution, low.edgePass], [false, 0, 0, false]);
-  assertEquals([low.fxaa, low.samples, low.dof], [true, 0, "lite"]);
+  assertEquals([low.antialias, low.samples, low.dof], ["fxaa", 0, "lite"]);
   const medium = postStages("medium", "webgpu");
   assertEquals([medium.mrt, medium.aoSamples, medium.edgePass, medium.samples], [
     true,
@@ -106,21 +105,13 @@ Deno.test("postStages: AO absent on low, present on medium/high; MRT on medium/h
     4,
   ]);
   const high = postStages("high", "webgl2");
-  assertEquals([high.mrt, high.aoSamples, high.edgePass, high.samples, high.fxaa], [
+  assertEquals([high.mrt, high.aoSamples, high.edgePass, high.samples, high.antialias], [
     true,
     16,
     true,
     4,
-    false,
+    "none",
   ]);
-});
-
-Deno.test("effectiveAntialias: WebGL2 downgrades medium to FXAA only", () => {
-  assertEquals(effectiveAntialias("medium", "webgpu"), "msaa4");
-  assertEquals(effectiveAntialias("medium", "webgl2"), "fxaa");
-  assertEquals(effectiveAntialias("high", "webgl2"), "msaa4");
-  assertEquals(effectiveAntialias("low", "webgpu"), "fxaa");
-  assertEquals(postStages("medium", "webgl2").fxaa, true);
 });
 
 Deno.test("referenceScale: viewport height over 1080", () => {

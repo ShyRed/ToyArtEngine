@@ -222,12 +222,14 @@ export class ReplicationState {
   /** Snapshots in {@link queue} (capped while no Tick drains it). */
   queuedSnapshots = 0;
   /**
-   * Ms the page kept dispatching Snapshots since the queue was last drained, each arrival gap
-   * capped at `BACKLOG_STALL_GAP_MS` so a main-thread stall does not count.
+   * Ms Snapshots waited in the queue without a Tick, as `countBacklogFrame` counts them: the whole
+   * gap between two Frames while the Game stops its Ticks on purpose, else at most
+   * `BACKLOG_STALL_GAP_MS` per Frame, so a stall (no Frame at all) does not count. Grows in
+   * `net.clock`, starts again from 0 when the queue is drained.
    */
   backlogActiveMs = 0;
-  /** `clock.serverNow()` at the last queued Snapshot; NaN right after a drain. */
-  backlogLastArrivalMs = NaN;
+  /** `clock.serverNow()` when the last Frame's `net.clock` ran; NaN before the first one. */
+  backlogLastFrameMs = NaN;
   /** Snapshots were dropped: the next `net.receive` drops the remote state and resumes. */
   needsResync = false;
   readonly remotes = new Map<number, RemoteRecord>();

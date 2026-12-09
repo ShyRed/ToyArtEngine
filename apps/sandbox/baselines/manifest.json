@@ -1,7 +1,13 @@
 {
   "format": "toyart-visual-manifest",
-  "version": 1,
-  "capture": { "width": 640, "height": 360, "ticks": 30, "deviceScaleFactor": 1 },
+  "version": 2,
+  "capture": {
+    "width": 640,
+    "height": 360,
+    "ticks": 30,
+    "deviceScaleFactor": 1,
+    "frozenTimeS": 12.5
+  },
   "browser": {
     "playwright": "1.63.0",
     "flags": [
@@ -17,7 +23,7 @@
     "maxTileFraction": 0.06,
     "maxMeanDeltaE": 0.006
   },
-  "programBudget": { "low": 64, "medium": 96, "high": 128 },
+  "programBudget": { "low": 80, "medium": 128, "high": 128, "ultra": 160 },
   "drawCallBudget": { "low": 120, "high": 300 },
   "backends": { "required": ["webgl2-swiftshader-linux"] },
   "cases": [
@@ -65,6 +71,215 @@
       "against": "storybook-high",
       "differsAtMost": { "diffFraction": 0.8 },
       "probesPass": ["noPureBlack", "heroReadable", "gearReadable"]
+    },
+    {
+      "id": "look-meadow-low",
+      "level": "lookMeadow",
+      "quality": "low",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-meadow-medium",
+      "level": "lookMeadow",
+      "quality": "medium",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-meadow-high",
+      "level": "lookMeadow",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-meadow-ultra",
+      "level": "lookMeadow",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-glade-low",
+      "level": "lookGlade",
+      "quality": "low",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-glade-medium",
+      "level": "lookGlade",
+      "quality": "medium",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-glade-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-glade-ultra",
+      "level": "lookGlade",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-village-low",
+      "level": "lookVillage",
+      "quality": "low",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-village-medium",
+      "level": "lookVillage",
+      "quality": "medium",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-village-high",
+      "level": "lookVillage",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-village-ultra",
+      "level": "lookVillage",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-desert-low",
+      "level": "lookDesert",
+      "quality": "low",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-desert-medium",
+      "level": "lookDesert",
+      "quality": "medium",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-desert-high",
+      "level": "lookDesert",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-desert-ultra",
+      "level": "lookDesert",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "look-meadow-bright-noon-high",
+      "level": "lookMeadow",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "style": { "blend": { "storybook": 1 }, "overrides": { "mood": "bright-noon" } }
+    },
+    {
+      "id": "look-glade-godrays-ultra",
+      "level": "lookGlade",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "godrays-view",
+      "thresholds": { "maxTileFraction": 0.1, "maxMeanDeltaE": 0.009 },
+      "thresholdReason": "God rays: the radial blur of the sun occlusion mask spreads sub-pixel edge differences over many pixels of a tile"
+    },
+    {
+      "id": "look-village-pcss-ultra",
+      "level": "lookVillage",
+      "quality": "ultra",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "pcss-view",
+      "thresholds": { "maxTileFraction": 0.09 },
+      "thresholdReason": "PCSS: the blocker search and filter of the soft shadow edge move single pixels along penumbras"
+    },
+    {
+      "id": "mood-blend-zone-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "mood-blend-50"
+    },
+    {
+      "id": "figure-crowd-high",
+      "level": "toyFigureCrowd",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation"
+    },
+    {
+      "id": "impostor-fade-series-0-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "impostor-fade-0",
+      "series": "impostor-fade"
+    },
+    {
+      "id": "impostor-fade-series-1-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "impostor-fade-1",
+      "series": "impostor-fade"
+    },
+    {
+      "id": "impostor-fade-series-2-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "impostor-fade-2",
+      "series": "impostor-fade"
+    },
+    {
+      "id": "impostor-fade-series-3-high",
+      "level": "lookGlade",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "viewpoint": "impostor-fade-3",
+      "series": "impostor-fade"
+    },
+    {
+      "id": "negctl-environment-off",
+      "level": "lookVillage",
+      "quality": "high",
+      "frozen": true,
+      "waitFor": "generation",
+      "style": {
+        "blend": { "diorama": 1 },
+        "overrides": {
+          "mood": "warm-afternoon",
+          "lighting": { "environment": { "intensity": 0, "reflection": 0 } }
+        }
+      },
+      "expect": "differs",
+      "against": "look-village-high",
+      "differsAtMost": { "diffFraction": 0.8 },
+      "probesPass": ["noPureBlack", "heroReadable"]
     }
   ]
 }

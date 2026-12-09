@@ -100,7 +100,7 @@ Deno.test("the catalog lists Generator output kinds and the shipped Recipes (M11
       catalog.recipes.map((recipe) => recipe.name),
       game.world.resource("recipes").list().map((recipe) => recipe.name),
     );
-    assertEquals(catalog.recipes.length, 22);
+    assertEquals(catalog.recipes.length, 40); // 22 from M11-M13 plus the 18 Nature Recipes (M21 §14.2)
     assert(catalog.recipes.every((recipe) => recipe.origin === "engine"));
   } finally {
     game.stop();

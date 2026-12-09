@@ -1,205 +1,86 @@
 /**
- * The QA-04 baseline manifest, `apps/sandbox/baselines/manifest.json` (M03 contract §13.3): cases,
- * capture settings, comparator thresholds, program and draw-call budgets, the Playwright version
- * and the Chromium flags. {@link parseVisualManifest} validates it and throws one error that lists
- * every problem.
+ * The QA-04 baseline manifest, `apps/sandbox/baselines/manifest.json` (M03 contract §13.3, format
+ * version 2 of the M21 contract §17.2): cases, capture settings, comparator thresholds, program
+ * and draw-call budgets, the Playwright version and the Chromium flags. {@link parseVisualManifest}
+ * validates it and throws one error that lists every problem; a version 1 manifest throws TAE9723
+ * with the migration hint.
+ *
+ * Version 2 adds the `ultra` Quality (cases and `programBudget`), `capture.frozenTimeS`, and per
+ * case `frozen`, `thresholdReason` (required with `thresholds`) and `waitFor`. Stream Q of M21 adds
+ * the Look Target Levels and the Toy Figure crowd as case Levels and the optional case fields
+ * `pending` (the case is listed but skipped until its Level exists), `viewpoint` (an Entity the
+ * Player Character moves to before the capture) and `series` (captures compared pairwise by the
+ * "no pop" rule); see the Implementation note in §17.2 of the M21 contract.
  *
  * @module
  */
 
-/** A Quality Preset name (the same union as `@toyart/render`'s `QualityLevel`; tools/visual imports no render code). */
-export type QualityLevel = "low" | "medium" | "high";
+import { toolchainErrors } from "../toolchain/toolchain_errors.ts";
+import { isObject, Problems } from "./manifest_problems.ts";
+import {
+  checkCases,
+  type DiffThresholds,
+  type QualityLevel,
+  readCase,
+  readThresholds,
+  VISUAL_QUALITY_LEVELS,
+  type VisualCase,
+} from "./visual_case.ts";
 
-/** Every Quality Preset name, low to high. */
-export const VISUAL_QUALITY_LEVELS: readonly QualityLevel[] = ["low", "medium", "high"];
+export {
+  type DiffThresholds,
+  type QualityLevel,
+  VISUAL_LEVELS,
+  VISUAL_QUALITY_LEVELS,
+  type VisualCase,
+  type VisualLevel,
+} from "./visual_case.ts";
 
-/** The sandbox reference Levels a visual case can capture (§13.1). */
-export const VISUAL_LEVELS = ["referenceDiorama", "referenceStorybook"] as const;
+/** The render time of frozen captures when the manifest names none, seconds (M21 §17.2). */
+export const DEFAULT_FROZEN_TIME_S = 12.5;
 
 /** apps/sandbox/baselines/manifest.json. Parsed and validated by parseVisualManifest (throws on any problem). */
 export interface VisualManifest {
   readonly format: "toyart-visual-manifest";
-  readonly version: 1;
+  readonly version: 2;
   readonly capture: {
     readonly width: number;
     readonly height: number;
     readonly ticks: number;
     readonly deviceScaleFactor: number;
+    /** Render time of `frozen` cases, seconds (default {@link DEFAULT_FROZEN_TIME_S}). */
+    readonly frozenTimeS?: number;
   };
   /** Must equal apps/sandbox/e2e/browser_flags.ts and the installed Playwright version. */
   readonly browser: { readonly playwright: string; readonly flags: readonly string[] };
   readonly thresholds: DiffThresholds;
   /** Live shader stages after warm-up per Quality Preset. Lowering is free; raising needs a PR note. */
-  readonly programBudget: { readonly low: number; readonly medium: number; readonly high: number };
+  readonly programBudget: Readonly<Record<QualityLevel, number>>;
   /** Draw calls on referenceDiorama (PERF-01: desktop 300; low is the mobile budget shape). */
   readonly drawCallBudget: { readonly low: number; readonly high: number };
   readonly backends: { readonly required: readonly string[] };
   readonly cases: readonly VisualCase[];
 }
 
-/** Comparator thresholds (§13.4). */
-export interface DiffThresholds {
-  /** OKLab ΔE of the blurred images above which a pixel differs. */
-  readonly pixelDeltaE: number;
-  /** Max fraction of differing pixels in the whole image. */
-  readonly maxDiffFraction: number;
-  /** Max fraction of differing pixels in any 32×32 tile (catches one lost outline). */
-  readonly maxTileFraction: number;
-  /** Max mean ΔE over all pixels (catches global grading drift). */
-  readonly maxMeanDeltaE: number;
-}
-
-/** One capture of the manifest. */
-export interface VisualCase {
-  /** kebab-case; also the PNG file name. */
-  readonly id: string;
-  readonly level: "referenceDiorama" | "referenceStorybook";
-  readonly quality: QualityLevel;
-  /** JSON StyleSpec (a preset id or { blend, overrides }) applied with __toyart.setStyle after the load. */
-  readonly style?: unknown;
-  /** "match" (default): compare to its own PNG. "differs": MUST fail the thresholds against `against`. */
-  readonly expect?: "match" | "differs";
-  readonly against?: string;
-  readonly thresholds?: Partial<DiffThresholds>;
-  /**
-   * "differs" only: the most the capture may differ from `against` (diffFraction and mean ΔE), so a
-   * negative control proves its one intended change, not a blank or broken frame.
-   */
-  readonly differsAtMost?: { readonly diffFraction?: number; readonly meanDeltaE?: number };
-  /** "differs" only: checklist probes that must still pass (the change leaves them intact). */
-  readonly probesPass?: readonly string[];
-}
-
-const THRESHOLD_KEYS: readonly (keyof DiffThresholds)[] = [
-  "pixelDeltaE",
-  "maxDiffFraction",
-  "maxTileFraction",
-  "maxMeanDeltaE",
-];
-const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
-type Json = Record<string, unknown>;
-
-function isObject(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Collects problems while reading the manifest. */
-class Problems {
-  readonly list: string[] = [];
-  add(path: string, message: string): void {
-    this.list.push(`${path}: ${message}`);
-  }
-  object(value: unknown, path: string, keys: readonly string[]): Json {
-    if (!isObject(value)) {
-      this.add(path, "must be an object");
-      return {};
-    }
-    for (const key of Object.keys(value)) {
-      if (!keys.includes(key)) this.add(`${path}.${key}`, "unknown key");
-    }
-    return value;
-  }
-  positive(value: unknown, path: string, integer: boolean): number {
-    const ok = typeof value === "number" && Number.isFinite(value) && value > 0 &&
-      (!integer || Number.isInteger(value));
-    if (!ok) this.add(path, `must be a positive ${integer ? "integer" : "number"}`);
-    return value as number;
-  }
-  strings(value: unknown, path: string, nonEmpty: boolean): readonly string[] {
-    if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
-      this.add(path, "must be an array of strings");
-      return [];
-    }
-    if (nonEmpty && value.length === 0) this.add(path, "must not be empty");
-    return value as string[];
+function readCapture(value: unknown, problems: Problems): void {
+  const keys = ["width", "height", "ticks", "deviceScaleFactor"];
+  const capture = problems.object(value, "capture", [...keys, "frozenTimeS"]);
+  for (const key of keys) problems.positive(capture[key], `capture.${key}`, true);
+  if (capture.frozenTimeS !== undefined) {
+    problems.positive(capture.frozenTimeS, "capture.frozenTimeS", false);
   }
 }
 
-function readThresholds(value: unknown, path: string, problems: Problems, partial: boolean) {
-  const object = problems.object(value, path, THRESHOLD_KEYS);
-  for (const key of THRESHOLD_KEYS) {
-    if (partial && object[key] === undefined) continue;
-    problems.positive(object[key], `${path}.${key}`, false);
-  }
-  return object as unknown as DiffThresholds;
-}
-
-function readCase(value: unknown, path: string, problems: Problems): VisualCase {
-  const object = problems.object(value, path, [
-    "id",
-    "level",
-    "quality",
-    "style",
-    "expect",
-    "against",
-    "thresholds",
-    "differsAtMost",
-    "probesPass",
-  ]);
-  if (typeof object.id !== "string" || !KEBAB_CASE.test(object.id)) {
-    problems.add(`${path}.id`, "must be a kebab-case string");
-  }
-  if (!(VISUAL_LEVELS as readonly unknown[]).includes(object.level)) {
-    problems.add(`${path}.level`, `must be one of ${VISUAL_LEVELS.join(", ")}`);
-  }
-  if (!(VISUAL_QUALITY_LEVELS as readonly unknown[]).includes(object.quality)) {
-    problems.add(`${path}.quality`, `must be one of ${VISUAL_QUALITY_LEVELS.join(", ")}`);
-  }
-  if (object.expect !== undefined && object.expect !== "match" && object.expect !== "differs") {
-    problems.add(`${path}.expect`, `must be "match" or "differs"`);
-  }
-  if (object.expect === "differs" && typeof object.against !== "string") {
-    problems.add(`${path}.against`, `is required when expect is "differs"`);
-  }
-  if (object.expect !== "differs" && object.against !== undefined) {
-    problems.add(`${path}.against`, `is only allowed when expect is "differs"`);
-  }
-  if (object.thresholds !== undefined) {
-    readThresholds(object.thresholds, `${path}.thresholds`, problems, true);
-  }
-  for (const key of ["differsAtMost", "probesPass"]) {
-    if (object[key] !== undefined && object.expect !== "differs") {
-      problems.add(`${path}.${key}`, `is only allowed when expect is "differs"`);
-    }
-  }
-  if (object.differsAtMost !== undefined) {
-    const bounds = problems.object(object.differsAtMost, `${path}.differsAtMost`, [
-      "diffFraction",
-      "meanDeltaE",
-    ]);
-    for (const key of ["diffFraction", "meanDeltaE"]) {
-      if (bounds[key] !== undefined) {
-        problems.positive(bounds[key], `${path}.differsAtMost.${key}`, false);
-      }
-    }
-  }
-  if (object.probesPass !== undefined) {
-    problems.strings(object.probesPass, `${path}.probesPass`, true);
-  }
-  return object as unknown as VisualCase;
-}
-
-function checkCases(cases: readonly VisualCase[], problems: Problems): void {
-  const ids = new Set<string>();
-  for (const [index, item] of cases.entries()) {
-    if (ids.has(item.id)) problems.add(`cases[${index}].id`, `duplicate id "${item.id}"`);
-    ids.add(item.id);
-  }
-  for (const [index, item] of cases.entries()) {
-    if (item.expect !== "differs" || typeof item.against !== "string") continue;
-    const target = cases.find((other) => other.id === item.against);
-    if (target === undefined) {
-      problems.add(`cases[${index}].against`, `names no case ("${item.against}")`);
-    } else if ((target.expect ?? "match") !== "match") {
-      problems.add(`cases[${index}].against`, `must name a "match" case ("${item.against}")`);
-    }
-  }
-}
-
-/** Validate the parsed manifest JSON; throws an Error listing every problem. */
+/**
+ * Validate the parsed manifest JSON; throws an Error listing every problem, or TAE9723 for a
+ * version 1 manifest.
+ */
 export function parseVisualManifest(json: unknown): VisualManifest {
+  if (isObject(json) && json.version === 1) {
+    throw toolchainErrors.visualManifestV1({ path: VISUAL_MANIFEST_PATH });
+  }
   const problems = new Problems();
   const root = problems.object(json, "manifest", [
     "$schema",
@@ -216,16 +97,8 @@ export function parseVisualManifest(json: unknown): VisualManifest {
   if (root.format !== "toyart-visual-manifest") {
     problems.add("format", `must be "toyart-visual-manifest"`);
   }
-  if (root.version !== 1) problems.add("version", "must be 1");
-  const capture = problems.object(root.capture, "capture", [
-    "width",
-    "height",
-    "ticks",
-    "deviceScaleFactor",
-  ]);
-  for (const key of ["width", "height", "ticks", "deviceScaleFactor"]) {
-    problems.positive(capture[key], `capture.${key}`, true);
-  }
+  if (root.version !== 2) problems.add("version", "must be 2");
+  readCapture(root.capture, problems);
   const browser = problems.object(root.browser, "browser", ["playwright", "flags"]);
   if (typeof browser.playwright !== "string" || !SEMVER.test(browser.playwright)) {
     problems.add("browser.playwright", "must be an exact version like 1.63.0");
@@ -247,13 +120,11 @@ export function parseVisualManifest(json: unknown): VisualManifest {
     problems.add("cases", "must be a non-empty array");
   } else {
     cases = root.cases.map((item, index) => readCase(item, `cases[${index}]`, problems));
-    checkCases(cases, problems);
+    checkCases(cases, root.thresholds, problems);
   }
   if (problems.list.length > 0) {
     throw new Error(
-      `Invalid visual manifest (apps/sandbox/baselines/manifest.json):\n- ${
-        problems.list.join("\n- ")
-      }`,
+      `Invalid visual manifest (${VISUAL_MANIFEST_PATH}):\n- ${problems.list.join("\n- ")}`,
     );
   }
   return root as unknown as VisualManifest;
@@ -262,6 +133,16 @@ export function parseVisualManifest(json: unknown): VisualManifest {
 /** The manifest thresholds with a case's own overrides applied. */
 export function caseThresholds(manifest: VisualManifest, visualCase: VisualCase): DiffThresholds {
   return { ...manifest.thresholds, ...visualCase.thresholds };
+}
+
+/** The cases of `series` in manifest order. */
+export function seriesCases(manifest: VisualManifest, series: string): VisualCase[] {
+  return manifest.cases.filter((item) => item.series === series);
+}
+
+/** The render time a `frozen` case is captured at, seconds. */
+export function frozenTimeS(manifest: VisualManifest): number {
+  return manifest.capture.frozenTimeS ?? DEFAULT_FROZEN_TIME_S;
 }
 
 /** Where the committed manifest lives, relative to the repository root. */

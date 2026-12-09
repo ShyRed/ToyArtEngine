@@ -143,5 +143,66 @@ export type {
   GenerationRunOptions,
 } from "./src/worker/generation_pool.ts";
 export type { BakeMetadata } from "./src/bake/bake_metadata.ts";
+// M21 §10, §11, §15 (PROC-33, PROC-34, PROC-35): mesh detail, Texture Bakes, the Generation Cache
+// and Toy Figures.
+export type { MeshDetailOptions } from "./src/mesh/mesh_detail.ts";
+export type { MeshDetail } from "./src/mesh/mesh_data.ts";
+export { computeMeshDetail } from "./src/mesh/mesh_detail.ts";
+export { MESH_DETAIL_STRIDE, neutralMeshDetail } from "./src/mesh/mesh_data.ts";
+export type { BakeParamRange, BakeRecipeId, BakeRecipeInfo } from "./src/bakes/bake_recipes.ts";
+export { BAKE_RECIPE_INFO, BAKE_RECIPE_VERSIONS, BAKE_RECIPES } from "./src/bakes/bake_recipes.ts";
+export type { TextureBakeSpec } from "./src/bakes/texture_bake_spec.ts";
+export { bakeCacheKey, validateBakeSpec } from "./src/bakes/texture_bake_spec.ts";
+export type {
+  GenerationCache,
+  GenerationCacheNamespace,
+  GenerationCacheOptions,
+  GenerationCacheStats,
+} from "./src/cache/generation_cache.ts";
+export {
+  createNoopGenerationCache,
+  GENERATION_CACHE_MAX_BYTES,
+  openGenerationCache,
+} from "./src/cache/generation_cache.ts";
+export type { GenerationCacheOpener, SessionGenerationCache } from "./src/cache/session_cache.ts";
+export {
+  createSessionGenerationCache,
+  sessionGenerationCacheOf,
+} from "./src/cache/session_cache.ts";
+/** The in-memory Generation Cache: the fake the cache's users test against in Deno (no IndexedDB). */
+export { createMemoryGenerationCache } from "./src/cache/memory_cache.ts";
+export type {
+  FigureBone,
+  FigurePartSlot,
+  GeneratedFigure,
+  ToyFigureArchetype,
+  ToyFigureSpec,
+} from "./src/figures/toy_figure_spec.ts";
+export {
+  FIGURE_PARTS,
+  TOY_FIGURE_ARCHETYPES,
+  TOY_RIG_BONES,
+} from "./src/figures/toy_figure_spec.ts";
+export type { FaceExpression } from "./src/figures/face_atlas_spec.ts";
+export {
+  FACE_ATLAS_COLUMNS,
+  FACE_ATLAS_ROWS,
+  FACE_EXPRESSIONS,
+  faceAtlasCell,
+} from "./src/figures/face_atlas_spec.ts";
+export { faceQuadOf, faceSurfacePoint, HEAD_SCALE } from "./src/figures/face_quad.ts";
 
+// Since M21 (§12.1, §12.4): Grass Field density grids, shared by the grass renderer and the editor.
+export type {
+  GrassDensityDecode,
+  GrassDensityGrid,
+  GrassDensitySource,
+} from "./src/grass/grass_density.ts";
+export {
+  decodeGrassDensity,
+  densityCoverage,
+  encodeGrassDensity,
+  grassGridSize,
+  paintDensity,
+} from "./src/grass/grass_density.ts";
 export { procgenInfo } from "./src/package_info.ts";

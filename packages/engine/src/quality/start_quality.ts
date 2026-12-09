@@ -6,14 +6,15 @@
  *
  * createGame picks before the renderer exists with the backend it predicts
  * ({@link predictBackend}); start() picks again with the backend the renderer actually got and
- * corrects the level when nothing else chose it.
+ * corrects the level when nothing else chose it. Since M21 (§3.3) the pick is always one of
+ * `AUTO_QUALITY_LEVELS`: never `ultra`, which only the Player chooses.
  *
  * Internal module.
  *
  * @module
  */
 
-import type { QualityLevel, RendererPreference } from "@toyart/render";
+import { QUALITY_LEVELS, type QualityLevel, type RendererPreference } from "@toyart/render";
 import type { PlatformCapabilities } from "../platform/platform_service.ts";
 
 /** Device memory at or below this starts on `low`, GB (navigator.deviceMemory buckets). */
@@ -54,7 +55,5 @@ export function correctedStartQuality(
 ): QualityLevel | null {
   if (!autoQuality || current !== predicted) return null;
   const picked = pickStartQuality(capabilities);
-  return QUALITY_ORDER.indexOf(picked) < QUALITY_ORDER.indexOf(current) ? picked : null;
+  return QUALITY_LEVELS.indexOf(picked) < QUALITY_LEVELS.indexOf(current) ? picked : null;
 }
-
-const QUALITY_ORDER: readonly QualityLevel[] = ["low", "medium", "high"];

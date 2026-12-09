@@ -25,7 +25,9 @@ import { materialFamilyFields } from "./schema/materials.ts";
 import { outlineFields, rimFields } from "./schema/outline_rim.ts";
 import { paletteFields } from "./schema/palette.ts";
 import { postFields } from "./schema/post.ts";
+import { lightingMoodFields } from "./schema/moods.ts";
 import { shadingFields } from "./schema/shading.ts";
+import { shaftFields } from "./schema/shafts.ts";
 import { fogFields, parallaxFields, skyFields } from "./schema/sky_fog_parallax.ts";
 import type { StylePreset } from "./style_preset.ts";
 
@@ -36,8 +38,17 @@ export const stylePresetFields = {
     maxLength: 64,
     doc: '"diorama", "storybook" or a custom id.',
   }),
-  version: field.literal(2, {
-    doc: "Shape version; bumped on breaking changes (2: Audio Feel v2, M14).",
+  version: field.literal(3, {
+    doc:
+      "Shape version; bumped on breaking changes (2: Audio Feel v2, M14; 3: Lighting Moods, M21).",
+  }),
+  mood: field.string({
+    default: "default",
+    maxLength: 64,
+    doc: "Active Lighting Mood id; must be a key of moods.",
+  }),
+  moods: field.record(field.object(lightingMoodFields, { doc: "One Lighting Mood." }), {
+    doc: "Named Lighting Moods (light-related overrides only); at least one.",
   }),
   palette: field.object(paletteFields, { doc: "Named colors." }),
   lighting: field.object(lightingFields, { doc: "Light rig and shadows." }),
@@ -58,6 +69,7 @@ export const stylePresetFields = {
   sky: field.object(skyFields, { doc: "Sky gradient, sun disc and clouds." }),
   fog: field.object(fogFields, { doc: "Distance and height fog." }),
   parallax: field.object(parallaxFields, { doc: "Side-scroller Parallax Layer looks." }),
+  shafts: field.object(shaftFields, { doc: "Light shafts: god rays and Shaft Cards." }),
 } satisfies Fields;
 
 /**

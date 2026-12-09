@@ -6,6 +6,7 @@
  */
 
 import type { ValidationProblem, Vec3 } from "@toyart/core";
+import { bakeSpecProblems, type TextureBakeSpec } from "../bakes/texture_bake_spec.ts";
 import { procgenErrors } from "../procgen_errors.ts";
 
 /**
@@ -21,7 +22,7 @@ export interface MeshData {
   readonly uvs: Float32Array;
   /** Index into `slots` per vertex. */
   readonly slotIndices: Uint8Array;
-  /** Lightness factor per vertex (vertical gradient × vertex AO); 1 = unchanged; 0.5..1.5. */
+  /** Lightness factor per vertex (the vertical gradient since M21); 1 = unchanged; 0.5..1.5. */
   readonly shade: Float32Array;
   /** Wind sway weight per vertex: 0 rigid (trunks, rocks, Kit Pieces) … 1 free tip. */
   readonly sway: Float32Array;
@@ -31,6 +32,31 @@ export interface MeshData {
   readonly slots: readonly string[];
   /** Material Family name (`felt`, `wood`, `clay`, ...); checked by render, not by procgen. */
   readonly family: string;
+  /**
+   * Per vertex: [ao 0–1 (1 = open), curvature −1–1 (convex > 0), wear 0–1, reserved 0] (M21 §10).
+   * Neutral `(1, 0, 0, 0)` until `computeMeshDetail` fills it (`finishMesh` does for every
+   * shipped mesh Generator).
+   */
+  readonly detail: MeshDetail;
+  /** Optional Texture Bake for this part; null = the family's default bake from style. */
+  readonly bake: TextureBakeSpec | null;
+}
+
+/**
+ * Per-vertex generated detail (M21 §10): {@link MESH_DETAIL_STRIDE} floats per vertex,
+ * `[ao 0–1 (1 = open), curvature −1–1 (convex > 0), wear 0–1, reserved 0]`, uploaded as the
+ * `toyDetail` vec4 attribute.
+ */
+export type MeshDetail = Float32Array;
+
+/** Floats per vertex in `MeshData.detail`. */
+export const MESH_DETAIL_STRIDE = 4;
+
+/** Neutral detail for `vertexCount` vertices: ao 1 (open), curvature 0, wear 0, reserved 0. */
+export function neutralMeshDetail(vertexCount: number): MeshDetail {
+  const detail = new Float32Array(vertexCount * MESH_DETAIL_STRIDE);
+  for (let i = 0; i < detail.length; i += MESH_DETAIL_STRIDE) detail[i] = 1;
+  return detail;
 }
 
 /** A named attachment point in mesh space (Kit Pieces, §9.3 of the M11 contract). */
@@ -142,6 +168,7 @@ function meshDataProblems(mesh: MeshData, prefix: string): ValidationProblem[] {
   expect("slotIndices", mesh.slotIndices, 1);
   expect("shade", mesh.shade, 1);
   expect("sway", mesh.sway, 1);
+  expect("detail", mesh.detail, MESH_DETAIL_STRIDE);
   if (mesh.indices.length % 3 !== 0) add("indices", "length is not a multiple of 3");
   if (mesh.slots.length < 1 || mesh.slots.length > MAX_MESH_SLOTS) {
     add("slots", `has ${mesh.slots.length} entries, expected 1..255`);
@@ -156,6 +183,10 @@ function meshDataProblems(mesh: MeshData, prefix: string): ValidationProblem[] {
   finite("uvs", mesh.uvs);
   finite("shade", mesh.shade);
   finite("sway", mesh.sway);
+  finite("detail", mesh.detail);
+  if (mesh.bake !== null) {
+    for (const problem of bakeSpecProblems(mesh.bake)) add("bake", problem);
+  }
   const badIndex = mesh.indices.findIndex((index) => index >= vertices);
   if (badIndex >= 0) {
     add("indices", `index ${badIndex} is out of range (${mesh.indices[badIndex]})`);

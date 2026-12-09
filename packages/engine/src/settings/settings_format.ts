@@ -20,6 +20,7 @@ import { defineDocumentFormat, type DocumentFormat } from "@toyart/assets";
 import { BUS_NAMES, type BusName } from "@toyart/audio";
 import { field } from "@toyart/core";
 import type { TouchLayoutSettings } from "@toyart/input";
+import { QUALITY_LEVELS, type QualityLevel } from "@toyart/render";
 import { COLOR_VISION_MODES, type ColorVisionMode } from "@toyart/style";
 import { FRAME_RATE_CAPS, type FrameRateCap } from "../frame_rate/frame_rate_cap.ts";
 import { SETTINGS_MIGRATIONS } from "./settings_migrations.ts";
@@ -75,7 +76,7 @@ export interface SettingsDocument {
    * The Player's Quality Preset choice, or "auto" (REN-23 autoQuality). **Absent** = the Player has
    * not chosen: the Game's `createGame({ quality })` (or the engine default) applies.
    */
-  readonly quality?: "auto" | "low" | "medium" | "high";
+  readonly quality?: "auto" | QualityLevel;
   readonly input: {
     /** Binding overrides as canonical Binding strings (input.bindings.overrides()). */
     readonly bindings: Readonly<Record<string, readonly string[]>>;
@@ -229,8 +230,9 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
       doc: '"style" (follow the Style Vector) or a Style Preset name.',
     }),
     quality: field.optional(
-      field.enum(["auto", "low", "medium", "high"], {
-        doc: "The Player's Quality Preset; absent = the Game's choice.",
+      field.enum(["auto", ...QUALITY_LEVELS] as const, {
+        doc:
+          "The Player's Quality Preset; absent = the Game's choice. Since M21 also ultra (the enum only widens; still format 4).",
       }),
     ),
     input: field.object({

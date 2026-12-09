@@ -5,7 +5,9 @@
  * the Chunk dirty and reports it as due {@link REGENERATE_DEBOUNCE_MS} after its last change, or
  * at the latest {@link REGENERATE_MAX_WAIT_MS} after its first unbuilt change (so changes that keep
  * coming never starve a Chunk), when render submits one `{ kind: "merge" }` job for the Chunk (one
- * merged part per Material Family, so one draw per (Chunk, family)).
+ * merged part per Material Family, so one draw per (Chunk, family)). Since M21 (PERF-03) a dirty
+ * Chunk is also due at once when generation has settled (no job in flight, nothing left to apply):
+ * no further change is coming to wait for, as at the end of a Level load.
  *
  * Render must not import `@toyart/world`, so the Chunk Key is computed here with the same 64 m
  * square cells (`CHUNK_SIZE_M` of world) as `"<x>,<z>"`.
@@ -139,10 +141,11 @@ export class StaticBatchPlan<M> {
 
   /**
    * Dirty Chunks whose debounce has passed, or whose first unbuilt change is older than the max
-   * wait; each is marked clean as it is returned. The returned array is reused by the next call
-   * (no allocation per Frame).
+   * wait, or every dirty Chunk when `generationSettled` (no generation job in flight and no result
+   * left to apply); each is marked clean as it is returned. The returned array is reused by the
+   * next call (no allocation per Frame).
    */
-  takeDue(now: number): readonly string[] {
+  takeDue(now: number, generationSettled = false): readonly string[] {
     const due = this.#due;
     due.length = 0;
     const chunks = this.#chunkList;
@@ -151,7 +154,7 @@ export class StaticBatchPlan<M> {
       if (chunk.dirtySince < 0) continue;
       const settled = now - chunk.dirtySince >= this.#debounceMs;
       const starved = now - chunk.firstDirty >= this.#maxWaitMs;
-      if (!settled && !starved) continue;
+      if (!settled && !starved && !generationSettled) continue;
       chunk.dirtySince = -1;
       chunk.firstDirty = -1;
       due.push(chunk.key);
@@ -164,12 +167,15 @@ export class StaticBatchPlan<M> {
     return due;
   }
 
-  /** Every item of a Chunk, owners in insertion order. */
+  /** Every item of a Chunk, owners in EntityId order. */
   itemsOf(chunk: string): StaticItem<M>[] {
     const state = this.#chunks.get(chunk);
     if (state === undefined) return [];
+    // By owner, not by arrival: the same Chunk merges to the same job on every load, so its result
+    // is found in the Generation Cache (M21 §11.3).
+    const owners = [...state.items.keys()].sort((a, b) => a - b);
     const items: StaticItem<M>[] = [];
-    for (const list of state.items.values()) items.push(...list);
+    for (const owner of owners) items.push(...state.items.get(owner)!);
     return items;
   }
 

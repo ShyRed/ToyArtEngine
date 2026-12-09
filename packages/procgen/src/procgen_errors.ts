@@ -137,6 +137,35 @@ export const procgenErrorTemplates = {
       'Level Recipe override keys are "<stepId>.<param>": the step must exist in the Recipe and, for cosmetic steps, the param in its Generator\'s schema.',
     fix: () => "Fix or remove the override in the Level's Generation settings.",
   }),
+  invalidBakeSpec: errorTemplate<{ site: string; problems: readonly string[] }>()({
+    code: "TAE7963",
+    title: "Invalid Texture Bake spec",
+    level: "error",
+    what: (p) => `${p.site}: invalid Texture Bake spec:\n- ${p.problems.join("\n- ")}`,
+    why: () =>
+      "A bake names one of the eight Bake Recipes (BAKE_RECIPES) and only that recipe's params, each in its range.",
+    fix: () => "Fix the listed fields; see docs/procedural-art.md for each recipe's params.",
+  }),
+  invalidToyFigureSpec: errorTemplate<{ site: string; problems: readonly string[] }>()({
+    code: "TAE7964",
+    title: "Invalid Toy Figure spec",
+    level: "error",
+    what: (p) => `${p.site}: invalid Toy Figure spec:\n- ${p.problems.join("\n- ")}`,
+    why: () =>
+      "A Toy Figure spec names an archetype (humanoid or critter), proportions 0–1, parts from FIGURE_PARTS and Palette Slot colours.",
+    fix: () => "Fix the listed fields, or leave spec null to fill one from the seed.",
+  }),
+  figureOverBudget: errorTemplate<
+    { archetype: string; detail: number; triangles: number; budget: number }
+  >()({
+    code: "TAE7965",
+    title: "Toy Figure over its triangle budget",
+    level: "error",
+    what: (p) =>
+      `A ${p.archetype} Toy Figure at detail ${p.detail} has ${p.triangles} triangles; the budget is ${p.budget}.`,
+    why: () => "Every figure must stay within QualitySettings.figureTriangles for its detail.",
+    fix: () => "This is a Generator bug: lower the part tessellation for that detail level.",
+  }),
   generatorsNotLoaded: startup.generatorsNotLoaded,
   invalidGenerationPoolSize: startup.invalidGenerationPoolSize,
   invalidSfxPreset: sfxErrorTemplates.invalidSfxPreset,

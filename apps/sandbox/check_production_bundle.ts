@@ -29,7 +29,7 @@
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
- * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 80 kB since M16) fails the check (M06 contract §16.4).
+ * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 90 kB since M21) fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -339,8 +339,28 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * and `toyartVite()` marks it free of side effects so `@toyart/net`'s re-export does not make it
  * eager. `protocol.g.ts` keeps the types, constants and the built-in descriptors with their payload
  * codecs.
+ * M21 raised it to 90 kB (M21 contract §2.3, Implementation notes G and main session). Stream G first
+ * set 88 kB, measured at 86.5 kB growth
+ * for the sandbox and 83.7 kB for the demo; the rule was the next whole kB above the larger
+ * growth plus 1 kB of headroom, because 82 kB was out of reach. After merging the M21 streams the
+ * growth was 98.7 kB and 96.2 kB; `toyartVite()` then marked the re-exported, lazily used M21
+ * modules free of side effects (86.7 kB and 84.1 kB), and stream G moved the Toy Figure graph
+ * document, its mesh meta and the clip lengths behind the Toy Figure glue's `import()` (the graph
+ * id is reserved eagerly and registers on the first `toyFigure`), the body of the
+ * `animation.faceExpression` System behind its own `import()` (loaded the first Tick a face
+ * exists), the Generation Cache code behind the session cache's first lookup and the load
+ * report's recorder behind an automation-only `import()` (85.2 kB before the M21 runtime gaps
+ * added the Loading Phases of the loading Screen, `game.generation.cache` with `?nocache` and
+ * the session Generation Cache). What M21 keeps eager (about 9 kB gzip): the Quality rows with
+ * `ultra`, Style Preset v3 (Lighting Moods, `expandMood`, their schema, the v2 → v3 migration and
+ * the new style error texts), the `grassField`, `grassBender`, `contactShadow`, `shaftCard`,
+ * `toyFigure` and `toyFigureFace` Component definitions, the Toy Figure Systems' shells and hooks,
+ * the `toyFigureModels` Resource, the renderer facade's M21 members and their detached defaults,
+ * the Loading Phase source and the session Generation Cache with its engine-version seam, plus
+ * the import lists of the new lazy chunks. After the M21 review fixes the growth was 87.9 kB
+ * (sandbox) and 85.3 kB (demo), 0.1 kB under 88 kB, so the cap is 90 kB: 2 kB of headroom.
  */
-export const ENTRY_GROWTH_CAP_BYTES = 80_000;
+export const ENTRY_GROWTH_CAP_BYTES = 90_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {

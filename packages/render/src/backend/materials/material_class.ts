@@ -17,6 +17,7 @@ import type { LightingModel, MeshStandardNodeMaterial, Texture, TslNode } from "
 import {
   defineToyLightingModel,
   KEEPS_FLOOR_BELOW,
+  NO_CONTACT_SHADOWS,
   TOY_FLOOR_PROPERTY,
 } from "./toy_lighting_model.ts";
 import {
@@ -87,7 +88,7 @@ export function defineToyMaterialFactory(
 
     /** Called by NodeMaterial when it builds the shader. */
     setupLightingModel(): LightingModel {
-      return new ToyLightingModel(this.#uniforms, this.#graph.materialClass);
+      return new ToyLightingModel(this.#uniforms, this.#graph.materialClass, this.#graph.kind);
     }
 
     setMaterialClass(materialClass: "lite" | "full"): void {
@@ -119,6 +120,7 @@ export function defineToyMaterialFactory(
       this.roughnessNode = graph.roughnessNode;
       this.metalnessNode = graph.metalnessNode;
       this.positionNode = graph.positionNode;
+      this.maskNode = graph.maskNode;
     }
   }
 
@@ -155,5 +157,19 @@ export function createToyFloorOutput(three: ToyThreeModule): TslNode {
     if (material?.isToyMaterial === true) return vec4(property("vec3", TOY_FLOOR_PROPERTY), 1);
     if (material?.userData[KEEPS_FLOOR_BELOW] === true) return vec4(0, 0, 0, 0);
     return vec4(0, 0, 0, output.w);
+  })();
+}
+
+/**
+ * The `normal` MRT output node for the post pipeline's scene pass: the view normal, with alpha 1
+ * where the surface receives screen-space contact shadows (M21 §8.2, `ultra`) and 0 on materials
+ * flagged {@link NO_CONTACT_SHADOWS}. AO and edge ink read only the normal's xyz; alpha 1 is what
+ * three writes for a vec3 output, so only the flagged materials change.
+ */
+export function createToyNormalOutput(three: ToyThreeModule): TslNode {
+  const { Fn, normalView, vec4 } = three.TSL;
+  return Fn((builder) => {
+    const receives = builder.material?.userData[NO_CONTACT_SHADOWS] === true ? 0 : 1;
+    return vec4(normalView, receives);
   })();
 }

@@ -3,9 +3,14 @@
  * (`backend_parts.ts`), the Frame work of each render System (`frame_work.ts`), the post pipeline
  * of the current Quality Preset and the Quality controller, capture, stats and the debug pass.
  *
- * - `render.draw` keeps the canvas's last Frame while a Quality switch compiles or a capture runs.
+ * - `render.draw` keeps the canvas's last Frame while a Quality switch or a scene pass compile
+ *   (`post/scene_compile_lock.ts`, M21 §9.1) runs, or a capture runs, and while a new Level waits
+ *   for its warm-up (`level_draw_hold.ts`; only the visual members' per-Frame work runs then).
  * - The recompile guard's exemption covers Quality switches, prewarm, captures and the settle
  *   windows of `settle_window.ts` (start-up, after a switch, a drawing-buffer resize).
+ * - Since M21: every shader time input reads the render clock (`renderer.time`, §16); while it is
+ *   frozen, dynamic resolution holds and Adaptive Quality is off. The environment light, Texture
+ *   Bakes, Grass Fields and Impostors come from the factory seams of `visual_members.ts`.
  *
  * Every member receives the loaded three.js module; only `load_backend.ts` and the post addon
  * loader import it. None of the per-Frame methods writes Component data (invariant 6).
@@ -37,10 +42,11 @@ import { drawDebugPass } from "./debug_pass.ts";
 import { advanceNodeFrame } from "./frame_advance.ts";
 import { FrameStats } from "./frame_stats.ts";
 import { FrameWork } from "./frame_work.ts";
-import { createToyFloorOutput } from "./materials/material_class.ts";
+import { createToyFloorOutput, createToyNormalOutput } from "./materials/material_class.ts";
 import { toyThree } from "./materials/toy_three.ts";
 import { createEdgeInkStage } from "./outline/edge_pass.ts";
 import { PostPipeline } from "./post/post_pipeline.ts";
+import { sceneCompileLock } from "./post/scene_compile_lock.ts";
 import { watchVisibility } from "./quality/page_visibility.ts";
 import { QualityController } from "./quality/quality_controller.ts";
 import { createQualityTargets } from "./quality/quality_targets.ts";
@@ -72,6 +78,20 @@ import {
   DynamicResolutionController,
   type DynamicResolutionState,
 } from "./quality/dynamic_resolution.ts";
+import { RenderClock } from "./render_time.ts";
+import { ShadowModeControl } from "./shadows/shadow_mode_control.ts";
+import { createLevelWarmUpHost } from "./quality/level_warm_up_host.ts";
+import { LevelDrawHold } from "./level_draw_hold.ts";
+import { currentLevelId } from "./level_view.ts";
+import { type LevelWarmUpHost, runLevelWarmUp } from "./quality/warm_up.ts";
+import {
+  applyVisualMembersQuality,
+  createVisualMembers,
+  disposeVisualMembers,
+  type VisualMembers,
+  visualMembersBeforeDraw,
+  visualMembersPlanView,
+} from "./visual_members.ts";
 
 /** Longest Frame delta the DoF focus smoothing integrates (a hidden tab). */
 const MAX_FOCUS_DT = 0.25;
@@ -99,6 +119,8 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly #debugPreset: () => Readonly<StylePreset>;
   readonly #stopWatching: (() => void)[];
   #capturing = false;
+  /** Capture readbacks in progress: the canvas keeps its last Frame meanwhile (`capture.ts`). */
+  #readbacks = 0;
   #wireframe = false;
   /** Since M13: the `water` surfaces (REN-17, `water/water_renderer.ts`). */
   readonly #water: WaterRenderer;
@@ -112,6 +134,16 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly thumbnails: ThumbnailRenderer;
   /** Since M11: Recipe and Kit Grid content (`generated/generated_content.ts`). */
   readonly generated: GeneratedContent;
+  /** Since M21 (§16): `renderer.time` (the host's clock; a backend without a host owns one). */
+  readonly #clock: RenderClock;
+  /** Since M21: environment, bakes, grass and Impostors (`visual_members.ts`). */
+  readonly #visual: VisualMembers;
+  /** Since M21 (§8.1): the key light's shadow mode (start, Quality switch, Level warm-up). */
+  readonly #shadows: ShadowModeControl;
+  /** Since M21 (§9.1): the Level warm-up's steps on this backend. */
+  readonly #levelWarmUp: LevelWarmUpHost;
+  /** Since M21 (§9.1, PERF-03): no scene draw while a new Level waits for its warm-up. */
+  readonly #levelDrawHold: LevelDrawHold;
   /** `objectOf` as a stored function (no closure per Frame). */
   readonly #objectOfId = (id: EntityId): unknown => this.objectOf(id);
   /** The camera of the last drawn Frame (projectEntity / projectPoint, M05 §7.1). */
@@ -171,6 +203,7 @@ export class BrowserRenderBackend implements RenderBackend {
     this.#debugPreset = options.debugPreset;
     this.#cssSize = new three.Vector2();
     this.#host = options.host ?? null;
+    this.#clock = this.#host?.renderTime ?? new RenderClock();
     this.#dynamic = this.#host?.dynamicResolutionState ??
       { enabled: false, scale: 1, ceiling: 1 };
     this.#dynamicController = new DynamicResolutionController(this.#dynamic);
@@ -189,10 +222,34 @@ export class BrowserRenderBackend implements RenderBackend {
     this.generated = parts.generated;
     this.#settle = new SettleWindow(parts.counters, new three.Vector2());
     this.#settle.begin(); // the start-up Frames settle inside the exemption (settle_window.ts)
-    this.#work = new FrameWork(world, parts, () => this.settings);
+    this.#work = new FrameWork(world, parts, () => this.settings, this.#clock);
+    this.#visual = createVisualMembers({
+      three,
+      renderer,
+      world,
+      scene: parts.scene,
+      backend,
+      adapter,
+      settings: () => this.settings,
+      clock: this.#clock,
+      materials: parts.materials,
+      parts,
+      activeCamera: () => this.editor.activeCamera(),
+      cameraPhysics: options.cameraPhysics,
+    });
     this.#stats = new FrameStats(options.stats);
+    this.#shadows = new ShadowModeControl({
+      three,
+      world,
+      lighting: parts.lighting,
+      backend,
+      csm: addons.csm ?? null,
+      rig: () => parts.cameraRig.rigName,
+    });
+    this.#shadows.apply(this.settings); // M21 §8.1: at start
 
     const floorOutput = createToyFloorOutput(toyThree(three));
+    const normalOutput = createToyNormalOutput(toyThree(three)); // M21 §8.2: contact receivers
     const edgeInk = createEdgeInkStage(three.TSL as unknown as PostTsl);
     const buildPipeline = (next: QualityLevel, camera: unknown = parts.cameraRig.camera) =>
       new PostPipeline({
@@ -206,9 +263,23 @@ export class BrowserRenderBackend implements RenderBackend {
         uniforms: parts.postUniforms,
         tickTime: parts.styleUniforms.shared.tickTime,
         floorOutput,
+        normalOutput,
         edgeInk,
       });
     this.pipeline = buildPipeline(level);
+    this.#levelWarmUp = createLevelWarmUpHost({
+      three,
+      renderer,
+      world,
+      scene: parts.scene,
+      counters: parts.counters,
+      visual: this.#visual,
+      shadows: this.#shadows,
+      pipeline: () => this.pipeline,
+      settings: () => this.settings,
+      level: () => this.#quality.level,
+    });
+    this.#levelDrawHold = new LevelDrawHold(() => currentLevelId(world));
     this.editor = new EditorSeams(three, world, parts, buildPipeline, () => this.#settle.begin());
     this.picking = new EditorPicking(three, world, this.editor, this.#projection);
     this.thumbnails = new ThumbnailRenderer(
@@ -301,6 +372,22 @@ export class BrowserRenderBackend implements RenderBackend {
     options.stats.scale = this.#effectiveScale();
   }
 
+  get environment(): VisualMembers["environment"] {
+    return this.#visual.environment;
+  }
+
+  get bakes(): VisualMembers["bakes"] {
+    return this.#visual.bakes;
+  }
+
+  get grass(): VisualMembers["grass"] {
+    return this.#visual.grass;
+  }
+
+  get impostors(): VisualMembers["impostors"] {
+    return this.#visual.impostors;
+  }
+
   get qualityLevel(): QualityLevel {
     return this.#quality.level;
   }
@@ -331,8 +418,15 @@ export class BrowserRenderBackend implements RenderBackend {
     if (this.#capturing) return;
     this.#workStartMs = performance.now();
     const sample = this.#fillSample();
+    // M21 §16: a frozen render clock holds dynamic resolution and turns Adaptive Quality off.
+    const frozen = this.#clock.frozen;
+    if (frozen && !this.#quality.frozen) {
+      this.#dynamicController.reset(); // back to the Player's scale (the ceiling)
+      this.#applyPixelRatio();
+    }
+    this.#quality.frozen = frozen;
     // M18 §8.2: dynamic resolution first (only while the page is visible), then Adaptive Quality.
-    if (this.#quality.pageVisible && !this.#quality.switching) {
+    if (this.#quality.pageVisible && !this.#quality.switching && !frozen) {
       if (this.#dynamicController.frame(sample)) this.#applyPixelRatio();
       sample.dynamicAtFloor = this.#dynamicController.atFloor;
       sample.dynamicAtCeiling = this.#dynamicController.atCeiling;
@@ -388,7 +482,17 @@ export class BrowserRenderBackend implements RenderBackend {
   }
 
   draw(): void {
-    if (this.#capturing || this.#quality.switching) return; // the canvas keeps the last Frame
+    // The canvas keeps the last Frame while a capture, a Quality switch or a scene pass compile
+    // runs (M21 §9.1: a render during a compile builds against the compile's target and MRT).
+    if (this.#capturing || this.#quality.switching || sceneCompileLock(this.#renderer).busy) {
+      return;
+    }
+    if (this.#levelDrawHold.held() || this.#visual.bakes.draining || this.#readbacks > 0) {
+      // The Level's pipelines compile in its warm-up, not one stalled Frame at a time (§9.1);
+      // a capture's readback waits for the capture alone (`capture.ts`).
+      visualMembersBeforeDraw(this.#visual); // bakes, environment and Impostors keep up
+      return;
+    }
     const time = this.#world.resource("time");
     const parts = this.#parts;
     const editor = this.editor;
@@ -402,6 +506,7 @@ export class BrowserRenderBackend implements RenderBackend {
     this.#settle.checkSize(this.#renderer);
     this.#renderer.info.reset();
     this.#flash?.beforeDraw(); // M18 §13.7: flash and guard uniforms
+    visualMembersBeforeDraw(this.#visual); // M21: environment regeneration and friends
     const pipeline = editor.activePipeline(this.pipeline);
     pipeline.render();
     this.#flash?.afterDraw(pipeline.probe);
@@ -434,7 +539,17 @@ export class BrowserRenderBackend implements RenderBackend {
 
   async prewarm(): Promise<void> {
     // Since M11: generated material variants compile with the Level (generated_warm_up.ts).
-    await this.generated.prewarm(() => this.#quality.prewarm());
+    // Since M21 (§9.1): the Level warm-up (shadow mode, environment, compile, hidden Frames).
+    // Since M21 (§11.2): Texture Bakes the cache missed render in play once the warm-up is done.
+    const level = this.#levelDrawHold.warmUpStarted();
+    try {
+      await this.generated.prewarm(async () => {
+        await runLevelWarmUp(this.#levelWarmUp);
+      });
+    } finally {
+      this.#visual.bakes.startDeferred();
+      this.#levelDrawHold.warmedUp(level);
+    }
   }
 
   capturePixels(options: CaptureOptions = {}): Promise<CapturedPixels> {
@@ -456,10 +571,27 @@ export class BrowserRenderBackend implements RenderBackend {
         counters: parts.counters,
         pipeline: () => solo ? this.pipeline : editor.activePipeline(this.pipeline),
         waitForQualitySwitch: () => this.#waitForQualitySwitch(),
+        // Since M21 (§11.2, §16): a deterministic capture shows the final models and Texture
+        // Bakes. A slot built by the capture's own sync (after its warm-up and style upload) drew
+        // without its bake and outline style in the first of two captures, but not the second.
+        settleScene: async () => {
+          this.#visual.grass.settleHeights(); // ground heights final, not one row per Frame
+          this.#work.sync(1); // the alpha the capture's own sync uses (`FrameWork.prepareFrame`)
+          await this.#visual.impostors.settle(); // every atlas now, not one species per Frame
+          await this.#visual.bakes.whenIdle();
+        },
         setCapturing: (capturing) => {
           this.#capturing = capturing;
           if (solo && capturing) this.thumbnails.applySolo();
           else if (solo) this.thumbnails.restoreSolo();
+        },
+        holdDraws: () => {
+          this.#readbacks++;
+          let held = true;
+          return () => {
+            if (held) this.#readbacks--;
+            held = false;
+          };
         },
         prepareFrame: (deterministic, width, height) => {
           const restore = this.#work.prepareFrame(deterministic, width, height);
@@ -471,6 +603,7 @@ export class BrowserRenderBackend implements RenderBackend {
             if (deterministic) {
               this.#work.cull(editor.cullState(parts.cameraRig.position));
               editor.hideCutouts();
+              visualMembersPlanView(this.#visual); // grass, Impostors, shafts: snapped camera
             }
             editor.afterFrameUniforms();
           }
@@ -594,6 +727,7 @@ export class BrowserRenderBackend implements RenderBackend {
     this.editor.dispose();
     this.#water.dispose();
     this.#decals.dispose();
+    disposeVisualMembers(this.#visual);
     this.pipeline.dispose();
     disposeBackendParts(this.#parts);
     disposeRenderer(this.#renderer);
@@ -664,17 +798,20 @@ export class BrowserRenderBackend implements RenderBackend {
     this.settings = settings;
     this.#renderer.shadowMap.enabled = settings.shadowMapSize > 0;
     parts.lighting.applyQuality(settings);
+    this.#shadows.apply(settings); // M21 §8.1: cascades and filter of the new level
     parts.sync.applyQuality(settings);
     parts.particles.setCapacity(settings.particleCapacity, settings.particleMultiplier);
     parts.particles.setScatterDensity(settings.scatterDensity);
     parts.generated.applyQuality(settings);
     parts.materials.setMaterialClass(settings.materialClass);
     parts.sky.setOctaves(settings.skyCloudOctaves);
+    applyVisualMembersQuality(this.#visual, settings);
   }
 
   async #waitForQualitySwitch(): Promise<void> {
     for (let poll = 0; poll < MAX_SWITCH_POLLS && this.#quality.busy; poll++) {
       await new Promise((resolve) => setTimeout(resolve, 16));
     }
+    await sceneCompileLock(this.#renderer).idle(); // a Level warm-up compile (M21 §9.1)
   }
 }

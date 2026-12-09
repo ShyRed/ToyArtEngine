@@ -51,6 +51,8 @@ export interface WebGPURenderer extends RendererPostMembers {
     /** WebGPU backend only: the GPUDevice (its `lost` promise reports device loss). */
     readonly device?: {
       readonly lost?: Promise<{ readonly reason?: string; readonly message?: string }>;
+      /** Resolves when the GPU has finished the work submitted so far. */
+      readonly queue?: { onSubmittedWorkDone(): Promise<void> };
     };
   };
   readonly info: RendererInfo;

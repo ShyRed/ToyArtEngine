@@ -47,6 +47,8 @@ export class FrameStats {
     stats.programs = counters.programs;
     stats.nodeBuilds = counters.nodeBuilds;
     stats.pipelinesCreated = counters.pipelinesCreated;
+    stats.pipelines = counters.pipelines; // M21 §9.2
+    stats.pipelinesSinceWarmUp = counters.pipelinesSinceWarmUp;
     stats.materials = materials;
     if (realDelta <= 0) return; // step() Frames have no real duration
     this.times.record(realDelta * 1000);

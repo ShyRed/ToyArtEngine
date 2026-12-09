@@ -134,6 +134,19 @@ export const animationErrorTemplates = {
     why: () => "Bone names come from the mesh's manifest entry (meta.bones).",
     fix: () => "Use a bone the mesh has.",
   }),
+  unknownToyRigBone: errorTemplate<{ site: string; bone: string; candidates: readonly string[] }>()(
+    {
+      code: "TAE5013",
+      title: "Unknown Toy Rig bone",
+      level: "error",
+      what: (p) =>
+        `${p.site} targets bone "${p.bone}", which the Toy Rig does not have.${hint(p.candidates)}`,
+      why: () =>
+        "Toy Figures share one rig (TOY_RIG_BONES); clips and graphs of mesh.toy-figure may target only its 14 bones.",
+      fix: () =>
+        "Use a TOY_RIG_BONES name (root, hips, spine, chest, neck, head, the arm and leg bones).",
+    },
+  ),
 } as const;
 
 /** Typed factories for every animation error. */

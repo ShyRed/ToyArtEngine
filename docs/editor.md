@@ -233,6 +233,22 @@ Pick a Kit Set in the **Kit Pieces** panel (the `kitPiece` Generator Presets, su
 - One stroke is one undo step. An emptied grid stays in the Level; undo restores cells.
 - Saving writes the `kitGrid` Component with the Level like any other Component.
 
+## Grass
+
+Grass Fields ([procedural-art.md](procedural-art.md#grass-fields)) are painted with the **Grass**
+mode of the Kit brush (the third mode in the Kit Pieces panel, beside Paint and Erase) or the
+**Grass** toggle of the Terrain brush:
+
+- Choose Paint grass or Erase grass, a radius (0.25–16 m) and a strength (0.05–1, the density
+  change at the brush centre per dab). Holding **Alt** while pressing erases too.
+- The brush paints the nearest `grassField` whose area contains the point under the pointer. A
+  stroke is one undo step and is saved with the Level.
+- Without a field under the brush, the first stroke asks whether to create one
+  (`editor.grass.createField`); on yes an empty field covering the brush area is added and painted,
+  and undo removes both.
+- In an Open World, grow grass with the Terrain brush's `paint` mode and the `grass` material
+  instead: Chunks draw grass from the terrain's grass weight.
+
 ## Recipe overrides and baking
 
 Selecting an Entity with a `recipe` Component shows its **overrides** in the inspector: every

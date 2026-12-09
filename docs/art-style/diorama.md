@@ -170,7 +170,9 @@ vs felt grass stays distinct (ΔE 0.34). NPCs follow the same rule: their main c
 | Shadows       | PCF, 2048 (high), radius 3 texels, tint `#5A5B9E` at 0.45, min brightness 0.58 |           |                                                                                                                   |
 | Shading       | `soft` (`toonMix` 0) with wrap 0.30 (no hard toon bands)                       |           |                                                                                                                   |
 
-Time-of-day variants (blend between them in OKLab over 2–5 s when time changes):
+Time-of-day variants (blend between them in OKLab over 2–5 s when time changes). These are art
+direction for a future day cycle (STY-12); the preset ships the static Lighting Moods below, and a
+Game fades between Moods with a Style Layer:
 
 | Variant | Key color | Key intensity | Key elevation | Hemisphere sky / ground | Shadow tint | Grade                                                      |
 | ------- | --------- | ------------- | ------------- | ----------------------- | ----------- | ---------------------------------------------------------- |
@@ -178,6 +180,20 @@ Time-of-day variants (blend between them in OKLab over 2–5 s when time changes
 | Noon    | `#FFF0D9` | 2.2           | 55°           | `#CFE4FF` / `#E9D3B4`   | `#5A5B9E`   | default                                                    |
 | Evening | `#FFC79A` | 1.8           | 20°           | `#F3C8D8` / `#E8B48E`   | `#6B4E9A`   | saturation 1.10, warm gain                                 |
 | Night   | `#BFD0FF` | 0.9           | 45° (moon)    | `#4A5B9A` / `#3A3560`   | `#2F2F6B`   | lamps on (`#FFD9A0`, 5, distance 6 m), min brightness 0.45 |
+
+### Lighting Moods (M21, STY-14)
+
+The preset ships three Lighting Moods (`moods` in `diorama.style.json`). The active Mood is merged
+over the preset's own values before blending, so a Style Zone that names another Mood cross-fades
+value by value (colours in OKLab). The preset's own values **are** `warm-afternoon`: that Mood
+overrides nothing. Values below are TUNED (M21 §4.4); anything a Mood does not list keeps the
+`warm-afternoon` value.
+
+| Mood                       | Key                                    | Sky and fill                                                               | Haze                                                                                               | Environment (intensity / reflection) | Shafts (strength, motes) |
+| -------------------------- | -------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------ |
+| `warm-afternoon` (default) | `#FFF0D9` 2.2, 55° / 35°               | as the Lighting table                                                      | fog `horizon` 45–120 m at 0.35, `skyAmount` 0.25                                                   | 0.8 / 0.6                            | 0.3, 0.2 (`#FFF2D0`)     |
+| `misty-morning`            | `#FFF6EA` 1.8, 50° / 130° (ahead-left) | hemisphere `#CFE3D2` / `#D9D2B0`; palette sky `#D3E2D6`, horizon `#E2EADF` | fog `#C9D8C0` 0–80 m at 1.0 (half-faded at 40 m), height density 0.25 falloff 0.6, `skyAmount` 0.6 | 0.9 / 0.5                            | 1.0, 0.4 (`#FFF4DC`)     |
+| `bright-noon`              | `#FFFFFF` 2.4, 70°                     | palette sky `#BFE0FF`; shadow softness 2 texels (short, crisp)             | fog at 0.15, `skyAmount` 0.05                                                                      | 0.8 / 0.6                            | 0, 0                     |
 
 ## Environment kit
 

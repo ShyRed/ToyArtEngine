@@ -11,9 +11,15 @@
  * its quad material when its parent graph first builds), so a single render would leave one or
  * two rebuilds for the first shown Frames, outside the guard exemption.
  *
+ * Since M21 (§9.1) also the Level warm-up ({@link runLevelWarmUp}): after a Level load, the
+ * renderer-side bakes, the Level's shadow mode and environment, the compile, {@link WARM_UP_FRAMES}
+ * hidden Frames with frustum culling off, one Frame to the canvas, a wait for the GPU to finish
+ * them, the pipeline count and the budget check (TAE2023).
+ *
  * @module
  */
 
+import { WARM_UP_FRAMES } from "../../pipeline_warm_up.ts";
 import { advanceNodeFrame } from "../frame_advance.ts";
 import type { RenderTarget, ThreeModule, WebGPURenderer } from "../three_types.ts";
 
@@ -25,11 +31,114 @@ export interface WarmUpPipeline {
   renderTo(target: RenderTarget, width: number, height: number): void;
 }
 
+/**
+ * What the Level warm-up (REN-41; M21 contract §9.1 steps 2–6) drives in the backend. Every step
+ * is a member, so the order is tested without a GPU (`warm_up_test.ts`).
+ */
+export interface LevelWarmUpHost {
+  /** Opens and closes the recompile-guard exemption (steps 3–5). */
+  beginExemption(): void;
+  endExemption(): void;
+  /** Step 2 (renderer side): the Texture Bakes are resident. */
+  visualsIdle(): Promise<void>;
+  /**
+   * Step 2 (renderer side), inside the exemption: bakes the Impostor atlas of every species whose
+   * meshes are drawn (their bake renders build pipelines, like the compile).
+   */
+  bakeImpostors(): void;
+  /** Step 3: the shadow mode for the Level's rig class and an environment regeneration. */
+  prepareLevel(): void;
+  /** Step 4: `scenePass.compileAsync(renderer)`. */
+  compile(): Promise<void>;
+  /** False when a Quality switch replaced the pipeline while it compiled (step 5 is skipped). */
+  current(): boolean;
+  /** Turns frustum culling off for every drawn object; returns the restore function. */
+  disableFrustumCulling(): () => void;
+  /** Step 5: {@link WARM_UP_FRAMES} hidden Frames through the post graph and shadow passes. */
+  renderHiddenFrames(frames: number): void;
+  /**
+   * After step 5, inside the exemption: one Frame to the canvas as play draws it (culling on, no
+   * warm-up draws). The canvas format is not the hidden Frames' RGBA8 target's, so the output
+   * passes build their canvas variants here rather than in the first Frame of play.
+   */
+  presentFrame(): void;
+  /**
+   * After step 5 (PERF-03): resolves when the GPU has finished the work submitted so far. On
+   * WebGPU the hidden Frames create the pipelines compiling cannot reach (post passes, warm-up
+   * draws) synchronously, and the GPU process compiles those one after another before it presents
+   * again: waited for here, that happens before the Level is playable instead of freezing its
+   * first shown Frames. Resolves at once without a WebGPU device; never rejects.
+   */
+  gpuIdle(): Promise<void>;
+  /** Step 6: the live pipeline count (`renderer.stats.pipelines`). */
+  pipelines(): number;
+  /** Step 6: `pipelinesSinceWarmUp` starts over. */
+  markWarmedUp(): void;
+  /** Step 6: TAE2023 when `pipelines` exceeds the Quality's budget (once per Level and Quality). */
+  checkBudget(pipelines: number): void;
+}
+
+/**
+ * Runs the Level warm-up: renderer-side bakes, then (inside the guard exemption) the Impostor
+ * atlases, the Level's shadow mode and environment, the scene pass compile and the hidden Frames with frustum culling
+ * off; then records the pipeline count and checks the budget. Returns the pipeline count.
+ *
+ * - Implementation note (stream I): the hidden Frames render at the drawing-buffer size, not into
+ *   a 64 × 64 target as §9.1 step 5 says: three 0.187 builds a post pass's quad once per target
+ *   size, so a 64 × 64 warm-up would leave the play-size variants to compile in the first Frames.
+ */
+export async function runLevelWarmUp(host: LevelWarmUpHost): Promise<number> {
+  await host.visualsIdle();
+  host.beginExemption();
+  try {
+    host.bakeImpostors();
+    host.prepareLevel();
+    await host.compile();
+    if (host.current()) {
+      const restore = host.disableFrustumCulling();
+      try {
+        host.renderHiddenFrames(WARM_UP_FRAMES);
+      } finally {
+        restore();
+      }
+      host.presentFrame();
+    }
+  } finally {
+    host.endExemption();
+  }
+  await host.gpuIdle();
+  const pipelines = host.pipelines();
+  host.markWarmedUp();
+  host.checkBudget(pipelines);
+  return pipelines;
+}
+
+/** Turns `frustumCulled` off on every object under `root`; the returned function restores it. */
+export function disableFrustumCulling(root: TraversableObject): () => void {
+  const culled: TraversableObject[] = [];
+  root.traverse((object) => {
+    if (object.frustumCulled === true) {
+      object.frustumCulled = false;
+      culled.push(object);
+    }
+  });
+  return () => {
+    for (const object of culled) object.frustumCulled = true;
+  };
+}
+
+/** The scene graph members {@link disableFrustumCulling} uses. */
+export interface TraversableObject {
+  frustumCulled?: boolean;
+  traverse(callback: (object: TraversableObject) => void): void;
+}
+
 /** Renders `pipeline` off screen at the drawing-buffer size (target created and disposed). */
 export function warmUpRender(
   three: Pick<ThreeModule, "RenderTarget" | "Vector2">,
   renderer: Pick<WebGPURenderer, "getDrawingBufferSize" | "_nodes">,
   pipeline: WarmUpPipeline,
+  renders: number = WARM_UP_RENDERS,
 ): void {
   // A real Vector2: three's getDrawingBufferSize calls its set() and floor().
   const size = renderer.getDrawingBufferSize(new three.Vector2());
@@ -37,7 +146,7 @@ export function warmUpRender(
   const height = Math.max(1, Math.floor(size.y));
   const target = new three.RenderTarget(width, height);
   try {
-    for (let render = 0; render < WARM_UP_RENDERS; render++) {
+    for (let render = 0; render < renders; render++) {
       advanceNodeFrame(renderer);
       pipeline.renderTo(target, width, height);
     }

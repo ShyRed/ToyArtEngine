@@ -142,14 +142,20 @@ function checkRowBudget(c: Compilation, layers: readonly CompiledLayer[]): void 
   }
 }
 
+/**
+ * Event names: camelCase, optionally after one camelCase namespace and a dot (M21 §15.4: the
+ * `face.<expression>` events of Toy Figures).
+ */
+const EVENT_NAME = /^([a-z][a-zA-Z0-9]*\.)?[a-z][a-zA-Z0-9]*$/;
+
 function compileEvents(c: Compilation): Map<number, CompiledClipEvents> {
   const byClip = new Map<number, { time: number; name: string }[]>();
   (c.doc.events ?? []).forEach((event, i) => {
     const clip = clipRef(c, event.clip, `events[${i}].clip`);
-    if (!/^[a-z][a-zA-Z0-9]*$/.test(event.name)) {
+    if (!EVENT_NAME.test(event.name)) {
       c.problems.push({
         path: `events[${i}].name`,
-        message: 'event names are camelCase ("footstep")',
+        message: 'event names are camelCase ("footstep"), optionally namespaced ("face.happy")',
       });
     }
     const list = byClip.get(clip) ?? [];

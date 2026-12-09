@@ -25,13 +25,12 @@ import {
   type WebSocketFactory,
 } from "@toyart/net";
 import { BotPath, type BotPosition, botSeed } from "./bot_paths.ts";
+import { SentHistory } from "./sent_history.ts";
 
 /** The `low` Quality Streaming Rings in Chunks (M18 §0: simulate 1, render 2, low detail 4). */
 export const LOW_RINGS = { simulate: 1, render: 2, lowDetail: 4 } as const;
 /** Chunks farther than the low-detail ring plus this are released (hysteresis, TUNED). */
 const RELEASE_MARGIN = 1;
-/** How long a bot remembers what it sent, ms (covers latency, jitter and loss retransmits). */
-const SENT_HISTORY_MS = 30_000;
 
 /** The network simulation of one bot (NET-20). */
 export interface BotNetworkSimulation {
@@ -61,14 +60,6 @@ export interface SoakBotOptions {
   readonly webSocket?: WebSocketFactory;
 }
 
-/** A position the bot sent, at the server time it estimated when sending. */
-export interface SentPosition {
-  readonly serverTimeMs: number;
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-}
-
 /** The latest position the bot saw of another Entity in its Snapshots. */
 export interface SeenPosition {
   readonly serverTick: number;
@@ -82,7 +73,7 @@ export interface SeenPosition {
 export class SoakBot {
   readonly index: number;
   readonly #options: SoakBotOptions;
-  readonly #sent: SentPosition[] = [];
+  readonly #sent = new SentHistory();
   readonly #seen = new Map<number, SeenPosition>();
   readonly #transform: NetTransform = { chunkX: 0, chunkZ: 0, x: 0, y: 0, z: 0, rotation: 0 };
   #client: RealtimeClient | null = null;
@@ -192,7 +183,8 @@ export class SoakBot {
 
   /**
    * The distance from `position` to the nearest position this bot sent between
-   * `serverTimeMs - beforeMs` and `serverTimeMs + afterMs`, or null when it sent none then.
+   * `serverTimeMs - beforeMs` and `serverTimeMs + afterMs`, or null when it sent none then or
+   * that window reaches back past its history (`SentHistory.nearest`).
    */
   nearestSent(
     position: BotPosition,
@@ -200,15 +192,7 @@ export class SoakBot {
     beforeMs = 3000,
     afterMs = 500,
   ): number | null {
-    let best: number | null = null;
-    for (const sent of this.#sent) {
-      if (
-        sent.serverTimeMs < serverTimeMs - beforeMs || sent.serverTimeMs > serverTimeMs + afterMs
-      ) continue;
-      const distance = Math.hypot(sent.x - position.x, sent.y - position.y, sent.z - position.z);
-      if (best === null || distance < best) best = distance;
-    }
-    return best;
+    return this.#sent.nearest(position, serverTimeMs, beforeMs, afterMs);
   }
 
   /** The latest position this bot saw of `netId`, or undefined. */
@@ -272,14 +256,12 @@ export class SoakBot {
     this.#placed = true;
     // What the server stores: the quantized position (mm), at the server time the bot estimates.
     const stored = dequantizePosition(this.#transform, this.#chunkSizeM, { x: 0, y: 0, z: 0 });
-    this.#sent.push({
+    this.#sent.record({
       serverTimeMs: client.clock.serverNow(),
       x: stored.x,
       y: stored.y,
       z: stored.z,
     });
-    const oldest = client.clock.serverNow() - SENT_HISTORY_MS;
-    while (this.#sent.length > 0 && this.#sent[0].serverTimeMs < oldest) this.#sent.shift();
   }
 
   /** Wants the `low` rings around the bot's Chunk when it changed; releases what fell out. */

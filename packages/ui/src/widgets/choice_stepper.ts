@@ -9,7 +9,9 @@
  * `aria-valuenow`, `lang` and the arrow buttons' `disabled` state, so a step or a locale switch
  * re-renders at most once per flush (I1). The arrow buttons are named in context ("Next option
  * Language"). `lang` marks the visible text only (fonts, hyphenation): the spoken value is the
- * slider's `aria-valuetext`, read in the Overlay's language.
+ * slider's `aria-valuetext`, read in the Overlay's language. Since M21 a choice may carry a hint
+ * (`hintKey`), shown under the stepper and named by `aria-describedby` while it is selected (the
+ * Quality stepper's "For strong graphics cards." under Ultra).
  *
  * @module
  */
@@ -29,7 +31,13 @@ export interface ChoiceStepperOptions<T extends string> {
    * At least 2 choices (TAE9405 otherwise); `key` is the String Table key of the shown text;
    * `lang` (optional) marks the visible text's language (endonyms in a Language stepper, §10.1).
    */
-  readonly choices: readonly { readonly value: T; readonly key: string; readonly lang?: string }[];
+  readonly choices: readonly {
+    readonly value: T;
+    readonly key: string;
+    readonly lang?: string;
+    /** Since M21: String Table key of a hint shown while this choice is selected. */
+    readonly hintKey?: string;
+  }[];
   /** The current value, re-read every flush (a value outside `choices` shows the first choice). */
   readonly value: Selector<T>;
   /** Called with the new value on every step (the selector shows it from the next flush on). */
@@ -104,6 +112,14 @@ export function choiceStepper<T extends string>(
   });
   control.append(output);
   element.append(label, previous, control, next);
+  const hint = choices.some((choice) => choice.hintKey !== undefined)
+    ? widgetElement(ui, "choiceStepper", "span", "toy-text toy-stepper__hint")
+    : null;
+  if (hint !== null) {
+    hint.id = `${id}-hint`;
+    hint.toggleAttribute("hidden", true);
+    element.append(hint);
+  }
 
   const indexOf = (value: T): number => {
     for (let i = 0; i < choices.length; i++) if (choices[i].value === value) return i;
@@ -143,6 +159,16 @@ export function choiceStepper<T extends string>(
     else output.setAttribute("lang", choice.lang);
     setDisabled(previous, !wrap && index === 0);
     setDisabled(next, !wrap && index === choices.length - 1);
+    if (hint === null) return;
+    const hintKey = choice.hintKey;
+    hint.toggleAttribute("hidden", hintKey === undefined);
+    if (hintKey === undefined) {
+      control.removeAttribute("aria-describedby");
+      return;
+    }
+    hint.setAttribute("data-toy-text", hintKey);
+    hint.textContent = ui.localization.t(hintKey);
+    control.setAttribute("aria-describedby", hint.id);
   };
   // The same index counts as changed after a locale switch, so the text is rendered again.
   const bound = ui.bind((world) => indexOf(options.value(world)), {

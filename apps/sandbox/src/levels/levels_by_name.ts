@@ -19,6 +19,7 @@ import { referenceDiorama } from "./reference/reference_diorama.ts";
 import { referenceStorybook } from "./reference/reference_storybook.ts";
 import { thirdpersonPark } from "./thirdperson_park.ts";
 import { topdownYard } from "./topdown_yard.ts";
+import { toyFigureCrowd } from "./toy_figure_crowd.ts";
 
 /**
  * True in dev builds and builds made with `VITE_TOYART_AUTOMATION=true` (the e2e build). A module
@@ -40,6 +41,8 @@ export const sandboxLevels: Readonly<Record<string, LevelDefinition>> = {
   referenceDiorama: referenceDiorama(),
   referenceStorybook: referenceStorybook(),
   platformerStorybook: platformerStorybook(),
+  // M21 §15: 25 Toy Figures from seeds (PROC-35, ANI-16).
+  toyFigureCrowd: toyFigureCrowd(),
   // M18 §13.7: the Flash Limiter fixture, in dev and automation builds only (folded away otherwise).
   ...(FLASH_TEST_IN_BUILD ? { flashTest: flashTestLevel() } : {}),
 };
@@ -55,6 +58,14 @@ export const sandboxDocumentLevels: Readonly<Record<string, string>> = {
   musicBox: "level.music-box",
   /** The M20 co-op yard: a Group Camera for up to four Local Players and its panel (`?level=coopYard`). */
   coopYard: "level.coop-yard",
+  /** M21 Look Target LT-1 Mushroom Meadow (side view, Storybook golden-backlight). */
+  lookMeadow: "level.look-meadow",
+  /** M21 Look Target LT-2 Forest Glade (third person, Diorama misty-morning). */
+  lookGlade: "level.look-glade",
+  /** M21 Look Target LT-3 Toy Village (three-quarter, Diorama warm-afternoon). */
+  lookVillage: "level.look-village",
+  /** M21 Look Target LT-4 Desert Diorama (three-quarter, warm-afternoon with a hotter grade). */
+  lookDesert: "level.look-desert",
 };
 
 /** Every sandbox Level name, code Levels first. */

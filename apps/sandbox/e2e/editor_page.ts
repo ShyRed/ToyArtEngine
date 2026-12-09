@@ -120,6 +120,52 @@ export async function boxSelect(
 }
 
 /**
+ * What a box selection over `rect` (canvas CSS px) met, as JSON for a failure message: the
+ * editor's mode, tool and Selection, the focused element (keys typed into a text field are not
+ * shortcuts), the element under each corner and the centre (a dock over the canvas takes the
+ * press), the canvas size and the current screen rectangles of `uids`.
+ */
+export async function describeBoxSelect(
+  page: Page,
+  rect: { from: { x: number; y: number }; to: { x: number; y: number } },
+  uids: readonly string[],
+): Promise<string> {
+  const canvas = await canvasBox(page);
+  const report = await page.evaluate(([box, ids, origin]) => {
+    // deno-lint-ignore no-window
+    const toyart = window.__toyart!;
+    const describe = (element: Element | null) => {
+      if (element === null) return null;
+      const data = [...element.attributes]
+        .filter((attribute) => attribute.name.startsWith("data-"))
+        .map((attribute) => `${attribute.name}=${attribute.value}`);
+      return `${element.tagName.toLowerCase()}${data.length > 0 ? `[${data.join(",")}]` : ""}`;
+    };
+    const at = (x: number, y: number) =>
+      describe(document.elementFromPoint(origin.x + x, origin.y + y));
+    const state = toyart.editor.state();
+    return {
+      mode: state.mode,
+      tool: state.tool,
+      selection: state.selection,
+      focused: describe(document.activeElement),
+      from: at(box.from.x, box.from.y),
+      to: at(box.to.x, box.to.y),
+      centre: at((box.from.x + box.to.x) / 2, (box.from.y + box.to.y) / 2),
+      canvas: { width: origin.width, height: origin.height },
+      rects: (ids as string[]).map((uid) => {
+        const entity = toyart.inspect(uid) as { id: number } | null;
+        return entity === null ? null : toyart.screenRect(entity.id, {
+          width: Math.round(origin.width),
+          height: Math.round(origin.height),
+        });
+      }),
+    };
+  }, [rect, [...uids], canvas] as const);
+  return JSON.stringify({ rect, ...report });
+}
+
+/**
  * The canvas-space rectangle that encloses the Entities with these Stable IDs (from
  * `__toyart.screenRect`), grown by `margin` CSS px.
  */

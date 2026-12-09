@@ -37,6 +37,16 @@ export interface LightingStyle {
   };
   /** Contact blob shadows under characters and props (REN-11); never switched off by quality. */
   blobShadow: BlobShadowStyle;
+  /** Environment light: SH probe diffuse and environment-map reflection (M21 §4.1, REN-33). */
+  environment: EnvironmentLightStyle;
+}
+
+/** Weights of the environment light (M21 contract §4.1, §5). 0/0 = the M03 look. */
+export interface EnvironmentLightStyle {
+  /** Diffuse weight of the SH probe on every Material Family, 0–2. */
+  intensity: number;
+  /** Weight of the glossy reflection of the environment map, 0–2 (per family × specularWeight). */
+  reflection: number;
 }
 
 /** Blob shadow look (M03 §7.4). */

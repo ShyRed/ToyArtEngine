@@ -108,12 +108,33 @@ interface HarnessRendererBase {
   getDrawingBufferSize(target: { x: number; y: number }): { x: number; y: number };
 }
 
-/** The real post addons with GTAO replaced by a pass-through (occlusion 1 everywhere). */
+/**
+ * Deno has no `Image`: `SMAANode` decodes its lookup textures through one in its constructor. The
+ * stand-in never loads, so those textures stay at three's empty default (the passes still build
+ * and run; only the blend weights are flat).
+ */
+function installImageStandIn(): void {
+  const scope = globalThis as unknown as Record<string, unknown>;
+  scope.Image ??= class HarnessImage {
+    src = "";
+    width = 0;
+    height = 0;
+    onload: (() => void) | null = null;
+  };
+}
+
+/**
+ * The real post addons with GTAO replaced by a pass-through (occlusion 1 everywhere), plus SMAA
+ * and the cascaded shadow node (M21 §7, §8.1).
+ */
 export async function harnessAddons(three: ThreeModule): Promise<PostAddons> {
-  const [bloom, blur, fxaa] = await Promise.all([
+  installImageStandIn();
+  const [bloom, blur, fxaa, smaa, csm] = await Promise.all([
     import("three/addons/tsl/display/BloomNode.js"),
     import("three/addons/tsl/display/GaussianBlurNode.js"),
     import("three/addons/tsl/display/FXAANode.js"),
+    import("three/addons/tsl/display/SMAANode.js"),
+    import("three/addons/csm/CSMShadowNode.js"),
   ]);
   const tsl = three.TSL as unknown as PostTsl;
   return {
@@ -132,6 +153,8 @@ export async function harnessAddons(three: ThreeModule): Promise<PostAddons> {
     bloom: (bloom as { bloom: PostAddons["bloom"] }).bloom,
     gaussianBlur: (blur as { gaussianBlur: PostAddons["gaussianBlur"] }).gaussianBlur,
     fxaa: (fxaa as { fxaa: PostAddons["fxaa"] }).fxaa,
+    smaa: (smaa as { smaa: PostAddons["smaa"] }).smaa,
+    csm: (csm as { CSMShadowNode: NonNullable<PostAddons["csm"]> }).CSMShadowNode,
   };
 }
 

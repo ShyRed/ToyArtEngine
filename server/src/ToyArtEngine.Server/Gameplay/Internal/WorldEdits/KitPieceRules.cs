@@ -36,7 +36,7 @@ internal static partial class KitPieceRules
     public const int MaxKitLength = 128;
 
     /// <summary>Every Kit Piece kind, in the order of <c>KIT_PIECE_KINDS</c>.</summary>
-    public static IReadOnlyList<string> Kinds { get; } = ["floor", "wall", "corner", "ramp", "stair", "roof", "fence", "path"];
+    public static IReadOnlyList<string> Kinds { get; } = ["floor", "wall", "corner", "ramp", "stair", "roof", "fence", "path", "scallopedLedge", "roundedStoneLedge"];
 
     /// <summary>The protocol form of a cell given in metres (rounded to whole mm).</summary>
     /// <param name="cell">The cell.</param>

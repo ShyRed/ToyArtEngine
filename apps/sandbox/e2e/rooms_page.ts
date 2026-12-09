@@ -8,7 +8,7 @@
 
 import type { Browser, BrowserContext, Page } from "playwright";
 import type { RoomAutomationState } from "@toyart/engine"; // also brings Window.__toyart
-import { waitUntilReady } from "./hello_scenario.ts";
+import { READY_POLL_MS, waitUntilReady } from "./hello_scenario.ts";
 import type { CopySample } from "./rooms_jitter.ts";
 
 /** The sandbox page every room test opens: the platformer course, light rendering. */
@@ -70,7 +70,7 @@ export async function waitForRoom(page: Page, timeout = 30_000): Promise<RoomAut
       return state?.status === "connected" && state.roomId !== null && state.playerId !== null;
     },
     undefined,
-    { timeout },
+    { timeout, polling: READY_POLL_MS },
   );
   return await roomState(page);
 }

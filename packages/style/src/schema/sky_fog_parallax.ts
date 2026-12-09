@@ -45,6 +45,7 @@ export const fogFields = {
   heightDensity: field.number({ min: 0, max: 10, doc: "Height fog density below baseHeight." }),
   heightFalloff: field.number({ min: 0, max: 10, doc: "Height fog falloff per meter." }),
   baseHeight: field.number({ min: -1_000, max: 1_000, unit: "m", doc: "Height fog base." }),
+  skyAmount: ratio("How far height and distance haze reach into the sky; 0 = none."),
 } satisfies Fields;
 
 /** One Parallax Layer's look. */

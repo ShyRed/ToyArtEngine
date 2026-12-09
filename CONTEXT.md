@@ -409,30 +409,50 @@ regenerate it identically.
 _Avoid_: Provenance, bake info
 
 **Texture Bake**:
-A texture (albedo variation, normal, AO, curvature or mask) that a Cosmetic Generator renders on
-the GPU at load and caches in IndexedDB by Recipe hash and Generator Version; cosmetic only.
-_Avoid_: Procedural texture (also the per-pixel shader detail of PROC-12), texture cache
+A tileable RGBA8 detail texture (albedo variation, height gradient, cavity mask) that one **Bake
+Recipe** (`stitching`, `grain`, `ripples`, `layerLines`, `glaze`, `paintedStrokes`, `speckle`,
+`lumps`) renders on the GPU at load, for a Material Family (`materials[family].bake`) or a mesh
+part (`MeshData.bake`); the pattern scale of surface detail, cached in the Generation Cache;
+cosmetic only.
+_Avoid_: Procedural texture (also the per-pixel shader detail of PROC-12), texture cache, Detail
+Recipe (the M03 micro-scale shader detail)
+
+**Generation Cache**:
+The best-effort IndexedDB store `toyart-generation` that keeps Texture Bakes, Toy Figure meshes and
+face atlases, Impostor atlases and the Generation Pool results of shipped Generators between page
+loads, keyed by recipe or Generator version, params, seed, size and backend kind (a pool result:
+by the whole job); any failure falls back to generating, and it never holds critical data.
+_Avoid_: Bake cache, asset cache (Assets are imported files)
+
+**Mesh Detail**:
+The per-vertex ambient occlusion, curvature and edge wear (`MeshData.detail`) that `finishMesh`
+computes for every generated mesh in the Generation Pool, read by the toy material.
+_Avoid_: Vertex AO (only one of its channels), baked lighting
 
 **Toy Figure**:
-A skinned toy character made by the Toy Figure Generator from a seed and a spec: an archetype (toy
-humanoid or round critter), body proportions, parts and a set of Face Decals, animated by one
-shared clip set.
+A skinned toy character made by the Toy Figure Generator (`toyFigure@1`, Component `toyFigure`)
+from a seed and a spec: an **archetype** (toy `humanoid` or round `critter`), body proportions,
+**figure parts** (hat, hair, tool, backpack) and a set of Face Decals, on the **Toy Rig** (the one
+14-bone skeleton every archetype shares) and animated by one shared, retargeted clip set.
 _Avoid_: Avatar, procedural character, NPC (an NPC is a behaviour, not a look)
 
 **Face Decal**:
-One expression of a Toy Figure (blink, happy, hurt, surprised) drawn as a decal on its face and
-swapped by Animation Graph events.
+One **expression** of a Toy Figure (neutral, blink, happy, hurt, surprised, talk) drawn from a
+per-figure atlas on its face and swapped by `face.<expression>` Animation Events, a uniform change.
 _Avoid_: Face texture, emote
 
 **Grass Field**:
-GPU-instanced grass blades per Chunk with wind and bending around Characters, painted as a density
-layer and scaled by the Quality Preset.
-_Avoid_: Grass system, foliage (foliage also means plants and trees)
+A `grassField` Entity: grass blades built on the GPU over an area, with a painted density grid,
+wind, and bending around **Grass Benders** (`grassBender`, which every Character gets by default);
+Open World Chunks grow implicit fields from the terrain's grass weight. Scaled by the Quality
+Preset, never removed by it.
+_Avoid_: Grass system, foliage (foliage also means plants and trees), felt tufts (the M03 scatter)
 
 **Impostor**:
-A billboard or octahedral image of a generated tree, bush or rock, baked at load, that replaces the
-mesh beyond its LOD distance.
-_Avoid_: Billboard (only one Impostor kind), sprite
+A card showing a baked hemi-octahedral image of a generated tree, bush or rock that replaces its
+meshes beyond the Quality's Impostor distance, cross-faded by dither. A **species** is one Recipe
+marked `"impostor": true` plus its variant seed.
+_Avoid_: Billboard (only one Impostor kind), sprite, LOD (a LOD is a simpler mesh)
 
 ## Art style
 
@@ -504,8 +524,9 @@ A box or sphere volume (`styleZone`) whose Style Layer weight rises as the Entit
 _Avoid_: Biome volume, style trigger, style area
 
 **Quality Preset**:
-A named set of performance settings (`low`, `medium`, `high`) independent of the Style Preset; the
-only thing that rebuilds shaders.
+A named set of performance settings (`low`, `medium`, `high`, and since M21 the opt-in `ultra` that
+the engine never picks on its own) independent of the Style Preset; the only thing that rebuilds
+shaders.
 _Avoid_: Graphics preset, detail level
 
 **Readability Role**:
@@ -607,13 +628,25 @@ regression compares every capture against, per backend key.
 _Avoid_: Golden image, snapshot (a Snapshot is network state), screenshot
 
 **Lighting Mood**:
-A named, static lighting set inside a Style Preset (key and back light, hemisphere, sky, fog and
-haze, shafts, grade) that a Level or Style Zone picks and that blends like other style sections.
+A named, static lighting set inside a Style Preset (`moods`; key and back light, hemisphere, sky,
+fog and haze, shafts, grade) that a Level, Style Layer or Style Zone picks with `mood` and that is
+expanded into values before blending, so Moods cross-fade like other style sections.
 _Avoid_: Time of day (an animated cycle, STY-12), weather, lighting preset
 
+**Environment Light**:
+Image-based light from the resolved sky and Lighting Mood (`renderer.environment`): an
+**environment map** (a procedural sky cube, prefiltered when the light changes) for glossy
+reflections and a **light probe** (spherical harmonics computed every Frame) for ambient light.
+_Avoid_: Skybox (the visible sky), IBL texture, ambient light (the M03 ambient floor)
+
+**Light Shaft**:
+Visible light falling through openings and canopy: **god rays** (a screen-space post stage on
+`high` and `ultra`) or Shaft Cards below, both coloured and weighted by the style's `shafts`.
+_Avoid_: Volumetric light (nothing is ray-marched through a volume), sunbeam
+
 **Shaft Card**:
-An additive card that fakes a light shaft at `low` and `medium`, where the god-ray pass does
-not run.
+An additive card (`shaftCard`) that fakes a Light Shaft at `low` and `medium`, where the god-ray
+pass does not run.
 _Avoid_: God ray (the screen-space pass), light beam
 
 **Look Target**:
@@ -624,8 +657,9 @@ _Avoid_: Reference image, mood board (boards stay outside the repository), Refer
 one checks rules, not finish)
 
 **Art Review**:
-The project owner's approval of a milestone's `deno task art:sheet` contact sheet; the one exit
-criterion of M21 and M22 that CI cannot tick.
+The project owner's approval of a milestone's `deno task art:sheet` contact sheet (the **Art
+Review sheet**: one row per subject, one column per Quality, with labels); the one exit criterion
+of M21 and M22 that CI cannot tick.
 _Avoid_: Visual QA, art sign-off by CI
 
 ## Documents and serialization
@@ -1599,6 +1633,18 @@ The renderer stepping the Quality Preset down when Dynamic Resolution sits at it
 most once per Game when there is headroom, while `renderer.autoQuality` is on.
 _Avoid_: auto quality monitor
 
+**Pipeline Warm-up**:
+The `warmingUp` loading phase: the renderer draws the loaded Level off-screen for `WARM_UP_FRAMES`
+(3) Frames behind the loading Screen so that shader pipelines compile before the first visible
+Frame; `renderer.stats.pipelinesSinceWarmUp` counts the ones compiled later.
+_Avoid_: Shader precompile, prewarm (the M04 asset prewarm)
+
+**Render Time**:
+The renderer's own clock for wind, water, flicker and shader time (`renderer.time`); **frozen**
+(`?frozen=<seconds>`) for deterministic captures, when it also holds Dynamic Resolution and
+Adaptive Quality.
+_Avoid_: Game time, Tick time (the simulation clock is separate)
+
 **Device Loss Recovery**:
 Rebuilding the renderer after the GPU device or WebGL context is lost, without a page reload
 (`renderDeviceLost`, `renderDeviceRestored`).
@@ -1685,6 +1731,42 @@ _Avoid_: load test, stress test
 **Soak Bot**:
 A headless client of a Soak that joins a Room and walks a path like a Player.
 _Avoid_: fake player, dummy client
+
+## Continuous integration
+
+**CI gate**:
+The last job of a CI run (ADR 0130): it waits for every other job and is the run's one verdict.
+It fails when a job that is not advisory failed, was cancelled or timed out. It is the check a
+branch rule requires.
+_Avoid_: required checks (plural), green build
+
+**CI Failure Report**:
+What the CI gate writes: a job summary, plus `failures.json` in the `ci-failures` artifact. It
+lists every failed job and every failed, flaky, quarantined or cut-off e2e test, each with the
+command that reruns it, along with the Timing Budgets over their limit and the new visual cases.
+_Avoid_: test report, CI log
+
+**Timing Budget**:
+A wall-clock limit in an e2e test, in ms (a load time, a latency, beat lateness, a long task),
+checked with `checkTimingBudget`. Pull requests only record it; the nightly run enforces it.
+Counts (draw calls, programs, heap, bundle bytes) are not Timing Budgets: they gate every run.
+_Avoid_: perf assert, time limit
+
+**Flaky test**:
+An e2e test that failed and then passed on its one isolated retry in the same shard. It does not
+fail the shard; the CI Failure Report lists it.
+_Avoid_: intermittent, random failure
+
+**Quarantine List**:
+`apps/sandbox/e2e/quarantine.json`: known-flaky e2e tests, each with a reason and a date. They
+still run, and their failures are reported, not failed.
+_Avoid_: skip list, ignore list
+
+**New visual case**:
+A QA-04 case with no Visual Baseline on the required backend key that captured the same twice and
+passed its probes and budgets. It passes the run, and the Accept visual baselines workflow
+commits its capture.
+_Avoid_: missing baseline (a local, unrequired key)
 
 ## Flagged ambiguities (resolved)
 

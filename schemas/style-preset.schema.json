@@ -1182,6 +1182,12 @@
           "description": "Range fog start distance. Unit: m.",
           "maximum": 100000,
           "minimum": 0
+        },
+        "skyAmount": {
+          "type": "number",
+          "description": "How far height and distance haze reach into the sky; 0 = none. Unit: ratio.",
+          "maximum": 1,
+          "minimum": 0
         }
       },
       "required": [
@@ -1191,7 +1197,8 @@
         "heightDensity",
         "heightFalloff",
         "maxOpacity",
-        "near"
+        "near",
+        "skyAmount"
       ]
     },
     "lighting": {
@@ -1278,6 +1285,29 @@
           "required": [
             "opacity",
             "radiusScale"
+          ]
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Environment light (M21); 0/0 is the M03 look.",
+          "properties": {
+            "intensity": {
+              "type": "number",
+              "description": "Diffuse weight of the SH probe on every Material Family. Unit: ratio.",
+              "maximum": 2,
+              "minimum": 0
+            },
+            "reflection": {
+              "type": "number",
+              "description": "Weight of the glossy environment-map reflection. Unit: ratio.",
+              "maximum": 2,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "intensity",
+            "reflection"
           ]
         },
         "hemisphere": {
@@ -1397,6 +1427,7 @@
       "required": [
         "ambient",
         "blobShadow",
+        "environment",
         "hemisphere",
         "key",
         "shadows"
@@ -1485,6 +1516,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -1627,6 +1703,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -1635,6 +1717,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -1646,6 +1729,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -1788,6 +1916,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -1796,6 +1930,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -1807,6 +1942,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -1949,6 +2129,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -1957,6 +2143,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -1968,6 +2155,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -2110,6 +2342,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -2118,6 +2356,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -2129,6 +2368,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -2271,6 +2555,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -2279,6 +2569,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -2290,6 +2581,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -2432,6 +2768,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -2440,6 +2782,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -2451,6 +2794,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -2593,6 +2981,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -2601,6 +2995,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -2612,6 +3007,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -2754,6 +3194,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -2762,6 +3208,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -2773,6 +3220,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -2915,6 +3407,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -2923,6 +3421,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -2934,6 +3433,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -3076,6 +3620,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -3084,6 +3634,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -3095,6 +3646,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -3237,6 +3833,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -3245,6 +3847,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -3256,6 +3859,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -3398,6 +4046,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -3406,6 +4060,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -3417,6 +4072,51 @@
           "additionalProperties": false,
           "description": "One material family.",
           "properties": {
+            "bake": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Default Texture Bake of the family (M21, the pattern scale).",
+              "properties": {
+                "normalStrength": {
+                  "type": "number",
+                  "description": "Normal perturbation strength of the bake. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "recipe": {
+                  "description": "Default Bake Recipe of the family, or \"none\".",
+                  "enum": [
+                    "stitching",
+                    "grain",
+                    "ripples",
+                    "layerLines",
+                    "glaze",
+                    "paintedStrokes",
+                    "speckle",
+                    "lumps",
+                    "none"
+                  ]
+                },
+                "strength": {
+                  "type": "number",
+                  "description": "Albedo modulation strength of the bake; 0 = colour unchanged. Unit: ratio.",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                "tileM": {
+                  "type": "number",
+                  "description": "Metres per texture tile. Unit: m.",
+                  "maximum": 16,
+                  "minimum": 0.05
+                }
+              },
+              "required": [
+                "normalStrength",
+                "recipe",
+                "strength",
+                "tileM"
+              ]
+            },
             "clearcoat": {
               "type": "object",
               "additionalProperties": false,
@@ -3559,6 +4259,12 @@
               "maximum": 1,
               "minimum": 0
             },
+            "wear": {
+              "type": "number",
+              "description": "Edge-wear band strength from the mesh detail (M21); absent = 0. Unit: ratio.",
+              "maximum": 1,
+              "minimum": 0
+            },
             "wrap": {
               "type": "number",
               "description": "Overrides shading.wrap for this family. Unit: ratio.",
@@ -3567,6 +4273,7 @@
             }
           },
           "required": [
+            "bake",
             "glazePooling",
             "metalness",
             "roughness",
@@ -3589,6 +4296,516 @@
         "vinyl",
         "wood"
       ]
+    },
+    "mood": {
+      "type": "string",
+      "description": "Active Lighting Mood id; must be a key of moods.",
+      "maxLength": 64
+    },
+    "moods": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "One Lighting Mood.",
+        "properties": {
+          "doc": {
+            "type": "string",
+            "description": "What the Mood looks like.",
+            "maxLength": 200
+          },
+          "fog": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Fog and haze overrides.",
+            "properties": {
+              "baseHeight": {
+                "type": "number",
+                "description": "Height fog base. Unit: m.",
+                "maximum": 1000,
+                "minimum": -1000
+              },
+              "color": {
+                "type": "string",
+                "description": "Fog color (StyleColor).",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+              },
+              "far": {
+                "type": "number",
+                "description": "Range fog full distance. Unit: m.",
+                "maximum": 100000,
+                "minimum": 0
+              },
+              "heightDensity": {
+                "type": "number",
+                "description": "Height fog density below baseHeight.",
+                "maximum": 10,
+                "minimum": 0
+              },
+              "heightFalloff": {
+                "type": "number",
+                "description": "Height fog falloff per meter.",
+                "maximum": 10,
+                "minimum": 0
+              },
+              "maxOpacity": {
+                "type": "number",
+                "description": "Fog opacity cap; 0 = no fog. Unit: ratio.",
+                "maximum": 1,
+                "minimum": 0
+              },
+              "near": {
+                "type": "number",
+                "description": "Range fog start distance. Unit: m.",
+                "maximum": 100000,
+                "minimum": 0
+              },
+              "skyAmount": {
+                "type": "number",
+                "description": "How far height and distance haze reach into the sky; 0 = none. Unit: ratio.",
+                "maximum": 1,
+                "minimum": 0
+              }
+            }
+          },
+          "lighting": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Light rig overrides.",
+            "properties": {
+              "ambient": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Ambient floor so no surface goes below the minimum brightness.",
+                "properties": {
+                  "color": {
+                    "type": "string",
+                    "description": "Ambient floor color.",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "intensity": {
+                    "type": "number",
+                    "description": "Ambient floor intensity.",
+                    "maximum": 20,
+                    "minimum": 0
+                  }
+                }
+              },
+              "back": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Optional back light.",
+                "properties": {
+                  "azimuthDeg": {
+                    "type": "number",
+                    "description": "Azimuth. Unit: deg.",
+                    "maximum": 180,
+                    "minimum": -180
+                  },
+                  "color": {
+                    "type": "string",
+                    "description": "Back light color.",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "elevationDeg": {
+                    "type": "number",
+                    "description": "Elevation. Unit: deg.",
+                    "maximum": 90,
+                    "minimum": 0
+                  },
+                  "intensity": {
+                    "type": "number",
+                    "description": "Back light intensity.",
+                    "maximum": 20,
+                    "minimum": 0
+                  }
+                }
+              },
+              "blobShadow": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Contact blob shadows under characters and props; never switched off by quality.",
+                "properties": {
+                  "opacity": {
+                    "type": "number",
+                    "description": "Disc opacity at the center. Unit: ratio.",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  "radiusScale": {
+                    "type": "number",
+                    "description": "Disc radius as a multiple of the footprint width (larger of X and Z extents). Unit: ratio.",
+                    "maximum": 4,
+                    "minimum": 0
+                  }
+                }
+              },
+              "environment": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Environment light (M21); 0/0 is the M03 look.",
+                "properties": {
+                  "intensity": {
+                    "type": "number",
+                    "description": "Diffuse weight of the SH probe on every Material Family. Unit: ratio.",
+                    "maximum": 2,
+                    "minimum": 0
+                  },
+                  "reflection": {
+                    "type": "number",
+                    "description": "Weight of the glossy environment-map reflection. Unit: ratio.",
+                    "maximum": 2,
+                    "minimum": 0
+                  }
+                }
+              },
+              "hemisphere": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Hemisphere fill light.",
+                "properties": {
+                  "ground": {
+                    "type": "string",
+                    "description": "Ground (bounce) color.",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "intensity": {
+                    "type": "number",
+                    "description": "Hemisphere fill intensity.",
+                    "maximum": 20,
+                    "minimum": 0
+                  },
+                  "sky": {
+                    "type": "string",
+                    "description": "Sky color.",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  }
+                }
+              },
+              "key": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Directional key light (sun or lamp); casts shadows.",
+                "properties": {
+                  "azimuthDeg": {
+                    "type": "number",
+                    "description": "From the camera's backward direction, positive toward the camera's left. Unit: deg.",
+                    "maximum": 180,
+                    "minimum": -180
+                  },
+                  "color": {
+                    "type": "string",
+                    "description": "Key light color.",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  },
+                  "elevationDeg": {
+                    "type": "number",
+                    "description": "Angle of the direction toward the light above the horizon. Unit: deg.",
+                    "maximum": 90,
+                    "minimum": 0
+                  },
+                  "intensity": {
+                    "type": "number",
+                    "description": "Key light intensity.",
+                    "maximum": 20,
+                    "minimum": 0
+                  },
+                  "space": {
+                    "description": "\"camera\" (default) keeps the angle relative to the camera yaw; \"world\" locks it.",
+                    "enum": [
+                      "camera",
+                      "world"
+                    ]
+                  }
+                }
+              },
+              "shadows": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Shadow settings.",
+                "properties": {
+                  "aoStrength": {
+                    "type": "number",
+                    "description": "Ambient occlusion tint strength; the hue comes from palette.aoTint. Unit: ratio.",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "Shadows on or off (a weight on shadow.intensity)."
+                  },
+                  "minBrightness": {
+                    "type": "number",
+                    "description": "Brightness floor in shadowed and unlit areas. Unit: ratio.",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  "softnessTexels": {
+                    "type": "number",
+                    "description": "PCF penumbra radius (light.shadow.radius). Unit: px.",
+                    "maximum": 16,
+                    "minimum": 0
+                  },
+                  "strength": {
+                    "type": "number",
+                    "description": "Shadow strength; the tint hue comes from palette.shadowTint. Unit: ratio.",
+                    "maximum": 1,
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "palette": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The light palette colors only (no slots).",
+            "properties": {
+              "aoTint": {
+                "type": "string",
+                "description": "Ambient occlusion tint.",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "bounce": {
+                "type": "string",
+                "description": "Bounce color.",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "horizon": {
+                "type": "string",
+                "description": "Horizon color.",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "shadowTint": {
+                "type": "string",
+                "description": "Shadow tint.",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "sky": {
+                "type": "string",
+                "description": "Sky color.",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              }
+            }
+          },
+          "post": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Post overrides: grade and bloom only.",
+            "properties": {
+              "bloom": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Bloom overrides.",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "Bloom on or off (a weight)."
+                  },
+                  "radius": {
+                    "type": "number",
+                    "description": "Bloom radius. Unit: ratio.",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  "strength": {
+                    "type": "number",
+                    "description": "Bloom strength. Unit: ratio.",
+                    "maximum": 2,
+                    "minimum": 0
+                  },
+                  "threshold": {
+                    "type": "number",
+                    "description": "Threshold on the emissive channel.",
+                    "maximum": 10,
+                    "minimum": 0
+                  }
+                }
+              },
+              "grade": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Color grade overrides.",
+                "properties": {
+                  "contrast": {
+                    "type": "number",
+                    "description": "Contrast multiplier around mid-grey L 0.6. Unit: ratio.",
+                    "maximum": 2,
+                    "minimum": 0
+                  },
+                  "gain": {
+                    "type": "string",
+                    "description": "Highlight gain color (StyleColor).",
+                    "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+                  },
+                  "gainAmount": {
+                    "type": "number",
+                    "description": "Highlight gain amount. Unit: ratio.",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  "lift": {
+                    "type": "string",
+                    "description": "Shadow lift color (StyleColor).",
+                    "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+                  },
+                  "liftAmount": {
+                    "type": "number",
+                    "description": "Shadow lift amount. Unit: ratio.",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  "saturation": {
+                    "type": "number",
+                    "description": "Saturation multiplier (OKLab chroma). Unit: ratio.",
+                    "maximum": 2,
+                    "minimum": 0
+                  },
+                  "temperature": {
+                    "type": "number",
+                    "description": "White balance; +0.04 = 4 % warm.",
+                    "maximum": 1,
+                    "minimum": -1
+                  }
+                }
+              }
+            }
+          },
+          "shafts": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Light shaft overrides.",
+            "properties": {
+              "color": {
+                "type": "string",
+                "description": "Shaft tint (StyleColor).",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+              },
+              "decay": {
+                "type": "number",
+                "description": "God-ray sample decay per step.",
+                "maximum": 0.99,
+                "minimum": 0.9
+              },
+              "length": {
+                "type": "number",
+                "description": "God-ray blur length as a fraction of the screen. Unit: ratio.",
+                "maximum": 1,
+                "minimum": 0.1
+              },
+              "motes": {
+                "type": "number",
+                "description": "Drifting motes per shaft or per 10 m² of lit air. Unit: ratio.",
+                "maximum": 1,
+                "minimum": 0
+              },
+              "strength": {
+                "type": "number",
+                "description": "Shaft strength; 0 = no shafts. Unit: ratio.",
+                "maximum": 2,
+                "minimum": 0
+              }
+            }
+          },
+          "sky": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Sky overrides.",
+            "properties": {
+              "clouds": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Procedural noise clouds in the sky gradient.",
+                "properties": {
+                  "color": {
+                    "type": "string",
+                    "description": "Cloud color (StyleColor).",
+                    "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+                  },
+                  "coverage": {
+                    "type": "number",
+                    "description": "Cloud coverage; 0 = none. Unit: ratio.",
+                    "maximum": 1,
+                    "minimum": 0
+                  },
+                  "scale": {
+                    "type": "number",
+                    "description": "Noise scale.",
+                    "maximum": 1000,
+                    "minimum": 0.01
+                  },
+                  "speed": {
+                    "type": "number",
+                    "description": "Drift speed (Tick time).",
+                    "maximum": 100,
+                    "minimum": 0
+                  }
+                }
+              },
+              "ground": {
+                "type": "string",
+                "description": "Below-horizon color (StyleColor).",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+              },
+              "horizon": {
+                "type": "string",
+                "description": "Horizon color (StyleColor).",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+              },
+              "screenSpace": {
+                "type": "boolean",
+                "description": "Gradient by screen height instead of view direction (a weight)."
+              },
+              "sun": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Sun disc, camera-relative like the key light.",
+                "properties": {
+                  "azimuthDeg": {
+                    "type": "number",
+                    "description": "From the camera's backward direction (180 = straight ahead). Unit: deg.",
+                    "maximum": 360,
+                    "minimum": -360
+                  },
+                  "color": {
+                    "type": "string",
+                    "description": "Sun color (StyleColor).",
+                    "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+                  },
+                  "elevationDeg": {
+                    "type": "number",
+                    "description": "Above the horizon. Unit: deg.",
+                    "maximum": 90,
+                    "minimum": -90
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "Sun disc on or off (a weight)."
+                  },
+                  "intensity": {
+                    "type": "number",
+                    "description": "Disc intensity.",
+                    "maximum": 20,
+                    "minimum": 0
+                  },
+                  "sizeDeg": {
+                    "type": "number",
+                    "description": "Disc angular size. Unit: deg.",
+                    "maximum": 20,
+                    "minimum": 0
+                  }
+                }
+              },
+              "zenith": {
+                "type": "string",
+                "description": "Zenith color (StyleColor).",
+                "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+              }
+            }
+          }
+        }
+      },
+      "description": "Named Lighting Moods (light-related overrides only); at least one."
     },
     "outline": {
       "type": "object",
@@ -4394,6 +5611,49 @@
         "wrap"
       ]
     },
+    "shafts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Light shafts: god rays and Shaft Cards.",
+      "properties": {
+        "color": {
+          "type": "string",
+          "description": "Shaft tint (StyleColor).",
+          "pattern": "^(#[0-9A-Fa-f]{6}|[a-z][a-z0-9-]*)$"
+        },
+        "decay": {
+          "type": "number",
+          "description": "God-ray sample decay per step.",
+          "maximum": 0.99,
+          "minimum": 0.9
+        },
+        "length": {
+          "type": "number",
+          "description": "God-ray blur length as a fraction of the screen. Unit: ratio.",
+          "maximum": 1,
+          "minimum": 0.1
+        },
+        "motes": {
+          "type": "number",
+          "description": "Drifting motes per shaft or per 10 m² of lit air. Unit: ratio.",
+          "maximum": 1,
+          "minimum": 0
+        },
+        "strength": {
+          "type": "number",
+          "description": "Shaft strength; 0 = no shafts. Unit: ratio.",
+          "maximum": 2,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "color",
+        "decay",
+        "length",
+        "motes",
+        "strength"
+      ]
+    },
     "sky": {
       "type": "object",
       "additionalProperties": false,
@@ -4655,8 +5915,8 @@
       ]
     },
     "version": {
-      "const": 2,
-      "description": "Shape version; bumped on breaking changes (2: Audio Feel v2, M14)."
+      "const": 3,
+      "description": "Shape version; bumped on breaking changes (2: Audio Feel v2, M14; 3: Lighting Moods, M21)."
     },
     "vfx": {
       "type": "object",
@@ -4709,12 +5969,15 @@
     "lighting",
     "living",
     "materials",
+    "mood",
+    "moods",
     "outline",
     "palette",
     "parallax",
     "post",
     "rim",
     "shading",
+    "shafts",
     "sky",
     "ui",
     "version",

@@ -5,15 +5,16 @@
  * 1. Exit 3: `level.procgen-village` (the `village.sample` Recipe on 64 m around a walled Kit Grid
  *    garden). A `PerformanceObserver` for `longtask` is installed before the page loads
  *    (`addInitScript`); from the moment the Level is live until `__toyart.generation.whenIdle()`
- *    resolves, no long task exceeds 50 ms. The page runs with `luminanceGuard=0` (M18 §13.7): the
- *    Luminance Guard's WebGL2 readback blocks SwiftShader's main thread for 100–700 ms, which is no
- *    generation cost. The test prints the window's long tasks, those of an equally long window
- *    once generation is idle and the pool size at once (a CI job that hits its timeout never
- *    prints the failures), and the assertion repeats them. The village holds at
- *    least 10 house instances: the page runs the Entity's own Recipe (same seed and size) through
- *    `game.generation.run()` and counts the `house.*` batches (render's stats have no per-Recipe
- *    counts), and render holds at least that many instances in all. Headless, `procgen_village_test.ts` checks the same counts
- *    with the garden as an avoid shape.
+ *    resolves, no long task exceeds 50 ms (a timing budget of `timing_budget.ts`). The page runs
+ *    with `luminanceGuard=0` (M18 §13.7): the Luminance Guard's WebGL2 readback blocks
+ *    SwiftShader's main thread for 100–700 ms, which is no generation cost. The test prints the
+ *    window's long tasks, those of an equally long window once generation is idle and the pool
+ *    size at once (a CI job that hits its timeout never prints the failures), and the assertion
+ *    repeats them. The village holds at least 10 house instances: the page runs the Entity's own
+ *    Recipe (same seed and size) through `game.generation.run()` and counts the `house.*` batches
+ *    (render's stats have no per-Recipe counts), and render holds at least that many instances in
+ *    all. Headless, `procgen_village_test.ts` checks the same counts with the garden as an avoid
+ *    shape.
  * 2. Exit 4: `level.procgen-grass` on `high`: `renderInfo().generated.visibleInstances` is 10,000,
  *    and the draw calls with the grass minus the draw calls with the Entity's `recipe` set to ""
  *    are at most 10.
@@ -28,6 +29,7 @@ import type { Browser, Page } from "playwright";
 import type {} from "@toyart/engine"; // the Window.__toyart declaration
 import { baseUrl, waitUntilReady } from "./hello_scenario.ts";
 import { launchSwiftShader, renderFrames } from "./sandbox_page.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
 
 /** Longest main-thread task generation may cause (M11 invariant 6). */
 const MAX_LONG_TASK_MS = 50;
@@ -172,11 +174,12 @@ Deno.test({
       // Printed at once: deno test prints failures only after every test, and a CI job that hits
       // its timeout never gets there.
       console.log(`level.procgen-village long tasks: ${diagnostics}`);
-      assert(
-        longest <= MAX_LONG_TASK_MS,
-        `longest task while generating: ${longest.toFixed(1)} ms > ${MAX_LONG_TASK_MS} ms ` +
-          `(${diagnostics})`,
-      );
+      checkTimingBudget({
+        name: "level.procgen-village: longest task while generating",
+        measuredMs: longest,
+        limitMs: MAX_LONG_TASK_MS,
+        detail: diagnostics,
+      });
 
       // The houses: the Entity's own Recipe run again in the page, counted by mesh key.
       const village = await recipeEntity(page, "village.sample");

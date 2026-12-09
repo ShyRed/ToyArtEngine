@@ -94,7 +94,7 @@ const TALL_PINE = {
   doc: "A tall, narrow fir.",
   tags: ["tree"],
   generator: "plant",
-  generatorVersion: 1,
+  generatorVersion: 2,
   extends: "tree.cone-fir",
   seed: null,
   params: { height: [5, 6.5] },
@@ -127,7 +127,7 @@ Deno.test("exit criterion 6: a Project's tree.tall-pine.recipe.json appears in t
       doc: "A tall, narrow fir.",
       tags: ["tree"],
       generator: "plant",
-      generatorVersion: 1,
+      generatorVersion: 2,
       steps: 0,
       origin: "project",
     });

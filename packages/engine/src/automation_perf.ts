@@ -22,7 +22,7 @@ import type { PlatformCapabilities } from "./platform/platform_service.ts";
 /** What `__toyart.perf()` returns (M18 §5.2). */
 export interface PerfSnapshot {
   readonly report: ProfileReport;
-  /** `renderer.stats`; all zero in headless Games. */
+  /** `renderer.stats` (since M21 with `pipelines` and `pipelinesSinceWarmUp`); all zero in headless Games. */
   readonly stats: RenderStats;
   readonly quality: QualityLevel;
   readonly autoQuality: boolean;
@@ -68,6 +68,8 @@ const NO_STATS: RenderStats = {
   materials: 0,
   gpuMs: null,
   scale: 1,
+  pipelines: 0,
+  pipelinesSinceWarmUp: 0,
   generated: {
     batches: 0,
     instances: 0,

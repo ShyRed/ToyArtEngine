@@ -4,7 +4,7 @@
   "doc": "Kit Set: wooden floor boards, painted as an area.",
   "extends": null,
   "generator": "kitPiece",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "kit.wood-floor",
   "params": {
     "bevel": 0.03,

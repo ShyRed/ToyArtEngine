@@ -7,7 +7,7 @@
  * @module
  */
 
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { readVisualManifest } from "../../../tools/visual/visual_manifest.ts";
 import {
   appsToServe,
@@ -18,8 +18,19 @@ import {
   SELF_SERVED_E2E,
   SERVED_APPS,
 } from "./serve_and_test.ts";
-import { parseVisualShard, shardCases, type VisualShard } from "./visual_runner.ts";
+import { parseVisualShard, type VisualShard } from "./visual_runner.ts";
+import { shardVisualCases } from "./visual_shards.ts";
 import { FRAME_BUDGET_CASES, frameBudgetCases } from "./frame_budget_cases.ts";
+import {
+  inLevelShard,
+  inQualityShard,
+  type LevelShard,
+  lookLevelPlan,
+  parseLevelShard,
+} from "./level_shard.ts";
+import { LOOK_LEVELS, LOOK_QUALITIES } from "./look_levels.ts";
+import { M21_RENDER_NODES } from "./render_nodes_list.ts";
+import { CI_SHARDS, plannedShard, planShards } from "./ci_shards.ts";
 
 Deno.test("parsePrefixes splits a comma list and treats empty as unset", () => {
   assertEquals(parsePrefixes(undefined), undefined);
@@ -39,38 +50,45 @@ Deno.test("matchesFilter applies only and skip by file name prefix", () => {
   assert(matchesFilter("hello.e2e.ts", { only: [], skip: [] }));
 });
 
-/** One entry of the CI e2e matrix. */
-interface CiShard {
+/** One shard of the CI e2e matrix, parsed the way the e2e runner reads its variables. */
+interface CiShardFilter {
   readonly name: string;
   readonly only?: string[];
   readonly skip?: string[];
   readonly visual: VisualShard | null;
-}
-
-/** A YAML flow scalar as the matrix writes it: `"a,b"`, `""` or a bare word. */
-function scalar(raw: string): string {
-  return raw.startsWith('"') ? raw.slice(1, -1) : raw;
+  /** M21 §20.2: `TOYART_E2E_LEVELS` / `TOYART_E2E_QUALITIES` of the shard (`level_shard.ts`). */
+  readonly levelShard: LevelShard;
 }
 
 /**
- * The matrix entries `- { name: x, only: .., skip: .., visual: .. }` of ci.yml (whitespace
- * collapsed first: `deno fmt` wraps a long entry over several lines).
+ * The planned matrix entries of `ci_shards.ts` (ADR 0130) as the runner reads them, the advisory
+ * trial shards left out: they run files that a blocking shard also runs.
  */
-async function ciShards(): Promise<CiShard[]> {
-  const workflow = (await Deno.readTextFile(
-    new URL("../../../.github/workflows/ci.yml", import.meta.url),
-  )).replace(/\s+/g, " ");
-  const value = '("[^"]*"|[^,"}\\s]*)';
-  const entry = new RegExp(
-    `- \\{ ?name: ([\\w-]+), only: ${value}, skip: ${value}, visual: ${value},? ?\\}`,
-    "g",
-  );
-  return [...workflow.matchAll(entry)].map((match) => ({
-    name: match[1],
-    only: parsePrefixes(scalar(match[2])),
-    skip: parsePrefixes(scalar(match[3])),
-    visual: parseVisualShard(scalar(match[4])),
+function ciShards(): CiShardFilter[] {
+  return CI_SHARDS.filter((shard) => !shard.advisory).map(plannedShard).map((shard) => ({
+    name: shard.name,
+    only: parsePrefixes(shard.only),
+    skip: parsePrefixes(shard.skip),
+    visual: parseVisualShard(shard.visual || undefined),
+    levelShard: parseLevelShard(shard.levels || undefined, shard.qualities || undefined),
   }));
+}
+
+/** `.github/workflows/ci.yml`. */
+function readCi(): Promise<string> {
+  return Deno.readTextFile(new URL("../../../.github/workflows/ci.yml", import.meta.url));
+}
+
+/**
+ * The shard sets up .NET (its e2e files run the DevHost): `dotnet` in `ci_shards.ts`, which the
+ * e2e job's setup-dotnet step reads.
+ */
+async function assertDotnetShard(name: string): Promise<void> {
+  assertEquals(planShards(name)[0].dotnet, "1", `${name} sets up .NET`);
+  assert(
+    /- uses: actions\/setup-dotnet@v\d+\s+if: matrix\.shard\.dotnet == '1'/.test(await readCi()),
+    "the e2e job sets up .NET for the shards that ask for it",
+  );
 }
 
 const VISUAL_FILE = "apps/sandbox/e2e/visual.e2e.ts";
@@ -81,12 +99,19 @@ const CROSSBROWSER_SHARDS = ["firefox", "webkit", "webgl2"];
 /** M18 §17: the memory file runs once per browser session (TOYART_E2E_MEMORY_BROWSER). */
 const MEMORY_FILE = "apps/sandbox/e2e/memory.e2e.ts";
 const MEMORY_SHARDS = ["memory-desktop", "memory-mobile"];
-/** M18 §17: the frame budget file runs a third of its cases per shard (TOYART_E2E_FRAME_BUDGET_SHARD). */
+/** M18 §17, M21 §20.2: the frame budget file runs a fifth of its cases per shard (TOYART_E2E_FRAME_BUDGET_SHARD). */
 const FRAME_BUDGET_FILE = "apps/sandbox/e2e/frame_budget.e2e.ts";
-const FRAME_BUDGET_SHARDS = ["frame-budget-1", "frame-budget-2", "frame-budget-3"];
+const FRAME_BUDGET_SHARDS = [1, 2, 3, 4, 5].map((index) => `frame-budget-${index}`);
+/**
+ * M21 §20.2: the Look Target spec runs one Level (and, for the Glade, some Qualities) per shard
+ * (`level_shard.ts`): file → the prefix of its shard names.
+ */
+const LEVEL_SHARDED = new Map([
+  ["apps/sandbox/e2e/look_targets.e2e.ts", "look-"],
+]);
 
 Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser once per their shards)", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   assert(shards.length >= 2, `found ${shards.length} shards in ci.yml`);
   const runs = new Map<string, string[]>();
   for (const app of SERVED_APPS) {
@@ -106,22 +131,21 @@ Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser 
       assertEquals(shardNames, MEMORY_SHARDS, `${file} runs once per browser session shard`);
     } else if (file === FRAME_BUDGET_FILE) {
       assertEquals(shardNames, FRAME_BUDGET_SHARDS, `${file} runs once per frame budget shard`);
+    } else if (LEVEL_SHARDED.has(file)) {
+      const prefix = LEVEL_SHARDED.get(file)!;
+      assert(shardNames.length > 1, `${file} runs in several Level shards`);
+      for (const name of shardNames) assert(name.startsWith(prefix), `${file} runs in ${name}`);
     } else {
       assertEquals(shardNames.length, 1, `${file} runs in shards ${JSON.stringify(shardNames)}`);
     }
   }
 });
 
-Deno.test("M18 §17: every frame budget case runs in exactly one frame-budget shard", async () => {
-  const workflow = await Deno.readTextFile(
-    new URL("../../../.github/workflows/ci.yml", import.meta.url),
-  );
+Deno.test("M18 §17: every frame budget case runs in exactly one frame-budget shard", () => {
   const shards = FRAME_BUDGET_SHARDS.map((name, index) => {
     const value = `${index + 1}/${FRAME_BUDGET_SHARDS.length}`;
-    assert(
-      workflow.includes(`matrix.shard.name == '${name}' && '${value}'`),
-      `ci.yml sets TOYART_E2E_FRAME_BUDGET_SHARD=${value} for ${name}`,
-    );
+    const planned = planShards(name)[0];
+    assertEquals(planned.frameBudget, value, `${name} sets TOYART_E2E_FRAME_BUDGET_SHARD=${value}`);
     return frameBudgetCases(value);
   });
   assertEquals(
@@ -135,17 +159,17 @@ Deno.test("every QA-04 case runs in exactly one visual shard of CI", async () =>
   const manifest = await readVisualManifest(
     new URL("../baselines/manifest.json", import.meta.url),
   );
-  const visualShards = (await ciShards()).filter((shard) => shard.visual !== null);
+  const visualShards = (ciShards()).filter((shard) => shard.visual !== null);
   if (visualShards.length === 0) return; // one job runs every case
   const counts = new Set(visualShards.map((shard) => shard.visual!.count));
   assertEquals(counts.size, 1, "all visual shards split by one count");
-  const ids = visualShards.flatMap((shard) => shardCases(manifest.cases, shard.visual))
+  const ids = visualShards.flatMap((shard) => shardVisualCases(manifest.cases, shard.visual))
     .map((item) => item.id).sort();
   assertEquals(ids, manifest.cases.map((item) => item.id).sort());
 });
 
-Deno.test("M04 §17.8: assets.e2e.ts has its own shard, and the rest shard skips it", async () => {
-  const shards = await ciShards();
+Deno.test("M04 §17.8: assets.e2e.ts has its own shard, and the rest shard skips it", () => {
+  const shards = ciShards();
   const assets = shards.find((shard) => shard.name === "assets");
   assertEquals(assets?.only, ["assets"]);
   const rest = shards.find((shard) => shard.name === "rest");
@@ -154,8 +178,8 @@ Deno.test("M04 §17.8: assets.e2e.ts has its own shard, and the rest shard skips
   assert(!matchesFilter("assets.e2e.ts", rest!), "and not in rest");
 });
 
-Deno.test("M05 §19.8: ui.e2e.ts and dev_server.e2e.ts run in the ui shard, and rest skips them", async () => {
-  const shards = await ciShards();
+Deno.test("M05 §19.8: ui.e2e.ts and dev_server.e2e.ts run in the ui shard, and rest skips them", () => {
+  const shards = ciShards();
   const ui = shards.find((shard) => shard.name === "ui");
   assertEquals(ui?.only, ["ui", "dev_server"]);
   const rest = shards.find((shard) => shard.name === "rest");
@@ -167,7 +191,7 @@ Deno.test("M05 §19.8: ui.e2e.ts and dev_server.e2e.ts run in the ui shard, and 
 });
 
 Deno.test("M06 §16.3: server.e2e.ts runs in the server shard only, and rest skips it", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   const server = shards.find((shard) => shard.name === "server");
   assertEquals(server?.only, ["server"]);
   const runIn = shards.filter((shard) => matchesFilter("server.e2e.ts", shard)).map((s) => s.name);
@@ -186,17 +210,11 @@ Deno.test("M06 §16.3: the server shard builds nothing; preview-served files sti
 });
 
 Deno.test("M06 §16.3: the server shard sets up .NET (its e2e runs the DevHost)", async () => {
-  const workflow = await Deno.readTextFile(
-    new URL("../../../.github/workflows/ci.yml", import.meta.url),
-  );
-  assert(
-    /- uses: actions\/setup-dotnet@v\d+\s+if: matrix\.shard\.name == 'server'/.test(workflow),
-    "the e2e job sets up .NET for the server shard",
-  );
+  await assertDotnetShard("server");
 });
 
 Deno.test("M08 §21.3: the editor e2e files run in the editor and editor-server shards only, and rest skips them", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   const filesOf = async (name: string) => {
     const shard = shards.find((candidate) => candidate.name === name);
     assert(shard !== undefined, `a shard named ${name}`);
@@ -219,15 +237,7 @@ Deno.test("M08 §21.3: editor_server and editor_dev serve themselves; editor.e2e
 });
 
 Deno.test("M08 §21.3: the editor-server shard sets up .NET (editor_server.e2e.ts runs the DevHost)", async () => {
-  const workflow = await Deno.readTextFile(
-    new URL("../../../.github/workflows/ci.yml", import.meta.url),
-  );
-  assert(
-    /- uses: actions\/setup-dotnet@v\d+\s+if: [^\n]*matrix\.shard\.name == 'editor-server'/.test(
-      workflow,
-    ),
-    "the e2e job sets up .NET for the editor-server shard",
-  );
+  await assertDotnetShard("editor-server");
 });
 
 Deno.test("M05 §19.8: every CI job has a 10-minute timeout", async () => {
@@ -242,7 +252,7 @@ Deno.test("M05 §19.8: every CI job has a 10-minute timeout", async () => {
 });
 
 Deno.test("M09 §15.3: rooms.e2e.ts runs in the rooms shard only, serves itself and gets .NET", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   const rooms = shards.find((shard) => shard.name === "rooms");
   assertEquals(rooms?.only, ["rooms"]);
   const runIn = shards.filter((shard) => matchesFilter("rooms.e2e.ts", shard)).map((s) => s.name);
@@ -252,17 +262,11 @@ Deno.test("M09 §15.3: rooms.e2e.ts runs in the rooms shard only, serves itself 
   const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, rooms!)))).flat();
   assertEquals(files, ["apps/sandbox/e2e/rooms.e2e.ts"]);
   assert(isSelfServed("apps/sandbox/e2e/rooms.e2e.ts"), "the DevHost and Vite are its own");
-  const workflow = await Deno.readTextFile(
-    new URL("../../../.github/workflows/ci.yml", import.meta.url),
-  );
-  assert(
-    /- uses: actions\/setup-dotnet@v\d+\s+if: [^\n]*matrix\.shard\.name == 'rooms'/.test(workflow),
-    "the e2e job sets up .NET for the rooms shard",
-  );
+  await assertDotnetShard("rooms");
 });
 
 Deno.test("M10 §16.3: authority.e2e.ts runs in the authority shard only, serves itself and gets .NET", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   const authority = shards.find((shard) => shard.name === "authority");
   assertEquals(authority?.only, ["authority"]);
   const runIn = shards.filter((shard) => matchesFilter("authority.e2e.ts", shard)).map((s) =>
@@ -274,19 +278,11 @@ Deno.test("M10 §16.3: authority.e2e.ts runs in the authority shard only, serves
   const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, authority!)))).flat();
   assertEquals(files, ["apps/sandbox/e2e/authority.e2e.ts"]);
   assert(isSelfServed("apps/sandbox/e2e/authority.e2e.ts"), "the DevHost and Vite are its own");
-  const workflow = await Deno.readTextFile(
-    new URL("../../../.github/workflows/ci.yml", import.meta.url),
-  );
-  assert(
-    /- uses: actions\/setup-dotnet@v\d+\s+if: [^\n]*matrix\.shard\.name == 'authority'/.test(
-      workflow,
-    ),
-    "the e2e job sets up .NET for the authority shard",
-  );
+  await assertDotnetShard("authority");
 });
 
-Deno.test("M11 §16: procgen.e2e.ts runs in the procgen shard only, and rest skips it", async () => {
-  const shards = await ciShards();
+Deno.test("M11 §16: procgen.e2e.ts runs in the procgen shard only, and rest skips it", () => {
+  const shards = ciShards();
   const procgen = shards.find((shard) => shard.name === "procgen");
   assertEquals(procgen?.only, ["procgen"]);
   const runIn = shards.filter((shard) => matchesFilter("procgen.e2e.ts", shard)).map((s) => s.name);
@@ -296,10 +292,7 @@ Deno.test("M11 §16: procgen.e2e.ts runs in the procgen shard only, and rest ski
 });
 
 Deno.test("M13 §17: the Open World e2e files run in their own shards, serve themselves and get .NET", async () => {
-  const shards = await ciShards();
-  const workflow = await Deno.readTextFile(
-    new URL("../../../.github/workflows/ci.yml", import.meta.url),
-  );
+  const shards = ciShards();
   const rest = shards.find((shard) => shard.name === "rest");
   const openWorldShards = [
     ["large-coords", "large_coords"],
@@ -315,15 +308,12 @@ Deno.test("M13 §17: the Open World e2e files run in their own shards, serve the
     const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, shard)))).flat();
     assertEquals(files, [`apps/sandbox/e2e/${file}`]);
     assert(isSelfServed(file), `${file} starts the DevHost and Vite itself`);
-    const dotnet = new RegExp(
-      `- uses: actions/setup-dotnet@v\\d+\\s+if: [^\\n]*matrix\\.shard\\.name == '${name}'`,
-    );
-    assert(dotnet.test(workflow), `the e2e job sets up .NET for the ${name} shard`);
+    await assertDotnetShard(name);
   }
 });
 
 Deno.test("M14 §19.3: the audio e2e files run in the audio shard only, from the preview build", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   const audio = shards.find((shard) => shard.name === "audio");
   assertEquals(audio?.only, ["audio"]);
   for (const file of ["audio.e2e.ts", "audio_heap.e2e.ts"]) {
@@ -339,7 +329,7 @@ Deno.test("M14 §19.3: the audio e2e files run in the audio shard only, from the
 });
 
 Deno.test("M15 §14.3: music.e2e.ts runs in the music shard only, from the preview build", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   const music = shards.find((shard) => shard.name === "music");
   assertEquals(music?.only, ["music"]);
   const runIn = shards.filter((shard) => matchesFilter("music.e2e.ts", shard)).map((s) => s.name);
@@ -352,7 +342,7 @@ Deno.test("M15 §14.3: music.e2e.ts runs in the music shard only, from the previ
 });
 
 Deno.test("M20 §13.2: coop.e2e.ts runs in the coop shard only, from the preview build", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   const coop = shards.find((shard) => shard.name === "coop");
   assertEquals(coop?.only, ["coop"]);
   const runIn = shards.filter((shard) => matchesFilter("coop.e2e.ts", shard)).map((s) => s.name);
@@ -365,7 +355,7 @@ Deno.test("M20 §13.2: coop.e2e.ts runs in the coop shard only, from the preview
 });
 
 Deno.test("M16 §21: examples.e2e.ts runs in the examples shard only, from the preview build", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   const examples = shards.find((shard) => shard.name === "examples");
   assertEquals(examples?.only, ["examples"]);
   const runIn = shards.filter((shard) => matchesFilter("examples.e2e.ts", shard)).map((s) =>
@@ -418,7 +408,13 @@ Deno.test("M16: deno task ci is ci:static, the unit tests and e2e; CI runs them 
   const workflow = await Deno.readTextFile(
     new URL("../../../.github/workflows/ci.yml", import.meta.url),
   );
-  assert(/\n\s+run: deno task ci:static\n/.test(workflow), "the deno job runs ci:static");
+  // ADR 0130: the deno job runs ci:static's commands as separate steps, in its order.
+  const denoJob = workflow.slice(
+    workflow.indexOf("\n  deno:\n"),
+    workflow.indexOf("\n  e2e-plan:\n"),
+  );
+  const steps = [...denoJob.matchAll(/\n\s+run: (deno task [^\n]+)\n/g)].map((match) => match[1]);
+  assertEquals(steps, staticChecks.split("&&").map((part) => part.trim()));
   assert(
     /\n\s+run: deno task test\n\s+env:\n\s+TOYART_SKIP_TEMPLATE_CLIENT_TESTS: "1"\n/.test(workflow),
     "the unit-tests job runs deno task test without the template clients",
@@ -432,22 +428,29 @@ function readWorkflow(name: string): Promise<string> {
 }
 
 Deno.test("M18 §17: crossbrowser.e2e.ts runs in the firefox, webkit and webgl2 shards with their browser", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   for (const name of CROSSBROWSER_SHARDS) {
     const shard = shards.find((entry) => entry.name === name);
     assertEquals(shard?.only, ["crossbrowser"], name);
     const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, shard!)))).flat();
-    assertEquals(files, [CROSSBROWSER_FILE], name);
+    assertEquals(files, [CROSSBROWSER_FILE]);
   }
   assert(!isSelfServed(CROSSBROWSER_FILE), "it reads the preview builds");
-  const workflow = (await readWorkflow("ci.yml")).replace(/\s+/g, " ");
-  const browser =
-    "${{ (matrix.shard.name == 'firefox' || matrix.shard.name == 'webkit') && matrix.shard.name || 'chromium' }}";
-  assert(workflow.includes(`TOYART_E2E_BROWSER: ${browser}`), "the shard name picks the browser");
-  assert(
-    workflow.includes("TOYART_E2E_FORCE_WEBGL2: ${{ matrix.shard.name == 'webgl2' && '1' || '' }}"),
-    "the webgl2 shard forces WebGL2",
+  const planned = (name: string) => planShards(name)[0];
+  assertEquals(
+    ["firefox", "webkit", "webgl2"].map((name) => planned(name).browser),
+    ["firefox", "webkit", "chromium"],
   );
+  assertEquals(planned("firefox").headed, "1", "Firefox runs headed under xvfb-run");
+  assertEquals(
+    ["webgl2", "render-nodes", "firefox"].map((name) => planned(name).forceWebgl2),
+    ["1", "1", ""],
+    "the webgl2 and render-nodes shards force WebGL2",
+  );
+  const workflow = (await readWorkflow("ci.yml")).replace(/\s+/g, " ");
+  const browser = "${{ matrix.shard.browser }}";
+  assert(workflow.includes(`TOYART_E2E_BROWSER: ${browser}`), "the shard picks the browser");
+  assert(workflow.includes("TOYART_E2E_FORCE_WEBGL2: ${{ matrix.shard.forceWebgl2 }}"));
   assert(
     workflow.includes(`uses: ./.github/actions/install-playwright with: browsers: ${browser}`),
     "the e2e job installs the shard's browser",
@@ -455,7 +458,7 @@ Deno.test("M18 §17: crossbrowser.e2e.ts runs in the firefox, webkit and webgl2 
 });
 
 Deno.test("M18 §17: mobile, perf-e2e, frame-budget and memory shards; memory serves itself and gets .NET", async () => {
-  const shards = await ciShards();
+  const shards = ciShards();
   const filesOf = async (name: string) => {
     const shard = shards.find((entry) => entry.name === name);
     assert(shard !== undefined, `a shard named ${name}`);
@@ -479,18 +482,16 @@ Deno.test("M18 §17: mobile, perf-e2e, frame-budget and memory shards; memory se
   for (const prefix of ["crossbrowser", "mobile", "frame_budget", "memory", "accessibility"]) {
     assert(rest.skip?.includes(prefix), `rest skips ${prefix}`);
   }
-  const workflow = await readWorkflow("ci.yml");
-  assert(
-    /- uses: actions\/setup-dotnet@v\d+\s+if: [^\n]*startsWith\(matrix\.shard\.name, 'memory-'\)/
-      .test(workflow),
-    "the e2e job sets up .NET for the memory shards",
-  );
   for (const [shard, browser] of [["memory-desktop", "desktop"], ["memory-mobile", "mobile"]]) {
-    assert(
-      new RegExp(`TOYART_E2E_MEMORY_BROWSER: [^\\n]*'${shard}' && '${browser}'`).test(workflow),
-      `${shard} runs only the ${browser} session`,
+    await assertDotnetShard(shard);
+    assertEquals(
+      planShards(shard)[0].memoryBrowser,
+      browser,
+      `${shard} runs the ${browser} session`,
     );
   }
+  const workflow = await readWorkflow("ci.yml");
+  assert(workflow.includes("TOYART_E2E_MEMORY_BROWSER: ${{ matrix.shard.memoryBrowser }}"));
 });
 
 Deno.test("M18 §19.3: the bench job uploads bench-results; soak-smoke runs 64 bots for 2 minutes", async () => {
@@ -538,4 +539,114 @@ Deno.test("M18 §17: sandbox specs that open the demo get the demo built and ser
   assertEquals(await names("load_budget"), ["sandbox", "demo"]);
   assertEquals(await names("hello"), ["sandbox"]);
   assertEquals(await names("server"), []);
+});
+
+/** The Look Target shards, one per Level, the Glade's Qualities in three. */
+const LOOK_SHARDS = [
+  "look-meadow",
+  "look-glade-low",
+  "look-glade-high",
+  "look-glade-ultra",
+  "look-village",
+  "look-desert",
+];
+
+Deno.test("M21 §20.2: the Look Target, render node and grass bend e2e run in their shards", () => {
+  const shards = ciShards();
+  const runIn = (file: string) =>
+    shards.filter((shard) => matchesFilter(file, shard)).map((shard) => shard.name);
+  assertEquals(runIn("look_targets.e2e.ts"), LOOK_SHARDS);
+  assertEquals(runIn("look_load.e2e.ts"), ["look-load"]);
+  assertEquals(runIn("render_nodes.e2e.ts"), ["render-nodes"]);
+  assertEquals(runIn("grass_bend.e2e.ts"), ["grass-bend"]);
+  const visual = shards.filter((shard) => shard.visual !== null);
+  assertEquals(visual.length, 10, "ten visual shards (balanced by estimate, visual_shards.ts)");
+  for (const shard of visual) assertEquals(shard.visual!.count, 10);
+});
+
+/** The shards whose `only` takes `file`. */
+function shardsRunning(file: string): CiShardFilter[] {
+  return ciShards().filter((shard) => matchesFilter(file, shard));
+}
+
+Deno.test("M21 §20.2: every Look Target Level at every Quality runs in exactly one look shard, with its warm-up once", () => {
+  const shards = shardsRunning("look_targets.e2e.ts");
+  for (const level of LOOK_LEVELS) {
+    for (const quality of LOOK_QUALITIES) {
+      const runIn = shards.filter((shard) =>
+        lookLevelPlan(shard.levelShard, level.name, LOOK_QUALITIES)?.qualities.includes(quality)
+      );
+      assertEquals(runIn.length, 1, `${level.name} at ${quality}: ${runIn.map((s) => s.name)}`);
+    }
+    const warmUps = shards.filter((shard) =>
+      lookLevelPlan(shard.levelShard, level.name, LOOK_QUALITIES)?.warmUp === true
+    );
+    assertEquals(warmUps.length, 1, `${level.name} warms up in ${warmUps.map((s) => s.name)}`);
+  }
+  for (const shard of shards) {
+    assertEquals(shard.levelShard.levels?.length, 1, `${shard.name} opens one Level`);
+  }
+});
+
+Deno.test("M21 §20.2: every render node entry runs in exactly one shard", () => {
+  const lookShards = shardsRunning("look_targets.e2e.ts");
+  const nodeShards = shardsRunning("render_nodes.e2e.ts");
+  const lookLevels = new Set<string>(LOOK_LEVELS.map((level) => level.name));
+  for (const node of M21_RENDER_NODES) {
+    // look_targets.e2e.ts draws the entries on its Level at the Qualities it checks;
+    // render_nodes.e2e.ts takes the entries on every other Level.
+    const runIn = lookLevels.has(node.level)
+      ? lookShards.filter((shard) =>
+        lookLevelPlan(shard.levelShard, node.level, LOOK_QUALITIES)?.qualities.includes(
+          node.quality,
+        )
+      )
+      : nodeShards.filter((shard) =>
+        inLevelShard(shard.levelShard, node.level) &&
+        inQualityShard(shard.levelShard, node.quality)
+      );
+    assertEquals(runIn.length, 1, `${node.id} on ${node.level}: ${runIn.map((s) => s.name)}`);
+  }
+});
+
+Deno.test("M21 §20.2: ci.yml passes the matrix levels and qualities to the e2e run", async () => {
+  const workflow = await readWorkflow("ci.yml");
+  assert(workflow.includes("TOYART_E2E_LEVELS: ${{ matrix.shard.levels }}"));
+  assert(workflow.includes("TOYART_E2E_QUALITIES: ${{ matrix.shard.qualities }}"));
+});
+
+Deno.test("ADR 0130: shard names are unique; a dispatch plans exactly the named shards", () => {
+  const names = CI_SHARDS.map((shard) => shard.name);
+  assertEquals(new Set(names).size, names.length, "unique shard names");
+  assertEquals(planShards("").length, CI_SHARDS.length);
+  assertEquals(planShards(" rooms , visual-2 ").map((shard) => shard.name), ["visual-2", "rooms"]);
+  assertThrows(() => planShards("nope"), Error, "unknown e2e shard(s) nope");
+});
+
+Deno.test("ADR 0130: every Chromium shard checks its renderer; the llvmpipe trial is advisory", async () => {
+  for (const shard of CI_SHARDS.map(plannedShard)) {
+    const expected = shard.browser !== "chromium"
+      ? ""
+      : shard.name.startsWith("llvmpipe-")
+      ? "llvmpipe"
+      : "swiftshader";
+    assertEquals(shard.renderer, expected, shard.name);
+  }
+  for (const shard of CI_SHARDS.filter((entry) => entry.advisory)) {
+    assert(shard.name.startsWith("llvmpipe-"), `${shard.name}: the gate's advisory prefix`);
+    assert(shard.visual === undefined, "a trial renders other pixels: no QA-04 cases");
+  }
+  const workflow = await readCi();
+  assert(workflow.includes('--advisory "E2E (llvmpipe-'), "the gate treats the trial as advisory");
+  assert(workflow.includes("TOYART_E2E_RENDERER: ${{ matrix.shard.renderer }}"));
+});
+
+Deno.test("ADR 0130: the CI gate needs every other job", async () => {
+  const workflow = await readCi();
+  const jobs = [...workflow.slice(workflow.indexOf("\njobs:\n")).matchAll(/^ {2}([\w-]+):\s*$/gm)]
+    .map((match) => match[1]).filter((name) => name !== "gate");
+  const gate = workflow.slice(workflow.indexOf("\n  gate:\n"));
+  const needs = [...gate.slice(0, gate.indexOf("runs-on:")).matchAll(/^ {6}- ([\w-]+)$/gm)]
+    .map((match) => match[1]);
+  assertEquals(needs.sort(), jobs.sort());
 });

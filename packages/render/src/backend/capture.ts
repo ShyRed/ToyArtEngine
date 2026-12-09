@@ -2,11 +2,13 @@
  * Capture through the post pipeline (REN-27, QA-04; M03 contract §11.6, invariant U9): renders
  * the same `RenderPipeline` as `render.draw`, at the requested size, and reads it back.
  *
- * 1. Await a running Quality switch.
+ * 1. Await a running Quality switch. Deterministic: then settle the scene, so the compile and the
+ *    warm-up of step 6 already see every model slot and Texture Bake the final render draws.
  * 5. Swap in the capture canvas target of exactly `width × height` (pixel ratio 1), so every pass
  *    node sizes itself to the capture; set the camera aspect.
- * 6. Deterministic: open the guard exemption, compile through the scene pass and render one
- *    warm-up, close the exemption.
+ * 6. Deterministic: open the guard exemption, compile through the scene pass and render the
+ *    warm-up (skipped when the previous deterministic capture rendered this pipeline at this size
+ *    and nothing was built since), close the exemption.
  * 2–4. Prepare the Frame state: deterministic uses alpha 1 and snaps every rig spring and the DoF
  *    focus (the backend saves the rig state and restores it in step 9); otherwise the current
  *    Frame's state is used. (Run after the asynchronous step 6, so no Frame can interleave.)
@@ -14,10 +16,16 @@
  * 8. Render the pipeline into an RGBA8 render target (sRGB-encoded output); debug draw only with
  *    `debug: true`.
  * 9. Restore the canvas target, camera aspect and rig state, then read back asynchronously and flip
- *    rows on WebGL2.
+ *    rows on WebGL2. The canvas keeps its last Frame until the readback is done.
  *
  * The backend skips its regular Frame work while a capture is in flight, and a capture does not
  * count as a Frame. Failures become TAE2005.
+ *
+ * Why the draw stays held during the readback: on WebGL2 three polls the readback's GPU fence
+ * once per animation frame, and every scene Frame drawn meanwhile is queued in front of the next
+ * poll. On a software rasterizer (SwiftShader) each such Frame takes seconds, so one 640 × 360
+ * capture took about a minute; held, the readback waits for the capture alone (the same reason
+ * `BakeRunner.draining` holds the draw). On a GPU the readback takes about one Frame.
  *
  * @module
  */
@@ -55,13 +63,28 @@ export interface CaptureContext {
   /** WebGL reads rows bottom-up; WebGPU top-down. */
   readonly backend: "webgpu" | "webgl2";
   readonly targets: CaptureTargets;
-  readonly counters: Pick<RenderCountersApi, "beginQualitySwitch" | "endQualitySwitch">;
+  readonly counters: Pick<
+    RenderCountersApi,
+    "beginQualitySwitch" | "endQualitySwitch" | "nodeBuilds" | "pipelinesCreated"
+  >;
   /** The pipeline in use (read after any Quality switch settled). */
   pipeline(): CapturePipeline;
   /** Step 1: resolves when no Quality switch is pending or running. */
   waitForQualitySwitch(): Promise<void>;
+  /**
+   * Step 1, deterministic only (after the Quality switch): builds the model slots whose asset
+   * became ready since the last Frame (a Toy Figure generated while the Tick is paused), gives
+   * every drawn Impostor species its atlas, then resolves when every Texture Bake the scene
+   * requested is resident (M21 §11.2, §13, §16).
+   */
+  settleScene(): Promise<void>;
   /** Marks the capture in flight (the backend skips regular Frame work meanwhile). */
   setCapturing(capturing: boolean): void;
+  /**
+   * Step 9: keeps the canvas's last Frame (no scene draw) until the returned release runs; held
+   * during the readback (see the module doc). Regular Frame work other than the draw goes on.
+   */
+  holdDraws(): () => void;
   /**
    * Steps 2–4 for a `width / height` view; returns the function that restores the camera aspect
    * and the rig state (step 9).
@@ -99,6 +122,7 @@ export async function capturePipelinePixels(
     throw failed("render", `invalid capture size ${width} x ${height}`);
   }
   await context.waitForQualitySwitch(); // step 1
+  if (options.deterministic) await context.settleScene();
   const { renderer, three } = context;
   const pipeline = context.pipeline();
   const canvasTarget = renderer.getCanvasTarget();
@@ -112,10 +136,13 @@ export async function capturePipelinePixels(
   context.setCapturing(true);
   try {
     renderer.setCanvasTarget(context.targets.get(width, height)); // step 5
-    if (options.deterministic) await warmUp(context, pipeline); // step 6
+    if (options.deterministic) await warmUp(context, pipeline, width, height); // step 6
     restoreFrame = context.prepareFrame(options.deterministic, width, height); // steps 2–4
     advanceNodeFrame(renderer); // step 7
     pipeline.renderTo(target, width, height); // step 8
+    if (options.deterministic) {
+      context.targets.markWarm(pipeline, width, height, buildCount(context));
+    }
     if (options.debug) {
       renderer.setRenderTarget(target);
       const autoClear = renderer.autoClear;
@@ -135,19 +162,39 @@ export async function capturePipelinePixels(
     restoreFrame?.();
     context.setCapturing(false);
   }
+  const releaseDraws = context.holdDraws(); // synchronous after the finally: no Frame interleaves
   try {
     return await readPixels(context, target, width, height);
   } finally {
+    releaseDraws();
     target.dispose();
   }
 }
 
-/** Step 6: compile through the scene pass and render one warm-up at the capture size. */
-async function warmUp(context: CaptureContext, pipeline: CapturePipeline): Promise<void> {
+/** Node builds plus pipelines created so far. */
+function buildCount(context: CaptureContext): number {
+  return context.counters.nodeBuilds + context.counters.pipelinesCreated;
+}
+
+/**
+ * Step 6: compile through the scene pass and render the warm-up at the capture size. The warm-up
+ * renders are skipped when the previous deterministic capture already rendered this pipeline at
+ * this size and nothing was built since (the compile included): its graphs are settled, so the
+ * renders would draw the same Frame again (`CaptureTargets.isWarm`). On SwiftShader that saves
+ * three full renders of the second capture of a visual case.
+ */
+async function warmUp(
+  context: CaptureContext,
+  pipeline: CapturePipeline,
+  width: number,
+  height: number,
+): Promise<void> {
   context.counters.beginQualitySwitch();
   try {
     await pipeline.compile();
-    warmUpRender(context.three, context.renderer, pipeline);
+    if (!context.targets.isWarm(pipeline, width, height, buildCount(context))) {
+      warmUpRender(context.three, context.renderer, pipeline);
+    }
   } finally {
     context.counters.endQualitySwitch();
   }

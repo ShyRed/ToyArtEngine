@@ -74,14 +74,18 @@ Deno.test("the procgen Plugin provides the Game's own Generators, then loadGener
   await loadGenerators(sim.world);
   assertEquals(registry.list().map((g) => g.name), [
     "building",
+    "cactus",
     "cutoutOutline",
     "decorScatter",
     "kitPiece",
+    "mushroom",
     "plant",
     "rock",
+    "rockStack",
     "scatterPoints",
     "terrainDressing",
     "testRing",
+    "toyFigure",
     "toyPrimitive",
   ]);
   sim.dispose();

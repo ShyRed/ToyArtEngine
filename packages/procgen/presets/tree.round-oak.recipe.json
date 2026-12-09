@@ -4,7 +4,7 @@
   "doc": "A round oak: thick trunk, one branch pair, a stacked round felt canopy.",
   "extends": null,
   "generator": "plant",
-  "generatorVersion": 1,
+  "generatorVersion": 2,
   "name": "tree.round-oak",
   "params": {
     "accentSlot": "mint",

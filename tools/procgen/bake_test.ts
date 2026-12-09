@@ -42,7 +42,7 @@ Deno.test("baked house.cottage and tree.round-oak verify and import into a temp 
       const path = decodeURIComponent(out.pathname).replace(/^\/([A-Za-z]:)/, "$1");
       assertEquals(await runBake([recipe, "--seed", String(seed), "--out", path]), 0, recipe);
       const metadata = readBakeMetadata(await Deno.readFile(out));
-      assertEquals([metadata.recipe, metadata.seed, metadata.generatorVersion], [recipe, seed, 1]);
+      assertEquals([metadata.recipe, metadata.seed, metadata.generatorVersion], [recipe, seed, 2]);
       assertEquals(await runBake(["--verify", path]), 0, `${recipe} regenerates identically`);
     }
     const report = await importProject(fixture.project, {

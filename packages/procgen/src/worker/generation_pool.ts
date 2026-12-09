@@ -1,12 +1,15 @@
 /**
  * The Generation Pool (PROC-04, PERF-07; M11 contract §7, ADR 0079): module Web Workers started
  * lazily, a priority FIFO queue, cancellation by AbortSignal or group, and an inline fallback for
- * size 0 and for jobs whose Generators the worker entry lacks.
+ * size 0 and for jobs whose Generators the worker entry lacks. Since M21 (§11.3, PERF-14) a run
+ * with `cache: true` asks the pool's Generation Cache first (`job_cache.ts`): a hit answers the
+ * job without a worker, and a result computed for such a run is stored.
  *
  * @module
  */
 
 import { getLogger } from "@toyart/core";
+import type { GenerationCache } from "../cache/generation_cache.ts";
 import type { GeneratorRegistry } from "../generator_registry.ts";
 import { procgenErrors } from "../procgen_errors.ts";
 import { SHIPPED_GENERATORS } from "../shipped_generators.ts";
@@ -16,6 +19,7 @@ import type { GenerationResponse } from "./generation_worker.ts";
 import { describeJob, runGenerationJob, seedOfJob } from "./inline_runner.ts";
 import { checkGenerationPoolSize, MAX_GENERATION_WORKERS } from "./generation_pool_size.ts";
 import { generatorsOfJob } from "./job_generators.ts";
+import { decodeJobResult, encodeJobResult, jobCacheKey } from "./job_cache.ts";
 import { collectTransferables } from "./transferables.ts";
 
 export { MAX_GENERATION_WORKERS };
@@ -41,6 +45,12 @@ export interface GenerationPoolOptions {
    * `performance.now`.
    */
   readonly now?: () => number;
+  /**
+   * Since M21 (§11.3): where runs with `cache: true` look their results up and store them
+   * (namespace `job`); the session Generation Cache, whose `enabled` false skips the lookup.
+   * Without it nothing is cached.
+   */
+  readonly cache?: GenerationCache & { readonly enabled?: boolean };
 }
 
 /** Per-job generation time of a pool (M13 §8.6): worker time, or inline time. */
@@ -72,6 +82,13 @@ export interface GenerationRunOptions {
    * built tables, so `warmMaxMs` leaves it out.
    */
   readonly onTimed?: (ms: number, warm: boolean) => void;
+  /**
+   * Since M21 (§11.3): answer the job from the pool's Generation Cache when it holds the result,
+   * and store the result otherwise. Only jobs whose Generators all ship with the engine are cached
+   * (`job_cache.ts`). A cached answer runs no job: it is not timed and `onTimed` is not called.
+   * Default false. The lookup counts as pending.
+   */
+  readonly cache?: boolean;
 }
 
 /** The pool of generation workers. */
@@ -109,6 +126,8 @@ interface Entry {
   readonly reject: (error: unknown) => void;
   settled: boolean;
   detach: () => void;
+  /** The Generation Cache key its result is stored under, or null (not cached). */
+  cacheKey: string | null;
 }
 
 interface Slot {
@@ -152,6 +171,10 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
         : options.generators.list().map((entry) => `${entry.name}@${entry.version}`)),
   );
   const queue: Entry[] = [];
+  /** Entries whose Generation Cache lookup runs (not queued yet). */
+  const lookingUp = new Set<Entry>();
+  const cache = options.cache;
+  const cacheable = new Set(SHIPPED_GENERATORS.map((generator) => generator.id));
   const slots: Slot[] = [];
   const idleWaiters: (() => void)[] = [];
   let nextId = 1;
@@ -177,7 +200,7 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
     entry.onTimed?.(value, warm);
   }
 
-  const pendingCount = () => queue.length + running;
+  const pendingCount = () => queue.length + running + lookingUp.size;
 
   function settle(entry: Entry): boolean {
     if (entry.settled) return false;
@@ -194,6 +217,7 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
   function cancel(entry: Entry): void {
     const index = queue.indexOf(entry);
     if (index >= 0) queue.splice(index, 1);
+    lookingUp.delete(entry); // its lookup ends unanswered
     if (settle(entry)) entry.reject(abortError());
     notifyIdle();
   }
@@ -219,6 +243,9 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
 
   function finish(entry: Entry, outcome: { result?: GenerationResult; error?: unknown }): void {
     running--;
+    if (outcome.result !== undefined && entry.cacheKey !== null) {
+      store(entry.cacheKey, outcome.result);
+    }
     if (settle(entry)) {
       if (outcome.error === undefined) entry.resolve(outcome.result!);
       else entry.reject(outcome.error);
@@ -234,6 +261,44 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
       reason: code === "" ? message : `${code}: ${message}`,
       ...(cause === undefined ? {} : { cause }),
     } as never);
+  }
+
+  /** Stores a computed result (encoded now, before its consumer may change it). */
+  function store(key: string, result: GenerationResult): void {
+    const bytes = encodeJobResult(result);
+    if (bytes !== null) cache?.put("job", key, bytes).catch(() => {});
+  }
+
+  function enqueue(entry: Entry): void {
+    let at = queue.length;
+    while (at > 0 && queue[at - 1].priority < entry.priority) at--;
+    queue.splice(at, 0, entry);
+    pump();
+  }
+
+  /** Answers `entry` from the Generation Cache, or queues it (remembering its key to store). */
+  async function lookUp(entry: Entry): Promise<void> {
+    let key: string | null = null;
+    try {
+      key = await jobCacheKey(entry.job, options.generators, cacheable);
+      const bytes = key === null ? null : await cache!.get("job", key);
+      const result = bytes === null ? null : decodeJobResult(bytes, entry.job);
+      if (result !== null) {
+        lookingUp.delete(entry);
+        if (settle(entry)) entry.resolve(result);
+        notifyIdle();
+        return;
+      }
+    } catch {
+      // No Web Crypto (an insecure context) or a failing store: the job just runs.
+    }
+    lookingUp.delete(entry);
+    if (entry.settled || disposed) {
+      notifyIdle();
+      return;
+    }
+    entry.cacheKey = key;
+    enqueue(entry);
   }
 
   function startInline(entry: Entry): void {
@@ -361,20 +426,23 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
           reject,
           settled: false,
           detach: () => {},
+          cacheKey: null,
         };
         if (signal !== undefined) {
           const onAbort = () => cancel(entry);
           signal.addEventListener("abort", onAbort, { once: true });
           entry.detach = () => signal.removeEventListener("abort", onAbort);
         }
-        let at = queue.length;
-        while (at > 0 && queue[at - 1].priority < entry.priority) at--;
-        queue.splice(at, 0, entry);
-        pump();
+        if (runOptions.cache === true && cache !== undefined && cache.enabled !== false) {
+          lookingUp.add(entry);
+          void lookUp(entry);
+        } else {
+          enqueue(entry);
+        }
       });
     },
     cancelGroup(group) {
-      const affected = [...queue, inlineEntry, ...slots.map((slot) => slot.running)]
+      const affected = [...queue, ...lookingUp, inlineEntry, ...slots.map((slot) => slot.running)]
         .filter((entry): entry is Entry => entry !== null && entry.group === group);
       for (const entry of affected) cancel(entry);
     },
@@ -397,7 +465,13 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
       disposed = true;
       for (const slot of slots) slot.worker.terminate();
       clearTimeout(inlineTimer);
-      const entries = [...queue, inlineEntry, ...slots.map((slot) => slot.running)];
+      const entries = [
+        ...queue,
+        ...lookingUp,
+        inlineEntry,
+        ...slots.map((slot) => slot.running),
+      ];
+      lookingUp.clear();
       inlineEntry = null;
       slots.length = 0;
       queue.length = 0;

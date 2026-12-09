@@ -20,7 +20,10 @@ Pose, five Camera Rigs, the toy uber-material for 13 Material Families, inverted
 runtime Quality switches, analytic GPU particles, render counters with a recompile guard, debug
 draw and deterministic capture. M04 adds the `model` Component for imported glTF, the `mesh` and
 `texture` Asset loaders, skinned and morph meshes with skinned hulls, the pose sampler
-(`render.skinning`) and the checker toy block Placeholder (REN-28, AST-03, AST-04, AST-13).
+(`render.skinning`) and the checker toy block Placeholder (REN-28, AST-03, AST-04, AST-13). M21
+adds the `ultra` Quality, SMAA, the render clock, environment light, light shafts, cascaded and
+PCSS shadows, shaped contact shadows, the Pipeline Warm-up, Texture Bakes, Grass Fields, Impostors
+and the Toy Figure draw (REN-33 to REN-41; [below](#visual-fidelity-m21)).
 
 ## Responsibilities
 
@@ -128,8 +131,9 @@ draw and deterministic capture. M04 adds the `model` Component for imported glTF
   `pipelinesCreated`; the recompile guard logs TAE2013 when an existing render object is node-built
   again outside a Quality switch, a resize or a capture.
 - **Capture.** `capturePixels({ width, height, deterministic, debug })` renders the same pipeline the
-  player sees through a capture target of its own size; `deterministic` snaps rig state and warms up
-  first, so QA-04 captures are byte-identical (ADR 0037). Debug draw is left out unless `debug: true`.
+  player sees through a capture target of its own size; `deterministic` builds the model slots whose
+  asset became ready, waits for the Texture Bakes, snaps rig state and warms up first (once per
+  pipeline and size while nothing is built), so QA-04 captures are byte-identical (ADR 0037). Debug draw is left out unless `debug: true`.
   `frameTimes()` and `screenRect(entity, w, h)` serve the fps probe and the pixel probes;
   `prewarm()` compiles a freshly loaded Level before its first visible Frame.
 
@@ -252,8 +256,8 @@ Recipes and Kit Grids drawn as derived render state (contract `docs/architecture
 - Run physics, gameplay or networking.
 - Draw UI into the canvas (all UI is HTML/CSS in the Overlay, see `@toyart/ui`).
 - Register Resources other than `generatedContent` (browser Games, M11); render reads `time`,
-  `style`, `perspective`, `floatingOrigin`, `debugDraw`, `generators`, `recipes` and
-  `generationPool`.
+  `style`, `perspective`, `floatingOrigin`, `debugDraw`, `generators`, `recipes`,
+  `generationPool` and (M21) the engine-registered `toyFigureModels`.
 
 ## Open Worlds: origin shift, periodic shading, water and LOD (M13)
 
@@ -355,12 +359,80 @@ Contract: [docs/architecture/m18-runtime-api.md](../../docs/architecture/m18-run
 - `renderer.engineSeams` (`RendererEngineSeams`) is the engine's internal seam (target fps,
   profiler, simulated device loss, recovery failures); Games never call it.
 
+## Visual fidelity (M21)
+
+Contract: [docs/architecture/m21-runtime-api.md](../../docs/architecture/m21-runtime-api.md)
+§3, §5–§9, §11.2, §12, §13, §15.2 and §16; guide
+[docs/procedural-art.md](../../docs/procedural-art.md); ADRs 0124, 0126, 0127 and 0129. Every new
+pass varies by uniforms, textures and instance counts only (invariant I2): only a Quality switch or
+a Level load (inside the warm-up) builds a pipeline. Everything below lives under `src/backend/`
+(the lazy backend chunk); `mod.ts` adds only Components, types, constants and pure helpers.
+
+- **`ultra` Quality.** `QualityLevel` gains `"ultra"` (last in `QUALITY_LEVELS`; the engine picks
+  only from `AUTO_QUALITY_LEVELS`). `QualitySettings` gains `environmentMapSize`,
+  `environmentReflections`, `lightShafts`, `godRayResolution`, `shadowCascades`, `shadowFilter`,
+  `contactShadows`, `aoResolution`, `textureBakeSize`, `textureBakeGpuBytes`, `grassBlades`,
+  `grassBladeRangeM`, `impostorDistanceM`, `impostorViewSize`, `figureDetail`, `figureTriangles`
+  and `pipelineBudget` (values: `docs/art-style/style-system.md`, Quality presets). `antialias`
+  is `AntialiasMethod` (`fxaa | smaa | msaa4`): SMAA (`SMAANode`) replaces the FXAA downgrade
+  wherever the scene pass cannot multisample; `renderer.effects.antialias` reports the result.
+- **`renderer.time`** (`RenderTime`: `nowS`, `frozen`, `freeze(atS)`, `unfreeze()`): the one
+  render clock every shader time input reads (wind, grass, clouds, water, grain, motes, particle
+  phase, emissive pulses). `render_time_scan_test.ts` fails on another time source in the backend.
+- **`renderer.environment`** (`RenderEnvironment`: `weight`, `mapSize`, `probe`, `stats`,
+  `invalidate()`): a sky-only cube of the resolved style PMREM'd into one persistent target when
+  the light moves more than `ENVIRONMENT_CHANGE_DELTA_E` (at most every
+  `ENVIRONMENT_MIN_INTERVAL_S`), and a CPU L2 SH probe every Frame, both read by the toy lighting
+  model's indirect term (`lighting.environment.intensity` / `.reflection`; TAE2021).
+- **Light shafts.** `fog.skyAmount` haze in the sky node; the god-ray post stage on `high`/`ultra`;
+  Component `shaftCard` (`ShaftCard`: `size`, `strength`, `alignToLight`, `seed`) drawn as one
+  instanced additive mesh on `low`/`medium`; `shaftMotes` particles through the particle system.
+- **Shadows.** `shadowMode(quality, rig, backend)` picks 0 maps, one fitted map or two cascades
+  (a `CSMShadowNode` subclass for the follow, orbit, free and Open World rigs) and PCF or PCSS.
+  Component `contactShadow` (`ContactShadow`: `shape`, `scale`, `ao`, `aoStrength`) shapes the
+  instanced blob shadows (disc, capsule, oval; squash with the body) and adds contact-AO patches
+  under static props in the same draw; a screen-space contact shadow stage runs at `ultra`.
+- **Pipeline Warm-up.** `renderer.prewarm()` sets the shadow mode, regenerates the environment,
+  compiles the scene pass, renders `WARM_UP_FRAMES` (3) hidden Frames with culling off and one
+  Frame to the canvas, then waits for the GPU to finish them (WebGPU), so the pipelines those
+  Frames created compile before play. From a Level change until then `render.draw` keeps the
+  last Frame.
+  `renderer.stats.pipelines` and `pipelinesSinceWarmUp` count live and late pipelines; above
+  `pipelineBudget` after warm-up is TAE2023.
+- **Texture Bakes** (`renderer.bakes`, `TextureBakes`: `stats`, `whenIdle()`, `whenCached()`):
+  cache hits upload before the first playable Frame (the Level warm-up awaits `whenCached()`);
+  misses render after it, one per drawn Frame paced to 3 ms, and swap in by value; `whenIdle()`
+  renders the rest at once (deterministic captures wait for it). One fixed TSL
+  graph per Bake Recipe renders a mipmapped RGBA8 `DataTexture` of `textureBakeSize`, cached in the
+  World's session Generation Cache (`sessionGenerationCacheOf`; `?nocache=1` and
+  `game.generation.cache = false` bypass it); a family whose bake strengths are 0 bakes nothing;
+  identical specs share one texture; a Level over
+  `textureBakeGpuBytes` halves its largest bakes (TAE2024); a failed bake keeps the neutral one
+  (TAE2022). Every toy material samples exactly one bake (triplanar in metres) and, in the
+  `generated` kind, the `toyDetail` vertex attribute (Mesh Detail AO, curvature, wear).
+- **Grass Fields** (`renderer.grass`, `RenderGrass`, `GrassStats`): Components `grassField`
+  (`GrassField`) and `grassBender` (`GrassBender`); blades built in the vertex stage per
+  `GRASS_TILE_M` tile from a tile records texture, cards beyond the blade range, the
+  `GRASS_MAX_BENDERS` nearest benders in a fixed uniform array (`grassBendOffset` is the pure
+  reference). Open World Chunks get implicit fields from the terrain's `grass` weight. An invalid
+  density grid is TAE2025. The density helpers are re-exported from `@toyart/procgen`.
+- **Impostors** (`renderer.impostors`, `RenderImpostors`, `ImpostorStats`): Entities whose Recipe
+  sets `impostor: true` keep their own instanced draws (never a Static Batch) and get an 8 × 8 hemi-octahedral atlas per species (from the Generation Cache,
+  or baked on the GPU after the species first draws and then stored; re-baked when the key light
+  turns more than 15°) and switch to one instanced card draw per species and 64 m cell beyond
+  `impostorDistanceM`, card and mesh dithered complementarily over `IMPOSTOR_FADE_M`.
+- **Toy Figures.** The engine fills the Resource `toyFigureModels` (`ToyFigureModelSource`,
+  `TOY_FIGURE_MODELS_RESOURCE`); a model slot whose asset is `mesh.toy-figure`
+  (`TOY_FIGURE_MESH_ASSET`) draws it as a `SkinnedMesh` with skinned hulls and a Face Decal on a
+  curved head grid, its expression a uniform cell index.
+
 ## Later milestones
 
 - Image Paper Cutouts (`*.cutout.json`, M08); cubic-spline
-  sampling and a visual baseline for skinned models (later); cascaded shadows, planar water
-  reflections, underwater rendering and impostors for far Chunks; LUT grading and SMAA; a compute particle path for collisions and trails;
-  instanced GPU skinning for crowds of far characters.
+  sampling and a visual baseline for skinned models (later); planar water reflections, underwater
+  rendering and impostors for far Chunks; LUT grading; a compute particle path for collisions and
+  trails; instanced GPU skinning for crowds of far characters; Mesh Detail on instanced decor; a
+  per-Level light probe grid (ADR 0124); compute-shader grass (ADR 0127).
 
 ## Dependencies
 

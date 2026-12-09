@@ -158,8 +158,11 @@ Deno.test("toonMix 0 gives the broad lobe, toonMix 1 the thresholded blob", () =
   // Just below the toon threshold (0.92 - softness): the soft lobe of a satin vinyl still shows.
   assertEquals(specularOf(vector, "vinyl", 0.85, 0) > 0.01, true, "soft lobe at toonMix 0");
   assertEquals(specularOf(vector, "vinyl", 0.85, 1), 0, "no blob below the threshold");
+  // The full blob is the preset's intensity scaled by vinyl's specularWeight (0.3 since M21).
   const intensity = channel(vector, "shading.specular.intensity");
-  assertAlmostEquals(specularOf(vector, "vinyl", 0.999, 1), intensity, 1e-6, "full blob");
+  const weight = readFamilyParams(vector, "vinyl", createFamilyParams()).specularWeight;
+  assertAlmostEquals(weight, 0.3, 1e-6, "vinyl specularWeight");
+  assertAlmostEquals(specularOf(vector, "vinyl", 0.999, 1), intensity * weight, 1e-6, "full blob");
 });
 
 Deno.test("toon bands read shading.wrap, so every family's terminator sits where the bands were tuned", () => {

@@ -9,6 +9,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { LoadProgress } from "@toyart/assets";
+import type { LoadingProgress } from "./loading_screen.ts";
 import type { FakeUiElement } from "../testing/fake_dom.ts";
 import { uiRuntimeInternal } from "../ui_runtime.ts";
 import { defineScreen } from "../screens/define_screen.ts";
@@ -21,7 +22,7 @@ const STEP_S = 0.01;
 /** A loading source the test switches on and off. */
 function loadingTest(options: TestUiOptions = {}) {
   const test = createScreenTestUi(options);
-  const source: { progress: Readonly<LoadProgress> | null } = { progress: null };
+  const source: { progress: Readonly<LoadingProgress> | null } = { progress: null };
   uiRuntimeInternal(test.ui).setLoadingSource(() => source.progress);
   const panel = () =>
     (test.ui.slot("modal") as FakeUiElement).querySelector("[data-toy-loading]") as
@@ -197,5 +198,24 @@ Deno.test("a factory replaces the view (stacking and blocked still apply); false
     assertEquals(disabled.game.input.contexts.stack, ["gameplay"]);
   } finally {
     disabled.game.stop();
+  }
+});
+
+Deno.test("the default view shows the Loading Phase's text (M21 §9.1)", () => {
+  const test = loadingTest();
+  try {
+    test.source.progress = progress(0.5);
+    for (let i = 0; i < 20; i++) test.game.advance(STEP_S);
+    const phase = () => test.panel()!.querySelector(".toy-loading__phase")!;
+    assertEquals(phase().textContent, "", "no phase while Assets load");
+    test.source.progress = { ...progress(1), phase: "engine.loading.baking" };
+    test.game.advance(STEP_S);
+    assertEquals(phase().textContent, "Painting the toys…");
+    assertEquals(phase().getAttribute("data-toy-text"), "engine.loading.baking");
+    test.source.progress = { ...progress(1), phase: "engine.loading.warmingUp" };
+    test.game.advance(STEP_S);
+    assertEquals(phase().textContent, "Getting ready…");
+  } finally {
+    test.game.stop();
   }
 });

@@ -27,8 +27,8 @@ export interface GeneratorDefinition<F extends Fields, I, O> {
   readonly recipeParams?: readonly string[];
 }
 
-/** What a Generator returns: a GeneratedMesh, ScatterPoints, or other data. */
-export type GeneratorOutputKind = "mesh" | "points" | "data";
+/** What a Generator returns: a GeneratedMesh, ScatterPoints, a GeneratedFigure (M21) or other data. */
+export type GeneratorOutputKind = "mesh" | "points" | "figure" | "data";
 
 /** A defined Generator. */
 export interface Generator<F extends Fields = Fields, I = void, O = unknown>

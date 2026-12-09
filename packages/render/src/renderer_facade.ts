@@ -39,6 +39,18 @@ import type { GpuMsSink } from "./backend/gpu_timing.ts";
 import type { AdaptiveQualityMemory } from "./backend/quality/adaptive_quality.ts";
 import type { DynamicResolutionState } from "./backend/quality/dynamic_resolution.ts";
 import { type QualityLevel, qualitySettings } from "./quality.ts";
+import { RenderClock } from "./backend/render_time.ts";
+import type { RenderEnvironment } from "./environment.ts";
+import type { TextureBakes } from "./bakes.ts";
+import type { RenderGrass } from "./grass/grass_types.ts";
+import type { RenderImpostors } from "./impostors/impostor_types.ts";
+import {
+  createDetachedEnvironment,
+  createEnvironmentView,
+  DETACHED_BAKES,
+  DETACHED_GRASS,
+  DETACHED_IMPOSTORS,
+} from "./renderer_visual_defaults.ts";
 import { renderErrors } from "./render_errors.ts";
 import type {
   CapturedPixels,
@@ -79,6 +91,8 @@ function emptyStats(): MutableRenderStats {
     materials: 0,
     gpuMs: null,
     scale: 1,
+    pipelines: 0,
+    pipelinesSinceWarmUp: 0,
     generated: {
       batches: 0,
       instances: 0,
@@ -134,8 +148,17 @@ export class RendererFacade implements Renderer, BackendHost {
   targetRelaxed = false;
   /** BackendHost (M18 §5.3): the Simulation profiler (`engineSeams.setProfiler`). */
   gpuSink: GpuMsSink | null = null;
-  /** BackendHost (M18 §13.7): false while automation stopped the guard's readback. */
-  luminanceReadback = true;
+  /** `renderer.time` and BackendHost (M21 §16): the render clock outlives a backend. */
+  readonly time = new RenderClock();
+  /** The guard's readback switch (`engineSeams.setLuminanceReadback`). */
+  #luminanceReadback = true;
+  /** `renderer.environment` before start; its weight is handed to each new backend (M21 §5). */
+  readonly #detachedEnvironment = createDetachedEnvironment();
+  /** `renderer.environment`: one object whose weight outlives every backend (M21 §5). */
+  readonly #environmentView = createEnvironmentView(
+    this.#detachedEnvironment,
+    () => this.#backend?.environment,
+  );
   /** BackendHost (M18 §13.7): the flash `flash()` started or extended last. */
   readonly flashState = createScreenFlashState();
   /** BackendHost (M18 §13.7): `flashStats`, also written by the backend's Luminance Guard. */
@@ -165,6 +188,38 @@ export class RendererFacade implements Renderer, BackendHost {
     if (backend !== null && this.#resolutionScale !== 1) {
       backend.setResolutionScale?.(this.#resolutionScale);
     }
+    if (backend?.environment !== undefined) {
+      backend.environment.weight = this.#detachedEnvironment.weight;
+    }
+  }
+
+  /** BackendHost (M21 §16): the render clock the backend writes every shader time input from. */
+  get renderTime(): RenderClock {
+    return this.time;
+  }
+
+  /**
+   * BackendHost (M18 §13.7, M21 §16): false while automation stopped the guard's readback or the
+   * render clock is frozen.
+   */
+  get luminanceReadback(): boolean {
+    return this.#luminanceReadback && !this.time.frozen;
+  }
+
+  get environment(): RenderEnvironment {
+    return this.#environmentView;
+  }
+
+  get bakes(): TextureBakes {
+    return this.#backend?.bakes ?? DETACHED_BAKES;
+  }
+
+  get grass(): RenderGrass {
+    return this.#backend?.grass ?? DETACHED_GRASS;
+  }
+
+  get impostors(): RenderImpostors {
+    return this.#backend?.impostors ?? DETACHED_IMPOSTORS;
   }
 
   get resolutionScale(): number {
@@ -220,7 +275,7 @@ export class RendererFacade implements Renderer, BackendHost {
       simulateDeviceLoss: () => loss.simulate(),
       onRecoveryFailed: (listener) => loss.onRecoveryFailed(listener),
       setLuminanceReadback: (enabled) => {
-        this.luminanceReadback = enabled;
+        this.#luminanceReadback = enabled;
       },
     };
   }

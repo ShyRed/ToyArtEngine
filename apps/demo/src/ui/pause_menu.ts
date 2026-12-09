@@ -23,6 +23,8 @@ import {
   choiceStepper,
   defineScreen,
   type LocalPlayerSlot,
+  QUALITY_LEVELS,
+  type QualityLevel,
   type ScreenDefinition,
   type UiElement,
   type UiRuntime,
@@ -35,7 +37,7 @@ import { actionGlyph, menuButton, menuList, textElement, uiDocument } from "./me
 export const PAUSE_MENU = "demo.pause";
 
 /** What the Graphics stepper offers: a Quality Preset, or the automatic choice. */
-export type QualityChoice = "auto" | "low" | "medium" | "high";
+export type QualityChoice = "auto" | QualityLevel;
 
 /** The Actions the Controls list shows, in this order. */
 export const CONTROLS_LIST: readonly string[] = ["move", "jump", "dash", "interact"];
@@ -89,12 +91,10 @@ export function createPauseMenu(options: PauseMenuOptions): ScreenDefinition {
       resume.id = "demo-resume";
       const quality = choiceStepper<QualityChoice>(ui, {
         labelKey: "menu.quality",
-        choices: [
-          { value: "auto", key: "quality.auto" },
-          { value: "low", key: "quality.low" },
-          { value: "medium", key: "quality.medium" },
-          { value: "high", key: "quality.high" },
-        ],
+        choices: (["auto", ...QUALITY_LEVELS] as const).map((value) => ({
+          value,
+          key: `quality.${value}`,
+        })),
         value: (world) => shownQuality(world, options),
         onChange: (choice) => host.world.resource("settings").update({ quality: choice }),
       });

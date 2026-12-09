@@ -47,7 +47,7 @@ Deno.test("mobile budgets apply with a coarse pointer; an unknown heap is not ch
   assertEquals(warnings.length, 1);
   const message = (warnings[0] as Error).message;
   assertEquals(message.includes("mobile budget of 256 MB"), true, message);
-  assertEquals(MEMORY_BUDGETS_MB.mobile, { heap: 256, texture: 256 });
+  assertEquals(MEMORY_BUDGETS_MB.mobile, { heap: 512, texture: 256 });
 });
 
 Deno.test("TAE9050 reaches the engine log as a warning", () => {

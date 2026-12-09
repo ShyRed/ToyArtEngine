@@ -940,6 +940,7 @@ export type {
   GlyphSetDocument,
   HudWidget,
   HudWidgetOptions,
+  LoadingProgress,
   LoadingScreenFactory,
   LoadingView,
   Localization,
@@ -1065,3 +1066,62 @@ export { DEFAULT_TOUCH_LAYOUTS } from "@toyart/input";
 export type { ColorVisionMode } from "@toyart/style";
 export { COLOR_VISION_MODES } from "@toyart/style";
 export type { PhysicsAssists } from "@toyart/physics";
+
+// M21 additions (§2.2): ultra Quality, Style v3 Lighting Moods, environment light, Texture Bakes,
+// grass, Impostors, render time, Toy Figures and the generation load report.
+export type { AntialiasMethod } from "@toyart/render";
+export { AUTO_QUALITY_LEVELS } from "@toyart/render";
+export type {
+  EnvironmentStats,
+  GrassStats,
+  ImpostorStats,
+  RenderEnvironment,
+  RenderGrass,
+  RenderImpostors,
+  RenderTime,
+  TextureBakes,
+  TextureBakeStats,
+} from "@toyart/render";
+export {
+  ContactShadow,
+  ENVIRONMENT_MIN_INTERVAL_S,
+  GRASS_MAX_BENDERS,
+  GRASS_TILE_M,
+  GrassBender,
+  grassBendOffset,
+  GrassField,
+  IMPOSTOR_FADE_M,
+  ShaftCard,
+  WARM_UP_FRAMES,
+} from "@toyart/render";
+export type { EnvironmentLightStyle, LightingMood, ShaftStyle } from "@toyart/style";
+export { expandMood, MOOD_SECTIONS } from "@toyart/style";
+export type {
+  BakeRecipeId,
+  FaceExpression,
+  GeneratedFigure,
+  GenerationCache,
+  MeshDetail,
+  MeshDetailOptions,
+  TextureBakeSpec,
+  ToyFigureArchetype,
+  ToyFigureSpec,
+} from "@toyart/procgen";
+export {
+  BAKE_RECIPE_VERSIONS,
+  BAKE_RECIPES,
+  computeMeshDetail,
+  FACE_EXPRESSIONS,
+  FIGURE_PARTS,
+  openGenerationCache,
+  TOY_RIG_BONES,
+} from "@toyart/procgen";
+export type { ToyFigureClipName } from "@toyart/animation";
+export {
+  retargetClip,
+  TOY_FIGURE_CLIPS,
+  TOY_FIGURE_GRAPH_ID,
+  ToyFigureFace,
+} from "@toyart/animation";
+export { ToyFigure } from "./src/figures/toy_figure_component.ts";
+export type { GenerationLoadReport } from "./src/generation/load_report.ts";

@@ -5,14 +5,17 @@
  *
  * 1. Bars (row 2): a `cozy-village` song at intensity 0, raised 0.3 → 0.5 → 0.7 → 0.9 in the middle
  *    of consecutive bars, turns `rhythm`, `melody`, `sparkle` and `tension` on exactly one bar after
- *    each step; `setSection("B")` mid-bar switches on the next bar; every `changes()` entry has
- *    `atS` equal to `barTimeS` within 1 ms.
+ *    each step (one bar more for each boundary that passed while the page ran no task, recorded
+ *    by a stall watch on the audio clock: such a boundary keeps the layers, §5.1);
+ *    `setSection("B")` mid-bar switches on the next bar; every `changes()` entry has `atS` equal
+ *    to `barTimeS` within 1 ms. The steps start once the Level's Texture Bakes are done.
  * 2. Stems (row 5): `score.toy-band-stems` and a `bouncy-meadow` song, each started at intensity 0
  *    and raised 0.3 → 0.5 → 0.7 once per bar, change the same layers on the same bars.
  * 3. Beat timing (row 3): 60 s of `clock.onBeat` calls: no missing or repeated beat, the median of
  *    `firedPerfMs − expectedPerfMs` within ±2 ms and its 95th percentile ≤ 5 ms (the max is
- *    logged). Beats a main-thread stall held up (§14.4: due while the page ran no task, fired as
- *    it came back) are logged and left out, at most a quarter of them.
+ *    logged; both limits are timing budgets of `timing_budget.ts`). Beats a main-thread stall held
+ *    up (§14.4: due while the page ran no task, fired as it came back) are logged and left out, at
+ *    most a quarter of them.
  * 4. MIDI (row 4): `playMidi("midi.shop-tune")` schedules `musicBox`, `bass` and `feltDrums` notes
  *    and `stats().missed` stays 0.
  * 5. Stall (row 6): three 100 ms main-thread stalls during playback leave `stats().late` at 0, and
@@ -35,9 +38,11 @@ import {
   recentNotes,
   runIntensityScript,
   stall,
+  waitForGenerationIdle,
   waitForMidBar,
 } from "./music_page.ts";
 import {
+  allowedChangeBars,
   beatTimingStats,
   layerChangeOffsets,
   MAX_STALLED_SHARE,
@@ -45,6 +50,7 @@ import {
 } from "./music_timing.ts";
 import { SHOP_TUNE_BPM } from "../../../tools/assets/toys/music_box_tunes.ts";
 import { TOY_BAND_STEMS_SCORE_NAME } from "../src/levels/toy_band_stems.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
 
 /** Largest distance of a change from its bar's clock time, s (§14.1). */
 const BAR_TOLERANCE_S = 0.001;
@@ -70,7 +76,25 @@ async function barChanges(page: Page): Promise<void> {
       change.kind === "layer" && change.name === layer && change.on
     );
     assert(on !== undefined, `${layer} turned on (changes ${JSON.stringify(run.changes)})`);
-    assertEquals(on.bar, run.stepBars[step] + 1, `${layer} enters on the bar after its step`);
+    // The bar after the step, unless that boundary passed while the page ran no task (§5.1).
+    const allowed = allowedChangeBars(
+      run.stepBars[step],
+      (bar) => run.barStartS[bar] ?? Number.NaN,
+      run.audioStalls,
+    );
+    const stalls = run.audioStalls.map(([from, to]) => `${from.toFixed(3)}..${to.toFixed(3)} s`);
+    assert(
+      allowed.includes(on.bar),
+      `${layer} enters on bar ${on.bar}, not the bar after its step (${allowed.join(" or ")}; ` +
+        `step in bar ${run.stepBars[step]}, bar starts ${JSON.stringify(run.barStartS)}, ` +
+        `stalls ${stalls.join(", ") || "none"})`,
+    );
+    if (on.bar !== allowed[0]) {
+      console.log(
+        `music.e2e: ${layer} entered on bar ${on.bar}: the start of bar ${allowed[0]} ` +
+          `(${run.barStartS[allowed[0]]?.toFixed(3)} s) passed in a main-thread stall`,
+      );
+    }
   });
   const bar = await waitForMidBar(page, score, 0, { section: "B" });
   await waitForMidBar(page, score, bar + 1);
@@ -134,8 +158,20 @@ async function beatTiming(page: Page): Promise<void> {
     `${stalled.length} of ${all.count} beats held up by main-thread stalls: the music box page ` +
       `no longer keeps its main thread mostly idle (M15 §0.1)`,
   );
-  assert(Math.abs(stats.medianMs) <= MEDIAN_LIMIT_MS, `median ${stats.medianMs} ms`);
-  assert(stats.p95Ms <= P95_LIMIT_MS, `95th percentile ${stats.p95Ms} ms`);
+  // Deterministic above: no missing or repeated beat (`breaks`, from the Music Clock's beat
+  // numbers). When `onBeat` ran on the main thread is wall time: timing budgets.
+  checkTimingBudget({
+    name: "music beat lateness |median|",
+    measuredMs: Math.abs(stats.medianMs),
+    limitMs: MEDIAN_LIMIT_MS,
+    detail: line(stats),
+  });
+  checkTimingBudget({
+    name: "music beat lateness 95th percentile",
+    measuredMs: stats.p95Ms,
+    limitMs: P95_LIMIT_MS,
+    detail: line(stats),
+  });
 }
 
 /** Step 4. */
@@ -182,6 +218,9 @@ Deno.test({
       await startMainThreadLog(page);
       const explained = (check: () => Promise<void>) =>
         explainedByMainThread([{ page, label: "music box" }], check);
+      // Since M21 the deferred Texture Bakes hold the main thread for long Frames after the first
+      // playable Frame: the timed steps start once they are done.
+      await waitForGenerationIdle(page);
       await unlockAudio(page);
       await t.step(
         "layers and sections change on bar boundaries",

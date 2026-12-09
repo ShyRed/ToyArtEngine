@@ -12,7 +12,7 @@ import { formatDocument } from "@toyart/assets";
 import { getLogger, setLogLevel } from "@toyart/core";
 import { attachDevices } from "@toyart/input";
 import type { NetClient } from "@toyart/net";
-import type { RenderAccessibility } from "@toyart/render";
+import type { QualityLevel, RenderAccessibility } from "@toyart/render";
 import { defineScreen, type ScreenDefinition, type SubtitleOptions } from "@toyart/ui";
 import { FakeCanvas, FakeEventTarget } from "../../../../input/src/testing/fakes.ts";
 import { FakeUiDocument, type FakeUiElement } from "../../../../ui/src/testing/fake_dom.ts";
@@ -34,7 +34,7 @@ setLogLevel("core", "error");
 
 /** What the fake renderer received. */
 export interface FakeRendererState {
-  quality: "low" | "medium" | "high";
+  quality: QualityLevel;
   autoQuality: boolean;
   shakeScale: number;
   resolutionScale: number;
@@ -162,7 +162,7 @@ export function createSettingsScreenTest(
     style: game.style,
     reducedMotionQuery: null,
     renderer: Object.assign(renderer, {
-      setQuality(level: "low" | "medium" | "high") {
+      setQuality(level: QualityLevel) {
         renderer.quality = level;
         return Promise.resolve();
       },

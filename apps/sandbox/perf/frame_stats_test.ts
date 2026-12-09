@@ -6,7 +6,7 @@
  */
 
 import { assertAlmostEquals, assertEquals } from "@std/assert";
-import { frameStats, meetsCriterion, percentile } from "./frame_stats.ts";
+import { frameStats, meetsCriterion, percentile, windowFrames } from "./frame_stats.ts";
 
 Deno.test("percentiles use the nearest rank", () => {
   const sorted = Array.from({ length: 100 }, (_, i) => i + 1);
@@ -29,4 +29,15 @@ Deno.test("a steady 60 Hz run passes, one with slow p95 Frames fails", () => {
 Deno.test("a mean below 58 fps fails even with a good p95", () => {
   assertEquals(meetsCriterion({ meanFps: 57.9, p95Ms: 17 }), false);
   assertEquals(meetsCriterion({ meanFps: 58, p95Ms: 18.5 }), true);
+});
+
+Deno.test("only the Frames of the measuring window count, not the load Frames before it", () => {
+  const load = [250, 250, 250, 250, 183];
+  const steady = Array.from({ length: 400 }, () => 25); // 10 s at 40 fps
+  const frames = windowFrames([...load, ...steady], 10_000);
+  assertEquals(frames.length, 400);
+  assertAlmostEquals(frameStats(frames).meanFps, 40, 1e-9);
+  assertEquals(windowFrames([250, 33, 33], 50), [33, 33]);
+  assertEquals(windowFrames([250, 33, 33], 70), [250, 33, 33]);
+  assertEquals(windowFrames([], 1000), []);
 });

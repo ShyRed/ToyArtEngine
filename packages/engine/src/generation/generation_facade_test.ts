@@ -9,10 +9,12 @@
  */
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { generationPoolOf, recipesOf } from "@toyart/procgen";
+import { generationPoolOf, recipesOf, sessionGenerationCacheOf } from "@toyart/procgen";
 import { hashGeneratedMesh, runRecipe } from "@toyart/procgen/generators";
 import { createGame, type HeadlessGame, isToyArtError } from "../../mod.ts";
 import { resolveProcgenOptions } from "../resolve_options.ts";
+import { ENGINE_VERSION } from "../engine_version.g.ts";
+import { toyFigureModelsOf } from "../figures/toy_figure_models.ts";
 
 async function startedGame(): Promise<HeadlessGame> {
   const game = createGame({ headless: true });
@@ -43,6 +45,23 @@ Deno.test("stats() and whenIdle() do not start the Generation Pool", async () =>
       jobMs: { last: 0, max: 0, jobs: 0 },
     });
     assertEquals(generationPoolOf(game.world).started, false);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("whenIdle() waits for the Toy Figures being generated (M21 §9.1)", async () => {
+  const game = await startedGame();
+  try {
+    const figures = toyFigureModelsOf(game.world);
+    figures.started();
+    let idle = false;
+    const waiting = game.generation.whenIdle().then(() => idle = true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assertEquals(idle, false, "a figure is still being generated");
+    figures.finished();
+    await waiting;
+    assertEquals(idle, true);
   } finally {
     game.stop();
   }
@@ -116,4 +135,21 @@ Deno.test("procgen options: headless defaults to inline generation, options win"
     { generationWorkers: 2, generationWorker: worker },
   );
   assertEquals(resolveProcgenOptions({ generators: [] }, "browser"), { generators: [] });
+});
+
+Deno.test("game.generation.cache switches the session Generation Cache, keyed by ENGINE_VERSION", async () => {
+  const game = await startedGame();
+  try {
+    const session = sessionGenerationCacheOf(game.world);
+    assertEquals(game.generation.cache, true);
+    assertEquals(session.engineVersion, ENGINE_VERSION, "keys carry the engine's major.minor");
+    game.generation.cache = false;
+    assertEquals(session.enabled, false);
+    assertEquals(await session.get("bake", "any"), null);
+    assertEquals([session.stats.hits, session.stats.misses], [0, 0], "no lookup while off");
+    game.generation.cache = true;
+    assertEquals(session.enabled, true);
+  } finally {
+    game.stop();
+  }
 });

@@ -109,7 +109,7 @@ export class StaticChunks {
     const group = `static:${chunk}`;
     pool.cancelGroup(group);
     this.#inFlight++;
-    pool.run({ kind: "merge", items }, { group }).then(
+    pool.run({ kind: "merge", items }, { group, cache: true }).then(
       (result) => {
         this.#inFlight--;
         if (result.kind !== "merge" || this.#requests.get(chunk) !== request) return;
@@ -196,7 +196,7 @@ export class StaticChunks {
     }
     if (entry === null) return;
     const meshes = entry.parts.map((part) => {
-      const material = materials.acquire(part.family, false);
+      const material = materials.acquire(part.family, false, part.part.bake);
       const mesh = new (withExtras(three).Mesh)(drawGeometry(three, part), material);
       mesh.name = `generated:static:${chunk}:${part.family}`;
       mesh.castShadow = true;

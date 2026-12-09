@@ -48,6 +48,8 @@ export interface NodeMaterialSlots {
   vertexNode: TslNode | null;
   normalNode: TslNode | null;
   emissiveNode: TslNode | null;
+  /** A boolean node: false discards the fragment. */
+  maskNode: TslNode | null;
 }
 
 /** `THREE.MeshStandardNodeMaterial`. */
@@ -121,6 +123,7 @@ export interface TslNode {
   sqrt(): TslNode;
   lessThan(value: TslInput): TslNode;
   greaterThan(value: TslInput): TslNode;
+  greaterThanEqual(value: TslInput): TslNode;
   toVar(name?: string): TslNode;
   assign(value: TslInput): TslNode;
   addAssign(value: TslInput): TslNode;
@@ -132,6 +135,8 @@ export interface TslUniform<T> extends TslNode {
   value: T;
   setGroup(group: TslUniformGroup): this;
   setName(name: string): this;
+  /** Sets `value` from `callback` before each object that uses the node is drawn (per draw). */
+  onObjectUpdate(callback: (frame: { readonly object?: unknown }) => T): this;
 }
 
 /** A uniform group node (`sharedUniformGroup`). Set `needsUpdate` after changing its uniforms. */
@@ -231,6 +236,8 @@ export interface Tsl {
   readonly cameraProjectionMatrix: TslNode;
   /** Size of the current render target or drawing buffer, in physical pixels. */
   readonly screenSize: TslNode;
+  /** The fragment's position in physical pixels of the render target or drawing buffer. */
+  readonly screenCoordinate: TslNode;
   /** Index of the instance being drawn. */
   readonly instanceIndex: TslNode;
   readonly PI: TslNode;

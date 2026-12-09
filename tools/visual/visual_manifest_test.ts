@@ -8,15 +8,31 @@
  */
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
+import { QUALITY_LEVELS } from "@toyart/render";
 import { SWIFTSHADER_FLAGS } from "../../apps/sandbox/e2e/browser_flags.ts";
-import { caseThresholds, parseVisualManifest, VISUAL_LEVELS } from "./visual_manifest.ts";
+import {
+  caseThresholds,
+  DEFAULT_FROZEN_TIME_S,
+  frozenTimeS,
+  parseVisualManifest,
+  seriesCases,
+  VISUAL_QUALITY_LEVELS,
+} from "./visual_manifest.ts";
 
 const manifestUrl = new URL("../../apps/sandbox/baselines/manifest.json", import.meta.url);
 const committed = JSON.parse(await Deno.readTextFile(manifestUrl));
 
 Deno.test("the committed manifest parses", () => {
   const manifest = parseVisualManifest(committed);
-  assertEquals(manifest.capture, { width: 640, height: 360, ticks: 30, deviceScaleFactor: 1 });
+  assertEquals(manifest.version, 2);
+  assertEquals(manifest.capture, {
+    width: 640,
+    height: 360,
+    ticks: 30,
+    deviceScaleFactor: 1,
+    frozenTimeS: 12.5,
+  });
+  assertEquals(Object.keys(manifest.programBudget), [...QUALITY_LEVELS]);
   assertEquals(manifest.backends.required, ["webgl2-swiftshader-linux"]);
 });
 
@@ -32,11 +48,12 @@ Deno.test("the manifest's Playwright version equals the root import map's", asyn
 
 Deno.test("the cases cover every reference Level × Quality Preset, the blend and three negative controls", () => {
   const manifest = parseVisualManifest(committed);
-  const matches = manifest.cases.filter((item) => (item.expect ?? "match") === "match");
-  const controls = manifest.cases.filter((item) => item.expect === "differs");
+  const m03 = manifest.cases.filter((item) => item.level.startsWith("reference"));
+  const matches = m03.filter((item) => (item.expect ?? "match") === "match");
+  const controls = m03.filter((item) => item.expect === "differs");
   assertEquals(matches.length, 7);
   assertEquals(controls.length, 3);
-  for (const level of VISUAL_LEVELS) {
+  for (const level of ["referenceDiorama", "referenceStorybook"]) {
     for (const quality of ["low", "medium", "high"]) {
       assert(
         matches.some((item) => item.level === level && item.quality === quality && !item.style),
@@ -61,7 +78,7 @@ Deno.test("case thresholds override the manifest's", () => {
 
 Deno.test("broken manifests throw with every problem listed", () => {
   const broken = structuredClone(committed);
-  broken.version = 2;
+  broken.version = 3;
   broken.capture.width = 0;
   broken.cases[1].id = "diorama-low"; // duplicate
   broken.cases[2].id = "Not Kebab";
@@ -71,7 +88,7 @@ Deno.test("broken manifests throw with every problem listed", () => {
   const error = assertThrows(() => parseVisualManifest(broken), Error);
   for (
     const expected of [
-      "version: must be 1",
+      "version: must be 2",
       "capture.width: must be a positive integer",
       'duplicate id "diorama-low"',
       "cases[2].id: must be a kebab-case string",
@@ -110,5 +127,126 @@ Deno.test("every negative control bounds its difference; bounds belong to negati
     ]
   ) {
     assert(error.message.includes(text), text);
+  }
+});
+
+Deno.test("a version 1 manifest throws TAE9723 with the migration hint", () => {
+  const v1 = { ...structuredClone(committed), version: 1 };
+  const error = assertThrows(() => parseVisualManifest(v1));
+  assertEquals((error as { code?: string }).code, "TAE9723");
+});
+
+Deno.test("v2 cases: ultra, frozen, waitFor, and thresholds only with a reason", () => {
+  const manifest = structuredClone(committed);
+  manifest.cases.push({
+    id: "ultra-frozen",
+    level: "referenceDiorama",
+    quality: "ultra",
+    frozen: true,
+    waitFor: "generation",
+    thresholds: { maxTileFraction: 0.08 },
+    thresholdReason: "god rays dither on SwiftShader",
+  });
+  assertEquals(parseVisualManifest(manifest).cases.at(-1)?.quality, "ultra");
+  const broken = structuredClone(committed);
+  broken.cases[0].thresholds = { maxTileFraction: 0.08 };
+  broken.cases[1].thresholdReason = "no thresholds";
+  broken.cases[2].frozen = "yes";
+  broken.cases[3].waitFor = "assets";
+  delete broken.programBudget.ultra;
+  const error = assertThrows(() => parseVisualManifest(broken), Error);
+  for (
+    const text of [
+      "cases[0].thresholdReason: is required (a non-empty string) with thresholds",
+      "cases[1].thresholdReason: is only allowed with thresholds",
+      "cases[2].frozen: must be a boolean",
+      'cases[3].waitFor: must be "generation"',
+      "programBudget.ultra: must be a positive integer",
+    ]
+  ) {
+    assert(error.message.includes(text), text);
+  }
+});
+
+Deno.test("frozen captures default to 12.5 s of render time", () => {
+  const manifest = parseVisualManifest(committed);
+  assertEquals(frozenTimeS(manifest), 12.5);
+  const { frozenTimeS: _omitted, ...capture } = manifest.capture;
+  assertEquals(frozenTimeS({ ...manifest, capture }), DEFAULT_FROZEN_TIME_S);
+});
+
+Deno.test("the visual Quality levels equal @toyart/render's QUALITY_LEVELS", () => {
+  assertEquals([...VISUAL_QUALITY_LEVELS], [...QUALITY_LEVELS]);
+});
+
+Deno.test("M21 §17.2: every Look Target at every Quality, frozen, waiting for generation", () => {
+  const manifest = parseVisualManifest(committed);
+  for (const slug of ["meadow", "glade", "village", "desert"]) {
+    for (const quality of VISUAL_QUALITY_LEVELS) {
+      const item = manifest.cases.find((c) => c.id === `look-${slug}-${quality}`);
+      assert(item !== undefined, `look-${slug}-${quality}`);
+      assertEquals(item.quality, quality);
+      assertEquals(item.level, `look${slug[0].toUpperCase()}${slug.slice(1)}`);
+      assertEquals(item.frozen, true);
+      assertEquals(item.waitFor, "generation");
+    }
+  }
+  const ids = manifest.cases.map((c) => c.id);
+  for (
+    const id of [
+      "look-meadow-bright-noon-high",
+      "look-glade-godrays-ultra",
+      "look-village-pcss-ultra",
+      "mood-blend-zone-high",
+      "figure-crowd-high",
+      "negctl-environment-off",
+    ]
+  ) {
+    assert(ids.includes(id), id);
+  }
+  for (const item of manifest.cases.filter((c) => !c.level.startsWith("reference"))) {
+    assertEquals(item.frozen, true, `${item.id} is frozen`);
+  }
+  const control = manifest.cases.find((c) => c.id === "negctl-environment-off");
+  assertEquals(control?.against, "look-village-high");
+  for (const id of ["look-glade-godrays-ultra", "look-village-pcss-ultra"]) {
+    const item = manifest.cases.find((c) => c.id === id)!;
+    assert(item.thresholds !== undefined && item.thresholdReason !== undefined, id);
+  }
+});
+
+Deno.test("M21 §17.2: the Impostor fade series is four cases on one Level and Quality", () => {
+  const manifest = parseVisualManifest(committed);
+  const series = seriesCases(manifest, "impostor-fade");
+  assertEquals(series.map((c) => c.id), [0, 1, 2, 3].map((i) => `impostor-fade-series-${i}-high`));
+  assertEquals(new Set(series.map((c) => `${c.level} ${c.quality}`)).size, 1);
+});
+
+Deno.test("pending, viewpoint and series are checked; thresholds may only loosen", () => {
+  const broken = structuredClone(committed);
+  broken.cases[0].pending = "";
+  broken.cases[1].viewpoint = 3;
+  broken.cases[2].series = "Not Kebab";
+  broken.cases[3].series = "lonely";
+  broken.cases[4].series = "mixed";
+  broken.cases[5].series = "mixed";
+  broken.cases[6].thresholds = { maxTileFraction: 0.01 };
+  broken.cases[6].thresholdReason = "stricter";
+  const error = assertThrows(() => parseVisualManifest(broken), Error);
+  for (
+    const text of [
+      "cases[0].pending: must be a non-empty string",
+      "cases[1].viewpoint: must be a non-empty string",
+      "cases[2].series: must be a kebab-case string",
+      "series lonely: needs at least two cases",
+      "series mixed: cases must share one Level and Quality",
+      "cases[6].thresholds.maxTileFraction: must not be stricter than the global 0.06",
+    ]
+  ) {
+    assert(
+      error.message.includes(text),
+      `missing "${text}" in:
+${error.message}`,
+    );
   }
 });
