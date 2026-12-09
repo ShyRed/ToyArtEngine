@@ -172,6 +172,10 @@ the warm-up step of `look_targets.e2e.ts` (no pipeline compiled after warm-up).
 runs once per generated mesh in the Generation Pool's workers, and the 4 ms variants raised the AO
 error. M23 (PERF-22) returns it to 4 ms.
 
+**Decided: the PERF-14 reading.** The warm/cold generation comparison leaves out the Pipeline
+Warm-up, which compiles the same pipelines on both loads and no cache shortens (contract §18.3);
+the owner confirmed this reading on 2026-12-09.
+
 ## Open issues
 
 - **Art Review.** Only the owner ticks it, on the `art:sheet` output attached to the pull request.
@@ -185,8 +189,6 @@ error. M23 (PERF-22) returns it to 4 ms.
   §2.3); M23 (PERF-21) brings it back under 80 kB.
 - **SwiftShader CI times.** A cold Look Target open at `high` takes 93–350 s in SwiftShader; the
   look shards may need splitting or a cache prewarm (M23, PERF-20).
-- **PERF-14 reading.** The warm/cold comparison leaves out the Pipeline Warm-up, which no cache
-  shortens (contract §18.3); the owner confirms this reading.
 - **WebGL2 on a real GPU** is covered only by SwiftShader in CI; shared grass and Face Decal
   materials and the Impostor row order have no real-GPU WebGL2 run.
 

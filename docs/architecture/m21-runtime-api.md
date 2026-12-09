@@ -1883,8 +1883,9 @@ numbers (a test keeps them in sync).
   warm, and logs both. The warm-up compiles the same pipelines on both loads (the Generation Cache
   stores no pipeline) and takes 800–1550 ms on the reference machine, several times the cold
   generation work (300–360 ms), so with it in the sum no cache could halve the total. PERF-14
-  lists the warm-up apart from generation time. Reference run (Edge, real GPU, `low`, M18
-  throttle) with the fixes of the §9.1, §11.3 and this section's notes:
+  lists the warm-up apart from generation time; the owner confirmed this reading on 2026-12-09.
+  Reference run (Edge, real GPU, `low`, M18 throttle) with the fixes of the §9.1, §11.3 and this
+  section's notes:
 
   | Level       | Cold first playable | Cold generation | Warm generation | Limit (0.5 × cold) | Warm first playable |
   | ----------- | ------------------: | --------------: | --------------: | -----------------: | ------------------: |
