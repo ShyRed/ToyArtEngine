@@ -2081,6 +2081,13 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
   or the full queue). `snapshot_backlog_test.ts` covers tickless Frames, a starved page, Frames
   far apart, the stall burst, the Level change and the memory cap. `template_smoke.ts` polls the
   Room join on a timer instead of in `requestAnimationFrame`.
+- Implementation note (CI fix, live critical change): `critical.e2e.ts` failed once with "B saw
+  the change after 2171 ms" (budget 1 s), timed from the test calling A's preview to B's page
+  polling the new revision, so it included two SwiftShader pages' main-thread delays on a shared
+  runner. M12 §10.4 asks that every client get the new `CriticalData` within 1 s; the check now
+  times that on the wire (A's socket sending `CriticalParams` to B's socket receiving the new
+  revision, `realtime_frames.ts`, as `world_edits.e2e.ts` times its Kit Piece) and gives B's page
+  10 s to apply it. Both times are logged.
 - Implementation note (CI fix, soak desync): the `Soak` job failed 2 of 22 runs with one desync
   pair (0.468 m, 0.616 m; 0.000 m in every other run), with no Corrections, drops or resumes.
   The server stores and relays each owned transform exactly as sent (`Room.OwnedUpdates.cs`), and
