@@ -1603,6 +1603,16 @@ deno task art:sheet [--out apps/sandbox/art-sheet/out] [--renderer webgpu|webgl2
   `{ format: "toyart-art-sheet", version: 1, renderer, qualities, sheet, cells, missing, failed }`.
 - Implementation note (Q): CI runs every Quality of the default (`low,high,ultra`) until a run
   passes 8 minutes.
+- Implementation note (fix-2): one browser cannot capture every subject in 10 minutes on
+  SwiftShader (cold opens at `high`, measured on a desktop CPU: meadow 172 s, glade 350 s,
+  village 140 s, desert 93 s). The task gains `--subjects <name>,...` (a partial sheet; it builds
+  and serves only the apps those subjects need) and `--merge <dir>` (composes the partial sheets in
+  the subfolders of `<dir>`; `tools/art/art_sheet_merge.ts`). CI's `art-sheet` job is a matrix of
+  parts (one Look Target each, the Glade's `low` and `high,ultra` apart, the crowd, demo and
+  Screens together, the editor alone), each uploading `art-sheet-part-<name>`; the new job
+  `art-sheet-merge` (`needs: art-sheet`, `if: always()`) composes them and uploads `art-sheet`.
+  Every Quality of the default stays on the CI sheet. `tools/art/art_sheet_ci_test.ts` checks that
+  every cell is in exactly one part.
 
 ---
 
@@ -1769,6 +1779,19 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
 - Implementation note (Q): the `rest` shard skips the new files explicitly, and the `only` list of
   `perf-e2e` gains `grass_bend` and `warm_up`. `e2e_shards_test.ts` checks the new shards, the five
   visual and frame-budget shards and the `art-sheet` job.
+- Implementation note (fix-2): superseding the shards above, the Look Target specs are split by
+  Level before their first CI run, because a cold Look Target open at `high` takes minutes on
+  SwiftShader (desktop CPU: meadow 172 s, glade 350 s, village 140 s, desert 93 s) and the four
+  together pass 10 minutes. `TOYART_E2E_LEVELS` and `TOYART_E2E_QUALITIES` (from the matrix
+  entry's optional `levels` and `qualities`; `apps/sandbox/e2e/level_shard.ts`) pick the Levels
+  and Qualities of a run. `warm_up` runs in `warm-up-meadow`, `-glade`, `-village` and `-desert`;
+  `look_targets` in `look-targets-meadow`, `-village`, `-desert`, `-glade-low` (`low,medium`) and
+  `-glade-high` (`high,ultra`), each opening at its first Quality; `grass_bend` in its own
+  `grass-bend` shard; `render_nodes` leaves the `webgl2` shard for `render-nodes-glade` and
+  `render-nodes-rest` (both `TOYART_E2E_FORCE_WEBGL2=1`). `perf-e2e` keeps its four M18 files.
+  `e2e_shards_test.ts` checks that every Look Target Level (at every Quality) and every render
+  node entry runs in exactly one shard. The first CI run still records each shard's time; a shard
+  over 8 minutes is split further (§20.2).
 
 ### 20.3 Streams
 

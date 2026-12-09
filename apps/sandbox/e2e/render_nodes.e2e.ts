@@ -5,7 +5,9 @@
  * (`__toyart.setQuality`) and style (`__toyart.setStyle`), and must show a drawn 640 × 360 capture
  * (not black, not one colour) with no console error, no error code, no TAE2013 and no TAE2023.
  *
- * Runs in the `webgl2` CI shard (`TOYART_E2E_FORCE_WEBGL2=1`, SwiftShader). An entry whose Level
+ * Runs in the `render-nodes-*` CI shards (`TOYART_E2E_FORCE_WEBGL2=1`, SwiftShader), each taking
+ * the entries of its Levels (`TOYART_E2E_LEVELS`, `level_shard.ts`): the Glade's cold switch to
+ * `high` alone takes minutes there. An entry whose Level
  * does not exist yet (the Look Target Levels and the Toy Figure crowd, added after the M21
  * integration) is an ignored step with a note. A node that cannot run on WebGL2 must have a
  * documented `low` replacement (an Implementation note and `docs/procedural-art.md`); its entry
@@ -22,6 +24,7 @@ import { levelAvailable, missingLevelNote } from "./look_levels.ts";
 import { failingLogged, launchLookBrowser, openLookPage, whenGenerated } from "./look_page.ts";
 import { type AutomationPage, unexpectedErrors, waitFrames } from "./perf_page.ts";
 import { M21_RENDER_NODES, type RenderNodeCase } from "./render_nodes_list.ts";
+import { inLevelShard, levelShardFromEnv } from "./level_shard.ts";
 
 /** The page of the current Level, opened at the first entry's Quality. */
 interface OpenLevel {
@@ -72,10 +75,11 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   async fn(t) {
+    const shard = levelShardFromEnv();
     const browser = await launchLookBrowser();
     let current: OpenLevel | null = null;
     try {
-      for (const node of M21_RENDER_NODES) {
+      for (const node of M21_RENDER_NODES.filter((entry) => inLevelShard(shard, entry.level))) {
         const name = `${node.label} (${node.level} at ${node.quality})`;
         if (!await levelAvailable(node.level)) {
           console.log(missingLevelNote(node.level, `render node ${node.label}`));

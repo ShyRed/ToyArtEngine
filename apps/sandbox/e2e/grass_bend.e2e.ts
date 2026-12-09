@@ -9,7 +9,8 @@
  *    strength set to 0 (`__toyart.set`, a uniform change), so the bend is visible;
  * 3. no error, TAE2013 or TAE2023 was logged.
  *
- * Skipped with a note until stream T adds `lookGlade`. Runs in the `perf-e2e` CI shard.
+ * Skipped with a note until stream T adds `lookGlade`. Runs in its own `grass-bend` CI shard (a cold
+ * `lookGlade` open at `high` takes minutes on SwiftShader).
  *
  * @module
  */

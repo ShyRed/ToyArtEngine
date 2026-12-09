@@ -8,10 +8,12 @@
 import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { DEFAULT_SHEET_OUT, parseArtSheetArgs } from "./art_sheet_args.ts";
 import {
+  appsFor,
   cellFileName,
   DEMO_SHEET_LEVELS,
   perQuality,
   planSubjects,
+  selectSubjects,
   sheetPlanOf,
 } from "./art_sheet_subjects.ts";
 
@@ -24,7 +26,17 @@ Deno.test("defaults: auto renderer, low/high/ultra, demo and editor on, not stri
     demo: true,
     editor: true,
     strict: false,
+    subjects: null,
+    merge: null,
   });
+});
+
+Deno.test("--subjects and --merge: a partial sheet and the merge of partial sheets", () => {
+  const args = parseArtSheetArgs(["--subjects", "lookGlade, editor", "--merge=parts"]);
+  assertEquals(args.subjects, ["lookGlade", "editor"]);
+  assertEquals(args.merge, "parts");
+  assertThrows(() => parseArtSheetArgs(["--subjects", " , "]), Error, "at least one");
+  assertThrows(() => parseArtSheetArgs(["--subjects", "a,a"]), Error, "repeats");
 });
 
 Deno.test("flags: renderer, qualities in sheet order, urls, switches, inline values", () => {
@@ -101,4 +113,15 @@ Deno.test("the sheet plan has a cell per Quality, and one for Screens and the ed
     "cells/lookVillage-ultra.png",
   );
   assertEquals(cellFileName({ subject: "a b/c", quality: "low" }), "cells/a-b-c-low.png");
+});
+
+Deno.test("selectSubjects keeps the named subjects in row order; appsFor names their apps", () => {
+  const subjects = planSubjects(parseArtSheetArgs([]), () => true);
+  assertEquals(selectSubjects(subjects, null).length, subjects.length);
+  const picked = selectSubjects(subjects, ["editor", "lookGlade"]);
+  assertEquals(picked.map((s) => s.subject), ["lookGlade", "editor"]);
+  assertEquals(appsFor(picked), ["sandbox"]);
+  assertEquals(appsFor(selectSubjects(subjects, ["title", "demoTabletop"])), ["demo", "examples"]);
+  assertEquals(appsFor(subjects), ["sandbox", "demo", "examples"]);
+  assertThrows(() => selectSubjects(subjects, ["lookMoon"]), Error, "unknown lookMoon");
 });

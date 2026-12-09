@@ -173,24 +173,28 @@ budgets for them. The binding contract is [M21 runtime API](architecture/m21-run
   the cold one. Generation work is the report's `totalMs` plus the Texture Bakes the cache
   missed, which render after the first playable Frame (one per Frame, about 3 ms of submit each)
   and which the test times by draining `__toyart.generation.whenIdle()`.
-- **Compile hitches**: `warm_up.e2e.ts` (shard `perf-e2e`) walks the hero for 10 s after warm-up;
+- **Compile hitches**: `warm_up.e2e.ts` (shards `warm-up-<level>`, one Look Target each) walks the hero for 10 s after warm-up;
   `__toyart.perf().stats.pipelinesSinceWarmUp` must stay 0. With `TOYART_E2E_WEBGPU=1` it also
   checks that no Frame takes longer than `compileHitchMs` (recorded, not in CI).
 - **Probes**: `probe:fps` has the cases `look-meadow`, `look-glade`, `look-village` and
   `look-desert` (`high`, WebGPU; `--mobile` runs them at `low`). `--ultra` runs any case at
   `quality=ultra` and records the frame time with no pass mark (the record file gets an `-ultra`
   suffix). A case whose Level does not exist yet is skipped.
-- **Render smoke Frames**: `render_nodes.e2e.ts` (shard `webgl2`, forced WebGL2) draws one Frame for
+- **Render smoke Frames**: `render_nodes.e2e.ts` (shards `render-nodes-glade` and `render-nodes-rest`, forced WebGL2) draws one Frame for
   every post and lighting node of `M21_RENDER_NODES` and checks it is not black and logs no error.
-  `look_targets.e2e.ts` (shard `look-targets`) draws every Look Target at every Quality.
+  `look_targets.e2e.ts` (shards `look-targets-<level>`, the Glade's Qualities in two) draws every
+  Look Target at every Quality. A cold Look Target open at `high` takes minutes on SwiftShader, so
+  these specs read `TOYART_E2E_LEVELS` and `TOYART_E2E_QUALITIES` (`apps/sandbox/e2e/level_shard.ts`)
+  and CI gives each shard a few Levels; locally, unset, they run every Level.
 - **Visual cases**: the visual run has five shards (`visual-1` to `visual-5`); the M21 look cases
   are frozen at render time 12.5 s and wait for generation. A case series (the Impostor fade) stays
   in one shard and its neighbours must differ by less than twice `maxMeanDeltaE`.
 - **Art Review sheet**: `deno task art:sheet` captures every Look Target at each Quality, the Toy
   Figure crowd, the demo's Levels, the default Screens and the editor shell into one labelled
   contact sheet (`art-sheet.png`, `art-sheet.json`, `cells/`). The CI job `art-sheet` runs it on
-  SwiftShader (`--renderer webgl2`) and uploads the artifact `art-sheet`. If the job passes its
-  10-minute limit, it drops to `--qualities low,high` and the change is recorded in the contract.
+  SwiftShader (`--renderer webgl2`) in parts of a few subjects each (`--subjects`, one Look Target
+  per part), and `art-sheet-merge` composes the parts (`--merge`) and uploads the artifact
+  `art-sheet`. A part that passes 8 minutes is split further.
   A missing Look Target Level is drawn as "missing"; `--strict` fails on it with **TAE9724**.
 
 ## Manual release checklist

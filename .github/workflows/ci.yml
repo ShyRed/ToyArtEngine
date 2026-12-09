@@ -21,11 +21,13 @@
 #             device loss, flash and accessibility e2e, `frame-budget-1..5` a fifth of the frame
 #             budget cases each, and `memory-desktop` / `memory-mobile` one
 #             session of memory.e2e.ts each (soak bots and the DevHost, so they set up .NET).
-#             M21 §20.2: `look-targets` and `look-load` run the Look Target checks, `webgl2` also
-#             runs render_nodes.e2e.ts, `perf-e2e` also grass_bend and warm_up, and the QA-04
-#             cases are split over five visual shards
-#   art-sheet - QA-22 (M21 §17.3): deno task art:sheet --renderer webgl2 on SwiftShader, every
-#             subject; uploads the Art Review sheet as artifact art-sheet
+#             M21 §20.2: `look-targets-*` (one Level each, the Glade's Qualities in two) and
+#             `look-load` run the Look Target checks, `render-nodes-*` the forced-WebGL2 render
+#             node Frames, `grass-bend` and `warm-up-*` (one Level each) the grass bend and the
+#             warm-up, and the QA-04 cases are split over five visual shards
+#   art-sheet - QA-22 (M21 §17.3, §20.2): deno task art:sheet --renderer webgl2 on SwiftShader, a
+#             few subjects per part (artifacts art-sheet-part-*); art-sheet-merge composes them
+#             into the Art Review sheet, artifact art-sheet
 #   bench   - QA-08, PERF-11 (M18 §15.1): deno task bench:check --artifact (TS benches with the
 #             calibration bench, the server benches through .NET); uploads bench-results, the
 #             artifact `deno task bench:accept` takes baselines from
@@ -124,8 +126,47 @@ jobs:
           - { name: visual-3, only: visual, skip: "", visual: 3/5 }
           - { name: visual-4, only: visual, skip: "", visual: 4/5 }
           - { name: visual-5, only: visual, skip: "", visual: 5/5 }
-          # M21 §20.1: the Look Targets at every Quality, and their cold and warm loads.
-          - { name: look-targets, only: look_targets, skip: "", visual: "" }
+          # M21 §20.1, §20.2: the Look Targets at every Quality, one Level per shard (a cold open at
+          # high takes minutes on SwiftShader; the Glade's Qualities in two shards), and their cold
+          # and warm loads. levels / qualities: TOYART_E2E_LEVELS / TOYART_E2E_QUALITIES below
+          # (apps/sandbox/e2e/level_shard.ts).
+          - {
+              name: look-targets-meadow,
+              only: look_targets,
+              skip: "",
+              visual: "",
+              levels: lookMeadow,
+            }
+          - {
+              name: look-targets-glade-low,
+              only: look_targets,
+              skip: "",
+              visual: "",
+              levels: lookGlade,
+              qualities: "low,medium",
+            }
+          - {
+              name: look-targets-glade-high,
+              only: look_targets,
+              skip: "",
+              visual: "",
+              levels: lookGlade,
+              qualities: "high,ultra",
+            }
+          - {
+              name: look-targets-village,
+              only: look_targets,
+              skip: "",
+              visual: "",
+              levels: lookVillage,
+            }
+          - {
+              name: look-targets-desert,
+              only: look_targets,
+              skip: "",
+              visual: "",
+              levels: lookDesert,
+            }
           - { name: look-load, only: look_load, skip: "", visual: "" }
           - { name: style-to-storybook, only: style_transition_to_storybook, skip: "", visual: "" }
           - { name: style-to-diorama, only: style_transition_to_diorama, skip: "", visual: "" }
@@ -164,18 +205,40 @@ jobs:
           # M16 §21: examples.e2e.ts opens every Gameplay Kit example of apps/examples.
           - { name: examples, only: examples, skip: "", visual: "" }
           # M18 §17: crossbrowser.e2e.ts in Firefox, WebKit and Chromium with forced WebGL2 (the
-          # browser and the WebGL2 switch follow the shard name in env below); M21 §20.2 adds the
-          # forced-WebGL2 smoke Frame of every new render node to the webgl2 shard.
+          # browser and the WebGL2 switch follow the shard name in env below).
           - { name: firefox, only: crossbrowser, skip: "", visual: "" }
           - { name: webkit, only: crossbrowser, skip: "", visual: "" }
-          - { name: webgl2, only: "crossbrowser,render_nodes", skip: "", visual: "" }
+          - { name: webgl2, only: crossbrowser, skip: "", visual: "" }
+          # M21 §20.2: the forced-WebGL2 smoke Frame of every new render node, the Glade's entries
+          # in their own shard (its cold switch to high takes minutes on SwiftShader).
+          - {
+              name: render-nodes-glade,
+              only: render_nodes,
+              skip: "",
+              visual: "",
+              levels: lookGlade,
+            }
+          - {
+              name: render-nodes-rest,
+              only: render_nodes,
+              skip: "",
+              visual: "",
+              levels: "referenceDiorama,thirdpersonPark,level.procgen-village,toyFigureCrowd",
+            }
           - { name: mobile, only: mobile, skip: "", visual: "" }
           - {
               name: perf-e2e,
-              only: "load_budget,device_loss,flash_limiter,accessibility,grass_bend,warm_up",
+              only: "load_budget,device_loss,flash_limiter,accessibility",
               skip: "",
               visual: "",
             }
+          # M21 §9.2, §12, §20.2: the grass bend and the warm-up open Look Target Levels cold at
+          # high; one shard each, the warm-up one Level per shard.
+          - { name: grass-bend, only: grass_bend, skip: "", visual: "" }
+          - { name: warm-up-meadow, only: warm_up, skip: "", visual: "", levels: lookMeadow }
+          - { name: warm-up-glade, only: warm_up, skip: "", visual: "", levels: lookGlade }
+          - { name: warm-up-village, only: warm_up, skip: "", visual: "", levels: lookVillage }
+          - { name: warm-up-desert, only: warm_up, skip: "", visual: "", levels: lookDesert }
           # frame_budget.e2e.ts opens nineteen fresh pages (eleven M18 cases, the four Look
           # Targets at high and low) whose SwiftShader shader compiles take up to about two
           # minutes each on a runner: five shards, one fifth of its cases each
@@ -203,9 +266,13 @@ jobs:
       TOYART_VISUAL_SHARD: ${{ matrix.shard.visual }}
       # QA-04 (M03 contract §13.4): a missing baseline of this backend key fails visual.e2e.ts.
       TOYART_VISUAL_REQUIRE: webgl2-swiftshader-linux
-      # M18 §17 (apps/sandbox/e2e/e2e_browser.ts): only crossbrowser.e2e.ts reads these two.
+      # M18 §17 (apps/sandbox/e2e/e2e_browser.ts): crossbrowser.e2e.ts reads these two (the M21
+      # render-nodes shards the WebGL2 switch).
       TOYART_E2E_BROWSER: ${{ (matrix.shard.name == 'firefox' || matrix.shard.name == 'webkit') && matrix.shard.name || 'chromium' }}
-      TOYART_E2E_FORCE_WEBGL2: ${{ matrix.shard.name == 'webgl2' && '1' || '' }}
+      TOYART_E2E_FORCE_WEBGL2: ${{ (matrix.shard.name == 'webgl2' || startsWith(matrix.shard.name, 'render-nodes')) && '1' || '' }}
+      # M21 §20.2 (apps/sandbox/e2e/level_shard.ts): the Levels and Qualities of a Look Target shard.
+      TOYART_E2E_LEVELS: ${{ matrix.shard.levels || '' }}
+      TOYART_E2E_QUALITIES: ${{ matrix.shard.qualities || '' }}
       # M18 §0.1: headless Firefox finds no GL on the runner; headed under xvfb-run it gets Mesa's GLX.
       TOYART_E2E_HEADED: ${{ matrix.shard.name == 'firefox' && '1' || '' }}
       # M18 §17, M21 §20.2: frame_budget.e2e.ts runs one fifth of its cases per frame-budget shard.
@@ -272,9 +339,28 @@ jobs:
           retention-days: 14
 
   art-sheet:
-    name: Art Review sheet (SwiftShader)
+    name: Art Review sheet (${{ matrix.part.name }}, SwiftShader)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # M21 §17.3, §20.2: a cold Look Target open at high takes minutes on SwiftShader, so each
+        # part captures a few subjects (--subjects; the Glade's Qualities in two parts) and
+        # art-sheet-merge composes the sheet. tools/art/art_sheet_ci_test.ts checks that every
+        # subject at every Quality is in exactly one part.
+        part:
+          - { name: meadow, subjects: lookMeadow, qualities: "low,high,ultra" }
+          - { name: glade-low, subjects: lookGlade, qualities: low }
+          - { name: glade-high, subjects: lookGlade, qualities: "high,ultra" }
+          - { name: village, subjects: lookVillage, qualities: "low,high,ultra" }
+          - { name: desert, subjects: lookDesert, qualities: "low,high,ultra" }
+          - {
+              name: rest,
+              subjects: "toyFigureCrowd,demoTabletop,demoShelfOne,title,pause,settings",
+              qualities: "low,high,ultra",
+            }
+          - { name: editor, subjects: editor, qualities: "low,high,ultra" }
     steps:
       - uses: actions/checkout@v7
 
@@ -292,10 +378,50 @@ jobs:
         with:
           browsers: chromium
 
-      # M21 §17.3: every subject in one browser, pages reused; the owner approves the Art Review
-      # on the pull request from this artifact and a real-GPU sheet.
-      - name: deno task art:sheet --renderer webgl2
-        run: deno task art:sheet --renderer webgl2 --out apps/sandbox/art-sheet/out
+      # M21 §17.3: the part's subjects in one browser, pages reused.
+      - name: deno task art:sheet --renderer webgl2 (one part)
+        run: >-
+          deno task art:sheet --renderer webgl2 --subjects "${{ matrix.part.subjects }}"
+          --qualities "${{ matrix.part.qualities }}" --out apps/sandbox/art-sheet/out
+
+      - name: Upload the partial sheet
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: art-sheet-part-${{ matrix.part.name }}
+          path: apps/sandbox/art-sheet/out/
+          if-no-files-found: ignore
+          retention-days: 2
+
+  art-sheet-merge:
+    name: Art Review sheet (merge)
+    needs: art-sheet
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock') }}
+
+      - name: Install dependencies (lockfile must be up to date)
+        run: deno install --frozen
+
+      # One subfolder per part (download-artifact with a pattern keeps them apart).
+      - name: Download the partial sheets
+        uses: actions/download-artifact@v8
+        with:
+          pattern: art-sheet-part-*
+          path: art-sheet-parts
+
+      # M21 §17.3: the owner approves the Art Review on the pull request from this artifact and a
+      # real-GPU sheet.
+      - name: deno task art:sheet --merge
+        run: deno task art:sheet --merge art-sheet-parts --out apps/sandbox/art-sheet/out
 
       - name: Upload the Art Review sheet
         if: always()

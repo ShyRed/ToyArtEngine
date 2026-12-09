@@ -11,7 +11,9 @@
  *    switch) and no TAE2023 (pipeline count above the Quality's `pipelineBudget`).
  *
  * A Level that does not exist yet (stream T adds them after the integration) is an ignored step
- * with a note. Runs in the `look-targets` CI shard.
+ * with a note. CI runs it in the `look-targets-*` shards: one Level each, the Glade split into
+ * `low,medium` and `high,ultra` (`TOYART_E2E_LEVELS`, `TOYART_E2E_QUALITIES`, `level_shard.ts`);
+ * the page opens at the first Quality of its shard.
  *
  * @module
  */
@@ -29,8 +31,9 @@ import {
   whenGenerated,
 } from "./look_page.ts";
 import { unexpectedErrors, waitFrames } from "./perf_page.ts";
+import { inLevelShard, levelShardFromEnv, otherShardNote, shardQualities } from "./level_shard.ts";
 
-/** The Qualities in the order the page switches through them. */
+/** The Qualities in the order the page switches through them (a shard takes a subset). */
 const QUALITIES = ["low", "medium", "high", "ultra"] as const;
 
 /** Every problem of the page at its current Quality. */
@@ -66,21 +69,27 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   async fn(t) {
+    const shard = levelShardFromEnv();
+    const qualities = shardQualities(shard, QUALITIES);
     const browser = await launchLookBrowser();
     try {
       for (const level of LOOK_LEVELS) {
+        if (!inLevelShard(shard, level.name) || qualities.length === 0) {
+          console.log(otherShardNote(level.name, `look targets ${level.name}`));
+          continue;
+        }
         if (!await levelAvailable(level.name)) {
           console.log(missingLevelNote(level.name, `look targets ${level.name}`));
-          for (const quality of QUALITIES) {
+          for (const quality of qualities) {
             await t.step({ name: `${level.name} at ${quality}`, ignore: true, fn: () => {} });
           }
           continue;
         }
-        const opened = await openLookPage(browser, level.name, QUALITIES[0]);
+        const opened = await openLookPage(browser, level.name, qualities[0]);
         try {
-          for (const quality of QUALITIES) {
+          for (const quality of qualities) {
             await t.step(`${level.name} at ${quality}`, async () => {
-              if (quality !== QUALITIES[0]) {
+              if (quality !== qualities[0]) {
                 await opened.page.evaluate(
                   // deno-lint-ignore no-window
                   (q) => window.__toyart!.setQuality(q as never),

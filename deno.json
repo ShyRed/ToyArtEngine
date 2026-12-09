@@ -243,7 +243,7 @@
       "command": "deno run --allow-read --allow-write tools/visual/accept_baselines.ts"
     },
     "art:sheet": {
-      "description": "QA-22 (M21 §17.3): the Art Review sheet: builds and serves the sandbox, demo and examples with automation and captures every Look Target at each Quality (frozen), the Toy Figure crowd, the demo's Levels, the default Screens and the editor shell at 960 x 540; writes art-sheet.png, art-sheet.json and cells/ to --out (default apps/sandbox/art-sheet/out). [--renderer webgpu|webgl2] (default: webgpu when headed Chrome finds a GPU adapter, else webgl2 SwiftShader), [--qualities low,high,ultra], [--url <label>=<url>]..., [--no-demo], [--no-editor], [--strict] (a missing Look Target Level fails with TAE9724)",
+      "description": "QA-22 (M21 §17.3): the Art Review sheet: builds and serves the sandbox, demo and examples with automation and captures every Look Target at each Quality (frozen), the Toy Figure crowd, the demo's Levels, the default Screens and the editor shell at 960 x 540; writes art-sheet.png, art-sheet.json and cells/ to --out (default apps/sandbox/art-sheet/out). [--renderer webgpu|webgl2] (default: webgpu when headed Chrome finds a GPU adapter, else webgl2 SwiftShader), [--qualities low,high,ultra], [--url <label>=<url>]..., [--no-demo], [--no-editor], [--strict] (a missing Look Target Level fails with TAE9724), [--subjects <name>,...] (a partial sheet); --merge <dir> composes the partial sheets in the subfolders of <dir> (CI art-sheet-merge)",
       "command": "deno run -A tools/art/art_sheet.ts"
     },
     "probe:fps": {

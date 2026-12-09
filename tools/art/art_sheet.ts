@@ -16,6 +16,10 @@
  * 5. Exit 1 when a subject failed (TAE9724 names it and its page errors); the sheet is still
  *    written, with the failed cells drawn as "failed".
  *
+ * `--subjects` captures a partial sheet (only the apps those subjects need are built and served);
+ * `--merge <dir>` skips steps 2 and 3 and composes the partial sheets in the subfolders of `<dir>`
+ * (`art_sheet_merge.ts`); a subject no partial sheet captured is drawn as "failed".
+ *
  * @module
  */
 
@@ -40,11 +44,14 @@ import {
   TOY_FIGURE_CROWD,
 } from "../../apps/sandbox/e2e/look_levels.ts";
 import { type ArtSheetArgs, parseArtSheetArgs } from "./art_sheet_args.ts";
+import { readPartialSheets, type SheetIndexCell } from "./art_sheet_merge.ts";
 import {
+  appsFor,
   cellFileName,
   EDITOR_SHEET_LEVEL,
   type PlannedSubject,
   planSubjects,
+  selectSubjects,
   sheetPlanOf,
 } from "./art_sheet_subjects.ts";
 import { composeSheet } from "./sheet_image.ts";
@@ -54,18 +61,6 @@ import { layoutSheet } from "./sheet_layout.ts";
 export const SHEET_CELL = { width: 480, height: 270 } as const;
 
 const REPO_ROOT = new URL("../../", import.meta.url);
-
-/** One entry of art-sheet.json. */
-interface SheetIndexCell {
-  readonly subject: string;
-  readonly quality: string;
-  readonly renderer: string;
-  readonly adapter: string;
-  readonly backend: string;
-  readonly file: string;
-  readonly capturedAt: string;
-  readonly loadReport: unknown;
-}
 
 /** The output folder as a URL (a relative `--out` is relative to the repository root). */
 function outDir(out: string): URL {
@@ -183,7 +178,20 @@ async function writeSheet(
 async function main(argv: readonly string[]): Promise<number> {
   const args = parseArtSheetArgs(argv);
   const available = await availableLevels();
-  const subjects = planSubjects(args, (level) => available.has(level));
+  const planned = planSubjects(args, (level) => available.has(level));
+  if (args.merge !== null) {
+    const merged = await readPartialSheets(outDir(args.merge));
+    const out = outDir(args.out);
+    await writeSheet(out, args, merged.renderer, planned, merged.cells, merged.failures);
+    console.log(`art:sheet: merged ${merged.cells.length} cells into ${out.pathname}`);
+    const captured = new Set(merged.cells.map((cell) => cell.subject));
+    const absent = planned.filter((s) => s.missing === undefined && !captured.has(s.subject));
+    for (const subject of absent) {
+      console.error(`art:sheet: no partial sheet has ${subject.subject}`);
+    }
+    return merged.failures.size === 0 && absent.length === 0 ? 0 : 1;
+  }
+  const subjects = selectSubjects(planned, args.subjects);
   const missing = subjects.filter((subject) => subject.missing !== undefined);
   if (args.strict && missing.length > 0) {
     for (const subject of missing) {
@@ -197,11 +205,14 @@ async function main(argv: readonly string[]): Promise<number> {
     }
     return 1;
   }
-  const served = SERVED_APPS.filter((app) => app.name !== "demo" || args.demo);
-  const buildCode = await buildApps();
-  if (buildCode !== 0) {
-    console.error(`art:sheet: the build failed (code ${buildCode})`);
-    return buildCode;
+  const needed = appsFor(subjects);
+  const served = SERVED_APPS.filter((app) => needed.includes(app.name));
+  for (const app of served) {
+    const buildCode = await buildApps(app.name);
+    if (buildCode !== 0) {
+      console.error(`art:sheet: the ${app.name} build failed (code ${buildCode})`);
+      return buildCode;
+    }
   }
   const servers = served.map((app) => ({ app, server: startPreview(app) }));
   try {

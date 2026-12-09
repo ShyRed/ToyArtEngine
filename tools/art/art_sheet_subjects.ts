@@ -108,3 +108,35 @@ export function cellFileName(cell: Pick<SheetCellPlan, "subject" | "quality">): 
   const safe = (text: string) => text.replace(/[^a-zA-Z0-9-]+/g, "-");
   return `cells/${safe(cell.subject)}-${safe(cell.quality)}.png`;
 }
+
+/**
+ * The planned subjects `--subjects` names, in row order; null keeps every subject. A name that is
+ * not a planned subject throws, listing the known names.
+ */
+export function selectSubjects(
+  subjects: readonly PlannedSubject[],
+  names: readonly string[] | null,
+): PlannedSubject[] {
+  if (names === null) return [...subjects];
+  const known = subjects.map((subject) => subject.subject);
+  const unknown = names.filter((name) => !known.includes(name));
+  if (unknown.length > 0) {
+    throw new Error(`--subjects: unknown ${unknown.join(", ")} (known: ${known.join(", ")})`);
+  }
+  return subjects.filter((subject) => names.includes(subject.subject));
+}
+
+/** An app the sheet builds and serves. */
+export type SheetApp = "sandbox" | "demo" | "examples";
+
+/** The apps a capture of `subjects` needs built and served (Look Targets and the editor: sandbox). */
+export function appsFor(subjects: readonly PlannedSubject[]): SheetApp[] {
+  const needed = new Set<SheetApp>();
+  for (const subject of subjects) {
+    if (subject.missing !== undefined) continue;
+    if (subject.kind === "sandboxLevel" || subject.kind === "editor") needed.add("sandbox");
+    if (subject.kind === "demoLevel") needed.add("demo");
+    if (subject.kind === "screen") needed.add("examples");
+  }
+  return (["sandbox", "demo", "examples"] as const).filter((app) => needed.has(app));
+}

@@ -8,7 +8,8 @@ guide: [docs/procedural-art.md](../../docs/procedural-art.md#look-targets-and-th
 ```text
 deno task art:sheet [--out apps/sandbox/art-sheet/out] [--renderer webgpu|webgl2]
                     [--qualities low,high,ultra] [--url <label>=<url>]... [--no-demo]
-                    [--no-editor] [--strict]
+                    [--no-editor] [--strict] [--subjects <name>,...]
+deno task art:sheet --merge <dir> [--out ...] [--qualities ...] [--no-demo] [--no-editor]
 ```
 
 ## What it does
@@ -34,8 +35,15 @@ deno task art:sheet [--out apps/sandbox/art-sheet/out] [--renderer webgpu|webgl2
    with TAE9724). A page error draws the cell as "failed" and the task exits 1 with TAE9724 naming
    the subject; the sheet is still written.
 
-CI's `art-sheet` job runs it on SwiftShader (`--renderer webgl2`) and uploads the `art-sheet`
-artifact. The owner reviews that sheet and a real-GPU sheet on the pull request; CI never ticks
+`--subjects lookGlade,editor` captures a partial sheet of those subjects and builds only the apps
+they need. `--merge <dir>` captures nothing: it reads the partial sheets in the subfolders of
+`<dir>` (`art_sheet_merge.ts`) and writes the composed sheet to `--out`; a subject that no partial
+sheet captured is drawn as "failed" and the task exits 1.
+
+CI's `art-sheet` job runs it on SwiftShader (`--renderer webgl2`) in parts, a few subjects and
+Qualities each (a cold Look Target open at `high` takes minutes there; `art_sheet_ci_test.ts`
+checks that every cell is in exactly one part), and `art-sheet-merge` uploads the composed
+`art-sheet` artifact. The owner reviews that sheet and a real-GPU sheet on the pull request; CI never ticks
 the Art Review.
 
 ## Files
@@ -44,10 +52,12 @@ the Art Review.
 | ----------------------- | ----------------------------------------------------------------------------- |
 | `art_sheet.ts`          | The CLI: plan, build and serve, capture, compose, write                       |
 | `art_sheet_args.ts`     | Pure argument parser (`parseArtSheetArgs`, `DEFAULT_SHEET_QUALITIES`)         |
-| `art_sheet_subjects.ts` | Pure subject plan (`planSubjects`, `DEMO_SHEET_LEVELS`, cell file names)      |
+| `art_sheet_subjects.ts` | Pure subject plan (`planSubjects`, `selectSubjects`, `appsFor`, file names)   |
+| `art_sheet_merge.ts`    | `--merge`: reads and merges partial sheets (`mergePartialIndexes`)            |
 | `sheet_layout.ts`       | Pure layout: rows, columns, header and label strips as rectangles             |
 | `sheet_image.ts`        | Draws the sheet from a layout (box-filtered cells, "missing"/"failed" panels) |
 | `bitmap_font.ts`        | A 5 × 7 bitmap font for labels; unknown characters draw as a hollow box       |
 
-Tests: `art_sheet_args_test.ts`, `art_sheet_layout_test.ts` and `bitmap_font_test.ts` run with
+Tests: `art_sheet_args_test.ts`, `art_sheet_ci_test.ts`, `art_sheet_layout_test.ts`,
+`art_sheet_merge_test.ts` and `bitmap_font_test.ts` run with
 `deno task test`; the capture itself needs Playwright and runs only through the task.
