@@ -1867,6 +1867,12 @@ numbers (a test keeps them in sync).
   the 128 px Texture Bake cap on a software rasterizer, the cold first playable Frame at `low` in
   the `look-load` shard was 6.2–7.1 s (lookGlade slowest); `lookSoftwareGpuFirstPlayableMs` is
   9000 ms, that × 1.25. PERF-03 itself stays judged on the real GPU (3.3–3.9 s).
+- Implementation note (owner's decision, 2026-12-09): the PERF-02 mobile JS heap budget is 512 MB,
+  like desktop (M18 §4.1 had 256 MB; `limits.memory.mobileHeapMb`, `MEMORY_BUDGETS_MB.mobile.heap`
+  and TAE9050 follow). The higher detail of M21 raises the `memory-mobile` soak from 199 MB peak /
+  178 MB live on M18 to 240–274 MB peak / 204 MB live, and phones of 2 GB and more give a page
+  more than 256 MB. The heap growth check (no leak) is unchanged; peak increases are reviewed as
+  they come. The mobile texture budget stays 256 MB.
 - Implementation note (Q): `probe:fps --ultra` is a mode for any case; it cannot be combined with
   `--mobile`. Its records carry an `-ultra` suffix and print `RECORDED` instead of a pass mark.
 - Implementation note (main session): `probe:fps` judges only the Frames of its measuring window

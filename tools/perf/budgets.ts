@@ -113,7 +113,7 @@ export const DEFAULT_PERF_LIMITS: PerfLimits = {
     mobileLow: { fps: 30, drawCalls: 120, triangles: 300_000 },
     remotePlayers: { desktopHigh: 63, mobileLow: 15 },
   },
-  memory: { desktopHeapMb: 512, mobileHeapMb: 256, desktopTextureMb: 1024, mobileTextureMb: 256 },
+  memory: { desktopHeapMb: 512, mobileHeapMb: 512, desktopTextureMb: 1024, mobileTextureMb: 256 },
   load: {
     coreGzipBytes: 1_572_864,
     firstPlayableMs: 5000,

@@ -4017,8 +4017,7 @@ and text.
 - Level: warn (logged once per kind)
 - Factory: `platformErrors.memoryBudgetExceeded` in `@toyart/engine`
 - Raised by: the memory budget check (PERF-02, M18 §4.1) when `performance.memory.usedJSHeapSize`
-  (where the browser has it) exceeds the heap budget of the device class (512 MB desktop, 256 MB
-  mobile) or the Asset registry's texture bytes exceed the texture budget (1024 MB / 256 MB); the
+  (where the browser has it) exceeds the heap budget of the device class (512 MB on desktop and mobile) or the Asset registry's texture bytes exceed the texture budget (1024 MB / 256 MB); the
   class is `mobile` when `platform.capabilities.coarsePointer` is true
 - Fix: unload Assets you no longer need, prefer KTX2 and smaller textures, stream fewer Chunks, and
   look for growing collections (`__toyart.perf()` reports `heapMb` and `textureMb`).

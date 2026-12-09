@@ -13,7 +13,8 @@ Every limit lives in one file, `tools/perf/budgets.json` (read by `readBudgets` 
   - Frame, desktop `high`: 60 fps, simulation ≤ 4 ms, render CPU ≤ 6 ms, ≤ 300 draw calls,
     ≤ 1.5 M triangles, with 63 Remote Copies.
   - Frame, mobile `low`: 30 fps, ≤ 120 draw calls, ≤ 300 k triangles, with 15 Remote Copies.
-  - Memory: JS heap ≤ 512 MB desktop and ≤ 256 MB mobile; textures ≤ 1024 MB and ≤ 256 MB.
+  - Memory: JS heap ≤ 512 MB on desktop and mobile (M21; it was 256 MB on mobile); textures
+    ≤ 1024 MB and ≤ 256 MB.
   - Load: `core` ≤ 1.5 MB gzip; first playable Frame ≤ 5 s at 20 Mbit/s. On a software GPU
     (SwiftShader in CI) the e2e allows `softwareGpuAllowanceMs` (1.5 s) more, because SwiftShader
     compiles every shader on the CPU in the first Frame.

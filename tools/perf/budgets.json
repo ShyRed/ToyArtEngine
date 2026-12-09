@@ -54,7 +54,7 @@
     "memory": {
       "desktopHeapMb": 512,
       "desktopTextureMb": 1024,
-      "mobileHeapMb": 256,
+      "mobileHeapMb": 512,
       "mobileTextureMb": 256
     },
     "pipelines": {

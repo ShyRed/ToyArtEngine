@@ -16,7 +16,7 @@ import { platformErrors } from "./platform_errors.ts";
 /** The PERF-02 budgets, MB (the `limits.memory` numbers of `tools/perf/budgets.json`). */
 export const MEMORY_BUDGETS_MB = Object.freeze({
   desktop: Object.freeze({ heap: 512, texture: 1024 }),
-  mobile: Object.freeze({ heap: 256, texture: 256 }),
+  mobile: Object.freeze({ heap: 512, texture: 256 }),
 });
 
 /** Time between two checks, ms. */

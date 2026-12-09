@@ -176,6 +176,11 @@ error. M23 (PERF-22) returns it to 4 ms.
 Warm-up, which compiles the same pipelines on both loads and no cache shortens (contract §18.3);
 the owner confirmed this reading on 2026-12-09.
 
+**Decided: the mobile heap budget.** The PERF-02 JS heap budget on mobile is 512 MB, like desktop
+(it was 256 MB). The `memory-mobile` soak peaks at 240–274 MB with 204 MB live, against 199 MB /
+178 MB before M21; the owner raised the budget on 2026-12-09 rather than cut the peak, and peak
+increases are reviewed as they come (contract §18 note).
+
 ## Open issues
 
 - **Art Review.** Only the owner ticks it, on the `art:sheet` output attached to the pull request.
