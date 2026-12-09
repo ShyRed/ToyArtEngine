@@ -47,6 +47,7 @@ import type { ToyFigureClip, ToyFigureFaceAtlas } from "@toyart/render";
 import { resolveColor } from "@toyart/style";
 import { toyFigureSpecOf } from "./toy_figure_component.ts";
 import { toyFigureModelsOf } from "./toy_figure_models.ts";
+import { toyFigureRequestOf } from "./toy_figure_request.ts";
 
 const log = getLogger("engine");
 
@@ -98,7 +99,7 @@ export async function generateToyFigure(
   const request = ++state.next;
   state.latest.set(entity, request);
   const models = toyFigureModelsOf(world);
-  models.requested.set(entity, detail);
+  models.requested.set(entity, toyFigureRequestOf(component, detail));
   models.started();
   try {
     const spec = figureSpecOf(component, detail);

@@ -9,8 +9,11 @@
  *   forward (-z), like a glTF model on a Character ({@link toyFigureModelOf}).
  * - System `engine.toyFigures` (postTick): requests a figure for every Entity whose figure was not
  *   requested at the current detail (`QualitySettings.figureDetail` of the renderer's Quality;
- *   2 without a renderer), so a Quality switch regenerates the figures whose detail changes. The
- *   generation code (`toy_figure_glue.ts`) loads through `import()` on the first request.
+ *   2 without a renderer) with its current `toyFigure` data (`toy_figure_request.ts`), so a
+ *   Quality switch and an in-place edit of `seed`, `archetype`, `spec` or `graph` (the inspector,
+ *   Game code) regenerate the figure. A `graph` edit also moves `animator.graph` while the
+ *   animator still plays the old graph. The generation code (`toy_figure_glue.ts`) loads through
+ *   `import()` on the first request.
  * - System `engine.toyFigureMotion` (postTick, before `animation.animator`): feeds the graph
  *   params `speed` (horizontal m/s), `grounded` and `verticalSpeed` from `characterState`, like
  *   the M04 windup graph sources them. Params the Entity's graph does not have are skipped.
@@ -35,6 +38,7 @@ import { qualitySettings, type Renderer } from "@toyart/render";
 import { linkedGame } from "../game_link.ts";
 import type * as ToyFigureGlue from "./toy_figure_glue.ts";
 import { toyFigureModelsOf } from "./toy_figure_models.ts";
+import { toyFigureRequestMatches, toyFigureRequestOf } from "./toy_figure_request.ts";
 
 /** Figure detail of Games without a renderer (headless): the `high` Quality's. */
 export const HEADLESS_FIGURE_DETAIL = 2;
@@ -102,7 +106,8 @@ export function installToyFigureHooks(world: World): Unsubscribe {
 /** Starts generating the Entity's figure at `detail` (loads the glue first when needed). */
 export function requestToyFigure(world: World, entity: EntityId, detail: number): Promise<void> {
   const models = toyFigureModelsOf(world);
-  models.requested.set(entity, detail);
+  const figure = world.get(entity)?.toyFigure;
+  if (figure !== undefined) models.requested.set(entity, toyFigureRequestOf(figure, detail));
   models.started();
   return loadGlue()
     .then((glue) => glue.generateToyFigure(world, entity, detail))
@@ -114,7 +119,7 @@ export function requestToyFigure(world: World, entity: EntityId, detail: number)
 export const toyFiguresSystem = defineSystem({
   phase: "postTick",
   doc:
-    "Requests a generated Toy Figure for every toyFigure Entity whose figure is missing or was generated at another detail (Quality).",
+    "Requests a generated Toy Figure for every toyFigure Entity whose figure is missing or was requested at another detail (Quality) or with other toyFigure data.",
   queries: { figures: { with: ["toyFigure"] } },
   run(world, ctx) {
     const entities = ctx.queries.figures.entities;
@@ -122,8 +127,15 @@ export const toyFiguresSystem = defineSystem({
     const detail = currentFigureDetail(world);
     const requested = toyFigureModelsOf(world).requested;
     for (let i = 0; i < entities.length; i++) {
-      const id = entities[i].id;
-      if (requested.get(id) !== detail) void requestToyFigure(world, id, detail);
+      const entity = entities[i];
+      const figure = entity.toyFigure;
+      const previous = requested.get(entity.id);
+      if (toyFigureRequestMatches(previous, figure, detail)) continue;
+      const animator = entity.animator;
+      if (previous !== undefined && animator?.graph === previous.graph) {
+        animator.graph = figure.graph;
+      }
+      void requestToyFigure(world, entity.id, detail);
     }
   },
 });
