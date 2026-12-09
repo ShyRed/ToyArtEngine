@@ -86,6 +86,8 @@ export class GeneratedContent implements GeneratedContentApi {
   #syncs = 0;
   /** The Quality Preset's `meshLodBias` (M18 §11), read by Recipe jobs when they are submitted. */
   #meshLodBias = 0;
+  /** The Entities the editor hides (a live set; `setEditorHidden`). */
+  #editorHidden: ReadonlySet<EntityId> = new Set();
 
   constructor(options: GeneratedContentOptions) {
     const { world } = options;
@@ -161,7 +163,13 @@ export class GeneratedContent implements GeneratedContentApi {
 
   /** The Entities the editor hides (a live set): their generated content is not drawn. */
   setEditorHidden(hidden: ReadonlySet<EntityId>): void {
+    this.#editorHidden = hidden;
     this.drawables.setEditorHidden(hidden);
+  }
+
+  /** True when the editor hides the Entity's generated content (Impostor cards follow it). */
+  isEditorHidden(entity: EntityId): boolean {
+    return this.#editorHidden.has(entity);
   }
 
   /**

@@ -24,6 +24,7 @@ export function createBackendImpostors(context: VisualMemberContext): BackendImp
       settings: context.settings(),
       backend: context.backend,
       store: new ImpostorAtlasStore(Promise.resolve(sessionGenerationCacheOf(context.world))),
+      editorHidden: (entity) => context.parts.generated.isEditorHidden(entity),
     },
   );
   impostors.start();
