@@ -2069,6 +2069,15 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
   or the full queue). `snapshot_backlog_test.ts` covers tickless Frames, a starved page, Frames
   far apart, the stall burst, the Level change and the memory cap. `template_smoke.ts` polls the
   Room join on a timer instead of in `requestAnimationFrame`.
+- Implementation note (CI fix, soak desync): the `Soak` job failed 2 of 22 runs with one desync
+  pair (0.468 m, 0.616 m; 0.000 m in every other run), with no Corrections, drops or resumes.
+  The server stores and relays each owned transform exactly as sent (`Room.OwnedUpdates.cs`), and
+  nothing on the bots' path changed in M21. The cause is the soak tool: a bot keeps the last
+  position it saw of another (a despawn out of interest does not clear it), and the observed bot
+  forgets what it sent after 30 s. A stale sighting compared about 30 s later found the position
+  seen already dropped, but later ones of the window still kept, and reported the walk between
+  them (3 m/s × 150–200 ms). `SentHistory` (`tools/soak/sent_history.ts`) answers null ("not
+  compared") when the window reaches back past what it dropped.
 
 ### 20.3 Streams
 
