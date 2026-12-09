@@ -47,9 +47,10 @@ export interface PerfLimits {
     readonly firstPlayableMs: number;
     readonly throttleMbit: number;
     /**
-     * Extra ms `load_budget.e2e.ts` allows on a software GPU (SwiftShader, CI): it compiles the
-     * demo's shaders on the CPU in the first Frame, 1.8–2.2 s on a CI runner (M18 §17 note).
-     * Real GPUs are judged against `firstPlayableMs` alone.
+     * The least extra ms `load_budget.e2e.ts` allows on a software GPU (SwiftShader, CI), which
+     * compiles the demo's shaders on the CPU (1.8–2.2 s on a CI runner, M18 §17 note); since M21
+     * the allowance is the measured Pipeline Warm-up when that is longer (M21 §18.3 note). Real
+     * GPUs are judged against `firstPlayableMs` alone.
      */
     readonly softwareGpuAllowanceMs: number;
     /**

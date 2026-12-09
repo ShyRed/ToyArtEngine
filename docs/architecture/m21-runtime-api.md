@@ -1927,6 +1927,18 @@ numbers (a test keeps them in sync).
   | lookVillage |             3317 ms |          333 ms |          125 ms |             167 ms |             3649 ms |
   | lookDesert  |             3874 ms |          321 ms |          122 ms |             161 ms |             3463 ms |
 
+- Implementation note (CI fix, PERF-03 allowance): M18 §17 `load_budget.e2e.ts` on SwiftShader.
+  Over 16 CI runs before M21 (7–8 December 2026) the demo's first playable Frame took 3.5–5.8 s
+  (median 4.4 s); over the 4 runs of this branch that measured it, 5.1–6.7 s (median 6.1 s), and
+  it missed the 6.5 s limit (5 s + `softwareGpuAllowanceMs`) twice (6601 and 6734 ms). The
+  Pipeline Warm-up (§9.1, REN-41) now compiles every pipeline of the Level before the first
+  playable Frame, which SwiftShader does on the CPU; a local SwiftShader run reports
+  `warmUpMs` 1094 of a 3680 ms first playable Frame (`bakesMs` 911, `meshesMs` 196). So on a
+  software GPU the allowance is the load report's measured `warmUpMs`, at least
+  `softwareGpuAllowanceMs` (1500, unchanged in the Budget File); downloads, parsing, generation
+  and the first Frame keep the 5 s. The e2e logs the load report and how the limit was formed.
+  Real GPUs keep `firstPlayableMs` alone, and PERF-03 stays judged on the real-GPU reference run.
+
 ---
 
 ## 19. Errors

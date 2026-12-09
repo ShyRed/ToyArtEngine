@@ -16,8 +16,9 @@ Every limit lives in one file, `tools/perf/budgets.json` (read by `readBudgets` 
   - Memory: JS heap ≤ 512 MB on desktop and mobile (M21; it was 256 MB on mobile); textures
     ≤ 1024 MB and ≤ 256 MB.
   - Load: `core` ≤ 1.5 MB gzip; first playable Frame ≤ 5 s at 20 Mbit/s. On a software GPU
-    (SwiftShader in CI) the e2e allows `softwareGpuAllowanceMs` (1.5 s) more, because SwiftShader
-    compiles every shader on the CPU in the first Frame.
+    (SwiftShader in CI) the e2e allows the Level's measured Pipeline Warm-up (the load report's
+    `warmUpMs`), at least `softwareGpuAllowanceMs` (1.5 s), more, because SwiftShader compiles
+    every shader on the CPU.
   - Server: tick ≤ 10 ms at 64 Players, ≤ 16 KB/s downstream per client, a Critical Chunk
     ≤ 20 ms.
   - Soak: live heap growth ≤ 10 % plus 16 MB slack.
