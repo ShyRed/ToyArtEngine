@@ -15,7 +15,11 @@
  *    black, not one colour), and the page logged no console error, error code, TAE2013 or TAE2023.
  * 3. **Render nodes** (§20.1): right after the Quality's check, the `M21_RENDER_NODES` entries on
  *    this Level at that Quality draw their smoke Frame (`render_nodes.e2e.ts` runs the entries on
- *    other Levels).
+ *    other Levels). An entry without a style is this page at this Quality, so the Quality check's
+ *    capture is its smoke Frame (`needsOwnCapture`); an entry with a style captures on its own.
+ *
+ * On SwiftShader the page is 160 × 90 (`checkViewport`): the 960 × 540 captures render at their own
+ * size, and the warm-ups, Quality switches and Frames in between stay cheap.
  *
  * A missing Level file fails the test. CI runs one Level per `look-<level>` shard
  * (`TOYART_E2E_LEVELS`), a Level split over two shards by Quality where one would take too long
@@ -28,7 +32,7 @@
 import { assertEquals } from "@std/assert";
 import { readBudgets } from "../../../tools/perf/budgets.ts";
 import { LOOK_LEVELS, LOOK_QUALITIES, requireLevel } from "./look_levels.ts";
-import { launchLookBrowser, openLookPage } from "./look_page.ts";
+import { checkViewport, launchLookBrowser, openLookPage } from "./look_page.ts";
 import {
   nodeProblems,
   qualityProblems,
@@ -36,7 +40,7 @@ import {
   warmUpProblems,
 } from "./look_checks_page.ts";
 import { levelShardFromEnv, lookLevelPlan, otherShardNote } from "./level_shard.ts";
-import { M21_RENDER_NODES } from "./render_nodes_list.ts";
+import { M21_RENDER_NODES, needsOwnCapture } from "./render_nodes_list.ts";
 
 Deno.test({
   name:
@@ -56,9 +60,13 @@ Deno.test({
         }
         await requireLevel(level.name);
         const opening = performance.now();
-        const opened = await openLookPage(browser, level.name, plan.qualities[0], {
-          frozen: false,
-        });
+        const opened = await openLookPage(
+          browser,
+          level.name,
+          plan.qualities[0],
+          { frozen: false },
+          checkViewport(),
+        );
         try {
           const readyS = ((performance.now() - opening) / 1000).toFixed(0);
           console.log(
@@ -71,17 +79,22 @@ Deno.test({
             });
           }
           for (const quality of plan.qualities) {
+            let qualityChecked: string[] = ["not checked"];
             await t.step(`${level.name} at ${quality}`, async () => {
               await switchQuality(opened.page, quality);
-              const problems = await qualityProblems(opened.page, quality, opened.consoleErrors);
-              assertEquals(problems, [], `${level.name} at ${quality}`);
+              qualityChecked = await qualityProblems(opened.page, quality, opened.consoleErrors);
+              assertEquals(qualityChecked, [], `${level.name} at ${quality}`);
             });
             const nodes = M21_RENDER_NODES.filter((node) =>
               node.level === level.name && node.quality === quality
             );
             for (const node of nodes) {
               await t.step(`${node.label} (${level.name} at ${quality})`, async () => {
-                assertEquals(await nodeProblems(opened, node), [], `${node.label}: ${node.why}`);
+                // Without a style the entry is this page at this Quality: its check drew it.
+                const problems = needsOwnCapture(node)
+                  ? await nodeProblems(opened, node)
+                  : qualityChecked;
+                assertEquals(problems, [], `${node.label}: ${node.why}`);
               });
             }
           }

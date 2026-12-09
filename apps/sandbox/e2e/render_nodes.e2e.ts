@@ -6,6 +6,9 @@
  * (not black, not one colour) with no console error, no error code, no TAE2013 and no TAE2023
  * (`nodeProblems` in `look_checks_page.ts`).
  *
+ * On SwiftShader the pages are 160 × 90 (`checkViewport`): the captures render at their own size,
+ * and the Frames in between stay cheap.
+ *
  * This file takes the entries on Levels other than the Look Targets; `look_targets.e2e.ts` checks
  * a Look Target's entries on the page it opens for that Level anyway. CI runs it in the
  * `render-nodes` shard (`TOYART_E2E_FORCE_WEBGL2=1`, SwiftShader); `TOYART_E2E_LEVELS` and
@@ -20,7 +23,7 @@
 import { assertEquals } from "@std/assert";
 import type { Browser } from "playwright";
 import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
-import { launchLookBrowser, openLookPage } from "./look_page.ts";
+import { checkViewport, launchLookBrowser, openLookPage } from "./look_page.ts";
 import { nodeProblems } from "./look_checks_page.ts";
 import type { AutomationPage } from "./perf_page.ts";
 import { M21_RENDER_NODES, type RenderNodeCase } from "./render_nodes_list.ts";
@@ -40,7 +43,8 @@ async function pageFor(
 ): Promise<OpenLevel> {
   if (current?.level === node.level) return current;
   await current?.opened.close();
-  return { level: node.level, opened: await openLookPage(browser, node.level, node.quality) };
+  const opened = await openLookPage(browser, node.level, node.quality, {}, checkViewport());
+  return { level: node.level, opened };
 }
 
 /** The entries this file runs: not on a Look Target Level, in the run's Levels and Qualities. */

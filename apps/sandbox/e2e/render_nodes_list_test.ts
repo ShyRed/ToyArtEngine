@@ -9,7 +9,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { levelSourceFile } from "./look_levels.ts";
-import { M21_RENDER_NODES } from "./render_nodes_list.ts";
+import { M21_RENDER_NODES, needsOwnCapture } from "./render_nodes_list.ts";
 
 const REPO_ROOT = new URL("../../../", import.meta.url);
 
@@ -60,4 +60,11 @@ Deno.test("every Level exists, or is a Look Target / crowd Level the e2e skips u
       assert(registry.includes(`  ${node.level}:`), `${node.id}: ${node.level} is a sandbox Level`);
     }
   }
+});
+
+Deno.test("only an entry with a style needs a capture of its own on a Look Target page", () => {
+  const byId = (id: string) => M21_RENDER_NODES.find((node) => node.id === id)!;
+  assertEquals(needsOwnCapture(byId("godRays")), true);
+  assertEquals(needsOwnCapture(byId("grass")), false);
+  assertEquals(needsOwnCapture(byId("impostors")), false);
 });

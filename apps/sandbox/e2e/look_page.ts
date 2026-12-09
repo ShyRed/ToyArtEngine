@@ -49,15 +49,35 @@ export function lookUrl(level: string, quality: string, options: LookQueryOption
 
 export { LOOK_READY_TIMEOUT_MS };
 
-/** Opens a Level page and waits until it is ready and its generated content is applied. */
+/**
+ * The canvas of a render check page on SwiftShader: captures render into a target of their own
+ * size, so a small canvas changes no captured pixel and only makes the page's own Frames (the
+ * Level and Quality switch warm-ups, `waitFrames`, scripted play) cheap, as in `visual.e2e.ts`.
+ */
+export const SOFTWARE_CHECK_VIEWPORT = { width: 160, height: 90 } as const;
+
+/**
+ * The viewport of a render check page: {@link SOFTWARE_CHECK_VIEWPORT} on WebGL2 (SwiftShader in
+ * CI), the default 960 × 540 in the recorded real-GPU WebGPU variant (its Frame times count).
+ */
+export function checkViewport(): { readonly width: number; readonly height: number } | undefined {
+  return runBackend() === "webgl2" ? SOFTWARE_CHECK_VIEWPORT : undefined;
+}
+
+/**
+ * Opens a Level page and waits until it is ready and its generated content is applied. `viewport`
+ * sizes the page (default 960 × 540).
+ */
 export async function openLookPage(
   browser: Browser,
   level: string,
   quality: string,
   options: LookQueryOptions = {},
+  viewport?: { readonly width: number; readonly height: number },
 ): Promise<AutomationPage> {
   const opened = await openAutomationPage(browser, lookUrl(level, quality, options), {
     readyTimeoutMs: LOOK_READY_TIMEOUT_MS,
+    ...(viewport === undefined ? {} : { context: { viewport, deviceScaleFactor: 1 } }),
   });
   opened.page.setDefaultTimeout(LOOK_READY_TIMEOUT_MS);
   await whenGenerated(opened.page);

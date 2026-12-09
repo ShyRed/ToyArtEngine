@@ -111,3 +111,13 @@ export const M21_RENDER_NODES: readonly RenderNodeCase[] = [
     why: "every archetype of the Toy Figure crowd, skinned, with Face Decals (§15)",
   },
 ];
+
+/**
+ * Whether `look_targets.e2e.ts` must capture the entry on its own: an entry with a style does; one
+ * without is the same page at the same Quality as that Quality's check, whose capture already
+ * showed a drawn Frame with no error, so it is covered by that check (one capture fewer per entry
+ * on SwiftShader, where a `high` capture of the Glade takes minutes on a runner).
+ */
+export function needsOwnCapture(node: RenderNodeCase): boolean {
+  return node.style !== undefined;
+}
