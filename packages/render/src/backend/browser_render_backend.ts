@@ -90,6 +90,7 @@ import {
   disposeVisualMembers,
   type VisualMembers,
   visualMembersBeforeDraw,
+  visualMembersPlanView,
 } from "./visual_members.ts";
 
 /** Longest Frame delta the DoF focus smoothing integrates (a hidden tab). */
@@ -569,10 +570,13 @@ export class BrowserRenderBackend implements RenderBackend {
         targets: parts.captureTargets,
         counters: parts.counters,
         pipeline: () => solo ? this.pipeline : editor.activePipeline(this.pipeline),
-        // Since M21 (§11.2, §16): a deterministic capture shows the final Texture Bakes.
-        waitForQualitySwitch: async () => {
-          await this.#waitForQualitySwitch();
-          if (options.deterministic === true) await this.#visual.bakes.whenIdle();
+        waitForQualitySwitch: () => this.#waitForQualitySwitch(),
+        // Since M21 (§11.2, §16): a deterministic capture shows the final models and Texture
+        // Bakes. A slot built by the capture's own sync (after its warm-up and style upload) drew
+        // without its bake and outline style in the first of two captures, but not the second.
+        settleScene: async () => {
+          this.#work.sync(1); // the alpha the capture's own sync uses (`FrameWork.prepareFrame`)
+          await this.#visual.bakes.whenIdle();
         },
         setCapturing: (capturing) => {
           this.#capturing = capturing;
@@ -597,6 +601,7 @@ export class BrowserRenderBackend implements RenderBackend {
             if (deterministic) {
               this.#work.cull(editor.cullState(parts.cameraRig.position));
               editor.hideCutouts();
+              visualMembersPlanView(this.#visual); // grass and Impostors from the snapped camera
             }
             editor.afterFrameUniforms();
           }

@@ -14,6 +14,7 @@ import { hashGeneratedMesh, runRecipe } from "@toyart/procgen/generators";
 import { createGame, type HeadlessGame, isToyArtError } from "../../mod.ts";
 import { resolveProcgenOptions } from "../resolve_options.ts";
 import { ENGINE_VERSION } from "../engine_version.g.ts";
+import { toyFigureModelsOf } from "../figures/toy_figure_models.ts";
 
 async function startedGame(): Promise<HeadlessGame> {
   const game = createGame({ headless: true });
@@ -44,6 +45,23 @@ Deno.test("stats() and whenIdle() do not start the Generation Pool", async () =>
       jobMs: { last: 0, max: 0, jobs: 0 },
     });
     assertEquals(generationPoolOf(game.world).started, false);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("whenIdle() waits for the Toy Figures being generated (M21 §9.1)", async () => {
+  const game = await startedGame();
+  try {
+    const figures = toyFigureModelsOf(game.world);
+    figures.started();
+    let idle = false;
+    const waiting = game.generation.whenIdle().then(() => idle = true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assertEquals(idle, false, "a figure is still being generated");
+    figures.finished();
+    await waiting;
+    assertEquals(idle, true);
   } finally {
     game.stop();
   }

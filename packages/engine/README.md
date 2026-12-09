@@ -269,8 +269,8 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   document that fails validation logs its TAE code and is skipped); in development a content
   change registers a changed Recipe again and unregisters a removed one. `game.generation` offers
   `recipes`, `run(recipe, { seed, overrides, input, signal })` (through the Generation Pool),
-  `whenIdle()` (no job pending and, when render provides its `generatedContent` Resource, no result
-  waiting to be applied) and `stats()` (`poolSize`, `pending`, `applied`, `batches`, `instances`);
+  `whenIdle()` (no job pending, no Toy Figure being generated and, when render provides its
+  `generatedContent` Resource, no result waiting to be applied) and `stats()` (`poolSize`, `pending`, `applied`, `batches`, `instances`);
   `__toyart.generation.whenIdle()` / `.stats()` mirror it and `renderInfo().generated` carries
   render's counters. The System `engine.kitColliders` (last in `postRender`, so it also runs in
   Edit Mode) keeps runtime Entities with `rigidBody { kind: "fixed" }` and box `collider`s for

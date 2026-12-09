@@ -145,6 +145,18 @@ export function visualMembersBeforeDraw(members: VisualMembers): void {
 }
 
 /**
+ * A deterministic capture's view (M21 §16): the members that plan by camera distance (Grass Field
+ * tiles and benders, Impostor fades) plan again from the capture's snapped camera. Otherwise the
+ * capture drew the plan of the last regular Frame, whose camera was still easing towards the one
+ * the capture snaps to, and two captures in a row differed by the Frames drawn between them.
+ * Bakes and the environment keep their per-Frame work for regular Frames. Allocation-free.
+ */
+export function visualMembersPlanView(members: VisualMembers): void {
+  members.grass.beforeDraw();
+  members.impostors.beforeDraw();
+}
+
+/**
  * Since M21 (§9.1 step 2): resolves when the Texture Bakes have their Generation Cache answers
  * (hits resident, misses deferred to play: `TextureBakes.whenCached`) and the Impostor species
  * have theirs ({@link BackendImpostors.loadCached}). The Level warm-up awaits it before compiling,

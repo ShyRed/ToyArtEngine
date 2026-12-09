@@ -110,6 +110,8 @@ function harness(backend: "webgpu" | "webgl2" = "webgpu") {
     backend,
     targets: new CaptureTargets(three),
     counters: {
+      nodeBuilds: 0,
+      pipelinesCreated: 0,
       beginQualitySwitch: () => {
         exemptions++;
         events.push("begin");
@@ -122,6 +124,10 @@ function harness(backend: "webgpu" | "webgl2" = "webgpu") {
     pipeline: () => pipeline,
     waitForQualitySwitch: () => {
       events.push("waitQuality");
+      return Promise.resolve();
+    },
+    settleScene: () => {
+      events.push("settleScene");
       return Promise.resolve();
     },
     setCapturing: (capturing) => events.push(`capturing=${capturing}`),
@@ -144,6 +150,10 @@ function harness(backend: "webgpu" | "webgl2" = "webgpu") {
     setReadbackFails: (fails: boolean) => {
       readbackFails = fails;
     },
+    /** Simulates a node build between captures. */
+    build: () => {
+      (context.counters as { nodeBuilds: number }).nodeBuilds++;
+    },
   };
 }
 
@@ -159,6 +169,7 @@ Deno.test("capture: a 1280×720 capture of a 640×360 canvas renders every pass 
   assert(events.includes("render 1280x720 passes@1280x720 frame=1"), events.join(" | "));
   assertEquals(canvas(), original, "the canvas target is restored");
   assertEquals(events.filter((event) => event.startsWith("debug")).length, 0);
+  assertEquals(events.includes("settleScene"), false, "only a deterministic capture settles");
   assertEquals(events.includes("advance"), true, "the node frame advances before the render");
   assertEquals(events.slice(-4), ["capturing=false", "hold draws", "readback", "release draws"]);
 });
@@ -198,8 +209,9 @@ Deno.test("capture: deterministic mode compiles and warms up inside the exemptio
     deterministic: true,
   });
   // The warm-up renders WARM_UP_RENDERS times (graphs settle over their first renders).
-  assertEquals(events.slice(0, 13), [
+  assertEquals(events.slice(0, 14), [
     "waitQuality",
+    "settleScene",
     "capturing=true",
     "begin",
     "compile@640x360",
@@ -213,7 +225,7 @@ Deno.test("capture: deterministic mode compiles and warms up inside the exemptio
     "prepare deterministic=true aspect=1.778",
     "advance",
   ]);
-  assertEquals(events[13], "render 640x360 passes@640x360 frame=4");
+  assertEquals(events[14], "render 640x360 passes@640x360 frame=4");
   assertEquals(events.includes("restoreFrame"), true);
   assertEquals(exemptions(), 0);
 });
@@ -251,4 +263,36 @@ Deno.test("capture targets: cached per size", () => {
   assertEquals(context.targets.get(640, 360), a);
   context.targets.get(1280, 720);
   assertEquals(context.targets.size, 2);
+});
+
+/** The renders of the capture size in `events` from index `from` on. */
+function rendersFrom(events: readonly string[], from: number, size = "640x360"): number {
+  return events.slice(from).filter((event) => event.startsWith(`render ${size}`)).length;
+}
+
+Deno.test("capture: a repeated deterministic capture at the same size skips the warm-up renders", async () => {
+  const { context, events } = harness();
+  const options = { width: 640, height: 360, debug: false, deterministic: true };
+  await capturePipelinePixels(context, options);
+  assertEquals(rendersFrom(events, 0), 4, "warm-up renders and the capture's render");
+  const second = events.length;
+  await capturePipelinePixels(context, options);
+  assertEquals(rendersFrom(events, second), 1, "nothing was built since: the render alone");
+  assert(events.slice(second).includes("compile@640x360"), "it still compiles new objects");
+});
+
+Deno.test("capture: a build since the last capture, or another size, warms up again", async () => {
+  const { context, events, build } = harness();
+  const options = { width: 640, height: 360, debug: false, deterministic: true };
+  await capturePipelinePixels(context, options);
+  build();
+  const afterBuild = events.length;
+  await capturePipelinePixels(context, options);
+  assertEquals(rendersFrom(events, afterBuild), 4);
+  const otherSize = events.length;
+  await capturePipelinePixels(context, { ...options, width: 320, height: 180 });
+  assertEquals(rendersFrom(events, otherSize, "320x180"), 4);
+  const back = events.length;
+  await capturePipelinePixels(context, options);
+  assertEquals(rendersFrom(events, back), 4, "only the last capture's size counts as warm");
 });

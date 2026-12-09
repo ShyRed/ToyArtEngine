@@ -131,8 +131,9 @@ and the Toy Figure draw (REN-33 to REN-41; [below](#visual-fidelity-m21)).
   `pipelinesCreated`; the recompile guard logs TAE2013 when an existing render object is node-built
   again outside a Quality switch, a resize or a capture.
 - **Capture.** `capturePixels({ width, height, deterministic, debug })` renders the same pipeline the
-  player sees through a capture target of its own size; `deterministic` snaps rig state and warms up
-  first, so QA-04 captures are byte-identical (ADR 0037). Debug draw is left out unless `debug: true`.
+  player sees through a capture target of its own size; `deterministic` builds the model slots whose
+  asset became ready, waits for the Texture Bakes, snaps rig state and warms up first (once per
+  pipeline and size while nothing is built), so QA-04 captures are byte-identical (ADR 0037). Debug draw is left out unless `debug: true`.
   `frameTimes()` and `screenRect(entity, w, h)` serve the fps probe and the pixel probes;
   `prewarm()` compiles a freshly loaded Level before its first visible Frame.
 
