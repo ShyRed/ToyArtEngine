@@ -28,6 +28,41 @@ export const IMPOSTOR_BATCH_CELL_M = 64;
 /** Frames a batch stays empty before it is removed (about 5 s at 60 Hz). */
 export const IMPOSTOR_BATCH_IDLE_FRAMES = 300;
 
+/** Cells per axis of the batch grid ({@link batchCellKey}). */
+const CELLS_PER_AXIS = 2048;
+
+/**
+ * The key of the 64 m cell holding render-space (x, z): the cell indices clamped to
+ * ±{@link CELLS_PER_AXIS}/2 (±65 km, far beyond the Floating Origin's 1 km recentre), packed
+ * into a small integer. A key past the small-integer range would be a boxed double, and every
+ * `Map` lookup with it an allocation (M21 I7).
+ */
+export function batchCellKey(x: number, z: number): number {
+  const half = CELLS_PER_AXIS / 2;
+  const cellX = Math.min(
+    CELLS_PER_AXIS - 1,
+    Math.max(0, Math.floor(x / IMPOSTOR_BATCH_CELL_M) + half),
+  );
+  const cellZ = Math.min(
+    CELLS_PER_AXIS - 1,
+    Math.max(0, Math.floor(z / IMPOSTOR_BATCH_CELL_M) + half),
+  );
+  return cellX * CELLS_PER_AXIS + cellZ;
+}
+
+/**
+ * One card instance to add: render-space centre and card share. A reusable record (an instance of
+ * its own class): passed as call arguments, the doubles would be boxed whenever the call is not
+ * inlined, an allocation per card per Frame (M21 I7).
+ */
+export class ImpostorCard {
+  x = 0.5;
+  y = 0.5;
+  z = 0.5;
+  /** Card share (0 … 1]. */
+  fade = 0.5;
+}
+
 /** One species' baked look, shared by its batches. */
 export interface ImpostorSpeciesLook {
   /** The atlas texture: a baked render target's texture, or one uploaded from the cache. */
@@ -151,12 +186,12 @@ export class ImpostorBatches {
     this.instances = 0;
   }
 
-  /** Adds an instance of `key` at render-space (x, y, z) with card share `fade` (0 … 1]. */
-  add(key: string, x: number, y: number, z: number, fade: number): void {
+  /** Adds an instance of `key` at render-space `card` (x, y, z) with card share `card.fade` (0 … 1]. */
+  add(key: string, card: Readonly<ImpostorCard>): void {
     const species = this.#species.get(key);
     if (species === undefined) return;
-    const cell = (Math.floor(x / IMPOSTOR_BATCH_CELL_M) + 32768) * 65536 +
-      (Math.floor(z / IMPOSTOR_BATCH_CELL_M) + 32768);
+    const { x, y, z } = card;
+    const cell = batchCellKey(x, z);
     let batch = species.byCell.get(cell);
     if (batch === undefined) {
       batch = this.#createBatch(species, cell);
@@ -168,7 +203,7 @@ export class ImpostorBatches {
     batch.centres.array[i * 3] = x;
     batch.centres.array[i * 3 + 1] = y;
     batch.centres.array[i * 3 + 2] = z;
-    batch.fades.array[i] = fade;
+    batch.fades.array[i] = card.fade;
     this.instances++;
   }
 

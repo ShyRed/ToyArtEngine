@@ -21,6 +21,9 @@ import {
 import { parseVisualShard, type VisualShard } from "./visual_runner.ts";
 import { shardVisualCases } from "./visual_cases.ts";
 import { FRAME_BUDGET_CASES, frameBudgetCases } from "./frame_budget_cases.ts";
+import { inLevelShard, type LevelShard, parseLevelShard, shardQualities } from "./level_shard.ts";
+import { LOOK_LEVELS } from "./look_levels.ts";
+import { M21_RENDER_NODES } from "./render_nodes_list.ts";
 
 Deno.test("parsePrefixes splits a comma list and treats empty as unset", () => {
   assertEquals(parsePrefixes(undefined), undefined);
@@ -46,6 +49,8 @@ interface CiShard {
   readonly only?: string[];
   readonly skip?: string[];
   readonly visual: VisualShard | null;
+  /** M21 §20.2: `TOYART_E2E_LEVELS` / `TOYART_E2E_QUALITIES` of the shard (`level_shard.ts`). */
+  readonly levelShard: LevelShard;
 }
 
 /** A YAML flow scalar as the matrix writes it: `"a,b"`, `""` or a bare word. */
@@ -54,8 +59,9 @@ function scalar(raw: string): string {
 }
 
 /**
- * The matrix entries `- { name: x, only: .., skip: .., visual: .. }` of ci.yml (whitespace
- * collapsed first: `deno fmt` wraps a long entry over several lines).
+ * The matrix entries `- { name: x, only: .., skip: .., visual: .., levels: .., qualities: .. }` of
+ * ci.yml, `levels` and `qualities` optional (whitespace collapsed first: `deno fmt` wraps a long
+ * entry over several lines).
  */
 async function ciShards(): Promise<CiShard[]> {
   const workflow = (await Deno.readTextFile(
@@ -63,7 +69,8 @@ async function ciShards(): Promise<CiShard[]> {
   )).replace(/\s+/g, " ");
   const value = '("[^"]*"|[^,"}\\s]*)';
   const entry = new RegExp(
-    `- \\{ ?name: ([\\w-]+), only: ${value}, skip: ${value}, visual: ${value},? ?\\}`,
+    `- \\{ ?name: ([\\w-]+), only: ${value}, skip: ${value}, visual: ${value}` +
+      `(?:, levels: ${value})?(?:, qualities: ${value})?,? ?\\}`,
     "g",
   );
   return [...workflow.matchAll(entry)].map((match) => ({
@@ -71,6 +78,10 @@ async function ciShards(): Promise<CiShard[]> {
     only: parsePrefixes(scalar(match[2])),
     skip: parsePrefixes(scalar(match[3])),
     visual: parseVisualShard(scalar(match[4])),
+    levelShard: parseLevelShard(
+      match[5] === undefined ? undefined : scalar(match[5]),
+      match[6] === undefined ? undefined : scalar(match[6]),
+    ),
   }));
 }
 
@@ -85,6 +96,15 @@ const MEMORY_SHARDS = ["memory-desktop", "memory-mobile"];
 /** M18 §17, M21 §20.2: the frame budget file runs a fifth of its cases per shard (TOYART_E2E_FRAME_BUDGET_SHARD). */
 const FRAME_BUDGET_FILE = "apps/sandbox/e2e/frame_budget.e2e.ts";
 const FRAME_BUDGET_SHARDS = [1, 2, 3, 4, 5].map((index) => `frame-budget-${index}`);
+/**
+ * M21 §20.2: the Look Target specs run a few Levels (and Qualities) per shard (`level_shard.ts`):
+ * file → the prefix of its shard names.
+ */
+const LEVEL_SHARDED = new Map([
+  ["apps/sandbox/e2e/look_targets.e2e.ts", "look-targets-"],
+  ["apps/sandbox/e2e/render_nodes.e2e.ts", "render-nodes-"],
+  ["apps/sandbox/e2e/warm_up.e2e.ts", "warm-up-"],
+]);
 
 Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser once per their shards)", async () => {
   const shards = await ciShards();
@@ -107,6 +127,10 @@ Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser 
       assertEquals(shardNames, MEMORY_SHARDS, `${file} runs once per browser session shard`);
     } else if (file === FRAME_BUDGET_FILE) {
       assertEquals(shardNames, FRAME_BUDGET_SHARDS, `${file} runs once per frame budget shard`);
+    } else if (LEVEL_SHARDED.has(file)) {
+      const prefix = LEVEL_SHARDED.get(file)!;
+      assert(shardNames.length > 1, `${file} runs in several Level shards`);
+      for (const name of shardNames) assert(name.startsWith(prefix), `${file} runs in ${name}`);
     } else {
       assertEquals(shardNames.length, 1, `${file} runs in shards ${JSON.stringify(shardNames)}`);
     }
@@ -436,11 +460,9 @@ Deno.test("M18 §17: crossbrowser.e2e.ts runs in the firefox, webkit and webgl2 
   const shards = await ciShards();
   for (const name of CROSSBROWSER_SHARDS) {
     const shard = shards.find((entry) => entry.name === name);
-    // M21 §20.2: the webgl2 shard also runs the render node smoke Frames.
-    const extra = name === "webgl2" ? ["render_nodes"] : [];
-    assertEquals(shard?.only, ["crossbrowser", ...extra], name);
+    assertEquals(shard?.only, ["crossbrowser"], name);
     const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, shard!)))).flat();
-    assertEquals(files, [CROSSBROWSER_FILE, ...extra.map((p) => `apps/sandbox/e2e/${p}.e2e.ts`)]);
+    assertEquals(files, [CROSSBROWSER_FILE]);
   }
   assert(!isSelfServed(CROSSBROWSER_FILE), "it reads the preview builds");
   const workflow = (await readWorkflow("ci.yml")).replace(/\s+/g, " ");
@@ -448,8 +470,11 @@ Deno.test("M18 §17: crossbrowser.e2e.ts runs in the firefox, webkit and webgl2 
     "${{ (matrix.shard.name == 'firefox' || matrix.shard.name == 'webkit') && matrix.shard.name || 'chromium' }}";
   assert(workflow.includes(`TOYART_E2E_BROWSER: ${browser}`), "the shard name picks the browser");
   assert(
-    workflow.includes("TOYART_E2E_FORCE_WEBGL2: ${{ matrix.shard.name == 'webgl2' && '1' || '' }}"),
-    "the webgl2 shard forces WebGL2",
+    workflow.includes(
+      "TOYART_E2E_FORCE_WEBGL2: ${{ (matrix.shard.name == 'webgl2' || " +
+        "startsWith(matrix.shard.name, 'render-nodes')) && '1' || '' }}",
+    ),
+    "the webgl2 and render-nodes shards force WebGL2",
   );
   assert(
     workflow.includes(`uses: ./.github/actions/install-playwright with: browsers: ${browser}`),
@@ -469,9 +494,7 @@ Deno.test("M18 §17: mobile, perf-e2e, frame-budget and memory shards; memory se
     "apps/sandbox/e2e/accessibility.e2e.ts",
     "apps/sandbox/e2e/device_loss.e2e.ts",
     "apps/sandbox/e2e/flash_limiter.e2e.ts",
-    "apps/sandbox/e2e/grass_bend.e2e.ts",
     "apps/sandbox/e2e/load_budget.e2e.ts",
-    "apps/sandbox/e2e/warm_up.e2e.ts",
   ]);
   for (const name of FRAME_BUDGET_SHARDS) {
     assertEquals(await filesOf(name), [FRAME_BUDGET_FILE]);
@@ -549,17 +572,23 @@ Deno.test("M21 §20.2: the Look Target, render node, grass bend and warm-up e2e 
   const shards = await ciShards();
   const runIn = (file: string) =>
     shards.filter((shard) => matchesFilter(file, shard)).map((shard) => shard.name);
-  assertEquals(runIn("look_targets.e2e.ts"), ["look-targets"]);
+  assertEquals(runIn("look_targets.e2e.ts"), [
+    "look-targets-meadow",
+    "look-targets-glade-low",
+    "look-targets-glade-high",
+    "look-targets-village",
+    "look-targets-desert",
+  ]);
   assertEquals(runIn("look_load.e2e.ts"), ["look-load"]);
-  assertEquals(runIn("render_nodes.e2e.ts"), ["webgl2"]);
-  assertEquals(runIn("grass_bend.e2e.ts"), ["perf-e2e"]);
-  assertEquals(runIn("warm_up.e2e.ts"), ["perf-e2e"]);
+  assertEquals(runIn("render_nodes.e2e.ts"), ["render-nodes-glade", "render-nodes-rest"]);
+  assertEquals(runIn("grass_bend.e2e.ts"), ["grass-bend"]);
+  assertEquals(runIn("warm_up.e2e.ts"), LOOK_LEVELS.map((level) => `warm-up-${level.slug}`));
   const visual = shards.filter((shard) => shard.visual !== null);
   assertEquals(visual.length, 5, "five visual shards");
   for (const shard of visual) assertEquals(shard.visual!.count, 5);
 });
 
-Deno.test("M21 §17.3: the art-sheet job renders on SwiftShader and uploads art-sheet", async () => {
+Deno.test("M21 §17.3: the art-sheet parts render on SwiftShader; art-sheet-merge uploads art-sheet", async () => {
   const workflow = await Deno.readTextFile(
     new URL("../../../.github/workflows/ci.yml", import.meta.url),
   );
@@ -567,5 +596,59 @@ Deno.test("M21 §17.3: the art-sheet job renders on SwiftShader and uploads art-
   assert(job !== null, "ci.yml has an art-sheet job");
   assert(job[1].includes("timeout-minutes: 10"), "art-sheet keeps the 10-minute rule");
   assert(job[1].includes("deno task art:sheet --renderer webgl2"), "art-sheet runs on WebGL2");
-  assert(job[1].includes("name: art-sheet"), "art-sheet uploads the artifact art-sheet");
+  assert(job[1].includes("name: art-sheet-part-${{ matrix.part.name }}"), "one artifact per part");
+  const merge = /\n {2}art-sheet-merge:\n([\s\S]*?)(?=\n {2}[a-z-]+:\n)/.exec(workflow);
+  assert(merge !== null, "ci.yml has an art-sheet-merge job");
+  assert(merge[1].includes("timeout-minutes: 10"), "art-sheet-merge keeps the 10-minute rule");
+  assert(merge[1].includes("needs: art-sheet"), "the merge waits for every part");
+  assert(merge[1].includes("pattern: art-sheet-part-*"), "the merge downloads every part");
+  assert(merge[1].includes("deno task art:sheet --merge art-sheet-parts"), "and composes them");
+  assert(/name: art-sheet\n/.test(merge[1]), "art-sheet-merge uploads the artifact art-sheet");
+});
+
+/** The shards whose `only` takes `file`. */
+async function shardsRunning(file: string): Promise<CiShard[]> {
+  return (await ciShards()).filter((shard) => matchesFilter(file, shard));
+}
+
+Deno.test("M21 §20.2: every Look Target Level warms up in exactly one warm-up shard", async () => {
+  const shards = await shardsRunning("warm_up.e2e.ts");
+  for (const level of LOOK_LEVELS) {
+    const runIn = shards.filter((shard) => inLevelShard(shard.levelShard, level.name));
+    assertEquals(runIn.map((shard) => shard.name), [`warm-up-${level.slug}`], level.name);
+    assertEquals(runIn[0].levelShard.levels, [level.name], "one Level per warm-up shard");
+  }
+});
+
+Deno.test("M21 §20.2: every Look Target Level at every Quality runs in exactly one look-targets shard", async () => {
+  const shards = await shardsRunning("look_targets.e2e.ts");
+  const qualities = ["low", "medium", "high", "ultra"] as const;
+  for (const level of LOOK_LEVELS) {
+    for (const quality of qualities) {
+      const runIn = shards.filter((shard) =>
+        inLevelShard(shard.levelShard, level.name) &&
+        shardQualities(shard.levelShard, qualities).includes(quality)
+      );
+      assertEquals(runIn.length, 1, `${level.name} at ${quality}: ${runIn.map((s) => s.name)}`);
+    }
+  }
+  for (const shard of shards) {
+    assertEquals(shard.levelShard.levels?.length, 1, `${shard.name} opens one Level`);
+  }
+});
+
+Deno.test("M21 §20.2: every render node entry runs in exactly one render-nodes shard", async () => {
+  const shards = await shardsRunning("render_nodes.e2e.ts");
+  for (const node of M21_RENDER_NODES) {
+    const runIn = shards.filter((shard) => inLevelShard(shard.levelShard, node.level));
+    assertEquals(runIn.length, 1, `${node.id} on ${node.level}: ${runIn.map((s) => s.name)}`);
+  }
+  const glade = shards.find((shard) => shard.name === "render-nodes-glade");
+  assertEquals(glade?.levelShard.levels, ["lookGlade"], "the Glade has its own shard");
+});
+
+Deno.test("M21 §20.2: ci.yml passes the matrix levels and qualities to the e2e run", async () => {
+  const workflow = await readWorkflow("ci.yml");
+  assert(workflow.includes("TOYART_E2E_LEVELS: ${{ matrix.shard.levels || '' }}"));
+  assert(workflow.includes("TOYART_E2E_QUALITIES: ${{ matrix.shard.qualities || '' }}"));
 });

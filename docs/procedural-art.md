@@ -144,7 +144,9 @@ Every Material Family gets its ambient light and its glossy reflection from the 
   probe's hue.
 
 `game.renderer.environment.weight` (default 1) multiplies both terms; 0 turns the environment light
-off without a rebuild (the Negative Control `negctl-environment-off` does this).
+off without a rebuild. The Negative Control `negctl-environment-off` gets the same image through its
+style instead (`lighting.environment { intensity: 0, reflection: 0 }`), because a Visual Baseline
+case sets a style, not a renderer member.
 `renderer.environment.stats` counts regenerations. A failed regeneration keeps the probe only and
 warns once ([TAE2021](errors.md#tae2021)).
 
@@ -538,7 +540,8 @@ The **Art Review** is the project owner's approval of the **Art Review sheet**:
 ```text
 deno task art:sheet [--out apps/sandbox/art-sheet/out] [--renderer webgpu|webgl2]
                     [--qualities low,high,ultra] [--url <label>=<url>]... [--no-demo]
-                    [--no-editor] [--strict]
+                    [--no-editor] [--strict] [--subjects <name>,...]
+deno task art:sheet --merge <dir> [--out ...]
 ```
 
 It builds and serves the sandbox, the demo and the examples app, captures every Look Target at each
@@ -547,8 +550,11 @@ at 960 × 540, and writes `art-sheet.png` (rows per subject, columns per Quality
 (the cell index) and every cell as its own PNG. `--url label=url` adds any running Game.
 `--renderer` defaults to WebGPU in headed Chrome when a GPU adapter is found, else WebGL2
 (SwiftShader). A Look Target Level that does not exist yet is drawn as "missing"; `--strict` fails
-on it, and a page error fails with [TAE9724](errors.md#tae9724). CI uploads a SwiftShader sheet as
-the `art-sheet` artifact; only the owner ticks the Art Review.
+on it, and a page error fails with [TAE9724](errors.md#tae9724). `--subjects` captures a partial
+sheet of the named subjects (building only the apps they need), and `--merge <dir>` composes the
+partial sheets in the subfolders of `<dir>` into one. CI captures the sheet in several `art-sheet`
+parts on SwiftShader (a cold Look Target open takes minutes there) and its `art-sheet-merge` job
+uploads the composed sheet as the `art-sheet` artifact; only the owner ticks the Art Review.
 
 ## WebGL2
 

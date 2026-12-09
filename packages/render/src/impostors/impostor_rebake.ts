@@ -19,12 +19,28 @@ export interface KeyDirection {
 }
 
 /**
+ * A mutable key direction for per-Frame checks: an instance of its own class, because the shared
+ * `{ x, y, z }` literal map may hold tagged fields, where every double store boxes (M21 I7).
+ */
+export class KeyDirectionValue implements KeyDirection {
+  x = 0.5;
+  y = 0.5;
+  z = 0.5;
+  constructor(x: number, y: number, z: number) {
+    this.x = x;
+    this.y = y;
+    this.z = z;
+  }
+}
+
+/**
  * Whether the key light now pointing along `current` has turned more than
  * {@link IMPOSTOR_REBAKE_DEG} from `baked`. A zero direction never asks for a re-bake.
  */
 export function impostorsNeedRebake(baked: KeyDirection, current: KeyDirection): boolean {
-  const lengths = Math.hypot(baked.x, baked.y, baked.z) *
-    Math.hypot(current.x, current.y, current.z);
+  // Math.sqrt, not Math.hypot: the hypot builtin boxes its arguments, per Frame (M21 I7).
+  const lengths = Math.sqrt(baked.x * baked.x + baked.y * baked.y + baked.z * baked.z) *
+    Math.sqrt(current.x * current.x + current.y * current.y + current.z * current.z);
   if (!(lengths > 0)) return false;
   const cos = (baked.x * current.x + baked.y * current.y + baked.z * current.z) / lengths;
   return cos < REBAKE_COS;

@@ -9,7 +9,7 @@
 import { assert } from "@std/assert";
 import type { Any } from "../grass/grass_material.ts";
 import type { ImpostorBounds } from "./impostor_baker.ts";
-import { ImpostorBatches } from "./impostor_batches.ts";
+import { ImpostorBatches, ImpostorCard } from "./impostor_batches.ts";
 
 /** The WebGPU adapter, or null (the GPU tests are ignored then). */
 export const adapter = await navigator.gpu?.requestAdapter().catch(() => null) ?? null;
@@ -102,7 +102,12 @@ export async function cardCoverage(
   const batches = new ImpostorBatches(rig.three, scene, true);
   batches.setSpecies("test#0", { texture, radius: bounds.radius });
   batches.begin();
-  batches.add("test#0", bounds.centre.x, bounds.centre.y, bounds.centre.z, fade);
+  const card = new ImpostorCard();
+  card.x = bounds.centre.x;
+  card.y = bounds.centre.y;
+  card.z = bounds.centre.z;
+  card.fade = fade;
+  batches.add("test#0", card);
   batches.end();
   const covered = await coverage(rig, scene, camera);
   batches.dispose();

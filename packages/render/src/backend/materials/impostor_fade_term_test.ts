@@ -16,6 +16,7 @@ import {
   bayer4Level,
   hasImpostorFadeMask,
   IMPOSTOR_FADE_USER_DATA,
+  ImpostorFadeValue,
   objectImpostorFade,
 } from "./impostor_fade_term.ts";
 import { defineToyMaterialFactory } from "./material_class.ts";
@@ -33,6 +34,12 @@ Deno.test("the fade of a drawn object comes from its userData (0 when unset)", (
   assertEquals(
     objectImpostorFade({ object: { userData: { [IMPOSTOR_FADE_USER_DATA]: 0.25 } } }),
     0.25,
+  );
+  const holder = new ImpostorFadeValue();
+  holder.value = 0.75;
+  assertEquals(
+    objectImpostorFade({ object: { userData: { [IMPOSTOR_FADE_USER_DATA]: holder } } }),
+    0.75,
   );
   assertEquals(objectImpostorFade({ object: { userData: {} } }), 0);
   assertEquals(objectImpostorFade({ object: null }), 0);

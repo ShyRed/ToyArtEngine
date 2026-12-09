@@ -108,6 +108,33 @@ also needs the M18 measurement tools: budgets, `probe:fps`, `bench:check` and Ad
 - **Definition of done:** the usual AGENTS.md checklist, plus `template:smoke --mode run` for
   every Starter Template. Starters are not rebuilt yet, but must not break.
 
+## Measured results
+
+The contract (`docs/architecture/m21-runtime-api.md` §18.3) records these **VERIFIED**
+measurements on this page. They need the reference machine's real GPU, which CI does not have, so
+they are taken by hand before the Art Review. Until then, each row reads _pending_, and the exit
+criteria that depend on them are not met.
+
+| Measurement                                       | How                                                                                                              | Pass mark                   | Result  |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------- | ------- |
+| Frame time at `high`, each Look Target (PERF-01)  | `deno task probe:fps --case <look case>` for `look-meadow`, `look-glade`, `look-village`, `look-desert` (WebGPU) | PERF-01                     | pending |
+| Frame rate at `low`, mobile proxy                 | the same cases with `--mobile` (390 × 844, 4× CPU)                                                               | 30 fps                      | pending |
+| Frame time at `ultra`, each Look Target           | the same cases with `--ultra`                                                                                    | none (recorded)             | pending |
+| Cold first playable Frame on a real GPU (PERF-03) | the production build loaded with `?nocache=1` in headed Chrome on the reference machine                          | `firstPlayableMs`           | pending |
+| Compile hitches after warm-up                     | `warm_up.e2e.ts` WebGPU frame-time variant (`TOYART_E2E_WEBGPU=1`)                                               | no Frame over 50 ms in 10 s | pending |
+
+CI checks the software-GPU side of the same criteria on every push: `frame_budget.e2e.ts` (draw
+calls and triangles), `look_load.e2e.ts` (cold and warm on the SwiftShader allowance) and
+`warm_up.e2e.ts` (no pipeline compiled after warm-up).
+
+**Open decision: the mesh-detail bench.** Contract §10 budgets the per-mesh AO and curvature pass
+at 4 ms for 6 000 vertices on the reference machine; `mesh_detail_bench.ts` measures about 4.9 ms
+on the development machine after the tuning recorded there. The faster options tried (a coarser
+voxel grid, a larger minimum step) reach 4 ms but raise the mean AO error from 0.021 to 0.077 and
+0.023. The project owner decides before the milestone closes: accept about 5 ms (the pass runs once
+per generated mesh in the Generation Pool's workers, never per Frame), take the larger minimum step
+(error 0.023), or keep the 4 ms budget and find another speed-up.
+
 ## Demo
 
 Open the four Look Target Levels in the sandbox:

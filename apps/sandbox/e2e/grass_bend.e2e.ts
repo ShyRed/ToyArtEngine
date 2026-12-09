@@ -14,8 +14,8 @@
  * 4. no error, TAE2013 or TAE2023 was logged.
  *
  * The packed bender position is internal to the grass renderer (`grass_benders_test.ts` checks
- * that it equals the Entity's position); here `benders` counts the uploaded ones. Runs in the
- * `perf-e2e` CI shard.
+ * that it equals the Entity's position); here `benders` counts the uploaded ones. Runs in its own
+ * `grass-bend` CI shard (a cold `lookGlade` open at `high` takes minutes on SwiftShader).
  *
  * @module
  */

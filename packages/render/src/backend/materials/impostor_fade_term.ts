@@ -6,7 +6,7 @@
  *
  * The card share reaches the graph as a **per-object uniform** read from the drawn object's
  * `userData[IMPOSTOR_FADE_USER_DATA]` (0 or absent: the whole mesh), written by the Impostor
- * renderer each Frame. Both generated kinds always carry the mask, so a fade changes a uniform
+ * renderer each Frame into an {@link ImpostorFadeValue} (a number also works). Both generated kinds always carry the mask, so a fade changes a uniform
  * value per draw and never builds a pipeline (I2); every other kind has no mask.
  *
  * The dither is the card's 4 × 4 Bayer value (`impostorDither`), computed arithmetically from the
@@ -22,6 +22,16 @@ import type { MaterialTermContext } from "./material_terms.ts";
 /** The `userData` key of a drawn object's card share 0 … 1 (absent = 0, the whole mesh). */
 export const IMPOSTOR_FADE_USER_DATA = "toyartImpostorFade";
 
+/**
+ * The card share holder the Impostor renderer keeps in a mesh's `userData` and rewrites each
+ * Frame. A holder, not a number: storing a fractional number into `userData` boxes it, an
+ * allocation per fading mesh per Frame (M21 I7).
+ */
+export class ImpostorFadeValue {
+  /** Card share 0 … 1. */
+  value = 0;
+}
+
 /** What the per-object update hands the uniform's callback (three's `NodeFrame`). */
 interface ObjectFrame {
   readonly object?: unknown;
@@ -31,6 +41,7 @@ interface ObjectFrame {
 export function objectImpostorFade(frame: ObjectFrame): number {
   const object = frame.object as { readonly userData?: Record<string, unknown> } | null;
   const value = object?.userData?.[IMPOSTOR_FADE_USER_DATA];
+  if (value instanceof ImpostorFadeValue) return value.value;
   return typeof value === "number" ? value : 0;
 }
 

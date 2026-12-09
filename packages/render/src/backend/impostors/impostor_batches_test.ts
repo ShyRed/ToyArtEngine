@@ -11,7 +11,18 @@ import {
   IMPOSTOR_BATCH_CELL_M,
   IMPOSTOR_BATCH_IDLE_FRAMES,
   ImpostorBatches,
+  ImpostorCard,
 } from "./impostor_batches.ts";
+
+/** A card at render-space (x, y, z) with card share `fade`. */
+function card(x: number, y: number, z: number, fade: number): ImpostorCard {
+  const record = new ImpostorCard();
+  record.x = x;
+  record.y = y;
+  record.z = z;
+  record.fade = fade;
+  return record;
+}
 
 class FakeAttribute {
   needsUpdate = false;
@@ -83,9 +94,9 @@ Deno.test("ImpostorBatches: one card material per species, shared by every cell'
   const { scene, materials, batches } = setup();
   batches.begin();
   for (let cell = 0; cell < 5; cell++) {
-    batches.add("oak#1", cell * IMPOSTOR_BATCH_CELL_M + 1, 0, 1, 1);
+    batches.add("oak#1", card(cell * IMPOSTOR_BATCH_CELL_M + 1, 0, 1, 1));
   }
-  batches.add("bush#2", 1, 0, 1, 1);
+  batches.add("bush#2", card(1, 0, 1, 1));
   batches.end();
   assertEquals(batches.batchCount, 6);
   assertEquals(materials.length, 2, "two species, two materials, however many cells");
@@ -100,20 +111,20 @@ Deno.test("ImpostorBatches: one card material per species, shared by every cell'
 Deno.test("ImpostorBatches: a batch empty for IMPOSTOR_BATCH_IDLE_FRAMES Frames is removed", () => {
   const { scene, batches } = setup();
   batches.begin();
-  batches.add("oak#1", 1, 0, 1, 1);
-  batches.add("oak#1", IMPOSTOR_BATCH_CELL_M + 1, 0, 1, 1);
+  batches.add("oak#1", card(1, 0, 1, 1));
+  batches.add("oak#1", card(IMPOSTOR_BATCH_CELL_M + 1, 0, 1, 1));
   batches.end();
   assertEquals(batches.batchCount, 2);
   for (let frame = 0; frame < IMPOSTOR_BATCH_IDLE_FRAMES; frame++) {
     batches.begin();
-    batches.add("oak#1", 1, 0, 1, 1); // only the first cell keeps drawing
+    batches.add("oak#1", card(1, 0, 1, 1)); // only the first cell keeps drawing
     batches.end();
   }
   assertEquals(batches.batchCount, 1, "the idle cell's batch is gone");
   assertEquals(scene.children.size, 1);
   assertEquals(batches.instances, 1);
   batches.begin();
-  batches.add("oak#1", IMPOSTOR_BATCH_CELL_M + 1, 0, 1, 1); // the cell comes back
+  batches.add("oak#1", card(IMPOSTOR_BATCH_CELL_M + 1, 0, 1, 1)); // the cell comes back
   batches.end();
   assertEquals(batches.batchCount, 2);
 });
@@ -121,8 +132,8 @@ Deno.test("ImpostorBatches: a batch empty for IMPOSTOR_BATCH_IDLE_FRAMES Frames 
 Deno.test("ImpostorBatches: removeSpecies drops its batches and material", () => {
   const { scene, materials, batches } = setup();
   batches.begin();
-  batches.add("oak#1", 1, 0, 1, 1);
-  batches.add("bush#2", 1, 0, 1, 1);
+  batches.add("oak#1", card(1, 0, 1, 1));
+  batches.add("bush#2", card(1, 0, 1, 1));
   batches.end();
   batches.removeSpecies("oak#1");
   assertEquals(batches.materialCount, 1);
@@ -130,7 +141,7 @@ Deno.test("ImpostorBatches: removeSpecies drops its batches and material", () =>
   assertEquals(materials[0].disposed, true);
   assertEquals(scene.children.size, 1);
   batches.begin();
-  batches.add("oak#1", 1, 0, 1, 1); // an unknown species draws nothing
+  batches.add("oak#1", card(1, 0, 1, 1)); // an unknown species draws nothing
   batches.end();
   assertEquals(batches.instances, 0);
 });

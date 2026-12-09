@@ -4,13 +4,18 @@
  * ```text
  * deno task art:sheet [--out apps/sandbox/art-sheet/out] [--renderer webgpu|webgl2]
  *                     [--qualities low,high,ultra] [--url <label>=<url>]... [--no-demo]
- *                     [--no-editor] [--strict]
+ *                     [--no-editor] [--strict] [--subjects <name>,...]
+ * deno task art:sheet --merge <dir> [--out ...] [--qualities ...] [--no-demo] [--no-editor]
  * ```
  *
  * - `--renderer` defaults to `auto`: `webgpu` (headed Chrome, `TOYART_E2E_CHANNEL`) when that
  *   browser finds a GPU adapter, else `webgl2` (headless SwiftShader).
  * - `--strict` fails (TAE9724) when a subject's Level does not exist yet; without it the subject
  *   is drawn as "missing" and listed in the JSON index.
+ * - `--subjects` captures only the named subjects (a partial sheet; M21 §20.2: CI captures a few
+ *   subjects per job to stay under the 10-minute job limit).
+ * - `--merge <dir>` captures nothing: it composes one sheet from the partial sheets in the
+ *   subfolders of `<dir>` (`art_sheet_merge.ts`).
  *
  * Pure; `art_sheet.ts` runs what this returns.
  *
@@ -45,9 +50,13 @@ export interface ArtSheetArgs {
   readonly editor: boolean;
   /** A missing subject fails the task instead of drawing a "missing" cell. */
   readonly strict: boolean;
+  /** `--subjects`: capture only these subjects (by name); null is every subject. */
+  readonly subjects: readonly string[] | null;
+  /** `--merge`: the folder whose subfolders hold partial sheets to compose; null captures. */
+  readonly merge: string | null;
 }
 
-const VALUE_FLAGS = ["--out", "--renderer", "--qualities", "--url"];
+const VALUE_FLAGS = ["--out", "--renderer", "--qualities", "--url", "--subjects", "--merge"];
 const SWITCHES = ["--no-demo", "--no-editor", "--strict"];
 const LABEL = /^[a-z0-9][a-z0-9-]*$/i;
 
@@ -83,7 +92,18 @@ export function parseArtSheetArgs(args: readonly string[]): ArtSheetArgs {
     demo: !values.has("--no-demo"),
     editor: !values.has("--no-editor"),
     strict: values.has("--strict"),
+    subjects: parseSubjects(values.get("--subjects")?.at(-1)),
+    merge: values.get("--merge")?.at(-1) ?? null,
   };
+}
+
+/** `a,b` → subject names; unset is null (every subject); an empty or repeating list throws. */
+function parseSubjects(text: string | undefined): string[] | null {
+  if (text === undefined) return null;
+  const names = text.split(",").map((name) => name.trim()).filter((name) => name !== "");
+  if (names.length === 0) throw new Error("--subjects needs at least one subject");
+  if (new Set(names).size !== names.length) throw new Error("--subjects: a subject repeats");
+  return names;
 }
 
 /** `low,high,ultra` → Qualities in sheet order; unknown or repeated names throw. */

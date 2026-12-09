@@ -15,8 +15,6 @@
  * @module
  */
 
-import { blobRadius } from "./blob_params.ts";
-
 /** Round blobs: discs and ovals (the quad is scaled per axis). */
 export const BLOB_KIND_ROUND = 0;
 /** Capsule blobs: a stadium along the quad's local X. */
@@ -45,6 +43,37 @@ export interface BlobShape {
   aspect: number;
   /** True when the long side is the footprint's Z (the quad turns by 90°). */
   alongZ: boolean;
+}
+
+/**
+ * What {@link blobShape} sizes a blob from (a reusable record: a call that is not inlined would box
+ * these doubles as arguments, an allocation per blob per Frame; M21 I7).
+ */
+export interface BlobShapeInput {
+  /** `lighting.blobShadow.radiusScale`. */
+  radiusScale: number;
+  /** Footprint × `contactShadow.scale`, metres. */
+  footprintX: number;
+  footprintZ: number;
+  /** Height of the body's base above the ground, metres. */
+  heightAboveGround: number;
+  /** The feel pose's scale. */
+  feelX: number;
+  feelY: number;
+  feelZ: number;
+}
+
+/** A fresh shape input (setup only). */
+export function createBlobShapeInput(): BlobShapeInput {
+  return {
+    radiusScale: 0,
+    footprintX: 0,
+    footprintZ: 0,
+    heightAboveGround: 0,
+    feelX: 1,
+    feelY: 1,
+    feelZ: 1,
+  };
 }
 
 /** A fresh shape (setup only). */
@@ -84,18 +113,17 @@ export function blobSquash(feelScaleY: number): number {
  */
 export function blobShape(
   shape: "disc" | "capsule" | "oval",
-  radiusScale: number,
-  footprintX: number,
-  footprintZ: number,
-  heightAboveGround: number,
-  feelX: number,
-  feelY: number,
-  feelZ: number,
+  input: Readonly<BlobShapeInput>,
   out: BlobShape,
 ): BlobShape {
-  const spread = 1 + SQUASH_SPREAD * blobSquash(feelY);
-  const x = blobRadius(radiusScale, Math.abs(footprintX * feelX), 0, heightAboveGround) * spread;
-  const z = blobRadius(radiusScale, Math.abs(footprintZ * feelZ), 0, heightAboveGround) * spread;
+  // `blobRadius(radiusScale, side, 0, height) × (1 + SQUASH_SPREAD × blobSquash(feelY))` per side,
+  // written out: this runs per blob per Frame, and V8 boxes the double arguments of calls it does
+  // not inline (M21 I7). The tests check it against blobRadius and blobSquash.
+  const squash = Math.min(1, Math.max(0, 1 - input.feelY));
+  const scale = input.radiusScale * (1 + 0.1 * Math.max(input.heightAboveGround, 0)) *
+    (1 + SQUASH_SPREAD * squash);
+  const x = Math.abs(input.footprintX * input.feelX) * scale;
+  const z = Math.abs(input.footprintZ * input.feelZ) * scale;
   if (shape === "disc") {
     const radius = Math.max(x, z);
     out.kind = BLOB_KIND_ROUND;

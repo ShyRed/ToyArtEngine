@@ -12,6 +12,7 @@
  * @module
  */
 
+import { KeyDirectionValue } from "../../impostors/impostor_rebake.ts";
 import type { Any } from "../grass/grass_material.ts";
 import { KEY_MOOD_DIRECTION_USER_DATA } from "../lighting_rig.ts";
 import type { ImpostorLight } from "./impostor_baker.ts";
@@ -29,8 +30,8 @@ const FALLBACK_LIGHT: ImpostorLight = {
 export class ImpostorKeyLight {
   readonly #scene: Any;
   readonly #watch = new ImpostorKeyWatch();
-  /** The direction the key travels now (towards the ground), world space. */
-  readonly #direction = { x: 0, y: -1, z: 0 };
+  /** The direction the key travels now (towards the ground), world space (no boxed stores, I7). */
+  readonly #direction = new KeyDirectionValue(0, -1, 0);
   #object: Any = null;
 
   constructor(scene: Any) {

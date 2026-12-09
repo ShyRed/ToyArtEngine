@@ -9,7 +9,9 @@
  * 3. with `TOYART_E2E_WEBGPU=1` (headed real GPU, recorded on the milestone page): a Frame of the
  *    play took longer than `limits.compileHitchMs` of `tools/perf/budgets.json`.
  *
- * A missing Level file fails the test. Runs in the `perf-e2e` CI shard.
+ * A missing Level file fails the test. Each cold open at `high` takes minutes on SwiftShader, so CI
+ * runs one Level per `warm-up-<level>` shard (`TOYART_E2E_LEVELS`, `level_shard.ts`); a Level of
+ * another shard is not opened.
  *
  * @module
  */
@@ -26,6 +28,7 @@ import {
   runBackend,
 } from "./look_page.ts";
 import { delay } from "./perf_page.ts";
+import { inLevelShard, levelShardFromEnv, otherShardNote } from "./level_shard.ts";
 
 /** Scripted play: walk each side of a square for this long, ms (4 × 2.5 s = 10 s). */
 const SIDE_MS = 2_500;
@@ -57,9 +60,14 @@ Deno.test({
   sanitizeResources: false,
   async fn(t) {
     const compileHitchMs = (await readBudgets()).limits.compileHitchMs;
+    const shard = levelShardFromEnv();
     const browser = await launchLookBrowser();
     try {
       for (const level of LOOK_LEVELS) {
+        if (!inLevelShard(shard, level.name)) {
+          console.log(otherShardNote(level.name, `warm-up ${level.name}`));
+          continue;
+        }
         await requireLevel(level.name);
         await t.step(level.name, async () => {
           const opening = performance.now();

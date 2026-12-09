@@ -11,11 +11,16 @@
  * @module
  */
 
-import { impostorsNeedRebake, type KeyDirection } from "../../impostors/impostor_rebake.ts";
+import {
+  impostorsNeedRebake,
+  type KeyDirection,
+  KeyDirectionValue,
+} from "../../impostors/impostor_rebake.ts";
 
 /** Watches one key light's Mood-frame direction (see the module doc). */
 export class ImpostorKeyWatch {
-  readonly #recorded = { x: 0, y: 0, z: 0 };
+  /** An own-class record: no boxed double stores (M21 I7). */
+  readonly #recorded = new KeyDirectionValue(0, 0, 0);
   #seen = false;
 
   /**
