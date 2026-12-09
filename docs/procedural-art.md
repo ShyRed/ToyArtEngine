@@ -233,8 +233,11 @@ metres, so generated meshes need no UV unwrap. Identical specs share one texture
 `textureBakeGpuBytes`, the largest are halved until they fit and [TAE2024](errors.md#tae2024)
 names the Level; no bake is ever dropped. A bake that fails to render leaves the part on the neutral
 bake ([TAE2022](errors.md#tae2022)). `game.renderer.bakes.stats` reports resident textures, GPU
-bytes, renders, cache hits and misses and the time spent; `bakes.whenIdle()` resolves when every
-requested bake is resident.
+bytes, renders, cache hits and misses and the time spent. Bakes stay off the first-playable path:
+the Level warm-up uploads cache hits (`bakes.whenCached()`), and a cache miss keeps the neutral
+bake until it renders in play, at most one per Frame and about 3 ms of GPU submit per Frame, then
+swaps in. `bakes.whenIdle()` resolves when every requested bake is resident and renders the
+remaining ones at once; deterministic captures and `__toyart.generation.whenIdle()` wait for it.
 
 Bakes may differ slightly between GPU vendors (they are cosmetic); the backend kind is part of the
 cache key, and visual baselines are captured on the pinned CI backend only. Game-defined Bake
@@ -372,6 +375,8 @@ Impostor **species** with a top-level `"impostor": true` (an optional field; Rec
   `impostorViewSize` px cells, or uploads the atlas from the Generation Cache. The Level warm-up
   does this for every drawn species; species that appear later bake one per Frame. Atlases re-bake when the Mood's key light
   turns by more than 15°, because the shading is baked in.
+- **Own draws.** An Entity with an Impostor Recipe never joins its Chunk's Static Batch: its
+  meshes stay its own instanced draws, so the renderer can bake, hide and dither them per Entity.
 - **Switching.** An Entity with an Impostor Recipe beyond `impostorDistanceM` × the draw distance
   scale moves from its meshes to its species' card batch (one instanced draw per species and 64 m
   cell). Over the last `IMPOSTOR_FADE_M` (4 m) the card dithers in with a screen-door pattern while

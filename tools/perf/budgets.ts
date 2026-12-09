@@ -52,6 +52,15 @@ export interface PerfLimits {
      * Real GPUs are judged against `firstPlayableMs` alone.
      */
     readonly softwareGpuAllowanceMs: number;
+    /**
+     * Cold first playable Frame of a Look Target Level at `low` with `?nocache=1` on a software
+     * GPU (SwiftShader, CI), ms; `look_load.e2e.ts` checks it (M21 §18.3). PERF-03 itself
+     * (`firstPlayableMs`) is judged on the real-GPU reference run recorded on the milestone page:
+     * SwiftShader generates, compiles and renders on the CPU. PROVISIONAL until CI numbers are
+     * accepted: the slowest local SwiftShader measurement (lookGlade, 4.4 s; the others 3.6-3.9 s)
+     * × 1.5, rounded up to 7 s.
+     */
+    readonly lookSoftwareGpuFirstPlayableMs: number;
   };
   readonly server: {
     readonly tickMs: number;
@@ -107,6 +116,7 @@ export const DEFAULT_PERF_LIMITS: PerfLimits = {
     firstPlayableMs: 5000,
     throttleMbit: 20,
     softwareGpuAllowanceMs: 1500,
+    lookSoftwareGpuFirstPlayableMs: 7000,
   },
   server: { tickMs: 10, tickBudgetMs: 50, downstreamKBps: 16, criticalChunkMs: 20, players: 64 },
   soak: { heapGrowthRatio: 0.1, heapGrowthSlackMb: 16 },

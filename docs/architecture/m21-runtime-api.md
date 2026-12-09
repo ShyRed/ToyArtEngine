@@ -1676,6 +1676,17 @@ numbers (a test keeps them in sync).
 - Implementation note (Q): the frame-budget cases run in five `frame-budget-*` shards.
 - Implementation note (Q): `look_load.e2e.ts` loads at `low`, the PERF-03 setting. It accepts the
   report under either the Level's name or its Asset ID.
+- Implementation note (integration fix): PERF-03 (`firstPlayableMs`) is judged on the real-GPU
+  reference run recorded on the milestone page, not in SwiftShader. In CI `look_load.e2e.ts`
+  asserts a load report per Level, `cache: "off"` cold and `"warm"` on the second reload, the cold
+  first playable Frame within the new `limits.load.lookSoftwareGpuFirstPlayableMs` on SwiftShader
+  (`firstPlayableMs` on a real GPU), and warm generation ≤ `warmCacheRatio` × cold. Since Texture
+  Bake misses render after the first playable Frame (§11.2 note), "generation" in that ratio is
+  the report's `totalMs` plus the deferred bakes, timed by draining
+  `__toyart.generation.whenIdle()`; the report's shape is unchanged. The SwiftShader limit is 7 s,
+  PROVISIONAL until CI numbers are accepted: local cold first playable at `low` after the bake
+  deferral was 3.6–4.4 s (it was 18–43 s before), × 1.5. `softwareGpuAllowanceMs` stays for the
+  demo's `load_budget.e2e.ts`.
 - Implementation note (Q): `probe:fps --ultra` is a mode for any case; it cannot be combined with
   `--mobile`. Its records carry an `-ultra` suffix and print `RECORDED` instead of a pass mark.
 

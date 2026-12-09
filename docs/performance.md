@@ -162,11 +162,17 @@ budgets for them. The binding contract is [M21 runtime API](architecture/m21-run
 - **Draw calls and triangles**: `frame_budget.e2e.ts` runs each Look Target at `high` and `low`
   against `limits.frame`, after `generation.whenIdle()`. Its cases are spread over the five
   `frame-budget-*` shards.
-- **Cold and warm load** (PERF-03, PERF-14): `look_load.e2e.ts` (shard `look-load`) loads each Look
-  Target from the production build at the M18 throttle at `low`. The cold load (`?nocache=1`,
-  report `cache: "off"`) must reach the first playable Frame within `firstPlayableMs` plus the
-  software GPU allowance. Two reloads with the cache on follow (the first fills it); the second
-  must report `cache: "warm"` and a `totalMs` of at most `warmCacheRatio` × the cold one.
+- **Cold and warm load** (PERF-03, PERF-14): PERF-03 (`firstPlayableMs`, 5 s) is judged on the
+  real-GPU reference run recorded on the milestone page, not in SwiftShader. In CI
+  `look_load.e2e.ts` (shard `look-load`) loads each Look Target from the production build at the
+  M18 throttle at `low`. The cold load (`?nocache=1`, report `cache: "off"`) must reach the first
+  playable Frame within `load.lookSoftwareGpuFirstPlayableMs` on SwiftShader (7 s, provisional:
+  the slowest local measurement, 4.4 s, × 1.5, until CI numbers are accepted) and within
+  `firstPlayableMs` on a real GPU. Two reloads with the cache on follow (the first fills it); the
+  second must report `cache: "warm"`, and its generation work must be at most `warmCacheRatio` ×
+  the cold one. Generation work is the report's `totalMs` plus the Texture Bakes the cache
+  missed, which render after the first playable Frame (one per Frame, about 3 ms of submit each)
+  and which the test times by draining `__toyart.generation.whenIdle()`.
 - **Compile hitches**: `warm_up.e2e.ts` (shard `perf-e2e`) walks the hero for 10 s after warm-up;
   `__toyart.perf().stats.pipelinesSinceWarmUp` must stay 0. With `TOYART_E2E_WEBGPU=1` it also
   checks that no Frame takes longer than `compileHitchMs` (recorded, not in CI).

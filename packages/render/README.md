@@ -395,7 +395,10 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   compiles the scene pass and renders `WARM_UP_FRAMES` (3) hidden Frames with culling off.
   `renderer.stats.pipelines` and `pipelinesSinceWarmUp` count live and late pipelines; above
   `pipelineBudget` after warm-up is TAE2023.
-- **Texture Bakes** (`renderer.bakes`, `TextureBakes`: `stats`, `whenIdle()`): one fixed TSL
+- **Texture Bakes** (`renderer.bakes`, `TextureBakes`: `stats`, `whenIdle()`, `whenCached()`):
+  cache hits upload before the first playable Frame (the Level warm-up awaits `whenCached()`);
+  misses render after it, one per drawn Frame paced to 3 ms, and swap in by value; `whenIdle()`
+  renders the rest at once (deterministic captures wait for it). One fixed TSL
   graph per Bake Recipe renders a mipmapped RGBA8 `DataTexture` of `textureBakeSize`, cached in the
   World's session Generation Cache (`sessionGenerationCacheOf`; `?nocache=1` and
   `game.generation.cache = false` bypass it); a family whose bake strengths are 0 bakes nothing;
@@ -410,7 +413,7 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   reference). Open World Chunks get implicit fields from the terrain's `grass` weight. An invalid
   density grid is TAE2025. The density helpers are re-exported from `@toyart/procgen`.
 - **Impostors** (`renderer.impostors`, `RenderImpostors`, `ImpostorStats`): Entities whose Recipe
-  sets `impostor: true` get an 8 × 8 hemi-octahedral atlas per species (from the Generation Cache,
+  sets `impostor: true` keep their own instanced draws (never a Static Batch) and get an 8 × 8 hemi-octahedral atlas per species (from the Generation Cache,
   or baked on the GPU after the species first draws and then stored; re-baked when the key light
   turns more than 15°) and switch to one instanced card draw per species and 64 m cell beyond
   `impostorDistanceM`, card and mesh dithered complementarily over `IMPOSTOR_FADE_M`.

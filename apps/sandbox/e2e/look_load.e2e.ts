@@ -3,13 +3,19 @@
  * Look Target opens from the production build in SwiftShader Chromium at the M18 throttle (20
  * Mbit/s down, 5 up, 40 ms, HTTP cache off) in a fresh browser context:
  *
- * 1. **Cold** with `?nocache=1` (the Generation Cache bypassed): the first playable Frame
- *    (`__toyart.state().firstPlayableMs`) within `limits.load.firstPlayableMs`, plus
- *    `limits.load.softwareGpuAllowanceMs` on a software GPU; the load report
- *    (`__toyart.generation.loadReport()`) names the Level and says `cache: "off"`.
+ * 1. **Cold** with `?nocache=1` (the Generation Cache bypassed): the load report
+ *    (`__toyart.generation.loadReport()`) names the Level and says `cache: "off"`, and the first
+ *    playable Frame (`__toyart.state().firstPlayableMs`) is within
+ *    `limits.load.lookSoftwareGpuFirstPlayableMs` on a software GPU (SwiftShader generates,
+ *    compiles and draws on the CPU; provisional until CI numbers are accepted), else within
+ *    `limits.load.firstPlayableMs`. PERF-03 itself is judged on the real-GPU reference run
+ *    recorded on the milestone page (M21 §18.3 note).
  * 2. **Warm**: the same page reloads twice in the same context with the cache on (the first reload
- *    fills it); the second report must say `cache: "warm"` and its `totalMs` must be at most
- *    `limits.generation.warmCacheRatio` × the cold `totalMs`.
+ *    fills it, and its deferred bakes are drained into the cache); the second report must say
+ *    `cache: "warm"`. Its generation work (`totalMs` plus the deferred Texture Bakes, timed by
+ *    draining `__toyart.generation.whenIdle()`) must be at most `limits.generation.warmCacheRatio`
+ *    × the cold one measured the same way: cache misses bake after the first playable Frame (M21
+ *    §11.2), so the report's `totalMs` alone no longer holds them.
  *
  * A Level that does not exist yet is an ignored step with a note. Runs in the `look-load` CI
  * shard.
@@ -44,6 +50,18 @@ async function loadReport(page: Page, names: readonly string[]): Promise<Generat
   return (await page.evaluate(() => window.__toyart!.generation.loadReport()))!;
 }
 
+/**
+ * Wall time of `__toyart.generation.whenIdle()` after the load report: the Texture Bakes the cache
+ * missed render after the first playable Frame (M21 §11.2), so the report's `totalMs` leaves them
+ * out; draining them here measures that deferred work (and stores it in the cache).
+ */
+async function deferredBakesMs(page: Page): Promise<number> {
+  const started = performance.now();
+  // deno-lint-ignore no-window
+  await page.evaluate(() => window.__toyart!.generation.whenIdle());
+  return Math.round(performance.now() - started);
+}
+
 /** Reloads the page and waits until the automation is ready again. */
 async function reload(page: Page): Promise<void> {
   await page.reload();
@@ -60,7 +78,7 @@ function describe(label: string, report: GenerationLoadReport): string {
 }
 
 Deno.test({
-  name: "M21 §18.3: Look Targets load within PERF-03 cold, and the cache halves generation",
+  name: "M21 §18.3: Look Targets load within their cold budget, and the cache halves generation",
   sanitizeOps: false,
   sanitizeResources: false,
   async fn(t) {
@@ -96,12 +114,15 @@ Deno.test({
             const { firstPlayableMs } = await automationState(page);
             // deno-lint-ignore no-window
             const adapter = await page.evaluate(() => window.__toyart!.renderInfo().adapter);
-            const allowanceMs = adapter === "swiftshader" ? limits.load.softwareGpuAllowanceMs : 0;
-            const budgetMs = limits.load.firstPlayableMs + allowanceMs;
+            const budgetMs = adapter === "swiftshader"
+              ? limits.load.lookSoftwareGpuFirstPlayableMs
+              : limits.load.firstPlayableMs;
             assert(
               firstPlayableMs !== null && firstPlayableMs <= budgetMs,
               `${level.name}: first playable Frame after ${firstPlayableMs} ms > ${budgetMs} ms`,
             );
+            const coldDeferredMs = await deferredBakesMs(page);
+            console.log(`${level.name} cold: deferred bakes ${coldDeferredMs} ms`);
             // The same page with the cache on: the first reload fills it, the second is warm.
             await page.evaluate(() => {
               const url = new URL(location.href);
@@ -110,15 +131,20 @@ Deno.test({
             });
             await reload(page);
             console.log(describe(`${level.name} filling`, await loadReport(page, names)));
+            // Cache misses bake after the first playable Frame: let them land in the cache.
+            await deferredBakesMs(page);
             await reload(page);
             const warm = await loadReport(page, names);
             console.log(describe(`${level.name} warm`, warm));
             assertEquals(warm.cache, "warm");
-            const limitMs = limits.generation.warmCacheRatio * cold.totalMs;
+            // Generation work = the report's total plus the deferred bakes, cold and warm alike.
+            const warmMs = warm.totalMs + await deferredBakesMs(page);
+            const coldMs = cold.totalMs + coldDeferredMs;
+            const limitMs = limits.generation.warmCacheRatio * coldMs;
             assert(
-              warm.totalMs <= limitMs,
-              `${level.name}: warm generation ${warm.totalMs} ms > ${limitMs.toFixed(0)} ms ` +
-                `(${limits.generation.warmCacheRatio} × cold ${cold.totalMs} ms)`,
+              warmMs <= limitMs,
+              `${level.name}: warm generation ${warmMs} ms > ${limitMs.toFixed(0)} ms ` +
+                `(${limits.generation.warmCacheRatio} × cold ${coldMs} ms)`,
             );
           } finally {
             await opened.close();
