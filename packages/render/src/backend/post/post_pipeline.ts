@@ -67,6 +67,12 @@ export interface PostPipelineOptions {
    * alpha 1, every other material alpha 0 (`createToyFloorOutput`, materials/material_class.ts).
    */
   readonly floorOutput: PostInput;
+  /**
+   * The scene pass's `normal` MRT output: the view normal, alpha 1 where a surface receives
+   * contact shadows (`createToyNormalOutput`, materials/material_class.ts). Default
+   * `normalView` (alpha 1 everywhere).
+   */
+  readonly normalOutput?: PostInput;
   /** Stage 2 on `high` (`createEdgeInkStage`, outline/edge_pass.ts). */
   readonly edgeInk: EdgeInkStage;
 }
@@ -104,7 +110,7 @@ export class PostPipeline implements PostPipelineApi {
     if (stages.mrt) {
       const mrt = tsl.mrt({
         output: tsl.output,
-        normal: tsl.normalView,
+        normal: options.normalOutput ?? tsl.normalView,
         emissive: tsl.vec4(tsl.emissive, 1),
         floor: options.floorOutput, // toy materials: litReference · minBrightness (§6.3)
       });

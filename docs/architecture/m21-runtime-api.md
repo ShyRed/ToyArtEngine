@@ -773,6 +773,15 @@ export const ContactShadow: ComponentType<{
   light's view direction from the post uniform `keyLightView`, written before each render;
   occluders count within 0.15 m behind the depth (TUNED) and darken toward `aoTintNorm` at up to
   0.65 (TUNED).
+- Implementation note (main session): the march darkens only where the key light reaches a
+  receiver: N·L of the MRT view normal ramps it in over 0.15, it fades out from 25 m to 40 m of
+  view distance (TUNED), and the `normal` MRT channel's alpha (`createToyNormalOutput`) is 0 on
+  materials flagged `NO_CONTACT_SHADOWS`, which the grass blade and card materials set. Without
+  these, back-lit surfaces and the sky "hit" themselves on the first step and dense grass
+  shadowed itself blade by blade, so `ultra` tinted the whole frame toward `aoTintNorm`: in the
+  real-GPU Art Review the meadow's sky went from mean sRGB (170, 162, 152) at `high` to (158,
+  141, 153) and the glade's from (160, 165, 146) to (144, 140, 146), its grass from (112, 148,
+  100) to (108, 141, 100). Now `ultra` is within 1 to 3 levels of `high` on both (I1).
 
 ---
 

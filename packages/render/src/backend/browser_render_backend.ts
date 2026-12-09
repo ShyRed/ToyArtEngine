@@ -41,7 +41,7 @@ import { drawDebugPass } from "./debug_pass.ts";
 import { advanceNodeFrame } from "./frame_advance.ts";
 import { FrameStats } from "./frame_stats.ts";
 import { FrameWork } from "./frame_work.ts";
-import { createToyFloorOutput } from "./materials/material_class.ts";
+import { createToyFloorOutput, createToyNormalOutput } from "./materials/material_class.ts";
 import { toyThree } from "./materials/toy_three.ts";
 import { createEdgeInkStage } from "./outline/edge_pass.ts";
 import { PostPipeline } from "./post/post_pipeline.ts";
@@ -240,6 +240,7 @@ export class BrowserRenderBackend implements RenderBackend {
     this.#shadows.apply(this.settings); // M21 §8.1: at start
 
     const floorOutput = createToyFloorOutput(toyThree(three));
+    const normalOutput = createToyNormalOutput(toyThree(three)); // M21 §8.2: contact receivers
     const edgeInk = createEdgeInkStage(three.TSL as unknown as PostTsl);
     const buildPipeline = (next: QualityLevel, camera: unknown = parts.cameraRig.camera) =>
       new PostPipeline({
@@ -253,6 +254,7 @@ export class BrowserRenderBackend implements RenderBackend {
         uniforms: parts.postUniforms,
         tickTime: parts.styleUniforms.shared.tickTime,
         floorOutput,
+        normalOutput,
         edgeInk,
       });
     this.pipeline = buildPipeline(level);

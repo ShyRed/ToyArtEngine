@@ -41,6 +41,11 @@ export const KEY_LIGHT_FLAG = "toyartKeyLight";
 export const TOY_FLOOR_PROPERTY = "toyartFloor";
 /** `material.userData` flag of materials that keep the `floor` of the surface below (blob shadows). */
 export const KEEPS_FLOOR_BELOW = "toyartKeepsFloorBelow";
+/**
+ * `material.userData` flag of materials that receive no screen-space contact shadows (M21 §8.2):
+ * grass, whose blades would shadow each other across the whole field.
+ */
+export const NO_CONTACT_SHADOWS = "toyartNoContactShadows";
 
 /** A lighting model class bound to one three.js module and uniform set. */
 export type ToyLightingModelClass = new (

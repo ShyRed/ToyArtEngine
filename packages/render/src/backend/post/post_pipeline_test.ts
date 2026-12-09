@@ -24,6 +24,7 @@ function build(level: QualityLevel, backend: "webgpu" | "webgl2" = "webgpu") {
   const tickTime = recording.tsl.uniform(0);
   const edgeCalls: unknown[] = [];
   const floorOutput = recording.tsl.vec4(0.25, 0.25, 0.25, 1);
+  const normalOutput = recording.tsl.vec4(0, 0, 1, 1);
   const pipeline = new PostPipeline({
     three: recording.three,
     addons: recording.addons,
@@ -35,13 +36,14 @@ function build(level: QualityLevel, backend: "webgpu" | "webgl2" = "webgpu") {
     uniforms,
     tickTime,
     floorOutput,
+    normalOutput,
     edgeInk: (input) => {
       edgeCalls.push(input);
       return recording.tsl.mix(input.color, input.ink, input.weight);
     },
   });
   const output = recording.pipelines[0].outputNode;
-  return { recording, pipeline, output, uniforms, edgeCalls, floorOutput };
+  return { recording, pipeline, output, uniforms, edgeCalls, floorOutput, normalOutput };
 }
 
 Deno.test("post graph: one RenderPipeline per build with outputColorTransform false", () => {
@@ -98,6 +100,15 @@ Deno.test("post graph: the floor MRT channel is the toy floor output, not a cons
     const mrt = recordOf(recordOf(recording.passes[0].node)?.extras.mrt);
     if (mrt === undefined) throw new Error("expected an MRT node");
     assertEquals((mrt.extras.outputs as Record<string, unknown>).floor, floorOutput, level);
+  }
+});
+
+Deno.test("post graph: the normal MRT channel is the given output (contact receivers)", () => {
+  for (const level of ["medium", "high", "ultra"] as const) {
+    const { recording, normalOutput } = build(level);
+    const mrt = recordOf(recordOf(recording.passes[0].node)?.extras.mrt);
+    if (mrt === undefined) throw new Error("expected an MRT node");
+    assertEquals((mrt.extras.outputs as Record<string, unknown>).normal, normalOutput, level);
   }
 });
 

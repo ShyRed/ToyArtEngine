@@ -10,6 +10,7 @@
  */
 
 import { WIND_DEFAULTS } from "../generated/generated_wind.ts";
+import { NO_CONTACT_SHADOWS } from "../materials/toy_lighting_model.ts";
 import {
   type Any,
   type GrassFieldUniforms,
@@ -102,5 +103,6 @@ export function createGrassCardMaterial(
   material.metalness = 0;
   material.side = three.DoubleSide;
   material.name = "toyart:grassCards";
+  material.userData[NO_CONTACT_SHADOWS] = true; // M21 §8.2: blades would shadow each other
   return material;
 }

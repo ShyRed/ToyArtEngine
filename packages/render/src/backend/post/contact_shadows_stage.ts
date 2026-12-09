@@ -9,6 +9,15 @@
  * front of the ray by less than {@link CONTACT_SHADOW_THICKNESS_M} occludes it; the darkening
  * tints toward `aoTintNorm` like AO and is floored against the `floor` MRT channel.
  *
+ * The march only darkens what the key light reaches: pixels whose MRT view normal faces the light
+ * (ramping in over {@link CONTACT_SHADOW_FACING_RAMP} of N·L), nearer than
+ * {@link CONTACT_SHADOW_FADE_END_M} and whose material receives contact shadows (the normal's
+ * alpha, 0 on grass: `createToyNormalOutput`). A surface turned away from the light, or the sky at
+ * the far plane, otherwise "hits" itself on the first step (the ray leaves it behind the depth
+ * there), and grass blades shadow each other across the field; the AO tint then covered the sky,
+ * every back-lit surface and the grass, a cooler grade than `high` (I1: Quality adds detail, never
+ * changes the look).
+ *
  * Every input is a uniform (I2): the camera matrices by reference, the key light's view-space
  * direction (`keyLightView`) written before each render. The ray start is offset by interleaved
  * gradient noise of the screen position (no time input, so captures stay deterministic).
@@ -27,6 +36,12 @@ export const CONTACT_SHADOW_LENGTH_M = 0.4;
 export const CONTACT_SHADOW_THICKNESS_M = 0.15;
 /** Darkness of a full contact shadow before the floor (TUNED). */
 export const CONTACT_SHADOW_STRENGTH = 0.65;
+/** N·L over which the march fades in on surfaces turning toward the key light (TUNED). */
+export const CONTACT_SHADOW_FACING_RAMP = 0.15;
+/** View distance where contact shadows start to fade out, metres (TUNED). */
+export const CONTACT_SHADOW_FADE_START_M = 25;
+/** View distance from which there are no contact shadows (sub-pixel there), metres (TUNED). */
+export const CONTACT_SHADOW_FADE_END_M = 40;
 /** Name of the key light in the scene (`LightingRig`). */
 export const KEY_LIGHT_NAME = "toyart:keyLight";
 
@@ -109,7 +124,20 @@ export function buildContactShadowsStage(input: ContactShadowsStageInput): Conta
     // Hits near the start count fully; far ones fade so the shadow tapers.
     occlusion = tsl.max(occlusion, hit.mul(1 - (index - 1) / CONTACT_SHADOW_STEPS));
   }
-  const amount = occlusion.mul(CONTACT_SHADOW_STRENGTH);
+  // Only where the key light reaches: lit side, in contact-shadow range (not the sky).
+  const normal = input.scenePass.getTextureNode("normal");
+  const receives = normal.w; // 0 on materials flagged NO_CONTACT_SHADOWS (grass)
+  const facing = tsl.smoothstep(
+    0,
+    CONTACT_SHADOW_FACING_RAMP,
+    tsl.dot(normal.xyz, lightDirection),
+  ).mul(receives);
+  const near = tsl.smoothstep(
+    CONTACT_SHADOW_FADE_START_M,
+    CONTACT_SHADOW_FADE_END_M,
+    start.z.negate(),
+  ).oneMinus();
+  const amount = occlusion.mul(facing).mul(near).mul(CONTACT_SHADOW_STRENGTH);
   const tinted = input.color.rgb.mul(
     tsl.mix(tsl.vec3(1, 1, 1), input.uniforms.aoTintNorm, amount),
   );

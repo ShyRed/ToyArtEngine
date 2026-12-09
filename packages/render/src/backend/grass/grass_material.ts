@@ -28,6 +28,7 @@
 import { GRASS_BENDER_STRIDE, GRASS_MAX_BEND } from "../../grass/grass_bend.ts";
 import { GRASS_MAX_BENDERS } from "../../grass/grass_types.ts";
 import { WIND_DEFAULTS } from "../generated/generated_wind.ts";
+import { NO_CONTACT_SHADOWS } from "../materials/toy_lighting_model.ts";
 import { GRASS_FIELD_USER_DATA, type GrassFieldValues } from "./grass_field_values.ts";
 import { GRASS_HEIGHT_SAMPLES } from "./grass_heights.ts";
 import { GRASS_DRAW_TILES } from "./grass_tile_records.ts";
@@ -300,5 +301,6 @@ export function createGrassBladeMaterial(
   material.metalness = 0;
   material.side = three.DoubleSide;
   material.name = "toyart:grassBlades";
+  material.userData[NO_CONTACT_SHADOWS] = true; // M21 §8.2: blades would shadow each other
   return material;
 }

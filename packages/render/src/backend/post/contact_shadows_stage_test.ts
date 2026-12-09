@@ -45,6 +45,10 @@ Deno.test("contact shadows: a 16-step march toward the key light, floored last",
     stack.push(...record.args, ...Object.values(record.extras));
   }
   assertEquals(projections, CONTACT_SHADOW_STEPS);
+  // Only lit, near receivers: the MRT normal against the light, its alpha (0 on grass) and a
+  // distance fade (no sky).
+  assert(ops.has("texture:normal") && ops.has("dot") && ops.has("smoothstep"));
+  assert(ops.has(".w"), "reads the receiver flag in the normal's alpha");
   for (const name of ["time", "deltaTime", "frameId"]) {
     assert(!recording.tslReads.has(name), `reads TSL ${name}`);
   }
