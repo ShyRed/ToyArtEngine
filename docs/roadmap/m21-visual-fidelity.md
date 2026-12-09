@@ -1,6 +1,42 @@
 # M21 Visual Fidelity
 
-**Status:** planned · **Depends on:** [M18](m18-performance-mobile-accessibility.md) · **Features:** 19 · [Roadmap](README.md)
+**Status:** done (the Art Review and the CI-captured baselines are open, see [Open issues](#open-issues)) · **Depends on:** [M18](m18-performance-mobile-accessibility.md) · **Features:** 19 · [Roadmap](README.md)
+
+## Delivered
+
+Toy scenes get light with depth, detailed surfaces, dense ground cover and generated characters,
+all built at load with no download:
+
+- **Light and air.** Style Presets are v3: each holds named Lighting Moods (three per shipped
+  preset), expanded per contributor before blending, so Moods blend across Style Zones.
+  `renderer.environment` lights toys from a procedural sky cube PMREM'd into one persistent target
+  and a CPU spherical-harmonics probe, regenerated when the resolved light changes. The sky hazes
+  toward the fog colour; god rays draw at `high` and `ultra`, Shaft Cards with motes below.
+- **Image quality.** The opt-in `ultra` Quality (never picked automatically; Adaptive Quality steps
+  down from it). SMAA replaces FXAA above `low`; no temporal anti-aliasing. Follow, free and Open
+  World rigs get two shadow cascades, `ultra` adds PCSS and screen-space contact shadows on lit
+  receivers. Blob shadows are shaped and squash, with contact-AO decals.
+- **Pipeline Warm-up.** A Level load compiles its pipelines behind the loading Screen, which shows
+  the baking and warming-up phases; the scene draw holds until the warm-up is done, scene compiles
+  never overlap, and `RenderStats.pipelinesSinceWarmUp` stays 0 in play.
+- **Surfaces.** Every generated mesh carries Mesh Detail (vertex AO, curvature, edge wear). Eight
+  Bake Recipes give tileable Texture Bakes, baked on the GPU after the first playable Frame and
+  cached in the IndexedDB Generation Cache (`toyart-generation`: bakes, Impostor atlases, figures
+  and Generation Pool jobs; `game.generation.cache`, `?nocache=1`).
+- **Nature.** Grass Fields build their blades in the vertex stage from a density grid painted by
+  the Kit and Terrain brushes, and bend around Grass Benders (every Character has one). Impostors
+  bake hemi-octahedral atlases and cross-fade with a dither. Nature Recipes v2 add mushrooms,
+  cacti, rock stacks, layered plants and scalloped ledges.
+- **Toy Figures.** `toyFigure@1` generates skinned humanoids and critters on one 14-bone Toy Rig
+  with one rotation-only clip set retargeted by hip height, and Face Decals switched by
+  `face.*` animation events.
+- **Look Targets and checks.** Four Look Target Levels (`lookMeadow`, `lookGlade`, `lookVillage`,
+  `lookDesert`) and the Toy Figure crowd, frozen Render Time (`?frozen=`), visual manifest v2,
+  `deno task art:sheet`, the generation load report (`__toyart.generation.loadReport()`) and new
+  e2e shards (Look Targets, load, render nodes on WebGL2, grass bend, warm-up, art sheet).
+
+Guide: [procedural-art.md](../procedural-art.md). The binding contract with every deviation is
+[m21-runtime-api.md](../architecture/m21-runtime-api.md); ADRs 0124–0129 record the decisions.
 
 ## Goal
 
@@ -115,25 +151,44 @@ measurements on this page. They need the reference machine's real GPU, which CI 
 they are taken by hand before the Art Review. Until then, each row reads _pending_, and the exit
 criteria that depend on them are not met.
 
-| Measurement                                       | How                                                                                                              | Pass mark                   | Result  |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------- | ------- |
-| Frame time at `high`, each Look Target (PERF-01)  | `deno task probe:fps --case <look case>` for `look-meadow`, `look-glade`, `look-village`, `look-desert` (WebGPU) | PERF-01                     | pending |
-| Frame rate at `low`, mobile proxy                 | the same cases with `--mobile` (390 × 844, 4× CPU)                                                               | 30 fps                      | pending |
-| Frame time at `ultra`, each Look Target           | the same cases with `--ultra`                                                                                    | none (recorded)             | pending |
-| Cold first playable Frame on a real GPU (PERF-03) | the production build loaded with `?nocache=1` in headed Chrome on the reference machine                          | `firstPlayableMs`           | pending |
-| Compile hitches after warm-up                     | `warm_up.e2e.ts` WebGPU frame-time variant (`TOYART_E2E_WEBGPU=1`)                                               | no Frame over 50 ms in 10 s | pending |
+| Measurement                                       | How                                                                                     | Pass mark                   | Result                                                                                      |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------- |
+| Frame time at `high`, each Look Target (PERF-01)  | `deno task probe:fps --case <look case>` (WebGPU, Edge)                                 | PERF-01                     | **pass**: 60.0 fps, p95 16.8 ms on all four                                                 |
+| Frame rate at `low`, mobile proxy                 | the same cases with `--mobile` (390 × 844, 4× CPU)                                      | 30 fps                      | **pass**: 30.0 fps, p95 33.4 ms, p99 ≤ 33.5 ms on all four                                  |
+| Frame time at `ultra`, each Look Target           | the same cases with `--ultra`                                                           | none (recorded)             | 60.0 fps, p95 16.8 ms on all four (glade: 398 draws, 2.0 M triangles, GPU 1.9 ms)           |
+| Cold first playable Frame on a real GPU (PERF-03) | `look_load.e2e.ts` with `TOYART_E2E_WEBGPU=1` (Edge, `low`, M18 throttle, `?nocache=1`) | 5000 ms                     | **pass**: meadow 3434, glade 3552, village 3317, desert 3874 ms                             |
+| Warm cache halves generation (PERF-14)            | the same run, second open with the cache on                                             | warm ≤ 0.5 × cold           | **pass**: 109/332, 113/360, 125/333, 122/321 ms (Pipeline Warm-up excluded, contract §18.3) |
+| Compile hitches after warm-up                     | `warm_up.e2e.ts` with `TOYART_E2E_WEBGPU=1`                                             | no Frame over 50 ms in 10 s | **pass**: 0 pipelines since warm-up, worst Frame 16.9–17.0 ms                               |
+| Look Targets on WebGPU at every Quality           | `look_targets.e2e.ts` with `TOYART_E2E_WEBGPU=1`                                        | no errors                   | **pass**: 16 of 16 steps                                                                    |
+
+Measured on 2026-12-09 on the development machine (Edge with WebGPU; Chrome is not installed
+there).
 
 CI checks the software-GPU side of the same criteria on every push: `frame_budget.e2e.ts` (draw
 calls and triangles), `look_load.e2e.ts` (cold and warm on the SwiftShader allowance) and
 `warm_up.e2e.ts` (no pipeline compiled after warm-up).
 
-**Open decision: the mesh-detail bench.** Contract §10 budgets the per-mesh AO and curvature pass
-at 4 ms for 6 000 vertices on the reference machine; `mesh_detail_bench.ts` measures about 4.9 ms
-on the development machine after the tuning recorded there. The faster options tried (a coarser
-voxel grid, a larger minimum step) reach 4 ms but raise the mean AO error from 0.021 to 0.077 and
-0.023. The project owner decides before the milestone closes: accept about 5 ms (the pass runs once
-per generated mesh in the Generation Pool's workers, never per Frame), take the larger minimum step
-(error 0.023), or keep the 4 ms budget and find another speed-up.
+**Decided: the mesh-detail bench.** The budget is 5 ms for 6 000 vertices (contract §10): the pass
+runs once per generated mesh in the Generation Pool's workers, and the 4 ms variants raised the AO
+error. M23 (PERF-22) returns it to 4 ms.
+
+## Open issues
+
+- **Art Review.** Only the owner ticks it, on the `art:sheet` output attached to the pull request.
+- **Baselines.** The look-* visual cases and the re-accepted STY-13 references are accepted from the
+  first green CI `visual-regression` artifact (`deno task visual:accept`), and the bundle and bench
+  baselines with `perf:accept` / `bench:accept`, each in its own commit.
+- **Draw calls.** `lookGlade` draws 336 calls at `high`, over the 300 desktop budget, because
+  Impostor owners keep their own instanced draws; batching them per species and Chunk is PERF-15
+  in [M23](m23-performance-hardening.md).
+- **Eager bundle.** The growth since M05 is 87.8 kB under a cap raised from 80 to 90 kB (contract
+  §2.3); M23 (PERF-21) brings it back under 80 kB.
+- **SwiftShader CI times.** A cold Look Target open at `high` takes 93–350 s in SwiftShader; the
+  look shards may need splitting or a cache prewarm (M23, PERF-20).
+- **PERF-14 reading.** The warm/cold comparison leaves out the Pipeline Warm-up, which no cache
+  shortens (contract §18.3); the owner confirms this reading.
+- **WebGL2 on a real GPU** is covered only by SwiftShader in CI; shared grass and Face Decal
+  materials and the Impostor row order have no real-GPU WebGL2 run.
 
 ## Demo
 

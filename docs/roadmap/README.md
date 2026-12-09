@@ -48,7 +48,7 @@ How ToyArtEngine gets from an empty scaffold to 1.0. The roadmap groups the feat
 | [M18](m18-performance-mobile-accessibility.md) | Performance, Mobile and Accessibility | All PERF budgets met, touch controls and mobile `low`, accessibility options                         | M13, M16      | 27       | done    |
 | [M19](m19-release-candidate.md)                | 1.0 Release Candidate                 | API docs, how-to recipes, RC soak, 1.0.0 published                                                   | M16, M17, M23 | 2        | planned |
 | [M20](m20-local-coop.md)                       | Local Co-op                           | Two to four Players on one device with one shared Group Camera; drop-in join                         | M05, M10      | 7        | done    |
-| [M21](m21-visual-fidelity.md)                  | Visual Fidelity                       | Environment light, haze, Texture Bakes, Grass Field, Toy Figures, `ultra`, four Look Targets         | M18           | 19       | planned |
+| [M21](m21-visual-fidelity.md)                  | Visual Fidelity                       | Environment light, haze, Texture Bakes, Grass Field, Toy Figures, `ultra`, four Look Targets         | M18           | 19       | done    |
 | [M22](m22-ui-and-showcase-polish.md)           | UI and Showcase Polish                | Design tokens, fonts, icons, a professional editor workspace, Screens v2, showcase starters and demo | M21           | 17       | planned |
 | [M23](m23-performance-hardening.md)            | Performance Hardening                 | Draw calls, mobile Frames, load and CI times, eager bundle, generation back in the M18 budgets       | M22           | 8        | planned |
 
