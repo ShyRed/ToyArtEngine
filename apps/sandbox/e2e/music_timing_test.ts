@@ -1,13 +1,14 @@
 /**
  * The pure checks of `music.e2e.ts` (`music_timing.ts`): quantiles, the beat timing statistic with
- * gaps and duplicates, the beats held up by main-thread stalls, and the bar offsets of layer
- * changes.
+ * gaps and duplicates, the beats held up by main-thread stalls, the bars a layer change may enter
+ * on around stalls, and the bar offsets of layer changes.
  *
  * @module
  */
 
 import { assertEquals } from "@std/assert";
 import {
+  allowedChangeBars,
   beatTimingStats,
   type ChangeRecord,
   layerChangeOffsets,
@@ -84,4 +85,21 @@ Deno.test("newChanges and layerChangeOffsets", () => {
     "rhythm on +1",
     "melody on +2",
   ]);
+});
+
+Deno.test("allowedChangeBars: the next bar, one more per boundary a stall swallowed", () => {
+  const barStartS = (bar: number) => 2 * bar; // 2 s bars
+  assertEquals(allowedChangeBars(3, barStartS, []), [4], "no stall: the bar after the step");
+  assertEquals(
+    allowedChangeBars(3, barStartS, [[7.9, 7.99], [8.01, 8.4]]),
+    [4],
+    "stalls next to the boundary do not swallow it",
+  );
+  assertEquals(allowedChangeBars(3, barStartS, [[7.5, 9]]), [4, 5], "a stall across bar 4's start");
+  assertEquals(
+    allowedChangeBars(3, barStartS, [[7.5, 10.5]]),
+    [4, 5, 6],
+    "a stall across two boundaries",
+  );
+  assertEquals(allowedChangeBars(3, barStartS, [[7.5, 8]]), [4, 5], "the boundary at its end");
 });

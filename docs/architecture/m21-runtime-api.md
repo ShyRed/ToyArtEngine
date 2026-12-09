@@ -2206,6 +2206,18 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
   seen already dropped, but later ones of the window still kept, and reported the walk between
   them (3 m/s × 150–200 ms). `SentHistory` (`tools/soak/sent_history.ts`) answers null ("not
   compared") when the window reaches back past what it dropped.
+- Implementation note (CI fix, music bar changes): `music.e2e.ts` failed twice with "tension"
+  and then "sparkle enters on the bar after its step" (bar + 2); besides the long start-up Frames
+  (5.5 s, 4.7 s) each log showed one long main-thread frame seconds later (2.5 s, then 1.5 s).
+  `explainedByMainThread` only appends that log, it excuses nothing. The engine decides a bar
+  boundary in a scheduler pass during the `MUSIC_SWITCH_MARGIN_S` before it, and a boundary that
+  passes while the page runs no task keeps the layers (M15 §5.1): the change enters one bar later,
+  as specified. Since M21 the music box renders its deferred Texture Bakes after the first
+  playable Frame, long SwiftShader Frames that now overlap the timed steps. The test waits for
+  `__toyart.generation.whenIdle()` before them, and the stall watch of the beat timing step (a 1
+  ms heartbeat) also runs during each intensity script, recording the audio clock around each
+  stall: a layer change may enter one bar later only for each boundary that passed inside such a
+  stall (`allowedChangeBars` in `music_timing.ts`, unit-tested), and the test logs when it did.
 - Implementation note (fix-4): CI run 48338318775 timed out `visual-1` to `visual-3`,
   `look-glade-high` and `render-nodes` at 10 minutes. Most of it was capture readbacks waiting
   behind queued scene Frames (fixed by the readback draw hold, §16); the rest is made cheaper or

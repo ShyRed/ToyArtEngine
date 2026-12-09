@@ -5,8 +5,10 @@
  *
  * 1. Bars (row 2): a `cozy-village` song at intensity 0, raised 0.3 → 0.5 → 0.7 → 0.9 in the middle
  *    of consecutive bars, turns `rhythm`, `melody`, `sparkle` and `tension` on exactly one bar after
- *    each step; `setSection("B")` mid-bar switches on the next bar; every `changes()` entry has
- *    `atS` equal to `barTimeS` within 1 ms.
+ *    each step (one bar more for each boundary that passed while the page ran no task, recorded
+ *    by a stall watch on the audio clock: such a boundary keeps the layers, §5.1);
+ *    `setSection("B")` mid-bar switches on the next bar; every `changes()` entry has `atS` equal
+ *    to `barTimeS` within 1 ms. The steps start once the Level's Texture Bakes are done.
  * 2. Stems (row 5): `score.toy-band-stems` and a `bouncy-meadow` song, each started at intensity 0
  *    and raised 0.3 → 0.5 → 0.7 once per bar, change the same layers on the same bars.
  * 3. Beat timing (row 3): 60 s of `clock.onBeat` calls: no missing or repeated beat, the median of
@@ -35,9 +37,11 @@ import {
   recentNotes,
   runIntensityScript,
   stall,
+  waitForGenerationIdle,
   waitForMidBar,
 } from "./music_page.ts";
 import {
+  allowedChangeBars,
   beatTimingStats,
   layerChangeOffsets,
   MAX_STALLED_SHARE,
@@ -70,7 +74,25 @@ async function barChanges(page: Page): Promise<void> {
       change.kind === "layer" && change.name === layer && change.on
     );
     assert(on !== undefined, `${layer} turned on (changes ${JSON.stringify(run.changes)})`);
-    assertEquals(on.bar, run.stepBars[step] + 1, `${layer} enters on the bar after its step`);
+    // The bar after the step, unless that boundary passed while the page ran no task (§5.1).
+    const allowed = allowedChangeBars(
+      run.stepBars[step],
+      (bar) => run.barStartS[bar] ?? Number.NaN,
+      run.audioStalls,
+    );
+    const stalls = run.audioStalls.map(([from, to]) => `${from.toFixed(3)}..${to.toFixed(3)} s`);
+    assert(
+      allowed.includes(on.bar),
+      `${layer} enters on bar ${on.bar}, not the bar after its step (${allowed.join(" or ")}; ` +
+        `step in bar ${run.stepBars[step]}, bar starts ${JSON.stringify(run.barStartS)}, ` +
+        `stalls ${stalls.join(", ") || "none"})`,
+    );
+    if (on.bar !== allowed[0]) {
+      console.log(
+        `music.e2e: ${layer} entered on bar ${on.bar}: the start of bar ${allowed[0]} ` +
+          `(${run.barStartS[allowed[0]]?.toFixed(3)} s) passed in a main-thread stall`,
+      );
+    }
   });
   const bar = await waitForMidBar(page, score, 0, { section: "B" });
   await waitForMidBar(page, score, bar + 1);
@@ -182,6 +204,9 @@ Deno.test({
       await startMainThreadLog(page);
       const explained = (check: () => Promise<void>) =>
         explainedByMainThread([{ page, label: "music box" }], check);
+      // Since M21 the deferred Texture Bakes hold the main thread for long Frames after the first
+      // playable Frame: the timed steps start once they are done.
+      await waitForGenerationIdle(page);
       await unlockAudio(page);
       await t.step(
         "layers and sections change on bar boundaries",
