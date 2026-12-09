@@ -6,7 +6,7 @@
  * @module
  */
 
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { VISUAL_LEVELS } from "../../../tools/visual/visual_manifest.ts";
 import {
   availableLookLevels,
@@ -14,6 +14,7 @@ import {
   levelSourceFile,
   LOOK_LEVELS,
   missingLevelNote,
+  requireLevel,
   TOY_FIGURE_CROWD,
 } from "./look_levels.ts";
 
@@ -39,15 +40,24 @@ Deno.test("Levels outside the list are always available; a missing one is explai
   assertStringIncludes(note, "grass bend skipped");
 });
 
-Deno.test("every Look Target Level file that exists is registered under its name", async () => {
+Deno.test("every listed Level exists, and a missing Level file fails instead of skipping", async () => {
+  for (const level of LOOK_LEVELS) await requireLevel(level.name);
+  await requireLevel(TOY_FIGURE_CROWD.name);
+  await requireLevel("referenceDiorama");
+  const error = await assertRejects(() =>
+    requireLevel("lookGlade", "apps/sandbox/content/levels/look-renamed.level.json")
+  );
+  assertStringIncludes(String(error), "look-renamed.level.json does not exist");
+});
+
+Deno.test("every Look Target Level is registered under its name", async () => {
   // Read as text: importing the sandbox Levels here would need the app's Component augmentations.
   const registry = await Deno.readTextFile(
     new URL("../src/levels/levels_by_name.ts", import.meta.url),
   );
-  for (const level of await availableLookLevels()) {
+  assertEquals((await availableLookLevels()).length, LOOK_LEVELS.length);
+  for (const level of LOOK_LEVELS) {
     assertStringIncludes(registry, `${level.name}: "${level.assetId}"`);
   }
-  if (await levelAvailable(TOY_FIGURE_CROWD.name)) {
-    assertStringIncludes(registry, `${TOY_FIGURE_CROWD.name}:`);
-  }
+  assertStringIncludes(registry, `${TOY_FIGURE_CROWD.name}:`);
 });

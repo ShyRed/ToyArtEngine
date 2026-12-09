@@ -8,6 +8,11 @@
  * and logs both times (M18 §9.4 implementation note); a failed assertion appends the page's
  * main-thread log (§17).
  *
+ * M21: the same loss on the Look Target Level `lookMeadow` at `low` (frozen render time, paused)
+ * keeps the M21 render resources: after the restore the Texture Bakes are resident again (as many
+ * as before), the Grass Field draws as many blades, the Impostor species count is unchanged and a
+ * `renderer.environment.weight` set before the loss carries over to the new backend.
+ *
  * WebGL2 (SwiftShader) in CI; `TOYART_E2E_WEBGPU=1` runs the same steps on WebGPU (headed real
  * GPU, as `hello.webgpu.e2e.ts`), recorded on the milestone page.
  *
@@ -21,6 +26,8 @@ import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { meanDeltaE } from "./image_metrics.ts";
 import { explainedByMainThread, startMainThreadLog } from "./main_thread_log.ts";
 import { automationState, openAutomationPage, perf, SANDBOX_URL, waitFrames } from "./perf_page.ts";
+import { requireLevel } from "./look_levels.ts";
+import { launchLookBrowser, openLookPage, whenGenerated } from "./look_page.ts";
 
 /** Most mean OKLab ΔE between the captures before and after the restore (§17). */
 const MAX_MEAN_DELTA_E = 0.02;
@@ -145,6 +152,90 @@ Deno.test({
         assertEquals((await perf(page)).deviceLosses, 1);
         const deltaE = meanDeltaE(imageBefore, await capture(page));
         assert(deltaE <= MAX_MEAN_DELTA_E, `mean ΔE ${deltaE.toFixed(4)} > ${MAX_MEAN_DELTA_E}`);
+        assertEquals(opened.consoleErrors, []);
+      } finally {
+        await opened.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  },
+});
+
+/** The M21 Look Target Level the second test loses the device on, and its Quality. */
+const LOOK_LEVEL = "lookMeadow";
+const LOOK_QUALITY = "low";
+/** A non-default environment weight that must survive the loss. */
+const CARRIED_ENVIRONMENT_WEIGHT = 0.5;
+
+/** The M21 render resources the second test compares across the loss. */
+interface M21Resources {
+  readonly bakesResident: number;
+  readonly grassBlades: number;
+  readonly impostorSpecies: number;
+  readonly environmentWeight: number;
+}
+
+/** Waits until every Texture Bake is resident, then reads {@link M21Resources}. */
+function m21Resources(page: Page): Promise<M21Resources> {
+  return page.evaluate(async () => {
+    type M21Renderer = {
+      readonly bakes: { readonly stats: { resident: number }; whenIdle(): Promise<void> };
+      readonly grass: { readonly stats: { blades: number } };
+      readonly impostors: { readonly stats: { species: number } };
+      readonly environment: { weight: number };
+    };
+    const renderer = (globalThis as unknown as { game: { renderer: M21Renderer } }).game.renderer;
+    await renderer.bakes.whenIdle();
+    return {
+      bakesResident: renderer.bakes.stats.resident,
+      grassBlades: renderer.grass.stats.blades,
+      impostorSpecies: renderer.impostors.stats.species,
+      environmentWeight: renderer.environment.weight,
+    };
+  });
+}
+
+Deno.test({
+  name:
+    `REN-29, M21: a device loss on ${LOOK_LEVEL} keeps bakes, grass, impostors and the environment weight (${backend})`,
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn() {
+    await requireLevel(LOOK_LEVEL);
+    const browser = await launchLookBrowser();
+    try {
+      const opened = await openLookPage(browser, LOOK_LEVEL, LOOK_QUALITY, {
+        extra: { paused: "1" },
+      });
+      const page = opened.page;
+      try {
+        await startMainThreadLog(page);
+        await page.evaluate((weight) => {
+          const game = (globalThis as unknown as {
+            game: { renderer: { environment: { weight: number } } };
+          }).game;
+          game.renderer.environment.weight = weight;
+        }, CARRIED_ENVIRONMENT_WEIGHT);
+        await waitFrames(page, 5);
+        const before = await m21Resources(page);
+        assert(before.bakesResident > 0, `Texture Bakes before the loss: ${before.bakesResident}`);
+        assert(before.grassBlades > 0, `grass blades before the loss: ${before.grassBlades}`);
+        assertEquals(before.environmentWeight, CARRIED_ENVIRONMENT_WEIGHT);
+
+        await explainedByMainThread([{ page, label: "device loss on a Look Target" }], async () => {
+          const loss = await loseDeviceAndWait(page);
+          assertEquals(loss.restored, true, `loseDevice: ${JSON.stringify(loss)}`);
+        });
+        await waitFrames(page, 10);
+        await whenGenerated(page);
+        await waitFrames(page, 5);
+        const after = await m21Resources(page);
+        console.log(
+          `M21 resources before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`,
+        );
+        assertEquals(after, before, "the M21 render resources after the restore");
+        assertEquals((await perf(page)).deviceLosses, 1);
         assertEquals(opened.consoleErrors, []);
       } finally {
         await opened.close();

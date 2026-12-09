@@ -17,7 +17,7 @@
  *    × the cold one measured the same way: cache misses bake after the first playable Frame (M21
  *    §11.2), so the report's `totalMs` alone no longer holds them.
  *
- * A Level that does not exist yet is an ignored step with a note. Runs in the `look-load` CI
+ * A missing Level file fails the test. Runs in the `look-load` CI
  * shard.
  *
  * @module
@@ -27,7 +27,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright";
 import type { GenerationLoadReport } from "@toyart/engine";
 import { readBudgets } from "../../../tools/perf/budgets.ts";
-import { levelAvailable, LOOK_LEVELS, missingLevelNote } from "./look_levels.ts";
+import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
 import { launchLookBrowser, lookUrl } from "./look_page.ts";
 import { automationState, openAutomationPage, throttleNetwork } from "./perf_page.ts";
 
@@ -86,11 +86,7 @@ Deno.test({
     const browser = await launchLookBrowser();
     try {
       for (const level of LOOK_LEVELS) {
-        if (!await levelAvailable(level.name)) {
-          console.log(missingLevelNote(level.name, `look load ${level.name}`));
-          await t.step({ name: level.name, ignore: true, fn: () => {} });
-          continue;
-        }
+        await requireLevel(level.name);
         await t.step(level.name, async () => {
           const opened = await openAutomationPage(
             browser,

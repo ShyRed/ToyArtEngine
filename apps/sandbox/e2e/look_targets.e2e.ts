@@ -10,8 +10,7 @@
  * 3. the page logged no console error, no error code, no TAE2013 (recompile outside a Quality
  *    switch) and no TAE2023 (pipeline count above the Quality's `pipelineBudget`).
  *
- * A Level that does not exist yet (stream T adds them after the integration) is an ignored step
- * with a note. Runs in the `look-targets` CI shard.
+ * A missing Level file fails the test. Runs in the `look-targets` CI shard.
  *
  * @module
  */
@@ -20,7 +19,7 @@ import { assertEquals } from "@std/assert";
 import type { Page } from "playwright";
 import { base64ToBytes } from "../../../tools/visual/rgba_image.ts";
 import { undrawnProblem } from "./look_checks.ts";
-import { levelAvailable, LOOK_LEVELS, missingLevelNote } from "./look_levels.ts";
+import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
 import {
   failingLogged,
   launchLookBrowser,
@@ -69,13 +68,7 @@ Deno.test({
     const browser = await launchLookBrowser();
     try {
       for (const level of LOOK_LEVELS) {
-        if (!await levelAvailable(level.name)) {
-          console.log(missingLevelNote(level.name, `look targets ${level.name}`));
-          for (const quality of QUALITIES) {
-            await t.step({ name: `${level.name} at ${quality}`, ignore: true, fn: () => {} });
-          }
-          continue;
-        }
+        await requireLevel(level.name);
         const opened = await openLookPage(browser, level.name, QUALITIES[0]);
         try {
           for (const quality of QUALITIES) {

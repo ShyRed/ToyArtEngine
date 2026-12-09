@@ -6,8 +6,7 @@
  * (not black, not one colour) with no console error, no error code, no TAE2013 and no TAE2023.
  *
  * Runs in the `webgl2` CI shard (`TOYART_E2E_FORCE_WEBGL2=1`, SwiftShader). An entry whose Level
- * does not exist yet (the Look Target Levels and the Toy Figure crowd, added after the M21
- * integration) is an ignored step with a note. A node that cannot run on WebGL2 must have a
+ * file is missing fails the test. A node that cannot run on WebGL2 must have a
  * documented `low` replacement (an Implementation note and `docs/procedural-art.md`); its entry
  * then checks the replacement's Frame.
  *
@@ -18,7 +17,7 @@ import { assertEquals } from "@std/assert";
 import type { Browser } from "playwright";
 import { base64ToBytes } from "../../../tools/visual/rgba_image.ts";
 import { undrawnProblem } from "./look_checks.ts";
-import { levelAvailable, missingLevelNote } from "./look_levels.ts";
+import { requireLevel } from "./look_levels.ts";
 import { failingLogged, launchLookBrowser, openLookPage, whenGenerated } from "./look_page.ts";
 import { type AutomationPage, unexpectedErrors, waitFrames } from "./perf_page.ts";
 import { M21_RENDER_NODES, type RenderNodeCase } from "./render_nodes_list.ts";
@@ -77,11 +76,7 @@ Deno.test({
     try {
       for (const node of M21_RENDER_NODES) {
         const name = `${node.label} (${node.level} at ${node.quality})`;
-        if (!await levelAvailable(node.level)) {
-          console.log(missingLevelNote(node.level, `render node ${node.label}`));
-          await t.step({ name, ignore: true, fn: () => {} });
-          continue;
-        }
+        await requireLevel(node.level);
         current = await pageFor(browser, current, node);
         const opened = current.opened;
         await t.step(name, async () => {

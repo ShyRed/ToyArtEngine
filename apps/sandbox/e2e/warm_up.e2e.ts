@@ -9,7 +9,7 @@
  * 3. with `TOYART_E2E_WEBGPU=1` (headed real GPU, recorded on the milestone page): a Frame of the
  *    play took longer than `limits.compileHitchMs` of `tools/perf/budgets.json`.
  *
- * A Level that does not exist yet is an ignored step with a note. Runs in the `perf-e2e` CI shard.
+ * A missing Level file fails the test. Runs in the `perf-e2e` CI shard.
  *
  * @module
  */
@@ -17,7 +17,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright";
 import { readBudgets } from "../../../tools/perf/budgets.ts";
-import { levelAvailable, LOOK_LEVELS, missingLevelNote } from "./look_levels.ts";
+import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
 import {
   failingLogged,
   launchLookBrowser,
@@ -60,11 +60,7 @@ Deno.test({
     const browser = await launchLookBrowser();
     try {
       for (const level of LOOK_LEVELS) {
-        if (!await levelAvailable(level.name)) {
-          console.log(missingLevelNote(level.name, `warm-up ${level.name}`));
-          await t.step({ name: level.name, ignore: true, fn: () => {} });
-          continue;
-        }
+        await requireLevel(level.name);
         await t.step(level.name, async () => {
           const opening = performance.now();
           const opened = await openLookPage(browser, level.name, "high", { frozen: false });

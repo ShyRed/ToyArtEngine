@@ -14,12 +14,15 @@ import {
 } from "../../../tools/visual/visual_manifest.ts";
 import {
   caseQuery,
+  caseReadyTimeoutMs,
   checkedProbeNames,
   pendingNote,
+  REFERENCE_CASE_READY_TIMEOUT_MS,
   seriesPopFailure,
   seriesPops,
   shardVisualCases,
 } from "./visual_cases.ts";
+import { LOOK_READY_TIMEOUT_MS } from "./look_checks.ts";
 
 const manifest = await readVisualManifest(new URL("../baselines/manifest.json", import.meta.url));
 
@@ -36,6 +39,16 @@ Deno.test("a frozen case freezes the page at capture.frozenTimeS; an M03 case do
   assertEquals(frozen.get("renderer"), "webgl2");
   assertEquals(frozen.get("paused"), "1");
   assertEquals(new URLSearchParams(caseQuery(manifest, find("diorama-low"))).get("frozen"), null);
+});
+
+Deno.test("every case that waits for generation gets the Look Target ready limit", () => {
+  const generated = manifest.cases.filter((c) => c.waitFor === "generation");
+  assert(generated.some((c) => c.id.startsWith("impostor-fade-series")));
+  assert(generated.some((c) => c.id === "look-glade-high"));
+  for (const item of generated) assertEquals(caseReadyTimeoutMs(item), LOOK_READY_TIMEOUT_MS);
+  // The glade's cold warm-up alone took 158 s at `high` in SwiftShader (look_checks.ts).
+  assert(LOOK_READY_TIMEOUT_MS > 158_000);
+  assertEquals(caseReadyTimeoutMs(find("diorama-low")), REFERENCE_CASE_READY_TIMEOUT_MS);
 });
 
 Deno.test("a pending case is skipped with a message naming its Level and stream", () => {

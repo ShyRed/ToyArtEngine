@@ -6,12 +6,12 @@
  * @module
  */
 
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 import type { CaptureOptions } from "@toyart/engine"; // also brings the Window.__toyart declaration
 import { base64ToBytes, type RgbaImage } from "../../../tools/visual/rgba_image.ts";
 import { decodePng } from "../../../tools/visual/png_decode.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
-import { baseUrl, waitUntilReady } from "./hello_scenario.ts";
+import { baseUrl, READY_TIMEOUT_MS, waitUntilReady } from "./hello_scenario.ts";
 
 /** Launch Playwright's Chromium with the pinned SwiftShader flags. */
 export function launchSwiftShader(): Promise<Browser> {
@@ -25,24 +25,44 @@ export interface SandboxPage {
   readonly consoleErrors: string[];
 }
 
-/** Open `/?<query>` at `width × height`, device scale 1, and wait until `__toyart` is ready. */
+/** Options of {@link openSandbox}. */
+export interface OpenSandboxOptions {
+  /** How long the page may take to become ready, ms (default: the hello scenario's 60 s). */
+  readonly readyTimeoutMs?: number;
+}
+
+/**
+ * Open `/?<query>` at `width × height` and wait until `__toyart` is ready. Given a `Browser`, the
+ * page gets its own fresh context at device scale 1; given a `BrowserContext`, the page shares that
+ * context's storage (the IndexedDB Generation Cache stays warm between pages) and the context's
+ * device scale.
+ */
 export async function openSandbox(
-  browser: Browser,
+  target: Browser | BrowserContext,
   query: string,
   size: { readonly width: number; readonly height: number },
+  options: OpenSandboxOptions = {},
 ): Promise<SandboxPage> {
-  const page = await browser.newPage({ viewport: size, deviceScaleFactor: 1 });
+  const page = isBrowser(target)
+    ? await target.newPage({ viewport: size, deviceScaleFactor: 1 })
+    : await target.newPage();
+  if (!isBrowser(target)) await page.setViewportSize(size);
+  const readyTimeoutMs = options.readyTimeoutMs ?? READY_TIMEOUT_MS;
   // SwiftShader on a CI runner can block the page for longer than the default 30 s while it
   // compiles a Level's shaders.
-  page.setDefaultTimeout(120_000);
+  page.setDefaultTimeout(Math.max(120_000, readyTimeoutMs));
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
     if (m.type() === "error") consoleErrors.push(m.text());
   });
   page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
   await page.goto(`${baseUrl}/?${query}`);
-  await waitUntilReady(page, consoleErrors);
+  await waitUntilReady(page, consoleErrors, readyTimeoutMs);
   return { page, consoleErrors };
+}
+
+function isBrowser(target: Browser | BrowserContext): target is Browser {
+  return "newContext" in target;
 }
 
 /** `__toyart.capturePixels(options)` as an image. */

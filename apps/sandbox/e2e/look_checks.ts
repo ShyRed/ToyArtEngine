@@ -11,6 +11,15 @@ import type { RgbaImage } from "../../../tools/visual/rgba_image.ts";
 /** The frozen render time of the M21 pages, seconds (the visual manifest's default, §16). */
 export const LOOK_FROZEN_TIME_S = 12.5;
 
+/**
+ * How long a Look Target page may take to become ready, ms. A cold open at `high` generates and
+ * bakes every Texture Bake, Impostor atlas and Toy Figure and compiles every pipeline behind the
+ * loading Screen; SwiftShader does all of it on the CPU. Measured cold at `high` on a desktop
+ * CPU: desert 93 s, village 140 s, meadow 172 s, glade 350 s (147 s Texture Bakes, 158 s
+ * warm-up).
+ */
+export const LOOK_READY_TIMEOUT_MS = 600_000;
+
 /** Options of {@link lookQuery}. */
 export interface LookQueryOptions {
   /** Pin render time (`?frozen=`); default true. */

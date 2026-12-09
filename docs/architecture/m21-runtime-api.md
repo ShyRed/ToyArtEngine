@@ -1603,6 +1603,12 @@ checks and are re-accepted once.
   Per-case `thresholds` are checked to be no stricter than the global ones. `VISUAL_LEVELS` gains
   the four Look Targets and `toyFigureCrowd`. The gear probes still run on the STY-13 reference
   Levels only; Negative Controls name the probes they need.
+- Implementation note (fix-1): a case with `waitFor: "generation"` may take
+  `LOOK_READY_TIMEOUT_MS` (600 s) to become ready, like the other Look Target pages; the M03
+  cases keep the 60 s limit. The cases of one run (shard) share one browser context, so the
+  IndexedDB Generation Cache stays warm after the first case of a Level and Quality; each page
+  starts with empty Local Settings. Shard sizes against the 10-minute job limit follow from the
+  `visual timing` lines of the CI runs.
 
 ### 17.3 `deno task art:sheet`
 
