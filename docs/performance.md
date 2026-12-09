@@ -201,10 +201,9 @@ budgets for them. The binding contract is [M21 runtime API](architecture/m21-run
   in one shard and its neighbours must differ by less than twice `maxMeanDeltaE`.
 - **Art Review sheet**: `deno task art:sheet` captures every Look Target at each Quality, the Toy
   Figure crowd, the demo's Levels, the default Screens and the editor shell into one labelled
-  contact sheet (`art-sheet.png`, `art-sheet.json`, `cells/`). The CI job `art-sheet` runs it on
-  SwiftShader (`--renderer webgl2`) in parts of a few subjects each (`--subjects`, one Look Target
-  per part), and `art-sheet-merge` composes the parts (`--merge`) and uploads the artifact
-  `art-sheet`. A part that passes 8 minutes is split further.
+  contact sheet (`art-sheet.png`, `art-sheet.json`, `cells/`). It runs locally on a real GPU
+  (`--renderer webgpu`), not in CI; `--subjects` captures a partial sheet and `--merge` composes
+  partial sheets.
   A missing Look Target Level is drawn as "missing"; `--strict` fails on it with **TAE9724**.
 
 ## Manual release checklist

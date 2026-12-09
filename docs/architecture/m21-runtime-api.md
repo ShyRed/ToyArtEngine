@@ -1767,6 +1767,11 @@ deno task art:sheet [--out apps/sandbox/art-sheet/out] [--renderer webgpu|webgl2
   `art-sheet-merge` (`needs: art-sheet`, `if: always()`) composes them and uploads `art-sheet`.
   Every Quality of the default stays on the CI sheet. `tools/art/art_sheet_ci_test.ts` checks that
   every cell is in exactly one part.
+- Implementation note (main session): the owner dropped the CI `art-sheet` and `art-sheet-merge`
+  jobs (and `art_sheet_ci_test.ts`) to cut CI jobs; the SwiftShader parts timed out and the Art
+  Review uses the real-GPU sheet the main session captures locally (`deno task art:sheet
+  --renderer webgpu`) and attaches to the pull request. `--subjects` and `--merge` stay for
+  partial sheets.
 
 ---
 
@@ -1976,7 +1981,7 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
 - Every job keeps `timeout-minutes: 10`; a shard over 8 minutes on its first run is split.
 - Implementation note (Q): the `rest` shard skips the new files explicitly, and the `only` list of
   `perf-e2e` gains `grass_bend` and `warm_up`. `e2e_shards_test.ts` checks the new shards, the five
-  visual and frame-budget shards and the `art-sheet` job.
+  visual and frame-budget shards and the `art-sheet` job (removed later; see §17.3).
 - Implementation note (fix-2): superseding the shards above, the Look Target specs are split by
   Level before their first CI run, because a cold Look Target open at `high` takes minutes on
   SwiftShader (desktop CPU: meadow 172 s, glade 350 s, village 140 s, desert 93 s) and the four

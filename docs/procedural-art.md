@@ -554,9 +554,8 @@ at 960 × 540, and writes `art-sheet.png` (rows per subject, columns per Quality
 (SwiftShader). A Look Target Level that does not exist yet is drawn as "missing"; `--strict` fails
 on it, and a page error fails with [TAE9724](errors.md#tae9724). `--subjects` captures a partial
 sheet of the named subjects (building only the apps they need), and `--merge <dir>` composes the
-partial sheets in the subfolders of `<dir>` into one. CI captures the sheet in several `art-sheet`
-parts on SwiftShader (a cold Look Target open takes minutes there) and its `art-sheet-merge` job
-uploads the composed sheet as the `art-sheet` artifact; only the owner ticks the Art Review.
+partial sheets in the subfolders of `<dir>` into one. The sheet is captured on a real GPU and
+attached to the pull request, not in CI; only the owner ticks the Art Review.
 
 ## WebGL2
 

@@ -595,24 +595,6 @@ Deno.test("M21 §20.2: the Look Target, render node and grass bend e2e run in th
   for (const shard of visual) assertEquals(shard.visual!.count, 5);
 });
 
-Deno.test("M21 §17.3: the art-sheet parts render on SwiftShader; art-sheet-merge uploads art-sheet", async () => {
-  const workflow = await Deno.readTextFile(
-    new URL("../../../.github/workflows/ci.yml", import.meta.url),
-  );
-  const job = /\n {2}art-sheet:\n([\s\S]*?)(?=\n {2}[a-z-]+:\n)/.exec(workflow);
-  assert(job !== null, "ci.yml has an art-sheet job");
-  assert(job[1].includes("timeout-minutes: 10"), "art-sheet keeps the 10-minute rule");
-  assert(job[1].includes("deno task art:sheet --renderer webgl2"), "art-sheet runs on WebGL2");
-  assert(job[1].includes("name: art-sheet-part-${{ matrix.part.name }}"), "one artifact per part");
-  const merge = /\n {2}art-sheet-merge:\n([\s\S]*?)(?=\n {2}[a-z-]+:\n)/.exec(workflow);
-  assert(merge !== null, "ci.yml has an art-sheet-merge job");
-  assert(merge[1].includes("timeout-minutes: 10"), "art-sheet-merge keeps the 10-minute rule");
-  assert(merge[1].includes("needs: art-sheet"), "the merge waits for every part");
-  assert(merge[1].includes("pattern: art-sheet-part-*"), "the merge downloads every part");
-  assert(merge[1].includes("deno task art:sheet --merge art-sheet-parts"), "and composes them");
-  assert(/name: art-sheet\n/.test(merge[1]), "art-sheet-merge uploads the artifact art-sheet");
-});
-
 /** The shards whose `only` takes `file`. */
 async function shardsRunning(file: string): Promise<CiShard[]> {
   return (await ciShards()).filter((shard) => matchesFilter(file, shard));

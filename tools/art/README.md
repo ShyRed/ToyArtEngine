@@ -40,11 +40,9 @@ they need. `--merge <dir>` captures nothing: it reads the partial sheets in the 
 `<dir>` (`art_sheet_merge.ts`) and writes the composed sheet to `--out`; a subject that no partial
 sheet captured is drawn as "failed" and the task exits 1.
 
-CI's `art-sheet` job runs it on SwiftShader (`--renderer webgl2`) in parts, a few subjects and
-Qualities each (a cold Look Target open at `high` takes minutes there; `art_sheet_ci_test.ts`
-checks that every cell is in exactly one part), and `art-sheet-merge` uploads the composed
-`art-sheet` artifact. The owner reviews that sheet and a real-GPU sheet on the pull request; CI never ticks
-the Art Review.
+The sheet is not captured in CI: a cold Look Target open at `high` takes minutes on SwiftShader.
+It is captured on a real GPU (`--renderer webgpu`) and attached to the pull request; only the
+owner ticks the Art Review.
 
 ## Files
 
@@ -58,6 +56,6 @@ the Art Review.
 | `sheet_image.ts`        | Draws the sheet from a layout (box-filtered cells, "missing"/"failed" panels) |
 | `bitmap_font.ts`        | A 5 × 7 bitmap font for labels; unknown characters draw as a hollow box       |
 
-Tests: `art_sheet_args_test.ts`, `art_sheet_ci_test.ts`, `art_sheet_layout_test.ts`,
+Tests: `art_sheet_args_test.ts`, `art_sheet_layout_test.ts`,
 `art_sheet_merge_test.ts` and `bitmap_font_test.ts` run with
 `deno task test`; the capture itself needs Playwright and runs only through the task.

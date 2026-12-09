@@ -33,7 +33,7 @@ all built at load with no download:
 - **Look Targets and checks.** Four Look Target Levels (`lookMeadow`, `lookGlade`, `lookVillage`,
   `lookDesert`) and the Toy Figure crowd, frozen Render Time (`?frozen=`), visual manifest v2,
   `deno task art:sheet`, the generation load report (`__toyart.generation.loadReport()`) and new
-  e2e shards (Look Targets, load, render nodes on WebGL2, grass bend, warm-up, art sheet).
+  e2e shards (Look Targets, load, render nodes on WebGL2, grass bend, warm-up).
 
 Guide: [procedural-art.md](../procedural-art.md). The binding contract with every deviation is
 [m21-runtime-api.md](../architecture/m21-runtime-api.md); ADRs 0124–0129 record the decisions.

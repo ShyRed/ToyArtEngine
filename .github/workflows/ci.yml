@@ -26,9 +26,6 @@
 #             node checks on one page, `look-load` its loads, `render-nodes` the forced-WebGL2
 #             render node Frames of the other Levels, `grass-bend` the grass bend, and the QA-04
 #             cases are split over five visual shards
-#   art-sheet - QA-22 (M21 §17.3, §20.2): deno task art:sheet --renderer webgl2 on SwiftShader, a
-#             few subjects per part (artifacts art-sheet-part-*); art-sheet-merge composes them
-#             into the Art Review sheet, artifact art-sheet
 #   bench   - QA-08, PERF-11 (M18 §15.1): deno task bench:check --artifact (TS benches with the
 #             calibration bench, the server benches through .NET); uploads bench-results, the
 #             artifact `deno task bench:accept` takes baselines from
@@ -309,100 +306,6 @@ jobs:
         with:
           name: large-coords-captures
           path: apps/sandbox/e2e/out/large-coords/
-          if-no-files-found: ignore
-          retention-days: 14
-
-  art-sheet:
-    name: Art Review sheet (${{ matrix.part.name }}, SwiftShader)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        # M21 §17.3, §20.2: a cold Look Target open at high takes minutes on SwiftShader, so each
-        # part captures a few subjects (--subjects; the Glade's Qualities in two parts) and
-        # art-sheet-merge composes the sheet. tools/art/art_sheet_ci_test.ts checks that every
-        # subject at every Quality is in exactly one part.
-        part:
-          - { name: meadow, subjects: lookMeadow, qualities: "low,high,ultra" }
-          - { name: glade-low, subjects: lookGlade, qualities: low }
-          - { name: glade-high, subjects: lookGlade, qualities: "high,ultra" }
-          - { name: village, subjects: lookVillage, qualities: "low,high,ultra" }
-          - { name: desert, subjects: lookDesert, qualities: "low,high,ultra" }
-          - {
-              name: rest,
-              subjects: "toyFigureCrowd,demoTabletop,demoShelfOne,title,pause,settings",
-              qualities: "low,high,ultra",
-            }
-          - { name: editor, subjects: editor, qualities: "low,high,ultra" }
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.9.5
-          cache: true
-          cache-hash: ${{ hashFiles('deno.lock') }}
-
-      - name: Install dependencies (lockfile must be up to date)
-        run: deno install --frozen
-
-      - name: Install the Playwright browser (and its system libraries)
-        uses: ./.github/actions/install-playwright
-        with:
-          browsers: chromium
-
-      # M21 §17.3: the part's subjects in one browser, pages reused.
-      - name: deno task art:sheet --renderer webgl2 (one part)
-        run: >-
-          deno task art:sheet --renderer webgl2 --subjects "${{ matrix.part.subjects }}"
-          --qualities "${{ matrix.part.qualities }}" --out apps/sandbox/art-sheet/out
-
-      - name: Upload the partial sheet
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: art-sheet-part-${{ matrix.part.name }}
-          path: apps/sandbox/art-sheet/out/
-          if-no-files-found: ignore
-          retention-days: 2
-
-  art-sheet-merge:
-    name: Art Review sheet (merge)
-    needs: art-sheet
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.9.5
-          cache: true
-          cache-hash: ${{ hashFiles('deno.lock') }}
-
-      - name: Install dependencies (lockfile must be up to date)
-        run: deno install --frozen
-
-      # One subfolder per part (download-artifact with a pattern keeps them apart).
-      - name: Download the partial sheets
-        uses: actions/download-artifact@v8
-        with:
-          pattern: art-sheet-part-*
-          path: art-sheet-parts
-
-      # M21 §17.3: the owner approves the Art Review on the pull request from this artifact and a
-      # real-GPU sheet.
-      - name: deno task art:sheet --merge
-        run: deno task art:sheet --merge art-sheet-parts --out apps/sandbox/art-sheet/out
-
-      - name: Upload the Art Review sheet
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: art-sheet
-          path: apps/sandbox/art-sheet/out/
           if-no-files-found: ignore
           retention-days: 14
 
