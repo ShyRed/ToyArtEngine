@@ -931,6 +931,10 @@ export function computeMeshDetail(mesh: GeneratedMesh, options?: MeshDetailOptio
   (`edgeHighlightSource` in `backend/materials/detail_term.ts`), so a generated edge gets
   `shading.edgeHighlight` (+0.04 L in the art style) once rather than up to twice; every other kind,
   `generatedInstanced` included (no `toyDetail`), keeps the screen-space highlight.
+- Implementation note (fix-3): `MeshDetail` (listed in §2.2) is the type alias
+  `MeshDetail = Float32Array` in `mesh/mesh_data.ts`: the per-vertex layout above,
+  `MESH_DETAIL_STRIDE` (4) floats per vertex. `MeshData.detail` and `neutralMeshDetail` use it;
+  `@toyart/procgen` and `@toyart/engine` export it.
 
 ---
 
@@ -1101,6 +1105,11 @@ export const GENERATION_CACHE_MAX_BYTES: number; // 96 MiB (TUNED)
   load) a lookup answers a miss and a store does nothing, and the next call tries to open again;
   a Texture Bake treats a rejected lookup as a miss and shows its rendered pixels before a
   best-effort store, so a broken cache never fails a bake or a figure (I4).
+- Implementation note (fix-3): `put` calls on one cache run one at a time (evict, then write),
+  and eviction drops an entry from the index and the byte count before it awaits the store's
+  `remove`; a `get` that finds a corrupt entry drops it only if nothing replaced or evicted it
+  meanwhile. Concurrent puts (Impostor atlases per species, figures, bakes) therefore never
+  subtract one entry twice, and `stats.bytes` matches the store and stays within `maxBytes`.
 
 ---
 

@@ -146,6 +146,7 @@ export type { BakeMetadata } from "./src/bake/bake_metadata.ts";
 // M21 §10, §11, §15 (PROC-33, PROC-34, PROC-35): mesh detail, Texture Bakes, the Generation Cache
 // and Toy Figures.
 export type { MeshDetailOptions } from "./src/mesh/mesh_detail.ts";
+export type { MeshDetail } from "./src/mesh/mesh_data.ts";
 export { computeMeshDetail } from "./src/mesh/mesh_detail.ts";
 export { MESH_DETAIL_STRIDE, neutralMeshDetail } from "./src/mesh/mesh_data.ts";
 export type { BakeParamRange, BakeRecipeId, BakeRecipeInfo } from "./src/bakes/bake_recipes.ts";

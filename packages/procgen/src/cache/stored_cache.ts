@@ -61,6 +61,17 @@ export async function createStoredGenerationCache(
     fail("reading the entries", error);
   }
 
+  /**
+   * Drops `entry` from the in-memory index and the byte count, unless another operation already
+   * dropped or replaced it while this one awaited the store. True when it was dropped here.
+   */
+  const forget = (id: string, entry: CacheEntryInfo): boolean => {
+    if (entries.get(id) !== entry) return false;
+    entries.delete(id);
+    stats.bytes -= entry.bytes;
+    return true;
+  };
+
   const evictFor = async (incoming: number, keep: string) => {
     if (stats.bytes + incoming <= maxBytes) return;
     const oldest = [...entries.entries()]
@@ -68,11 +79,42 @@ export async function createStoredGenerationCache(
       .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
     for (const [id, entry] of oldest) {
       if (stats.bytes + incoming <= maxBytes) break;
+      // Taken before the await, so a concurrent `get` never subtracts the same entry again.
+      if (!forget(id, entry)) continue;
       await store.remove(entry.namespace, entry.key);
-      entries.delete(id);
-      stats.bytes -= entry.bytes;
     }
   };
+
+  const putNow = async (
+    namespace: GenerationCacheNamespace,
+    key: string,
+    bytes: Uint8Array,
+  ): Promise<void> => {
+    if (disabled || bytes.byteLength > maxBytes) return;
+    try {
+      const stored = await generationCacheKey(namespace, key, engineVersion);
+      const id = slot(namespace, stored);
+      const previous = entries.get(id);
+      if (previous !== undefined) forget(id, previous);
+      await evictFor(bytes.byteLength, id);
+      const entry: CacheEntryInfo = {
+        namespace,
+        key: stored,
+        bytes: bytes.byteLength,
+        lastUsed: now(),
+      };
+      await store.write(entry, bytes);
+      entries.set(id, entry);
+      stats.bytes += entry.bytes;
+    } catch (error) {
+      fail("put", error);
+    }
+  };
+
+  // Puts run one at a time: eviction and write of one put see the bytes of the puts before it,
+  // so concurrent puts (one per baked species, figure and bake) never evict the same entry twice
+  // or together overshoot `maxBytes`.
+  let putQueue: Promise<void> = Promise.resolve();
 
   return {
     stats,
@@ -90,15 +132,17 @@ export async function createStoredGenerationCache(
         }
         const bytes = await store.read(namespace, stored);
         if (bytes === null || bytes.byteLength !== entry.bytes) {
-          // Gone or corrupt: forget it and generate again.
-          entries.delete(slot(namespace, stored));
-          stats.bytes -= entry.bytes;
-          if (bytes !== null) await store.remove(namespace, stored);
+          // Gone or corrupt: forget it (unless a put or an eviction got there first) and generate
+          // again.
+          if (forget(slot(namespace, stored), entry) && bytes !== null) {
+            await store.remove(namespace, stored);
+          }
           stats.misses++;
           return null;
         }
         entry.lastUsed = now();
-        await store.touch(entry);
+        // An entry evicted or replaced meanwhile is not touched back into the store's metadata.
+        if (entries.get(slot(namespace, stored)) === entry) await store.touch(entry);
         stats.hits++;
         return bytes;
       } catch (error) {
@@ -107,29 +151,10 @@ export async function createStoredGenerationCache(
         return null;
       }
     },
-    async put(namespace: GenerationCacheNamespace, key: string, bytes: Uint8Array): Promise<void> {
-      if (disabled || bytes.byteLength > maxBytes) return;
-      try {
-        const stored = await generationCacheKey(namespace, key, engineVersion);
-        const id = slot(namespace, stored);
-        const previous = entries.get(id);
-        if (previous !== undefined) {
-          entries.delete(id);
-          stats.bytes -= previous.bytes;
-        }
-        await evictFor(bytes.byteLength, id);
-        const entry: CacheEntryInfo = {
-          namespace,
-          key: stored,
-          bytes: bytes.byteLength,
-          lastUsed: now(),
-        };
-        await store.write(entry, bytes);
-        entries.set(id, entry);
-        stats.bytes += entry.bytes;
-      } catch (error) {
-        fail("put", error);
-      }
+    put(namespace: GenerationCacheNamespace, key: string, bytes: Uint8Array): Promise<void> {
+      const run = putQueue.then(() => putNow(namespace, key, bytes));
+      putQueue = run;
+      return run;
     },
   };
 }
