@@ -188,6 +188,15 @@ QA-04's `heroReadable` probe (ΔL 0.180 → 0.071 on `blend50-medium`). Both shi
 `lighting.environment.reflection`, the other families and the threshold stay as they are. The
 owner decided this on 2026-12-09 (contract §5.2 note).
 
+**Decided: hero readability on the Look Targets.** `look-meadow-*` and `look-glade-low` still
+failed `heroReadable` after that change: the meadow hero stood cream-on-cream against the
+backlit ledge top, and the glade hero's blue body was as light as the fogged grass. The owner
+decided on 2026-12-09 to fix the Levels, not the engine, the presets, the hero or the threshold.
+`lookMeadow` puts a dark `tomato` lobed gourd (`hero-pumpkin`) just behind the hero's start;
+`lookGlade` makes the companion light larger (0.34 m) and floats it beside the hero's head. The
+meadow ring rises from below 0.02 to 0.26–0.32 and the glade's `low` ring from 0.137 to 0.159
+(contract §17.1 note).
+
 ## Open issues
 
 - **Art Review.** Only the owner ticks it, on the `art:sheet` output attached to the pull request.

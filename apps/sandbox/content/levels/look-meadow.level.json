@@ -8153,6 +8153,34 @@
       }
     },
     {
+      "id": "hero-pumpkin",
+      "recipe": {
+        "overrides": {
+          "bodySlot": {
+            "kind": "string",
+            "value": "tomato"
+          },
+          "height": {
+            "kind": "number",
+            "value": 1
+          },
+          "radius": {
+            "kind": "number",
+            "value": 0.34
+          }
+        },
+        "recipe": "gourd.lobed",
+        "seed": 21
+      },
+      "transform": {
+        "position": {
+          "x": -3,
+          "y": 0.6,
+          "z": -0.6
+        }
+      }
+    },
+    {
       "id": "critter-1",
       "name": {
         "value": "critter-1"

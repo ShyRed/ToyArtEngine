@@ -636,8 +636,8 @@ export const ENVIRONMENT_CHANGE_DELTA_E = 0.02;
   `negctl-outline-off` 0.123 / 0.146 (fails), 0.136 / 0.159, 0.149 / 0.173;
   `negctl-soft-shading` 0.160 / 0.177, 0.170 / 0.185, 0.179 / 0.193. 0.3 is the highest of these
   with a clear margin on every case. The Look Target cases `look-meadow-low`, `look-meadow-high`
-  and `look-glade-low` still fail `heroReadable` at 0.3 (ΔL 0.124 / 0.091 / 0.108); they
-  remain a separate open issue.
+  and `look-glade-low` still fail `heroReadable` at 0.3 (ΔL 0.124 / 0.091 / 0.108); the §17.1
+  note fixes them in the Levels.
 
 ---
 
@@ -1763,6 +1763,33 @@ export interface RenderTime {
   `pcss-view` in `lookVillage`. An Impostor species is a Recipe and a seed, and each species
   bakes one atlas, so the Levels reuse two or three seeds per Recipe. The Levels are generated
   once and then kept as documents; `look_target_levels_test.ts` loads each headless.
+- Implementation note (owner's decision, 2026-12-09): QA-04 `heroReadable` failed on the meadow
+  and the glade even with `vinyl.specularWeight` 0.3 (§5.2 note). The Levels change, not the
+  engine, the Style Presets, the hero or the 0.15 threshold. In `lookMeadow` the hero stood
+  cream-on-cream: the ledge top behind it is lit peach by the golden backlight (L ≈ 0.86) and the
+  rim light leaves no dark edge. The Entity `hero-pumpkin` (`gourd.lobed`, `bodySlot` `tomato`,
+  height 1 m, radius 0.34 m) now stands 0.6 m behind the hero's start, so a dark lobed gourd backs
+  its head and body. In `lookGlade` the fogged grass is as light as the hero's blue body; the
+  `companion` light grows from 0.22 to 0.34 m and floats beside the hero's head at (0.4, 0.8,
+  5.9) instead of (0.8, 1.6, 6.2). Village and desert already passed on their ring and are
+  unchanged. Measured on local SwiftShader (WebGL2, Windows) as ΔL / ring, before → after
+  (≈: read from the 640 × 360 capture, which reads the meadow within 0.01 and the glade's ring
+  about 0.02 low; —: not measured after the change):
+
+  | Case                           | Before         | After             |
+  | ------------------------------ | -------------- | ----------------- |
+  | `look-meadow-low`              | 0.124 / 0.011  | 0.123 / 0.320     |
+  | `look-meadow-medium`           | 0.124 / 0.011  | ≈ 0.093 / 0.300   |
+  | `look-meadow-high`             | 0.091 / −0.030 | 0.082 / 0.275     |
+  | `look-meadow-ultra`            | 0.084 / −0.031 | ≈ 0.061 / 0.256   |
+  | `look-meadow-bright-noon-high` | 0.134 / −0.021 | —                 |
+  | `look-glade-low`               | 0.108 / 0.137  | 0.131 / 0.159     |
+  | `look-glade-medium`            | 0.120 / 0.161  | ≈ 0.139 / ≥ 0.161 |
+  | `look-glade-high`              | 0.122 / 0.165  | ≈ 0.140 / ≥ 0.162 |
+  | `look-glade-ultra`             | 0.134 / 0.177  | —                 |
+
+  The bright-noon case passed with an earlier, smaller trial gourd (0.8 m × 0.32 m: ring 0.39);
+  the CI `visual-regression` run measures the shipped content on Linux.
 
 ### 17.2 Visual manifest v2
 

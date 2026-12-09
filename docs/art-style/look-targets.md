@@ -57,7 +57,7 @@ silhouettes dissolve into amber haze.
 | Shapes     | Mushroom platforms with scalloped cap rims and white spots; ground ledges whose front face is a wall of rounded, bevelled stone lumps with a rolled grass lip; glossy gourd and pumpkin props with deep lobes                                     |
 | Materials  | `vinyl` caps, `glossyPlastic` props with clearcoat, `clay` ground faces with Texture Bake cavity AO, `felt` grass lip                                                                                                                             |
 | Density    | Ground lip fringed with grass cards every 5 cm; 2–4 small props per screen width; floating dust motes in the shafts                                                                                                                               |
-| Characters | Toy humanoid hero and round-critter enemies at the same scale as the props                                                                                                                                                                        |
+| Characters | Toy humanoid hero and round-critter enemies at the same scale as the props; the hero starts in front of a dark `tomato` gourd that backs its silhouette against the backlit ledge                                                                 |
 | Variant    | Mood `bright-noon`: pale blue sky, white clouds, blocks of padded, quilted fabric with stitched diamond seams (a Texture Bake normal map) and glossy painted-metal pipes. It checks that a second Mood on the same Level still reads as one style |
 
 ## LT-2 Forest Glade (third person)
@@ -75,7 +75,7 @@ morning light falls through the canopy in visible shafts; a stepping-stone path 
 | Materials  | `clay` stones with Texture Bake speckle and cavity AO, `felt` moss, `wood` bark with baked grain, `emissive` lanterns that bloom                                                      |
 | Density    | Grass Field at full budget around the path; ferns and flowers in clumps; Impostor trees beyond 35 m; no bare ground in view                                                           |
 | Shadows    | Two cascades (REN-36); grass bends around the hero (REN-38)                                                                                                                           |
-| Characters | A toy humanoid hero with a small floating companion light                                                                                                                             |
+| Characters | A toy humanoid hero with a small floating companion light (0.34 m) beside its head                                                                                                    |
 
 ## LT-3 Toy Village (top-down tilt-shift)
 

@@ -223,15 +223,15 @@
       "type": "level",
       "deps": [],
       "file": "levels/look-glade.level.json",
-      "hash": "sha256-1c60f32e3d7282e6f5056feab1fc926dc74867f3db1ad3a29079fa48bea70434",
+      "hash": "sha256-c0e9813ed61c6f99f6862f835a1851acaf05b74056bd6b85f06ea18f34dc4f00",
       "size": 50118
     },
     "level.look-meadow": {
       "type": "level",
       "deps": [],
       "file": "levels/look-meadow.level.json",
-      "hash": "sha256-13baea7a0e13d95dc3dfb9f554f84826d3c4f04b592ff19dd275d9bce1d8d8c8",
-      "size": 148407
+      "hash": "sha256-a5b42f6ccbf5ab4b4b2d7a9627df3cb3ff81831433730466fe3134f73006a40e",
+      "size": 148956
     },
     "level.look-village": {
       "type": "level",
