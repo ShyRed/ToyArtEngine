@@ -9,26 +9,36 @@
  *    its runtime colliders: a heightfield, tree capsules and wall boxes.
  * 2. Walks and collides: page A's Player Character walks for 2 s and stands on the terrain (feet
  *    within 0.3 m of `critical.heightAt`); rays hit a tree's capsule from above and from the side.
- * 3. Live terrain change: once both pages applied their generated content, page A previews
- *    `terrain.amplitude` (what the editor's Generation section sends); page B's socket receives the
- *    new `CriticalData` within 1 s of A's socket sending `CriticalParams` (§10.4 budget), and B
- *    then shows the new revision with changed heights.
+ * 3. Live terrain change: a protocol-level observer (`createRealtimeClient` in this process) joins
+ *    the pages' Room; once both pages applied their generated content, page A previews
+ *    `terrain.amplitude` (what the editor's Generation section sends); the observer receives the
+ *    new `CriticalData` within 1 s of A's socket sending `CriticalParams` (§10.4 budget), and page
+ *    B then shows the new revision with changed heights.
  * 4. Cosmetic change: page A changes a cosmetic override of its working setting; A regenerates its
  *    meadow (generation stats), B's revision and generation stats stay unchanged.
  *
- * Needs the .NET SDK (`global.json`) besides Playwright's Chromium.
+ * Needs the .NET SDK (`global.json`) besides Playwright's Chromium. The DevHost's log lines carry
+ * UTC timestamps, so a failure report shows when the server regenerated against the logged times.
  *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
 import type { Browser, BrowserContext } from "playwright";
+import { createRealtimeClient, type RealtimeClient } from "@toyart/net";
 import { findFreePort } from "../../../tools/server/smoke_checks.ts";
+import { createSoakAdminApi } from "../../../tools/soak/soak_sampler.ts";
 import { type NetTrace, traceNet, traceSocketCloses } from "./net_trace.ts";
 import { nextFrame, tapFrames } from "./realtime_frames.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
-import { createTempRoots, type DevHost, startDevHost, startVite } from "./server_harness.ts";
-import { openRoomsPage, type RoomsPage, waitForRoom } from "./rooms_page.ts";
+import {
+  createTempRoots,
+  type DevHost,
+  guestToken,
+  startDevHost,
+  startVite,
+} from "./server_harness.ts";
+import { openRoomsPage, type RoomsPage, roomState, waitForRoom } from "./rooms_page.ts";
 import type { Page } from "playwright";
 
 const YARD = "level.critical-yard";
@@ -39,6 +49,20 @@ const SEED = 7;
 const LIVE_BUDGET_MS = 1_000;
 /** B applies the received change within this many ms (a SwiftShader page may be starved). */
 const APPLY_TIMEOUT_MS = 10_000;
+/** The observer waits at most this long for the new revision, ms. */
+const OBSERVE_TIMEOUT_MS = 10_000;
+/** The Admin API Key the test reads the Room's Tick times with. */
+const ADMIN_KEY = "critical-e2e-".padEnd(48, "k");
+/**
+ * The DevHost's extra configuration: UTC timestamps on its log lines (options of the simple console
+ * formatter) and the Admin API Key.
+ */
+const HOST_ENV = {
+  Logging__Console__FormatterOptions__TimestampFormat: "HH:mm:ss.fff ",
+  Logging__Console__FormatterOptions__UseUtcTimestamp: "true",
+  TOYART__ADMIN__APIKEYS__0__NAME: "critical-e2e",
+  TOYART__ADMIN__APIKEYS__0__KEY: ADMIN_KEY,
+} as const;
 
 /** Realtime traces of every page, printed when the test fails. */
 const traces: NetTrace[] = [];
@@ -160,19 +184,62 @@ async function settle(page: Page): Promise<void> {
 }
 
 /**
- * Step 3: a critical change on A reaches B within the budget. Both pages settle first, so the
- * measurement does not overlap B's one-time first build of its generated content. "Every client
- * the new `CriticalData` within 1 s" (M12 §10.4) is measured on the wire, as `world_edits.e2e.ts`
- * measures its Kit Piece: from A's socket sending `CriticalParams` to B's socket receiving the new
- * revision, which covers the server's debounce, regeneration and delivery. B's page applying it
- * gets {@link APPLY_TIMEOUT_MS}: two SwiftShader pages share the runner's CPU, and a page busy in a
- * long task (or starved of Frames) takes the message late. Both times are logged.
+ * Step 3's observer: a guest Room member over Deno's `WebSocket`, quick joined to the pages' Room
+ * (`roomId`). It renders nothing, so it takes every message as the server delivers it.
  */
-async function liveTerrainChange(a: Page, b: Page): Promise<void> {
+async function joinObserver(origin: string, roomId: string): Promise<RealtimeClient> {
+  const token = await guestToken(origin);
+  const observer = createRealtimeClient({ serverUrl: origin, accessToken: () => token });
+  try {
+    await observer.connect();
+    const joined = await observer.quickJoin(YARD);
+    assertEquals(joined.info.roomId, roomId, "the observer joins the pages' Room");
+  } catch (error) {
+    observer.close();
+    throw error;
+  }
+  return observer;
+}
+
+/** When (`Date.now()`) the observer receives a `CriticalData` newer than `revision`. */
+function nextCriticalData(observer: RealtimeClient, revision: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      off();
+      reject(new Error(`the observer got no CriticalData within ${OBSERVE_TIMEOUT_MS} ms`));
+    }, OBSERVE_TIMEOUT_MS);
+    const off = observer.on("CriticalData", (data) => {
+      if (data.revision <= revision) return;
+      const at = Date.now();
+      off();
+      clearTimeout(timer);
+      resolve(at);
+    });
+  });
+}
+
+/**
+ * Step 3: a critical change on A reaches every client within the budget. Both pages settle first,
+ * so the measurement does not overlap B's one-time first build of its generated content. "Every
+ * client the new `CriticalData` within 1 s" (M12 §10.4) covers the server's debounce, regeneration
+ * and delivery; it runs from A's socket sending `CriticalParams` to the observer receiving the new
+ * revision. B's socket is no clock for it: Playwright reports a received frame when B's main thread
+ * handles it, and on CI a SwiftShader page sat 1.7 s in one task while the server kept sending
+ * (1950 ms measured, with 16.5 ms of regeneration in the DevHost log). B's page gets
+ * {@link APPLY_TIMEOUT_MS} to apply it. Every time is logged, with the Room's Tick times over its
+ * last 600 Ticks (`roomTicks`, from the Admin API), so a slow server shows next to a slow page.
+ */
+async function liveTerrainChange(
+  a: Page,
+  b: Page,
+  observer: RealtimeClient,
+  roomTicks: () => Promise<string>,
+): Promise<void> {
   await settle(a);
   await settle(b);
   const before = (await criticalSummary(b))!;
   const sent = nextFrame(a, "sent", (message) => message.type === "CriticalParams");
+  const observed = nextCriticalData(observer, before.revision);
   const received = nextFrame(
     b,
     "received",
@@ -184,7 +251,9 @@ async function liveTerrainChange(a: Page, b: Page): Promise<void> {
     (setting) => window.__toyart!.critical.preview(setting),
     { name: RECIPE, seed: SEED, overrides: { "terrain.amplitude": 10 } },
   );
-  const wireMs = (await received).at - (await sent).at;
+  const sentAt = (await sent).at;
+  const wireMs = (await observed) - sentAt;
+  const pageMs = (await received).at - sentAt;
   await b.waitForFunction(
     (revision) => {
       // deno-lint-ignore no-window
@@ -196,7 +265,9 @@ async function liveTerrainChange(a: Page, b: Page): Promise<void> {
   );
   const appliedMs = Date.now() - started;
   console.log(
-    `critical: A's CriticalParams to B's CriticalData ${wireMs} ms; B applied it ${appliedMs} ms after the preview call`,
+    `critical: A's CriticalParams sent at ${new Date(sentAt).toISOString()}; ` +
+      `the observer got the CriticalData ${wireMs} ms later, B's page ${pageMs} ms later; ` +
+      `B applied it ${appliedMs} ms after the preview call; ${await roomTicks()}`,
   );
   const result = await preview;
   assert(result.ok, `preview refused: ${JSON.stringify(result)}`);
@@ -204,7 +275,7 @@ async function liveTerrainChange(a: Page, b: Page): Promise<void> {
   assert(JSON.stringify(after.heights) !== JSON.stringify(before.heights), "heights changed");
   assert(
     wireMs <= LIVE_BUDGET_MS,
-    `B's socket received the change ${wireMs} ms after A's socket sent it (budget ${LIVE_BUDGET_MS} ms)`,
+    `the observer received the change ${wireMs} ms after A's socket sent it (budget ${LIVE_BUDGET_MS} ms)`,
   );
 }
 
@@ -249,9 +320,10 @@ Deno.test({
     const vite = await startVite(roots.content, vitePort);
     let host: DevHost | null = null;
     let browser: Browser | null = null;
+    let observer: RealtimeClient | null = null;
     const pages: RoomsPage[] = [];
     try {
-      host = await startDevHost(roots, `http://localhost:${vitePort}`);
+      host = await startDevHost(roots, `http://localhost:${vitePort}`, HOST_ENV);
       browser = await launchSwiftShader();
       for (let i = 0; i < 2; i++) {
         const page = await openRoomsPage(browser, `${host.origin}/?${QUERY}#tab-guest`, {
@@ -263,7 +335,17 @@ Deno.test({
       const [a, b] = pages;
       await waitForCriticalData(pages);
       await walksAndCollides(a.page);
-      await liveTerrainChange(a.page, b.page);
+      const roomId = (await roomState(a.page)).roomId!;
+      observer = await joinObserver(host.origin, roomId);
+      const admin = createSoakAdminApi(host.origin, ADMIN_KEY);
+      const roomTicks = async () => {
+        const tick = await admin.room(roomId).then((room) => room.tick, () => null);
+        return tick === null
+          ? "no Room Tick times from the Admin API"
+          : `Room Ticks mean ${tick.meanMs.toFixed(1)} ms, p95 ${tick.p95Ms.toFixed(1)} ms, ` +
+            `max ${tick.maxMs.toFixed(1)} ms`;
+      };
+      await liveTerrainChange(a.page, b.page, observer, roomTicks);
       await cosmeticChange(a.page, b.page);
       for (const page of pages) {
         assertEquals(
@@ -276,6 +358,7 @@ Deno.test({
       const trace = traces.map((entry) => entry.summary()).join("\n");
       throw new Error(`${reason}\n${trace}\n--- DevHost output ---\n${host?.log.join("") ?? ""}`);
     } finally {
+      observer?.close();
       for (const page of pages) await page.context.close().catch(() => {});
       await browser?.close();
       await host?.stop();

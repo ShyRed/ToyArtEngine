@@ -1,8 +1,11 @@
 /**
- * Wire timing for e2e tests: decodes every frame a page's realtime socket (`/ws`) sends and
- * receives, and resolves when the first frame a predicate accepts goes by. Playwright reports each
- * frame as it crosses the socket, whatever the page's frame rate, so a headless SwiftShader page
- * that runs only a few Frames per second still gets wire-accurate times.
+ * Socket timing for e2e tests: decodes every frame a page's realtime socket (`/ws`) sends and
+ * receives, and resolves when the first frame a predicate accepts goes by. Playwright reports a
+ * frame when the page's main thread handles it, whatever the page's frame rate: a page that runs
+ * only a few Frames per second still gets times close to the wire, but a received frame waits
+ * for any long task in progress (a page blocked for 2 s reported a frame the server sent 0.3 s
+ * into the block at 2.0 s). A budget of the server's delivery times the receiving side with a
+ * protocol-level client instead (`critical.e2e.ts`).
  *
  * @module
  */
