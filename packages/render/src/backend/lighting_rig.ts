@@ -51,6 +51,14 @@ import type {
 /** Distance of the directional lights from their target along their direction, meters. */
 const LIGHT_DISTANCE = 60;
 
+/**
+ * Since M21 (§13): the key light's `userData` key of its direction in the Mood's own frame (a
+ * `Vec3` toward the light from `lighting.key.*` with the camera yaw left out), written every
+ * Frame. A camera-space key turns with the camera; Impostors compare this one, so orbiting the
+ * camera never re-bakes them.
+ */
+export const KEY_MOOD_DIRECTION_USER_DATA = "toyartKeyMoodDirection";
+
 /** What a shadow mode change builds with: three's cascade node class and the PCSS filter node. */
 export interface ShadowNodeFactories {
   /** `CSMShadowNode` (null without the addon: cascades fall back to one fitted map). */
@@ -102,6 +110,8 @@ export class LightingRig {
   /** The fixed pool of point and spot lights (§7.7). */
   readonly pool: LightPool;
   readonly #direction: Vec3 = vec3.create();
+  /** The key direction without the camera yaw ({@link KEY_MOOD_DIRECTION_USER_DATA}). */
+  readonly #moodDirection: Vec3 = vec3.create();
   readonly #scratch: Vec3 = vec3.create();
   readonly #fit = createShadowFit();
   #shadowMapSize: number;
@@ -120,6 +130,7 @@ export class LightingRig {
     this.key = new three.DirectionalLight();
     this.key.name = "toyart:keyLight";
     this.key.userData[KEY_LIGHT_FLAG] = true;
+    this.key.userData[KEY_MOOD_DIRECTION_USER_DATA] = this.#moodDirection;
     this.key.shadow.bias = SHADOW_DEPTH_BIAS;
     this.key.shadow.normalBias = 0; // set from the fitted map's texel size (§8.1)
     const shadowCamera = this.key.shadow.camera;
@@ -209,6 +220,7 @@ export class LightingRig {
     shadow.radius = vector[CHANNEL.softness];
     directionInput.elevationDeg = vector[CHANNEL.keyElevation];
     directionInput.azimuthDeg = vector[CHANNEL.keyAzimuth];
+    keyLightDirection(this.#moodDirection, directionInput, 0);
     keyLightDirection(this.#direction, directionInput, yaw);
     fitShadowCamera(
       {

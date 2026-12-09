@@ -4,7 +4,9 @@
  *
  * - A field is rebuilt when its size, density or position changes (the editor's grass brush
  *   writes `density.data`); a density grid whose length does not match its size and `cellM`
- *   reports TAE2025 once and the field is ignored until it changes again.
+ *   reports TAE2025 once and the field is ignored until it changes again. A grid wider than
+ *   `GRASS_MAX_GRID_EDGE` cells on a side is decoded at a coarser cell (`grass_grid_fit.ts`), so
+ *   its texture fits the device.
  * - Ground heights: a field casts `CameraPhysics.groundBelow` for every sample when it is built,
  *   then {@link AuthoredGrassFields.refreshHeights} refreshes one sample row per Frame
  *   (round-robin over the fields), so ground colliders that arrive after the field are picked up.
@@ -16,11 +18,11 @@
 
 import { type EntityId, type EntityWith, getLogger } from "@toyart/core";
 import "../../components.ts";
-import { decodeGrassDensity } from "@toyart/procgen";
 import type { CameraPhysics } from "../../render_plugin.ts";
 import { visualFidelityErrors } from "../../visual_fidelity_errors.ts";
 import type { GrassFieldParams, GrassFieldSource } from "./grass_field_source.ts";
-import { fillGrassHeightRow, fillGrassHeights, GRASS_HEIGHT_SAMPLES } from "./grass_heights.ts";
+import { decodeFittedGrassDensity } from "./grass_grid_fit.ts";
+import { fillGrassHeights, GRASS_HEIGHT_SAMPLES } from "./grass_heights.ts";
 import { grassFieldTiles } from "./grass_tiles.ts";
 
 const log = getLogger("render");
@@ -121,7 +123,7 @@ export class AuthoredGrassFields {
     const start = row * GRASS_HEIGHT_SAMPLES;
     let before = 0;
     for (let i = 0; i < GRASS_HEIGHT_SAMPLES; i++) before += heights[start + i] * (i + 1);
-    fillGrassHeightRow(heights, row, source.size, (x, z) => this.#groundAt(source, x, z));
+    this.#castRow(source, row);
     let after = 0;
     for (let i = 0; i < GRASS_HEIGHT_SAMPLES; i++) after += heights[start + i] * (i + 1);
     if (after !== before) source.heightsVersion++;
@@ -133,6 +135,25 @@ export class AuthoredGrassFields {
   clear(): void {
     this.#byId.clear();
     this.#records.length = 0;
+  }
+
+  /**
+   * Casts one row of a source's height samples (`fillGrassHeightRow`'s layout) without a sampler
+   * closure or fractional call arguments, so the per-Frame refresh allocates nothing (I7).
+   */
+  #castRow(source: GrassFieldSource, row: number): void {
+    const physics = this.#physics!;
+    const last = GRASS_HEIGHT_SAMPLES - 1;
+    const origin = this.#castOrigin;
+    const left = source.centre.x - source.size.x / 2;
+    origin.y = source.centre.y + CAST_ABOVE_M;
+    origin.z = source.centre.z - source.size.y / 2 + (row / last) * source.size.y;
+    const start = row * GRASS_HEIGHT_SAMPLES;
+    for (let column = 0; column < GRASS_HEIGHT_SAMPLES; column++) {
+      origin.x = left + (column / last) * source.size.x;
+      const hit = physics.groundBelow(origin, CAST_LENGTH_M, null);
+      source.heights[start + column] = hit === null ? 0 : hit - source.centre.y;
+    }
   }
 
   #rebuild(record: AuthoredRecord): void {
@@ -147,7 +168,7 @@ export class AuthoredGrassFields {
     record.x = position.x;
     record.y = position.y;
     record.z = position.z;
-    const decoded = decodeGrassDensity(field);
+    const decoded = decodeFittedGrassDensity(field);
     if (!decoded.ok) {
       record.source = null;
       log.error(visualFidelityErrors.invalidGrassDensity({

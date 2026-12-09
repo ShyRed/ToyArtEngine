@@ -46,6 +46,7 @@ import type { RenderGrass } from "./grass/grass_types.ts";
 import type { RenderImpostors } from "./impostors/impostor_types.ts";
 import {
   createDetachedEnvironment,
+  createEnvironmentView,
   DETACHED_BAKES,
   DETACHED_GRASS,
   DETACHED_IMPOSTORS,
@@ -153,6 +154,11 @@ export class RendererFacade implements Renderer, BackendHost {
   #luminanceReadback = true;
   /** `renderer.environment` before start; its weight is handed to each new backend (M21 §5). */
   readonly #detachedEnvironment = createDetachedEnvironment();
+  /** `renderer.environment`: one object whose weight outlives every backend (M21 §5). */
+  readonly #environmentView = createEnvironmentView(
+    this.#detachedEnvironment,
+    () => this.#backend?.environment,
+  );
   /** BackendHost (M18 §13.7): the flash `flash()` started or extended last. */
   readonly flashState = createScreenFlashState();
   /** BackendHost (M18 §13.7): `flashStats`, also written by the backend's Luminance Guard. */
@@ -201,7 +207,7 @@ export class RendererFacade implements Renderer, BackendHost {
   }
 
   get environment(): RenderEnvironment {
-    return this.#backend?.environment ?? this.#detachedEnvironment;
+    return this.#environmentView;
   }
 
   get bakes(): TextureBakes {

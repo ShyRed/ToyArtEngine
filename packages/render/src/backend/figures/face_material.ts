@@ -1,11 +1,13 @@
 /**
  * The Face Decal material (M21 contract §15.4): an unlit node material that samples one cell of a
- * figure's face atlas. The cell index is a uniform, so an expression swap writes one number and
- * never rebuilds the material. The atlas masks are composed as: ink (R) in the face colour,
- * blush (B) in a soft pink, highlight (G) in white, coverage (A) cut out at 0.5.
+ * figure's face atlas. The cell index is a **per-object uniform** read from the decal mesh's
+ * `userData[FACE_CELL_KEY]`, so an expression swap writes one number and never rebuilds the
+ * material. The atlas masks are composed as: ink (R) in the face colour, blush (B) in a soft pink,
+ * highlight (G) in white, coverage (A) cut out at 0.5.
  *
- * One material per figure (its own cell uniform); every figure shares the same node graph shape,
- * so they share one pipeline. Built when the figure is drawn (load time), never per Frame.
+ * One material per (face atlas, ink), shared by every figure drawing them (`figure_models.ts`), so
+ * a figure spawned in play, or rebuilt after a Quality switch, with a face already drawn builds no
+ * node material. Every face material has the same graph shape, so they share one pipeline.
  *
  * @module
  */
@@ -20,14 +22,19 @@ const BLUSH = "#F29A9A";
 /** Keeps samples inside a cell (no bleeding from the neighbour cell under linear filtering). */
 const CELL_INSET = 0.02;
 
-/** `userData` key of a face material: its cell uniform (tests and debug views read it). */
+/** `userData` key of a Face Decal mesh: the atlas cell it draws (0–6, `faceAtlasCell`). */
 export const FACE_CELL_KEY = "toyFaceCell";
 
-/** A figure's face material and its expression uniform. */
-export interface FaceMaterial {
-  readonly material: MeshBasicNodeMaterial;
-  /** The atlas cell drawn (0–6, `faceAtlasCell`). */
-  readonly cell: TslUniform<number>;
+/** What three's per-object node update hands the cell uniform's callback. */
+interface ObjectFrame {
+  readonly object?: unknown;
+}
+
+/** The atlas cell a drawn Face Decal shows (0 when unset). Allocation-free. */
+export function objectFaceCell(frame: ObjectFrame): number {
+  const object = frame.object as { readonly userData?: Record<string, unknown> } | null;
+  const value = object?.userData?.[FACE_CELL_KEY];
+  return typeof value === "number" ? value : 0;
 }
 
 /** Builds the face material over `atlas`, with ink in `inkHex` ("#RRGGBB", sRGB). */
@@ -35,10 +42,10 @@ export function createFaceMaterial(
   three: ThreeModule,
   atlas: Texture,
   inkHex: string,
-): FaceMaterial {
+): MeshBasicNodeMaterial {
   const t = figureThree(three);
   const tsl = three.TSL;
-  const cell = tsl.uniform(0);
+  const cell = (tsl.uniform(0) as TslUniform<number>).onObjectUpdate(objectFaceCell);
   const column = cell.sub(tsl.floor(cell.div(FACE_ATLAS_COLUMNS)).mul(FACE_ATLAS_COLUMNS));
   const row = tsl.floor(cell.div(FACE_ATLAS_COLUMNS));
   const local = tsl.uv().clamp(CELL_INSET, 1 - CELL_INSET);
@@ -60,6 +67,5 @@ export function createFaceMaterial(
   material.polygonOffset = true;
   material.polygonOffsetFactor = -1;
   material.polygonOffsetUnits = -1;
-  material.userData[FACE_CELL_KEY] = cell;
-  return { material, cell };
+  return material;
 }

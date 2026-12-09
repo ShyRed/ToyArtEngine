@@ -4,6 +4,13 @@
  * cards (`add`), then `end` writes every batch's instance count and hides the batches left empty.
  * Buffers grow (doubling) only when a batch outgrows them; otherwise a Frame allocates nothing.
  *
+ * - One card material per species, shared by its batches (the atlas and radius are the species'
+ *   uniforms), so a cell that first shows a card in play builds a geometry, never a node material.
+ * - A batch left empty for {@link IMPOSTOR_BATCH_IDLE_FRAMES} Frames is removed (the camera moved
+ *   on, or a Floating Origin recenter moved every instance to other cells), so an Open World
+ *   session does not collect hidden batches the Frame walks.
+ * - {@link ImpostorBatches.removeSpecies} drops a species no Entity uses any more.
+ *
  * @module
  */
 
@@ -12,10 +19,14 @@ import {
   createImpostorCardMaterial,
   IMPOSTOR_CENTRE_ATTRIBUTE,
   IMPOSTOR_FADE_ATTRIBUTE,
+  type ImpostorCardUniforms,
 } from "./impostor_card_material.ts";
 
 /** Edge of the cells batches are grouped by, m (an Open World Chunk). */
 export const IMPOSTOR_BATCH_CELL_M = 64;
+
+/** Frames a batch stays empty before it is removed (about 5 s at 60 Hz). */
+export const IMPOSTOR_BATCH_IDLE_FRAMES = 300;
 
 /** One species' baked look, shared by its batches. */
 export interface ImpostorSpeciesLook {
@@ -25,24 +36,31 @@ export interface ImpostorSpeciesLook {
   readonly radius: number;
 }
 
+/** Builds a species' card material (tests pass a stand-in). */
+export type ImpostorCardMaterialFactory = (three: Any, uniforms: ImpostorCardUniforms) => Any;
+
 /** One species' batch in one cell. */
 interface Batch {
   readonly mesh: Any;
-  readonly material: Any;
+  readonly cell: number;
   centres: Any;
   fades: Any;
   capacity: number;
   count: number;
+  /** Consecutive Frames the batch drew nothing. */
+  idleFrames: number;
 }
 
 /** The batches of one species. */
 interface SpeciesBatches {
+  readonly key: string;
   look: ImpostorSpeciesLook;
   readonly byCell: Map<number, Batch>;
   readonly list: Batch[];
-  /** Uniforms shared by the species' materials. */
+  /** Uniforms of the species' material. */
   readonly radius: Any;
   readonly atlasNode: { value: Any };
+  readonly material: Any;
 }
 
 /** The card batches of one backend. */
@@ -53,17 +71,35 @@ export class ImpostorBatches {
   readonly #scene: Any;
   readonly #species = new Map<string, SpeciesBatches>();
   readonly #speciesList: SpeciesBatches[] = [];
-
   readonly #topDown: boolean;
+  readonly #createMaterial: ImpostorCardMaterialFactory;
 
   /**
    * `topDown`: the atlases were rendered by the WebGPU backend, whose render targets hold each
    * view top row first (`renderer.backend.isWebGPUBackend`); WebGL2 holds them bottom row first.
    */
-  constructor(three: Any, scene: Any, topDown: boolean) {
+  constructor(
+    three: Any,
+    scene: Any,
+    topDown: boolean,
+    createMaterial: ImpostorCardMaterialFactory = createImpostorCardMaterial,
+  ) {
     this.#three = three;
     this.#scene = scene;
     this.#topDown = topDown;
+    this.#createMaterial = createMaterial;
+  }
+
+  /** Batches alive over every species (tests, debugging). */
+  get batchCount(): number {
+    let count = 0;
+    for (const species of this.#speciesList) count += species.list.length;
+    return count;
+  }
+
+  /** Card materials alive, one per species (tests, debugging). */
+  get materialCount(): number {
+    return this.#speciesList.length;
   }
 
   /** Registers (or re-points after a re-bake) a species' look. */
@@ -77,15 +113,33 @@ export class ImpostorBatches {
     }
     const T = this.#three.TSL;
     const atlasNode = T.texture(look.texture);
+    const radius = T.uniform(look.radius);
+    const material = this.#createMaterial(this.#three, {
+      atlas: atlasNode,
+      topDown: this.#topDown,
+      radius,
+    });
     const species: SpeciesBatches = {
+      key,
       look,
       byCell: new Map(),
       list: [],
-      radius: T.uniform(look.radius),
+      radius,
       atlasNode,
+      material,
     };
     this.#species.set(key, species);
     this.#speciesList.push(species);
+  }
+
+  /** Removes a species' batches and frees its material (no Entity draws it any more). */
+  removeSpecies(key: string): void {
+    const species = this.#species.get(key);
+    if (species === undefined) return;
+    for (const batch of species.list) this.#disposeBatch(batch);
+    species.material.dispose();
+    this.#species.delete(key);
+    this.#speciesList.splice(this.#speciesList.indexOf(species), 1);
   }
 
   /** Starts a Frame: every batch empties. */
@@ -105,7 +159,7 @@ export class ImpostorBatches {
       (Math.floor(z / IMPOSTOR_BATCH_CELL_M) + 32768);
     let batch = species.byCell.get(cell);
     if (batch === undefined) {
-      batch = this.#createBatch(species);
+      batch = this.#createBatch(species, cell);
       species.byCell.set(cell, batch);
       species.list.push(batch);
     }
@@ -118,35 +172,41 @@ export class ImpostorBatches {
     this.instances++;
   }
 
-  /** Ends a Frame: uploads the instances and hides empty batches. */
+  /** Ends a Frame: uploads the instances, hides empty batches and removes long-idle ones. */
   end(): void {
     for (let s = 0; s < this.#speciesList.length; s++) {
-      const list = this.#speciesList[s].list;
-      for (let b = 0; b < list.length; b++) {
+      const species = this.#speciesList[s];
+      const list = species.list;
+      for (let b = list.length - 1; b >= 0; b--) {
         const batch = list[b];
         batch.mesh.geometry.instanceCount = batch.count;
         batch.mesh.visible = batch.count > 0;
-        if (batch.count === 0) continue;
+        if (batch.count === 0) {
+          if (++batch.idleFrames < IMPOSTOR_BATCH_IDLE_FRAMES) continue;
+          this.#disposeBatch(batch);
+          species.byCell.delete(batch.cell);
+          list[b] = list[list.length - 1];
+          list.length--;
+          continue;
+        }
+        batch.idleFrames = 0;
         batch.centres.needsUpdate = true;
         batch.fades.needsUpdate = true;
       }
     }
   }
 
-  /** Removes every batch. */
+  /** Removes every batch and material. */
   dispose(): void {
     for (const species of this.#speciesList) {
-      for (const batch of species.list) {
-        batch.mesh.removeFromParent();
-        batch.mesh.geometry.dispose();
-        batch.material.dispose();
-      }
+      for (const batch of species.list) this.#disposeBatch(batch);
+      species.material.dispose();
     }
     this.#species.clear();
     this.#speciesList.length = 0;
   }
 
-  #createBatch(species: SpeciesBatches): Batch {
+  #createBatch(species: SpeciesBatches, cell: number): Batch {
     const three = this.#three;
     const geometry = new three.InstancedBufferGeometry();
     geometry.setAttribute(
@@ -154,21 +214,29 @@ export class ImpostorBatches {
       new three.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3),
     );
     geometry.setIndex([0, 1, 2, 2, 1, 3]);
-    const material = createImpostorCardMaterial(three, {
-      atlas: species.atlasNode,
-      topDown: this.#topDown,
-      radius: species.radius,
-    });
-    const mesh = new three.Mesh(geometry, material);
+    const mesh = new three.Mesh(geometry, species.material);
     mesh.name = "toyart:impostorCards";
     mesh.frustumCulled = false;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.matrixAutoUpdate = false;
     this.#scene.add(mesh);
-    const batch: Batch = { mesh, material, centres: null, fades: null, capacity: 0, count: 0 };
+    const batch: Batch = {
+      mesh,
+      cell,
+      centres: null,
+      fades: null,
+      capacity: 0,
+      count: 0,
+      idleFrames: 0,
+    };
     this.#grow(batch, 16);
     return batch;
+  }
+
+  #disposeBatch(batch: Batch): void {
+    batch.mesh.removeFromParent();
+    batch.mesh.geometry.dispose();
   }
 
   #grow(batch: Batch, capacity: number): void {

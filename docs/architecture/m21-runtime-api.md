@@ -609,6 +609,10 @@ export const ENVIRONMENT_CHANGE_DELTA_E = 0.02;
   (listed in `render_time_scan_test.ts`). The `renderer.environment` member also drives the light
   shafts of §6 from the same hook (`create_environment.ts`); its factory context gained `parts` and
   `activeCamera` (`visual_members.ts`).
+- Implementation note (review fix): `renderer.environment` is one facade object for the
+  Renderer's lifetime; a `weight` written while a backend runs reaches that backend and is kept for
+  every later one (Device Loss Recovery, `stop()`/`start()`). A non-finite or negative weight draws
+  as 0.
 
 ---
 
@@ -1085,6 +1089,10 @@ export const GENERATION_CACHE_MAX_BYTES: number; // 96 MiB (TUNED)
 - Implementation note (integration): Impostor atlases (note R in §13) use the same session
   cache, so `game.generation.cache = false` and `?nocache=1` bypass bakes, figures and Impostors
   alike; stream R's page-level cache source was dropped in the merge.
+- Implementation note (review fix): when the session cache cannot open (its lazy chunk failed to
+  load) a lookup answers a miss and a store does nothing, and the next call tries to open again;
+  a Texture Bake treats a rejected lookup as a miss and shows its rendered pixels before a
+  best-effort store, so a broken cache never fails a bake or a figure (I4).
 
 ---
 
@@ -1159,6 +1167,16 @@ unless the Entity already has one.
   outside the low-detail ring and follow the Critical Data revision; Edit Layer sculpting is not
   followed until the Chunk's Critical Data changes. An invalid density grid logs TAE2025 each
   time the field changes and the field draws nothing until it is valid.
+- Implementation note (review fix): one blade and one card material per backend serve every
+  field (`grass_materials.ts`); a field's textures and uniform values (`GrassFieldValues`) sit on
+  its two meshes' `userData` and reach the graph through per-object uniforms and texture loads, so
+  a field added in play (a streamed Chunk) builds no node material. Two collapsed warm-up draws
+  (density 0, height 0) draw during the Level warm-up's hidden Frames
+  (`BackendGrass.setWarmUp`), so both pipelines compile even with no field in range at load. A
+  draw holds `GRASS_DRAW_TILES` = 1024 tile slots (the card ring at `ultra` is about 928 tiles),
+  and `stats.blades` / `stats.cards` count what the draws hold. A density grid wider than
+  `GRASS_MAX_GRID_EDGE` = 4096 cells on a side is decoded at a whole-factor coarser cell
+  (`grass_grid_fit.ts`) instead of allocating a texture past the device limit.
 
 ### 12.3 Budgets
 
@@ -1238,6 +1256,17 @@ unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` liv
   (`generated_drawables.ts`, `impostor_owners_test.ts`). Near Impostor owners cost one draw per
   owner and part instead of sharing their Chunk's batch; beyond the Impostor distance they are
   hidden behind the species' instanced cards.
+- Implementation note (review fix): the re-bake compares the key light in the Mood's own frame
+  (the lighting rig writes it to the key light's `userData.toyartKeyMoodDirection`, camera yaw
+  left out; `impostor_key_light.ts`), and records the new target when it invalidates, so one
+  turn asks once. A camera-space key (both shipped presets) no longer re-bakes, or re-asks the
+  cache every Frame, when the camera orbits; a bake still uses the key as the meshes see it then.
+  Card batches share one material per species and are removed after 300 empty Frames
+  (`IMPOSTOR_BATCH_IDLE_FRAMES`). The Level warm-up (`loadCached`, `bakePending`) first frees the
+  species no Entity draws (atlases, batches, `stats.species`, `atlasBytes`). An Entity with
+  `hidden`, or hidden by the editor, draws no card. The baker keeps one private scene, ambient and
+  key light and camera (three keys node builds by light ids) and copies every instance of an
+  instanced source. Owners missing meshes walk the scene only after three's `childadded` on it.
 
 ---
 
@@ -1466,6 +1495,10 @@ export const ToyFigureFace: ComponentType<
   pixels are deterministic, testable headless and cost one `DataTexture` per face style and cell
   size (shared and counted in render). The face material is one per figure with its own cell
   uniform over the same node graph shape.
+- Implementation note (review fix): supersedes the last sentence above. The face material is one
+  per (face atlas, ink), counted and shared (`face_materials.ts`); the cell is a per-object uniform
+  read from the decal mesh's `userData.toyFaceCell`, so a figure spawned in play with a face
+  already drawn builds no node material.
 - Implementation note (F): the System is `animation.faceExpression`, registered by the animation
   Plugin. Event holds (TUNED, `FACE_HOLD_S`): happy 1.2 s, hurt 0.6 s, surprised 0.8 s, blink
   0.12 s, talk 0.25 s; `face.neutral` ends a hold. Blinks are scheduled on Ticks from

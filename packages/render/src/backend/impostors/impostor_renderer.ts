@@ -1,16 +1,19 @@
 /**
  * The Impostors of one backend (REN-39; M21 contract §13): bakes each species once its meshes are
  * drawn (one species per Frame), re-bakes every species when the key light has turned more than
- * 15° (`impostorsNeedRebake`), and each Frame moves the instances beyond `impostorDistanceM ×
- * drawDistanceScale` from their meshes to their species' card batch, both drawing over the
- * `IMPOSTOR_FADE_M` band (`impostorFade`) with complementary dither: the cards through their
- * material, the meshes through the generated toy graphs' fade mask, fed per mesh by
- * `userData[IMPOSTOR_FADE_USER_DATA]` (`materials/impostor_fade_term.ts`).
+ * 15° in the Mood's frame (`impostor_key_light.ts`), and each Frame moves the instances beyond
+ * `impostorDistanceM × drawDistanceScale` from their meshes to their species' card batch, both
+ * drawing over the `IMPOSTOR_FADE_M` band (`impostorFade`) with complementary dither: the cards
+ * through their material, the meshes through the generated toy graphs' fade mask, fed per mesh by
+ * `userData[IMPOSTOR_FADE_USER_DATA]` (`materials/impostor_fade_term.ts`). An Entity with `hidden`,
+ * or hidden by the editor, draws no card.
  *
  * A bake asks the Generation Cache (`impostor` namespace, `impostor_cache.ts`) first; on a miss
  * the GPU bake's pixels are read back and stored, so the next load uploads them instead. The
  * Level warm-up asks the cache for every drawn species at once (`loadCached`), then bakes the
- * misses on the GPU (`bakePending`, M21 §9.1 step 2) inside its recompile-guard exemption.
+ * misses on the GPU (`bakePending`, M21 §9.1 step 2) inside its recompile-guard exemption. Both
+ * first drop the species no Entity draws any more (the previous Level's), with their atlases and
+ * batches.
  *
  * - Implementation note (N): an instance is an Entity with an Impostor Recipe (its drawn meshes
  *   swap as one).
@@ -18,7 +21,7 @@
  * @module
  */
 
-import type { World } from "@toyart/core";
+import type { EntityId, World } from "@toyart/core";
 import {
   ImpostorDraw,
   impostorDraw,
@@ -26,15 +29,15 @@ import {
   impostorStartM,
 } from "../../impostors/impostor_fade.ts";
 import type { ImpostorStats } from "../../impostors/impostor_types.ts";
-import { impostorsNeedRebake } from "../../impostors/impostor_rebake.ts";
 import type { QualitySettings } from "../../quality.ts";
 import type { Any } from "../grass/grass_material.ts";
 import { IMPOSTOR_FADE_USER_DATA } from "../materials/impostor_fade_term.ts";
 import { nextImpostorToBake } from "./impostor_bake_queue.ts";
-import { bakeImpostor, type ImpostorLight } from "./impostor_baker.ts";
+import { ImpostorBaker, type ImpostorLight } from "./impostor_baker.ts";
 import { ImpostorBatches } from "./impostor_batches.ts";
 import { type ImpostorAtlasStore, impostorCacheKey } from "./impostor_cache.ts";
-import { ImpostorOwners } from "./impostor_owners.ts";
+import { ImpostorKeyLight } from "./impostor_key_light.ts";
+import { type ImpostorOwner, ImpostorOwners } from "./impostor_owners.ts";
 import { readBackAtlas, speciesLookKeyParts } from "./impostor_readback.ts";
 import {
   applyCachedAtlas,
@@ -47,7 +50,7 @@ import {
   speciesBakeTarget,
 } from "./impostor_species.ts";
 
-/** Frames between scans of the scene for owners whose meshes are not found yet. */
+/** Frames between looks for owners whose meshes are not found yet. */
 const MESH_SCAN_INTERVAL = 30;
 
 type MutableImpostorStats = { -readonly [K in keyof ImpostorStats]: ImpostorStats[K] };
@@ -58,6 +61,8 @@ export interface ImpostorRendererOptions {
   readonly backend: "webgpu" | "webgl2";
   /** The Generation Cache's `impostor` namespace; null bakes every species on the GPU. */
   readonly store: ImpostorAtlasStore | null;
+  /** True when the editor hides the Entity (its generated content is not drawn); default never. */
+  readonly editorHidden?: (entity: EntityId) => boolean;
 }
 
 /** The Impostors of one backend (see the module doc). */
@@ -69,7 +74,10 @@ export class ImpostorRenderer {
   readonly #world: World;
   readonly #owners: ImpostorOwners;
   readonly #batches: ImpostorBatches;
+  readonly #baker: ImpostorBaker;
+  readonly #keyLight: ImpostorKeyLight;
   readonly #species = new Map<string, Species>();
+  readonly #used = new Set<string>();
   readonly #options: ImpostorRendererOptions;
   #settings: QualitySettings;
   /**
@@ -78,9 +86,6 @@ export class ImpostorRenderer {
    */
   warmUp = false;
   #frame = 0;
-  #keyCache: Any = null;
-  readonly #bakedKey = { x: 0, y: -1, z: 0 };
-  readonly #key = { x: 0, y: -1, z: 0 };
 
   constructor(
     three: Any,
@@ -97,6 +102,8 @@ export class ImpostorRenderer {
     this.#settings = options.settings;
     this.#owners = new ImpostorOwners(world);
     this.#batches = new ImpostorBatches(three, scene, options.backend === "webgpu");
+    this.#baker = new ImpostorBaker(three, renderer);
+    this.#keyLight = new ImpostorKeyLight(scene);
   }
 
   start(): void {
@@ -130,7 +137,7 @@ export class ImpostorRenderer {
       const species = this.#species.get(owner.species);
       const ready = species !== undefined && speciesAtlasTexture(species) !== null;
       let fade = 0;
-      if (ready) {
+      if (ready && !this.#hidden(owner)) {
         const position = owner.entity.transform.position;
         const x = position.x - origin.x + species.offset.x;
         const y = position.y - origin.y + species.offset.y;
@@ -153,28 +160,29 @@ export class ImpostorRenderer {
   dispose(): void {
     this.#owners.dispose();
     this.#batches.dispose();
+    this.#baker.dispose();
     for (const species of this.#species.values()) disposeSpecies(species);
     this.#species.clear();
+    this.stats.species = 0;
+    this.stats.atlasBytes = 0;
   }
 
   /**
-   * The Level warm-up, before compiling (M21 §9.1 step 1): finds the owners' meshes and asks the
-   * Generation Cache for every species whose meshes are drawn; resolves once all answered, so
-   * {@link bakePending} bakes only the misses.
+   * The Level warm-up, before compiling (M21 §9.1 step 1): drops the species no Entity draws, finds
+   * the owners' meshes and asks the Generation Cache for every species whose meshes are drawn;
+   * resolves once all answered, so {@link bakePending} bakes only the misses.
    */
   async loadCached(): Promise<void> {
+    this.#dropUnusedSpecies();
     if (this.#options.store === null || this.#owners.list.length === 0) return;
     this.#owners.findMeshes(this.#scene);
     this.#checkKeyLight();
     const loads: Promise<void>[] = [];
     for (const owner of this.#owners.list) {
       let species = this.#species.get(owner.species);
-      if (species === undefined) {
-        species = this.#createSpecies(owner.species);
-        this.#species.set(owner.species, species);
-      }
+      if (species === undefined) species = this.#createSpecies(owner.species);
       if (species.baked || species.lookup !== "none" || owner.meshes.length === 0) continue;
-      loads.push(this.#load(species, this.#cacheKey(species, this.#keyLight())!));
+      loads.push(this.#load(species, this.#cacheKey(species, this.#keyLight.light())!));
     }
     await Promise.all(loads);
   }
@@ -185,6 +193,7 @@ export class ImpostorRenderer {
    * current key light. Returns the species baked.
    */
   bakePending(): number {
+    this.#dropUnusedSpecies();
     if (this.#owners.list.length === 0) return 0;
     this.#owners.findMeshes(this.#scene);
     this.#checkKeyLight();
@@ -193,15 +202,21 @@ export class ImpostorRenderer {
     return baked;
   }
 
+  /** True when the owner's Entity is hidden (`hidden`, or by the editor): it draws no card. */
+  #hidden(owner: ImpostorOwner): boolean {
+    return this.#world.has(owner.entity, "hidden") ||
+      this.#options.editorHidden?.(owner.entity.id) === true;
+  }
+
   /**
    * Bakes the next species in the queue, or (in play, `ask` true) asks the cache for it first;
    * false when none is left.
    */
   #bakeOne(ask: boolean): boolean {
-    const next = nextImpostorToBake(this.#owners.list, this.#species, this.#createSpecies);
+    const next = nextImpostorToBake(this.#owners.list, this.#species, this.#newSpecies);
     if (next === null) return false;
     const { owner, species } = next;
-    const light = this.#keyLight();
+    const light = this.#keyLight.light();
     const cacheKey = this.#cacheKey(species, light);
     if (ask && cacheKey !== null && species.lookup === "none") {
       void this.#load(species, cacheKey);
@@ -211,10 +226,31 @@ export class ImpostorRenderer {
     return true;
   }
 
-  readonly #createSpecies = (key: string): Species => {
+  /** A new species, counted in the stats (the bake queue adds it to the map). */
+  readonly #newSpecies = (key: string): Species => {
     this.stats.species = this.#species.size + 1;
     return newSpecies(key);
   };
+
+  #createSpecies(key: string): Species {
+    const species = this.#newSpecies(key);
+    this.#species.set(key, species);
+    return species;
+  }
+
+  /** Frees the atlases and batches of species no owner draws any more (a Level change). */
+  #dropUnusedSpecies(): void {
+    const used = this.#owners.usedSpecies(this.#used);
+    for (const [key, species] of this.#species) {
+      if (used.has(key)) continue;
+      this.stats.atlasBytes -= speciesAtlasBytes(species);
+      disposeSpecies(species);
+      species.generation++; // a cache answer still on its way is dropped
+      this.#species.delete(key);
+      this.#batches.removeSpecies(key);
+    }
+    this.stats.species = this.#species.size;
+  }
 
   /** The species' Generation Cache key under `light`, or null without a cache. */
   #cacheKey(species: Species, light: ImpostorLight): string | null {
@@ -230,7 +266,7 @@ export class ImpostorRenderer {
     const viewSize = this.#settings.impostorViewSize;
     species.lookup = "pending";
     return this.#options.store!.load(cacheKey, viewSize).then((entry) => {
-      if (species.generation !== generation || !this.#species.has(species.key)) return;
+      if (species.generation !== generation || this.#species.get(species.key) !== species) return;
       if (entry === null) {
         species.lookup = "missed";
         return;
@@ -242,7 +278,6 @@ export class ImpostorRenderer {
         texture: speciesAtlasTexture(species),
         radius: species.radius,
       });
-      this.#keyBaked();
     });
   }
 
@@ -258,7 +293,7 @@ export class ImpostorRenderer {
     this.stats.atlasBytes -= speciesAtlasBytes(species);
     const target = speciesBakeTarget(this.#three, species, viewSize);
     this.stats.atlasBytes += speciesAtlasBytes(species);
-    const bounds = bakeImpostor(this.#three, this.#renderer, meshes, light, target, viewSize);
+    const bounds = this.#baker.bake(meshes, light, target, viewSize);
     species.baked = true;
     species.lookup = "none";
     if (bounds !== null) {
@@ -277,42 +312,12 @@ export class ImpostorRenderer {
           .catch(() => {}); // Best effort (I4): the GPU atlas stays in use.
       }
     }
-    this.#keyBaked();
     this.stats.bakedMs += performance.now() - started;
   }
 
-  /** Records the key light the current atlases were baked under. */
-  #keyBaked(): void {
-    this.#bakedKey.x = this.#key.x;
-    this.#bakedKey.y = this.#key.y;
-    this.#bakedKey.z = this.#key.z;
-  }
-
-  /** Marks every species for a re-bake when the key light turned more than 15°. */
+  /** Marks every species for a re-bake when the key light turned in the Mood's frame. */
   #checkKeyLight(): void {
-    const key = this.#keyObject();
-    if (key === undefined || key === null) return;
-    this.#key.x = key.target.position.x - key.position.x;
-    this.#key.y = key.target.position.y - key.position.y;
-    this.#key.z = key.target.position.z - key.position.z;
-    if (!impostorsNeedRebake(this.#bakedKey, this.#key)) return;
+    if (!this.#keyLight.update()) return;
     for (const species of this.#species.values()) invalidateSpecies(species);
-  }
-
-  /** The lighting rig's key light (found once; found again after it left the scene). */
-  #keyObject(): Any {
-    if (this.#keyCache === null || this.#keyCache.parent === null) {
-      this.#keyCache = this.#scene.getObjectByName?.("toyart:keyLight") ?? null;
-    }
-    return this.#keyCache;
-  }
-
-  /** The key light the views are lit by (a soft top light without the rig's key light). */
-  #keyLight(): ImpostorLight {
-    const key = this.#keyObject();
-    if (key === undefined || key === null) {
-      return { direction: { x: -0.4, y: -1, z: -0.3 }, color: 0xffffff, intensity: 2, ambient: 1 };
-    }
-    return { direction: this.#key, color: key.color, intensity: key.intensity, ambient: 1 };
   }
 }

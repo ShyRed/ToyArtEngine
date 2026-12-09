@@ -104,6 +104,17 @@ Deno.test("environment: probe and weights every Frame; the first Frame regenerat
   assertEquals(counts.cubeRenders, 1, "the weight never regenerates");
 });
 
+Deno.test("environment: a NaN or infinite weight draws as weight 0, never NaN", () => {
+  const { three, light, vector } = setup();
+  const uniforms = environmentUniformsOf(three);
+  for (const weight of [Number.NaN, Number.POSITIVE_INFINITY, -1]) {
+    light.weight = weight;
+    light.beforeDraw(vector);
+    assertEquals(uniforms.diffuseWeight.value, 0, `weight ${weight}`);
+    assertEquals(uniforms.reflectionWeight.value, 0, `weight ${weight}`);
+  }
+});
+
 Deno.test("environment: invalidate and Quality switches regenerate; an unchanged style does not", () => {
   const { counts, light, vector } = setup();
   light.beforeDraw(vector);

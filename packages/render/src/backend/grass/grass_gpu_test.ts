@@ -123,6 +123,94 @@ Deno.test({
   },
 });
 
+/** Lit pixels in the columns [from, to) of the image. */
+function litPixelsInColumns(pixels: Uint8Array, from: number, to: number): number {
+  let lit = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const column = (i / 4) % SIZE;
+    if (column < from || column >= to) continue;
+    if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 12) lit++;
+  }
+  return lit;
+}
+
+Deno.test({
+  name: "GPU: every field draws through one shared material with its own density and seed",
+  ignore: adapter === null,
+  async fn() {
+    const rig = await createRig();
+    try {
+      const full = rig.world.spawn({
+        transform: { position: { x: -1.6, y: 0, z: 0 } },
+        grassField: { size: { x: 3, y: 3 }, height: 0.3, bladesPerM2: 300, seed: 1 },
+      });
+      rig.world.spawn({
+        transform: { position: { x: 1.6, y: 0, z: 0 } },
+        grassField: {
+          size: { x: 3, y: 3 },
+          height: 0.3,
+          bladesPerM2: 300,
+          density: { cellM: 0.5, data: encodeGrassDensity(new Uint8Array(36)) }, // 6 × 6, empty
+        },
+      });
+      rig.world.flush();
+      const eye: readonly [number, number, number] = [0, 2.5, 5];
+      const first = await render(rig, eye);
+      const draws: Any[] = [];
+      rig.scene.traverse((object: Any) => {
+        if (/^toyart:grass:entity:/.test(object.name)) draws.push(object);
+      });
+      assertEquals(draws.length, 4, "two fields, blades and cards each");
+      for (const draw of draws) {
+        const shared = draw.name.endsWith(":blades")
+          ? rig.grass.materials.blades
+          : rig.grass.materials.cards;
+        assert(draw.material === shared, `${draw.name} draws through the shared material`);
+      }
+      const left = litPixelsInColumns(first, 0, SIZE * 0.4);
+      const right = litPixelsInColumns(first, SIZE * 0.6, SIZE);
+      assert(left > 300, `the full field draws (${left} lit pixels)`);
+      assertEquals(right, 0, "the empty field draws nothing");
+
+      full.grassField!.seed = 2; // only the seed: no rebuild, the shader reads it per Frame
+      const reseeded = await render(rig, eye);
+      const changed = differingPixels(first, reseeded);
+      assert(changed > 100, `a new seed moved only ${changed} pixels`);
+    } finally {
+      rig.grass.dispose();
+      rig.renderer.dispose();
+    }
+  },
+});
+
+Deno.test({
+  name: "GPU: the warm-up draws compile the grass pipelines with no field in range",
+  ignore: adapter === null,
+  async fn() {
+    const rig = await createRig();
+    try {
+      const drawCalls = () => {
+        rig.grass.frame(rig.camera.position, 0);
+        rig.renderer.render(rig.scene, rig.camera);
+        return rig.renderer.info.render.drawCalls; // read before the next tick resets it
+      };
+      await render(rig, NEAR);
+      assertEquals(drawCalls(), 0, "no field: nothing draws in play");
+      rig.grass.setWarmUp(true);
+      assert(rig.grass.materials.warmingUp);
+      assertEquals(drawCalls(), 2, "the blade and card warm-up draws");
+      const pixels = await render(rig, NEAR);
+      assertEquals(litPixels(pixels), 0, "the warm-up draws collapse to nothing");
+      rig.grass.setWarmUp(false);
+      assert(!rig.grass.materials.warmingUp);
+      assertEquals(drawCalls(), 0);
+    } finally {
+      rig.grass.dispose();
+      rig.renderer.dispose();
+    }
+  },
+});
+
 Deno.test({
   name: "GPU: beyond the blade range a Grass Field still draws (cards)",
   ignore: adapter === null,

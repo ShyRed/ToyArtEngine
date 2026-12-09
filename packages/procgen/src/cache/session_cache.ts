@@ -42,13 +42,17 @@ const openLazily: GenerationCacheOpener = (options) =>
 export function createSessionGenerationCache(
   open: GenerationCacheOpener = openLazily,
 ): SessionGenerationCache {
-  let opened: Promise<GenerationCache> | null = null;
+  let opened: Promise<GenerationCache | null> | null = null;
   let underlying: GenerationCache | null = null;
   const counts = { hits: 0, misses: 0 };
-  const cache = (): Promise<GenerationCache> => {
+  /** The open cache, or null when opening failed (the next call tries again; I4). */
+  const cache = (): Promise<GenerationCache | null> => {
     opened ??= open({ engineVersion: session.engineVersion }).then((ready) => {
       underlying = ready;
       return ready;
+    }, () => {
+      opened = null; // e.g. the lazy chunk failed to load: miss now, retry on a later call
+      return null;
     });
     return opened;
   };
@@ -72,14 +76,16 @@ export function createSessionGenerationCache(
     stats,
     async get(namespace: GenerationCacheNamespace, key: string): Promise<Uint8Array | null> {
       if (!session.enabled) return null;
-      const bytes = await (await cache()).get(namespace, key);
+      const ready = await cache();
+      if (ready === null) return null;
+      const bytes = await ready.get(namespace, key);
       if (bytes === null) counts.misses++;
       else counts.hits++;
       return bytes;
     },
     async put(namespace: GenerationCacheNamespace, key: string, bytes: Uint8Array): Promise<void> {
       if (!session.enabled) return;
-      await (await cache()).put(namespace, key, bytes);
+      await (await cache())?.put(namespace, key, bytes);
     },
   };
   return session;

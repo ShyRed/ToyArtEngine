@@ -147,6 +147,27 @@ Deno.test("over the budget the largest bakes are halved and TAE2024 names the Le
   }
 });
 
+Deno.test("a cache that rejects every lookup and store never fails a bake (I4)", async () => {
+  const logs = captureLogs();
+  try {
+    const broken: GenerationCache = {
+      stats: { hits: 0, misses: 0, bytes: 0, failures: 0 },
+      get: () => Promise.reject(new Error("chunk failed to load")),
+      put: () => Promise.reject(new Error("chunk failed to load")),
+    };
+    const { runner: bakes, source } = runner({ cache: Promise.resolve(broken) });
+    const seen: Texture[] = [];
+    bakes.acquire(GRAIN, (texture) => seen.push(texture));
+    await bakes.whenIdle();
+    assertEquals(source.renders, 1, "the miss is baked on the GPU");
+    assertEquals(seen.length, 1, "the rendered pixels are shown");
+    assertEquals(bakes.stats.resident, 1);
+    assertEquals(logs.records.filter((record) => record.code === "TAE2022").length, 0);
+  } finally {
+    logs.dispose();
+  }
+});
+
 Deno.test("a failed bake keeps the neutral texture and logs TAE2022", async () => {
   const logs = captureLogs();
   try {

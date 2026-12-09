@@ -32,3 +32,23 @@ Deno.test("a generated Impostor tree draws meshes of its own that its owner find
   owners.dispose();
   bench.content.dispose();
 });
+
+Deno.test("an owner without meshes walks the scene only after the scene gained objects", async () => {
+  const bench = generatedBench();
+  const world = bench.sim.world;
+  const owners = new ImpostorOwners(world);
+  owners.start();
+  world.spawn({ transform: {}, recipe: { recipe: "tree.layered-oak", seed: 1 } });
+  world.flush();
+  for (let i = 0; i < 5; i++) owners.findMeshes(bench.scene);
+  assertEquals(owners.scans, 1, "nothing was added: one walk, however many calls");
+  assertEquals(owners.list[0].meshes.length, 0);
+  await bench.settle(); // the generated draws join the scene
+  owners.findMeshes(bench.scene);
+  assertEquals(owners.scans, 2);
+  assert(owners.list[0].meshes.length > 0);
+  for (let i = 0; i < 5; i++) owners.findMeshes(bench.scene);
+  assertEquals(owners.scans, 2, "every owner has its meshes: no walk");
+  owners.dispose();
+  bench.content.dispose();
+});

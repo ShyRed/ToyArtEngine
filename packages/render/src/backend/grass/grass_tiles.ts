@@ -59,6 +59,10 @@ export class GrassTilePlan {
   blades = 0;
   /** Cards over every tile. */
   cards = 0;
+  /** Planned blades of the tiles the draws hold (`writeGrassTileRecords`; `renderer.grass.stats`). */
+  drawnBlades = 0;
+  /** Planned cards of the tiles the draws hold (fewer than {@link cards} past the draw slots). */
+  drawnCards = 0;
   /** Field index per tile. */
   readonly field: Int32Array;
   /** Tile column and row in its field. */
@@ -155,6 +159,8 @@ export function planGrassTiles(
   out.count = 0;
   out.blades = 0;
   out.cards = 0;
+  out.drawnBlades = 0;
+  out.drawnCards = 0;
   for (let f = 0; f < fields.length; f++) collectTiles(fields[f], f, view, cardRange, out);
   sortNearestFirst(out);
   const scale = quality.grassBlades / REFERENCE_BLADES;

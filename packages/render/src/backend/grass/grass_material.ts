@@ -12,7 +12,9 @@
  * clock. Colour is the field's Palette Slot, darker at the root and lighter at the tip.
  *
  * Every per-Frame or per-field change is a uniform or a texture's contents (I2); the graph is the
- * same for every field.
+ * same for every field, and one blade and one card material serve every field of a backend
+ * (`grass_materials.ts`): the field's inputs are per-object uniforms and texture loads read from
+ * the drawn mesh's `GrassFieldValues`, so a new field builds no node material in play.
  *
  * - Implementation note (N): blades and cards use a lit node material of their own (roughness 1,
  *   view-space up normals, colour from the slot) rather than a toy material graph, so the grass
@@ -26,6 +28,7 @@
 import { GRASS_BENDER_STRIDE, GRASS_MAX_BEND } from "../../grass/grass_bend.ts";
 import { GRASS_MAX_BENDERS } from "../../grass/grass_types.ts";
 import { WIND_DEFAULTS } from "../generated/generated_wind.ts";
+import { GRASS_FIELD_USER_DATA, type GrassFieldValues } from "./grass_field_values.ts";
 import { GRASS_HEIGHT_SAMPLES } from "./grass_heights.ts";
 import { GRASS_DRAW_TILES } from "./grass_tile_records.ts";
 
@@ -66,14 +69,21 @@ export interface GrassSharedUniforms {
   readonly benderValues: readonly Any[];
 }
 
-/** The textures and uniforms of one field. */
+/** Loads a texel (an `ivec2`) of one of the drawn field's textures. */
+export type GrassTexelLoad = (texel: Any) => Any;
+
+/**
+ * The field inputs of the shared grass materials: per-object uniforms and texture loads that read
+ * the drawn object's `userData[GRASS_FIELD_USER_DATA]` ({@link GrassFieldValues}) before each
+ * draw, so every field draws through the same two materials.
+ */
 export interface GrassFieldUniforms {
   /** Tile records (`GRASS_DRAW_TILES × 4` RGBA float texels). */
-  readonly tiles: Any;
+  readonly tiles: GrassTexelLoad;
   /** Density bytes (`columns × rows`, red). */
-  readonly density: Any;
+  readonly density: GrassTexelLoad;
   /** Ground heights (`GRASS_HEIGHT_SAMPLES²` floats, red). */
-  readonly heights: Any;
+  readonly heights: GrassTexelLoad;
   /** Render-space position of the field's −X −Z corner at its own height. */
   readonly offset: Any;
   /** Field size (x, z), m. */
@@ -86,6 +96,48 @@ export interface GrassFieldUniforms {
   readonly seed: Any;
   /** Linear colour of the field's Palette Slot. */
   readonly color: Any;
+}
+
+/** What three's per-object node update hands a callback. */
+interface ObjectFrame {
+  readonly object?: { readonly userData?: Record<string, unknown> } | null;
+}
+
+/**
+ * The per-object field inputs. `fallback` (a field without grass) is read by an object without
+ * values and gives the textures their formats when the graphs build.
+ */
+export function createGrassFieldUniforms(
+  three: Any,
+  fallback: GrassFieldValues,
+): GrassFieldUniforms {
+  const T = three.TSL;
+  const valuesOf = (frame: ObjectFrame): GrassFieldValues =>
+    (frame.object?.userData?.[GRASS_FIELD_USER_DATA] as GrassFieldValues | undefined) ?? fallback;
+  const perObject = (initial: Any, read: (values: GrassFieldValues) => Any, type?: string) =>
+    (type === undefined ? T.uniform(initial) : T.uniform(initial, type)).onObjectUpdate(
+      (frame: ObjectFrame) => read(valuesOf(frame)),
+    );
+  // Every load is a copy of one texture node that refers back to it (three's `referenceNode`):
+  // each sets the shared texture per drawn object, and all of them share one binding.
+  const texels = (read: (values: GrassFieldValues) => Any): GrassTexelLoad => {
+    const base = T.texture(read(fallback));
+    const update = (frame: ObjectFrame) => read(valuesOf(frame));
+    return (texel) => T.textureLoad(base, texel).onObjectUpdate(update);
+  };
+  return {
+    tiles: texels((values) => values.tiles),
+    density: texels((values) => values.density),
+    heights: texels((values) => values.heights),
+    offset: perObject(fallback.offset, (values) => values.offset),
+    size: perObject(fallback.size, (values) => values.size),
+    grid: perObject(fallback.grid, (values) => values.grid),
+    cellM: perObject(fallback.cellM, (values) => values.cellM),
+    bladeHeight: perObject(fallback.bladeHeight, (values) => values.bladeHeight),
+    wind: perObject(fallback.wind, (values) => values.wind),
+    seed: perObject(fallback.seed >>> 0, (values) => values.seed >>> 0, "uint"),
+    color: perObject(fallback.color, (values) => values.color),
+  };
 }
 
 /** Creates the shared uniforms. */
@@ -134,11 +186,11 @@ export function grassInstance(three: Any, field: GrassFieldUniforms, rowA: numbe
   let slot: Any = T.float(0);
   for (let half = GRASS_DRAW_TILES / 2; half >= 1; half /= 2) {
     const candidate = slot.add(half);
-    const start = T.textureLoad(field.tiles, T.ivec2(candidate, rowA)).z;
+    const start = field.tiles(T.ivec2(candidate, rowA)).z;
     slot = T.select(start.lessThanEqual(index), candidate, slot);
   }
-  const recordA = T.textureLoad(field.tiles, T.ivec2(slot, rowA));
-  const recordB = T.textureLoad(field.tiles, T.ivec2(slot, rowA + 1));
+  const recordA = field.tiles(T.ivec2(slot, rowA));
+  const recordB = field.tiles(T.ivec2(slot, rowA + 1));
   const blade = index.sub(recordA.z);
   const base = blade.toUint().add(recordA.w.toUint().mul(T.uint(48271))).add(
     field.seed.mul(T.uint(16807)),
@@ -146,7 +198,7 @@ export function grassInstance(three: Any, field: GrassFieldUniforms, rowA: numbe
   const random = (k: number) => T.hash(base.mul(T.uint(8)).add(T.uint(k)));
   const root = T.vec2(recordA.x, recordA.y).add(T.vec2(random(0), random(1)).mul(recordB.xy));
   const cell = T.clamp(T.floor(root.div(field.cellM)), T.vec2(0, 0), field.grid.sub(1));
-  const density = T.textureLoad(field.density, T.ivec2(cell)).x;
+  const density = field.density(T.ivec2(cell)).x;
   const keep = T.step(random(2), density); // 1 when random(2) ≤ density
   return { root, ground: groundHeight(T, field, root), keep, density, fade: recordB.z, random };
 }
@@ -157,8 +209,7 @@ function groundHeight(T: Any, field: GrassFieldUniforms, root: Any): Any {
   const at = T.clamp(root.div(field.size).mul(last), T.vec2(0, 0), T.vec2(last, last));
   const corner = T.min(T.floor(at), T.vec2(last - 1, last - 1));
   const t = at.sub(corner);
-  const load = (dx: number, dz: number) =>
-    T.textureLoad(field.heights, T.ivec2(corner.add(T.vec2(dx, dz)))).x;
+  const load = (dx: number, dz: number) => field.heights(T.ivec2(corner.add(T.vec2(dx, dz)))).x;
   const top = T.mix(load(0, 0), load(1, 0), t.x);
   const bottom = T.mix(load(0, 1), load(1, 1), t.x);
   return T.mix(top, bottom, t.y);
@@ -234,7 +285,7 @@ export function createBladeGeometry(three: Any): Any {
   return geometry;
 }
 
-/** One field's blade material. */
+/** The blade material every field draws through (its inputs are per object). */
 export function createGrassBladeMaterial(
   three: Any,
   shared: GrassSharedUniforms,

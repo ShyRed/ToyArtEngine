@@ -1,6 +1,7 @@
 /**
- * PERF-05 allocation gates for the Grass Field Frame work (M21 contract I7, §12.2): tile planning
- * and the Grass Bender upload allocate nothing per Frame. Runs only under
+ * PERF-05 allocation gates for the Grass Field Frame work (M21 contract I7, §12.2): tile planning,
+ * the Grass Bender upload and the sources' update (an authored field refreshing a row of ground
+ * heights through physics) allocate nothing per Frame. Runs only under
  * `deno test --v8-flags=--expose-gc` (`deno task test:alloc`).
  *
  * @module
@@ -12,7 +13,9 @@ import { createStylePlugin } from "@toyart/style";
 import { decodeGrassDensity } from "@toyart/procgen";
 import { qualitySettings } from "../../quality.ts";
 import { createRenderPlugin } from "../../render_plugin.ts";
+import type { CameraPhysics } from "../../render_plugin.ts";
 import { GrassBenders } from "./grass_benders.ts";
+import { GrassFieldSources } from "./grass_field_sources.ts";
 import { grassFieldTiles, GrassTilePlan, planGrassTiles } from "./grass_tiles.ts";
 
 /** Long enough for the optimizing tier (the mid tier boxes some doubles). */
@@ -73,6 +76,34 @@ Deno.test({
         view.x = step;
         benders.update(view, origin);
       },
+    });
+  },
+});
+
+Deno.test({
+  name:
+    "GrassFieldSources.update (an authored field refreshing heights) does not allocate per Frame",
+  ignore: !canMeasureAllocation,
+  async fn() {
+    const simulation = createSimulation({
+      plugins: [createStylePlugin({ style: "diorama" }), createRenderPlugin({ mode: "headless" })],
+    });
+    const world = simulation.world;
+    // Integer ground heights: a fractional result would box a double in the stub, not the field.
+    const physics = { groundBelow: (origin: { x: number }) => origin.x > 0 ? 1 : 0 };
+    const sources = new GrassFieldSources(world, physics as unknown as CameraPhysics);
+    sources.start();
+    world.spawn({
+      transform: { position: { x: 0, y: 0, z: 0 } },
+      grassField: { size: { x: 16, y: 16 } },
+    });
+    world.flush();
+    sources.update(); // builds the source
+    await assertNoAllocation({
+      label: "GrassFieldSources.update",
+      warmUp: WARM_UP,
+      iterations: 2_000,
+      iteration: () => sources.update(),
     });
   },
 });

@@ -7,7 +7,8 @@
  *
  * After the slot builds the instance, {@link FigureModels.attach} adds the Face Decal: a curved
  * grid skinned to `head` with the face material, excluded from toy materials and outline hulls.
- * Its cell uniform follows `toyFigureFace.expression` just before the decal draws.
+ * Its atlas cell (a per-object value on the decal mesh) follows `toyFigureFace.expression` just
+ * before the decal draws; figures with the same face share one face material (`face_materials.ts`).
  *
  * @module
  */
@@ -25,7 +26,8 @@ import type { ModelInstance } from "../models/model_instance.ts";
 import type { ThreeModule } from "../three_types.ts";
 import { isSkinnedMesh, type ModelGeometry, type SkinnedMesh } from "../three_types_skinning.ts";
 import { FaceAtlases } from "./face_atlas.ts";
-import { createFaceMaterial, type FaceMaterial } from "./face_material.ts";
+import { FACE_CELL_KEY } from "./face_material.ts";
+import { FaceMaterials } from "./face_materials.ts";
 import { buildFigureAsset, type FigureAsset } from "./figure_mesh.ts";
 import { figureThree } from "./figure_three.ts";
 
@@ -43,8 +45,8 @@ interface FaceEntity {
 
 /** One drawn Face Decal. */
 interface DrawnFace {
-  readonly face: FaceMaterial;
-  readonly atlasKey: string;
+  /** Its shared face material's key (`FaceMaterials`). */
+  readonly materialKey: string;
   readonly mesh: SkinnedMesh;
 }
 
@@ -53,6 +55,7 @@ export class FigureModels {
   readonly #three: ThreeModule;
   readonly #world: World;
   readonly #atlases: FaceAtlases;
+  readonly #materials: FaceMaterials;
   readonly #handles = new Map<EntityId, FigureHandle>();
   readonly #faces = new Map<EntityId, DrawnFace>();
   #source: ToyFigureModelSource | null | undefined = undefined;
@@ -61,6 +64,7 @@ export class FigureModels {
     this.#three = three;
     this.#world = world;
     this.#atlases = new FaceAtlases(three);
+    this.#materials = new FaceMaterials(three, this.#atlases);
   }
 
   /** A figure handle for `assetId` `mesh.toy-figure`, else null (the slot uses the registry). */
@@ -81,24 +85,19 @@ export class FigureModels {
     const head = skinned.skeleton.bones.findIndex((bone) => bone.name === FACE_BONE);
     if (head < 0) return;
     const t = figureThree(this.#three);
-    const atlas = this.#atlases.acquire(model.faceAtlas);
-    const face = createFaceMaterial(this.#three, atlas, inkOf(model.faceColor));
+    const face = this.#materials.acquire(model.faceAtlas, inkOf(model.faceColor));
     const mesh = new t.SkinnedMesh(faceGeometry(this.#three, model, head), face.material);
     mesh.name = "toy-figure-face";
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     (instance.root as unknown as { add(object: unknown): void }).add(mesh);
     mesh.bind(skinned.skeleton, skinned.bindMatrix);
-    let shown = -1;
+    const userData = (mesh as unknown as { userData: Record<string, unknown> }).userData;
+    userData[FACE_CELL_KEY] = faceAtlasCell(entity.toyFigureFace?.expression ?? "neutral");
     (mesh as unknown as { onBeforeRender: () => void }).onBeforeRender = () => {
-      const expression = entity.toyFigureFace?.expression ?? "neutral";
-      const cell = faceAtlasCell(expression);
-      if (cell !== shown) {
-        shown = cell;
-        face.cell.value = cell;
-      }
+      userData[FACE_CELL_KEY] = faceAtlasCell(entity.toyFigureFace?.expression ?? "neutral");
     };
-    this.#faces.set(entity.id, { face, atlasKey: model.faceAtlas.key, mesh });
+    this.#faces.set(entity.id, { materialKey: face.key, mesh });
   }
 
   /** The Entity's generated figure, if any. */
@@ -130,10 +129,16 @@ export class FigureModels {
     return this.#atlases.size;
   }
 
+  /** Face materials alive, one per (atlas, ink) drawn (tests, stats). */
+  get faceMaterialCount(): number {
+    return this.#materials.size;
+  }
+
   /** Frees every Face Decal and atlas. */
   dispose(): void {
     for (const id of [...this.#faces.keys()]) this.#dropFace(id);
     for (const handle of [...this.#handles.values()]) handle.release();
+    this.#materials.dispose();
     this.#atlases.dispose();
   }
 
@@ -143,8 +148,7 @@ export class FigureModels {
     this.#faces.delete(id);
     drawn.mesh.removeFromParent();
     drawn.mesh.geometry.dispose();
-    drawn.face.material.dispose();
-    this.#atlases.release(drawn.atlasKey);
+    this.#materials.release(drawn.materialKey);
   }
 
   #modelSource(): ToyFigureModelSource | null {

@@ -66,6 +66,7 @@ export function createLevelWarmUpHost(deps: LevelWarmUpDeps): LevelWarmUpHost {
       const pipeline = deps.pipeline();
       const visual = deps.visual;
       visual.impostors.setWarmUp(true); // every Impostor card draws, near or far
+      visual.grass.setWarmUp(true); // both grass pipelines, with or without a field in range
       try {
         warmUpRender(deps.three, deps.renderer, {
           renderTo(target, width, height) {
@@ -75,6 +76,7 @@ export function createLevelWarmUpHost(deps: LevelWarmUpDeps): LevelWarmUpHost {
         }, frames);
       } finally {
         visual.impostors.setWarmUp(false);
+        visual.grass.setWarmUp(false);
       }
     },
     pipelines: () => deps.counters.pipelines,
