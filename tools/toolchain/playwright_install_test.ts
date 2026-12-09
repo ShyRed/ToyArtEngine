@@ -30,13 +30,11 @@ function jobsOf(workflow: string): Map<string, string> {
 
 /**
  * True for a job that opens Chromium: the e2e tests (also behind a prefix such as the `firefox`
- * shard's `xvfb-run -a`), a template smoke test that runs a Game, or the Art Review sheet (M21
- * §17.3; the `--merge` job only reads the parts).
+ * shard's `xvfb-run -a`) or a template smoke test that runs a Game.
  */
 function opensChromium(job: string): boolean {
   return /run: [^\n]*deno task e2e\s*$/m.test(job) ||
-    /template:smoke[^\n]*--mode run/.test(job) ||
-    /deno task art:sheet(?! --merge)/.test(job);
+    /template:smoke[^\n]*--mode run/.test(job);
 }
 
 Deno.test("every CI and release job that opens Chromium uses the cached Playwright install", async () => {
@@ -52,9 +50,8 @@ Deno.test("every CI and release job that opens Chromium uses the cached Playwrig
       if (uses) users++;
     }
   }
-  // ci.yml: the e2e shards, the template jobs and the Art Review sheet; release.yml: both
-  // template smoke jobs.
-  assertEquals(users, 5);
+  // ci.yml: the e2e shards and the template jobs; release.yml: both template smoke jobs.
+  assertEquals(users, 4);
 });
 
 Deno.test("the action runs e2e:install with a cache keyed on the Playwright version and runner image", async () => {
