@@ -8,10 +8,13 @@
  * and logs both times (M18 §9.4 implementation note); a failed assertion appends the page's
  * main-thread log (§17).
  *
- * M21: the same loss on the Look Target Level `lookMeadow` at `low` (frozen render time, paused)
+ * M21: the same loss on the Look Target Level `lookMeadow` at `medium` (frozen render time, paused)
  * keeps the M21 render resources: after the restore the Texture Bakes are resident again (as many
- * as before), the Grass Field draws as many blades, the Impostor species count is unchanged and a
- * `renderer.environment.weight` set before the loss carries over to the new backend.
+ * as before), the Grass Field draws as many tiles, blades and cards, the Impostor species count is
+ * unchanged and a `renderer.environment.weight` set before the loss carries over to the new
+ * backend. `medium`, not `low`: the side-view camera stands farther from the Meadow's grass lip
+ * than `low` plans grass (twice its 18 m blade range, M21 §12.2), so `low` draws no grass there;
+ * `medium` draws it as cards.
  *
  * WebGL2 (SwiftShader) in CI; `TOYART_E2E_WEBGPU=1` runs the same steps on WebGPU (headed real
  * GPU, as `hello.webgpu.e2e.ts`), recorded on the milestone page.
@@ -164,14 +167,15 @@ Deno.test({
 
 /** The M21 Look Target Level the second test loses the device on, and its Quality. */
 const LOOK_LEVEL = "lookMeadow";
-const LOOK_QUALITY = "low";
+const LOOK_QUALITY = "medium";
 /** A non-default environment weight that must survive the loss. */
 const CARRIED_ENVIRONMENT_WEIGHT = 0.5;
 
 /** The M21 render resources the second test compares across the loss. */
 interface M21Resources {
   readonly bakesResident: number;
-  readonly grassBlades: number;
+  /** `renderer.grass.stats` without the benders: tiles, blades and cards drawn. */
+  readonly grass: { readonly tiles: number; readonly blades: number; readonly cards: number };
   readonly impostorSpecies: number;
   readonly environmentWeight: number;
 }
@@ -181,7 +185,7 @@ function m21Resources(page: Page): Promise<M21Resources> {
   return page.evaluate(async () => {
     type M21Renderer = {
       readonly bakes: { readonly stats: { resident: number }; whenIdle(): Promise<void> };
-      readonly grass: { readonly stats: { blades: number } };
+      readonly grass: { readonly stats: { tiles: number; blades: number; cards: number } };
       readonly impostors: { readonly stats: { species: number } };
       readonly environment: { weight: number };
     };
@@ -189,7 +193,11 @@ function m21Resources(page: Page): Promise<M21Resources> {
     await renderer.bakes.whenIdle();
     return {
       bakesResident: renderer.bakes.stats.resident,
-      grassBlades: renderer.grass.stats.blades,
+      grass: {
+        tiles: renderer.grass.stats.tiles,
+        blades: renderer.grass.stats.blades,
+        cards: renderer.grass.stats.cards,
+      },
       impostorSpecies: renderer.impostors.stats.species,
       environmentWeight: renderer.environment.weight,
     };
@@ -220,7 +228,7 @@ Deno.test({
         await waitFrames(page, 5);
         const before = await m21Resources(page);
         assert(before.bakesResident > 0, `Texture Bakes before the loss: ${before.bakesResident}`);
-        assert(before.grassBlades > 0, `grass blades before the loss: ${before.grassBlades}`);
+        assert(before.grass.tiles > 0, `grass before the loss: ${JSON.stringify(before.grass)}`);
         assertEquals(before.environmentWeight, CARRIED_ENVIRONMENT_WEIGHT);
 
         await explainedByMainThread([{ page, label: "device loss on a Look Target" }], async () => {

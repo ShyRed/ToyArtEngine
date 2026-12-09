@@ -1260,6 +1260,12 @@ unless the Entity already has one.
 - Open World Levels: each Chunk in the render ring gets an implicit field over its terrain whose
   density is the terrain's `grass` material weight; no Component.
 - `renderer.grass.stats: GrassStats { blades; cards; tiles; benders }` reports the last Frame.
+- Implementation note (main session): the device-loss check on lookMeadow (`device_loss.e2e.ts`)
+  runs at `medium`, not `low`, and compares tiles, blades and cards. The side-view camera stands
+  farther than 36 m (twice `low`'s 18 m blade range) from the Meadow's grass lip, so at `low` the
+  planner lists no tile and the lip draws no grass at all; `medium` draws it as cards, and blades
+  start at `high`. The ranges are unchanged; whether `low` should keep some grass in a
+  side-scroller view is left to the Art Review.
 
 - Implementation note (Seed): `grassBendOffset(bladeRoot, benders, count, out)` reads benders
   packed as `GRASS_BENDER_STRIDE` = 5 floats (x, y, z, radius, strength), the layout of the
