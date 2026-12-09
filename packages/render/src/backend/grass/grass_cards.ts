@@ -86,7 +86,7 @@ export function createCardGeometry(three: Any): Any {
   return geometry;
 }
 
-/** One field's card material. */
+/** The card material every field draws through (its inputs are per object). */
 export function createGrassCardMaterial(
   three: Any,
   shared: GrassSharedUniforms,

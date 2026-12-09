@@ -72,7 +72,13 @@ export type BackendBakes = TextureBakes & VisualMemberHooks & {
   startDeferred(): void;
 };
 /** `renderer.grass` with its backend hooks. */
-export type BackendGrass = RenderGrass & VisualMemberHooks;
+export type BackendGrass = RenderGrass & VisualMemberHooks & {
+  /**
+   * The Level warm-up's hidden Frames (§9.1 step 5): while on, the grass warm-up draws draw, so
+   * both grass pipelines compile before play.
+   */
+  setWarmUp(warmUp: boolean): void;
+};
 /** `renderer.impostors` with its backend hooks. */
 export type BackendImpostors = RenderImpostors & VisualMemberHooks & {
   /**

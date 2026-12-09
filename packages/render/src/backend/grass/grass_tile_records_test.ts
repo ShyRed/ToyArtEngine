@@ -61,6 +61,28 @@ Deno.test("writeGrassTileRecords: only the field's own tiles; slots left over fr
   assertEquals(data[15 * 4 + 2], NO_TILE_START);
 });
 
+Deno.test("writeGrassTileRecords: at ultra a meadow wider than the card ring draws every card tile, out to the fade", () => {
+  const meadow = [field(400)];
+  const plan = planGrassTiles(
+    meadow,
+    { x: 0, z: 0 },
+    qualitySettings("ultra"),
+    new GrassTilePlan(2048),
+  );
+  assert(plan.cards > 0);
+  const data = emptyGrassTileTexture();
+  writeGrassTileRecords(plan, 0, meadow[0], "blades", data);
+  writeGrassTileRecords(plan, 0, meadow[0], "cards", data);
+  assertEquals(plan.drawnCards, plan.cards, "no card tile is cut off by the draw's slots");
+  assertEquals(plan.drawnBlades, plan.blades);
+  let farthestFade = 0;
+  for (let slot = 0; slot < GRASS_DRAW_TILES; slot++) {
+    if (data[(2 * GRASS_DRAW_TILES + slot) * 4 + 2] === NO_TILE_START) break;
+    farthestFade = data[(3 * GRASS_DRAW_TILES + slot) * 4 + 2];
+  }
+  assert(farthestFade > 0.5, `the farthest card tile is fading (${farthestFade})`);
+});
+
 Deno.test("writeGrassTileRecords: a sparse tile draws count / coverage instances, at most 1 / GRASS_MIN_COVERAGE ×", () => {
   const cells = new Uint8Array(16 * 16);
   cells.fill(128, 0, 16 * 8); // half the tile at half density: coverage ≈ 0.25

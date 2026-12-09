@@ -21,8 +21,13 @@
 
 import type { GrassFieldTiles, GrassTilePlan } from "./grass_tiles.ts";
 
-/** Tile slots per draw (the texture width): farther tiles are not drawn. */
-export const GRASS_DRAW_TILES = 512;
+/**
+ * Tile slots per draw (the texture width, a power of two for the binary search): farther tiles
+ * are not drawn. Sized for the worst Quality's card ring: at `ultra` (card range 137.5 m) a field
+ * covering the whole ring has about π · 137.5² / 64 ≈ 928 card tiles, so the cards of any field
+ * end in their fade, never in a hard edge (I1).
+ */
+export const GRASS_DRAW_TILES = 1024;
 
 /** Texture rows: blades (A, B), then cards (A, B). */
 export const GRASS_TILE_ROWS = 4;
@@ -43,7 +48,8 @@ export function grassTileTextureFloats(): number {
 
 /**
  * Writes the records of field `fieldIndex`'s `kind` draw from `plan` into `data` (a field's tile
- * texture, {@link grassTileTextureFloats} floats) and returns the draw's instance count.
+ * texture, {@link grassTileTextureFloats} floats) and returns the draw's instance count. The planned
+ * blades or cards of the tiles written are added to `plan.drawnBlades` / `plan.drawnCards`.
  */
 export function writeGrassTileRecords(
   plan: GrassTilePlan,
@@ -77,6 +83,8 @@ export function writeGrassTileRecords(
     data[b + 2] = kind === "blades" ? 0 : plan.fade[i];
     data[b + 3] = drawn;
     instances += drawn;
+    if (kind === "blades") plan.drawnBlades += count;
+    else plan.drawnCards += count;
     slot++;
   }
   for (; slot < GRASS_DRAW_TILES; slot++) {

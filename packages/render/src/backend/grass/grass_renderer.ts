@@ -17,6 +17,7 @@ import type { CameraPhysics } from "../../render_plugin.ts";
 import { ColorResolver, type ColorSource } from "../color_resolver.ts";
 import { GrassBenders } from "./grass_benders.ts";
 import { GrassFieldDraw } from "./grass_field_draw.ts";
+import { GrassMaterials } from "./grass_materials.ts";
 import type { GrassFieldSource } from "./grass_field_source.ts";
 import { GrassFieldSources } from "./grass_field_sources.ts";
 import {
@@ -56,6 +57,7 @@ export class GrassRenderer {
   readonly #sources: GrassFieldSources;
   readonly #benders: GrassBenders;
   readonly #shared: GrassSharedUniforms;
+  readonly #materials: GrassMaterials;
   readonly #plan = new GrassTilePlan(PLAN_CAPACITY);
   readonly #colors = new ColorResolver();
   readonly #entries = new Map<GrassFieldSource, FieldEntry>();
@@ -80,12 +82,26 @@ export class GrassRenderer {
     this.#sources = new GrassFieldSources(world, physics);
     this.#benders = new GrassBenders(world);
     this.#shared = createGrassSharedUniforms(three);
+    this.#materials = new GrassMaterials(three, this.#shared, scene);
   }
 
   /** Subscribes to fields and benders. */
   start(): void {
     this.#sources.start();
     this.#benders.start();
+  }
+
+  /**
+   * The Level warm-up's hidden Frames (M21 §9.1 step 5): the warm-up draws compile both grass
+   * pipelines, whether or not a field is in range.
+   */
+  setWarmUp(warmUp: boolean): void {
+    this.#materials.setWarmUp(warmUp);
+  }
+
+  /** The materials every field draws through (tests). */
+  get materials(): GrassMaterials {
+    return this.#materials;
   }
 
   /** A Quality switch: the next plan uses its budget and ranges (no graph changes). */
@@ -135,15 +151,15 @@ export class GrassRenderer {
         entry.color,
         style,
         style.paletteVector.values,
-        draw.uniforms.color.value,
+        draw.values.color,
       );
       draw.update(origin, blades, cards);
     }
     stats.benders = this.#benders.update(view, origin);
     uploadGrassBenders(this.#shared, this.#benders.packed);
     this.#shared.time.value = nowS;
-    stats.blades = plan.blades;
-    stats.cards = plan.cards;
+    stats.blades = plan.drawnBlades;
+    stats.cards = plan.drawnCards;
     stats.tiles = plan.count;
   }
 
@@ -155,6 +171,7 @@ export class GrassRenderer {
     this.#tiles.length = 0;
     this.#sources.dispose();
     this.#benders.dispose();
+    this.#materials.dispose();
   }
 
   /** Gives every source a draw and drops the draws of sources that went away. */
@@ -172,7 +189,7 @@ export class GrassRenderer {
       let entry = this.#entries.get(source);
       if (entry === undefined) {
         entry = {
-          draw: new GrassFieldDraw(this.#three, this.#shared, this.#scene, source),
+          draw: new GrassFieldDraw(this.#three, this.#materials, this.#scene, source),
           color: this.#colors.source(source.params.colorSlot),
         };
         this.#entries.set(source, entry);
