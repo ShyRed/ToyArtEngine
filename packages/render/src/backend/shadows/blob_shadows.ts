@@ -19,7 +19,7 @@
  * @module
  */
 
-import { type Vec3, vec3 } from "@toyart/core";
+import type { Vec3 } from "@toyart/core";
 import { styleChannel } from "@toyart/style";
 import type { CameraPhysics } from "../../render_plugin.ts";
 import {
@@ -34,6 +34,7 @@ import {
   blobShape,
   contactAoAlpha,
   createBlobShape,
+  createBlobShapeInput,
   resolveBlobShape,
 } from "../../shadows/blob_shape_params.ts";
 import type { InstancedMesh } from "../materials/toy_three.ts";
@@ -44,6 +45,7 @@ import {
   BLOB_CAPACITY,
   type BlobMesh,
   commitBlobInstances,
+  createBlobInstance,
   createBlobMesh,
   disposeBlobMesh,
   writeBlobInstance,
@@ -61,10 +63,21 @@ const AO_STRENGTH = styleChannel("lighting.shadows.aoStrength");
 const BLOB_SOFTNESS = 0;
 const CONTACT_AO_SOFTNESS = 1;
 
-const castOrigin: Vec3 = vec3.create();
+/**
+ * The ground cast origin, an instance of its own class: the `{ x, y, z }` literal map is shared
+ * engine-wide and may hold tagged fields, where every double store boxes (M21 I7).
+ */
+class CastOrigin implements Vec3 {
+  x = 0.5;
+  y = 0.5;
+  z = 0.5;
+}
+const castOrigin: Vec3 = new CastOrigin();
 const NO_SLOTS: readonly DrawnSlot[] = [];
 const scratchShape = createBlobShape();
-const scratchYaw = { cosYaw: 1, sinYaw: 0 };
+// Records, not call arguments: a call that is not inlined boxes its double arguments (M21 I7).
+const scratchShapeInput = createBlobShapeInput();
+const scratchInstance = createBlobInstance();
 
 /** The blob shadows of one backend (see the module doc). */
 export class BlobShadows {
@@ -120,8 +133,6 @@ export class BlobShadows {
     more: readonly DrawnSlot[] = NO_SLOTS,
   ): void {
     const vector = frame.uniforms.frameVector;
-    const opacity = vector[OPACITY];
-    const radiusScale = vector[RADIUS_SCALE];
     const aoStrength = vector[AO_STRENGTH];
     this.#blobs.alphaCap.value = blobAlphaCap(this.#hasFloorChannel, vector[MIN_BRIGHTNESS]);
     this.#refreshGround(slots, more);
@@ -136,25 +147,23 @@ export class BlobShadows {
       if (decal !== null) {
         const data = contactShadowOf(slot.entity);
         const shape = decal.shape;
-        writeBlobInstance(
-          this.#blobs,
-          count++,
-          decal.x - origin.x,
-          decal.y + BLOB_LIFT_M - origin.y,
-          decal.z - origin.z,
-          decal.cosYaw,
-          decal.sinYaw,
-          shape.radiusX,
-          shape.radiusZ,
-          contactAoAlpha(data?.aoStrength ?? 0, aoStrength),
-          shape.kind,
-          shape.aspect,
-          CONTACT_AO_SOFTNESS,
-        );
+        const instance = scratchInstance;
+        instance.x = decal.x - origin.x;
+        instance.y = decal.y + BLOB_LIFT_M - origin.y;
+        instance.z = decal.z - origin.z;
+        instance.cosYaw = decal.cosYaw;
+        instance.sinYaw = decal.sinYaw;
+        instance.radiusX = shape.radiusX;
+        instance.radiusZ = shape.radiusZ;
+        instance.alpha = contactAoAlpha(data?.aoStrength ?? 0, aoStrength);
+        instance.kind = shape.kind;
+        instance.aspect = shape.aspect;
+        instance.softness = CONTACT_AO_SOFTNESS;
+        writeBlobInstance(this.#blobs, count++, instance);
         if (count >= BLOB_CAPACITY) break;
       }
       if (!hasBlob(slot) || !slot.object.visible) continue;
-      this.#writeBlob(slot, count++, radiusScale, opacity, origin);
+      this.#writeBlob(slot, count++, vector, origin);
     }
     contactAo.end();
     commitBlobInstances(this.#blobs, count);
@@ -169,53 +178,46 @@ export class BlobShadows {
   #writeBlob(
     slot: DrawnSlot,
     index: number,
-    radiusScale: number,
-    opacity: number,
+    vector: ArrayLike<number>,
     origin: Readonly<Vec3>,
   ): void {
     const ground = Number.isNaN(slot.groundY) ? slot.baseY : Math.min(slot.groundY, slot.baseY);
     const height = slot.baseY - ground;
     const data = contactShadowOf(slot.entity);
-    const footprintX = slot.footprintX * (data?.scale.x ?? 1);
-    const footprintZ = slot.footprintZ * (data?.scale.y ?? 1);
-    const kind = data === undefined ? "disc" : resolveBlobShape(data.shape, footprintX, footprintZ);
-    const shape = blobShape(
-      kind,
-      radiusScale,
-      footprintX,
-      footprintZ,
-      height,
-      slot.feelX,
-      slot.feelY,
-      slot.feelZ,
-      scratchShape,
-    );
+    const input = scratchShapeInput;
+    input.radiusScale = vector[RADIUS_SCALE];
+    input.footprintX = slot.footprintX * (data?.scale.x ?? 1);
+    input.footprintZ = slot.footprintZ * (data?.scale.y ?? 1);
+    input.heightAboveGround = height;
+    input.feelX = slot.feelX;
+    input.feelY = slot.feelY;
+    input.feelZ = slot.feelZ;
+    const kind = data === undefined
+      ? "disc"
+      : resolveBlobShape(data.shape, input.footprintX, input.footprintZ);
+    const shape = blobShape(kind, input, scratchShape);
+    const instance = scratchInstance;
     if (kind === "disc") {
-      scratchYaw.cosYaw = 1;
-      scratchYaw.sinYaw = 0;
+      instance.cosYaw = 1;
+      instance.sinYaw = 0;
     } else {
       const q = (slot.object as { readonly quaternion?: Parameters<typeof writeYaw>[1] })
         .quaternion;
       if (q === undefined) {
-        scratchYaw.cosYaw = shape.alongZ ? 0 : 1;
-        scratchYaw.sinYaw = shape.alongZ ? 1 : 0;
-      } else writeYaw(scratchYaw, q, shape.alongZ);
+        instance.cosYaw = shape.alongZ ? 0 : 1;
+        instance.sinYaw = shape.alongZ ? 1 : 0;
+      } else writeYaw(instance, q, shape.alongZ);
     }
-    writeBlobInstance(
-      this.#blobs,
-      index,
-      slot.worldPosition.x - origin.x,
-      ground + BLOB_LIFT_M - origin.y,
-      slot.worldPosition.z - origin.z,
-      scratchYaw.cosYaw,
-      scratchYaw.sinYaw,
-      shape.radiusX,
-      shape.radiusZ,
-      blobOpacity(opacity, height),
-      shape.kind,
-      shape.aspect,
-      BLOB_SOFTNESS,
-    );
+    instance.x = slot.worldPosition.x - origin.x;
+    instance.y = ground + BLOB_LIFT_M - origin.y;
+    instance.z = slot.worldPosition.z - origin.z;
+    instance.radiusX = shape.radiusX;
+    instance.radiusZ = shape.radiusZ;
+    instance.alpha = blobOpacity(vector[OPACITY], height);
+    instance.kind = shape.kind;
+    instance.aspect = shape.aspect;
+    instance.softness = BLOB_SOFTNESS;
+    writeBlobInstance(this.#blobs, index, instance);
   }
 
   /** Ground heights: groundY for grounded characters, ≤ 8 casts per Frame (airborne first). */
@@ -251,7 +253,10 @@ export class BlobShadows {
   }
 
   #cast(slot: DrawnSlot, physics: CameraPhysics): void {
-    vec3.set(castOrigin, slot.worldPosition.x, slot.baseY + 0.05, slot.worldPosition.z);
+    // Field writes, not vec3.set: a call V8 does not inline boxes `baseY + 0.05` (M21 I7).
+    castOrigin.x = slot.worldPosition.x;
+    castOrigin.y = slot.baseY + 0.05;
+    castOrigin.z = slot.worldPosition.z;
     const hit = physics.groundBelow(castOrigin, GROUND_SEARCH_DISTANCE_M, slot.id);
     slot.groundY = hit ?? Number.NaN;
   }

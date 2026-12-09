@@ -14,9 +14,6 @@ import type { Quat, Vec3 } from "@toyart/core";
 /** Floats per instance matrix. */
 export const SHAFT_MATRIX_FLOATS = 16;
 
-const right = { x: 0, y: 0, z: 0 };
-const normal = { x: 0, y: 0, z: 0 };
-
 /** The local +Y axis of `rotation`, into `out`. */
 export function rotatedUp(rotation: Readonly<Quat>, out: Vec3): Vec3 {
   const { x, y, z, w } = rotation;
@@ -41,34 +38,35 @@ export function writeShaftCardMatrix(
   sizeY: number,
 ): void {
   // right = normalize(axis × toCamera), with a fallback when the camera looks along the axis.
-  right.x = axis.y * toCamera.z - axis.z * toCamera.y;
-  right.y = axis.z * toCamera.x - axis.x * toCamera.z;
-  right.z = axis.x * toCamera.y - axis.y * toCamera.x;
-  let length = Math.hypot(right.x, right.y, right.z);
+  // Locals, not scratch objects, and Math.sqrt, not Math.hypot (a builtin call that boxes its
+  // arguments): the per-card Frame work allocates nothing (I7, m21_frame_alloc_test.ts).
+  const ax = axis.x, ay = axis.y, az = axis.z;
+  let rx = ay * toCamera.z - az * toCamera.y;
+  let ry = az * toCamera.x - ax * toCamera.z;
+  let rz = ax * toCamera.y - ay * toCamera.x;
+  let length = Math.sqrt(rx * rx + ry * ry + rz * rz);
   if (length < 1e-6) {
     // axis × (0, 0, 1), or axis × (1, 0, 0) for an axis along z.
-    right.x = Math.abs(axis.z) > 0.9 ? 0 : axis.y;
-    right.y = Math.abs(axis.z) > 0.9 ? axis.z : -axis.x;
-    right.z = Math.abs(axis.z) > 0.9 ? -axis.y : 0;
-    length = Math.hypot(right.x, right.y, right.z);
+    const alongZ = Math.abs(az) > 0.9;
+    rx = alongZ ? 0 : ay;
+    ry = alongZ ? az : -ax;
+    rz = alongZ ? -ay : 0;
+    length = Math.sqrt(rx * rx + ry * ry + rz * rz);
   }
-  right.x /= length;
-  right.y /= length;
-  right.z /= length;
-  normal.x = right.y * axis.z - right.z * axis.y;
-  normal.y = right.z * axis.x - right.x * axis.z;
-  normal.z = right.x * axis.y - right.y * axis.x;
-  out[at] = right.x * sizeX;
-  out[at + 1] = right.y * sizeX;
-  out[at + 2] = right.z * sizeX;
+  rx /= length;
+  ry /= length;
+  rz /= length;
+  out[at] = rx * sizeX;
+  out[at + 1] = ry * sizeX;
+  out[at + 2] = rz * sizeX;
   out[at + 3] = 0;
-  out[at + 4] = axis.x * sizeY;
-  out[at + 5] = axis.y * sizeY;
-  out[at + 6] = axis.z * sizeY;
+  out[at + 4] = ax * sizeY;
+  out[at + 5] = ay * sizeY;
+  out[at + 6] = az * sizeY;
   out[at + 7] = 0;
-  out[at + 8] = normal.x;
-  out[at + 9] = normal.y;
-  out[at + 10] = normal.z;
+  out[at + 8] = ry * az - rz * ay; // normal = right × axis
+  out[at + 9] = rz * ax - rx * az;
+  out[at + 10] = rx * ay - ry * ax;
   out[at + 11] = 0;
   out[at + 12] = position.x;
   out[at + 13] = position.y;

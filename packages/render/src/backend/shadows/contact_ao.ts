@@ -191,7 +191,7 @@ export function writeYaw(
   // The object's local X axis in World space, projected onto XZ.
   const ax = 1 - 2 * (q.y * q.y + q.z * q.z);
   const az = 2 * (q.x * q.z - q.w * q.y);
-  const length = Math.hypot(ax, az);
+  const length = Math.sqrt(ax * ax + az * az); // not Math.hypot: it boxes its arguments (I7)
   let cos = length > 1e-6 ? ax / length : 1;
   let sin = length > 1e-6 ? -az / length : 0;
   if (alongZ) {

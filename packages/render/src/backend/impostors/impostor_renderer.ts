@@ -4,8 +4,8 @@
  * 15° (`impostorsNeedRebake`), and each Frame moves the instances beyond `impostorDistanceM ×
  * drawDistanceScale` from their meshes to their species' card batch, both drawing over the
  * `IMPOSTOR_FADE_M` band (`impostorFade`) with complementary dither: the cards through their
- * material, the meshes through the generated toy graphs' fade mask, fed per mesh by
- * `userData[IMPOSTOR_FADE_USER_DATA]` (`materials/impostor_fade_term.ts`).
+ * material, the meshes through the generated toy graphs' fade mask, fed per mesh by the
+ * `ImpostorFadeValue` in `userData[IMPOSTOR_FADE_USER_DATA]` (`materials/impostor_fade_term.ts`).
  *
  * A bake asks the Generation Cache (`impostor` namespace, `impostor_cache.ts`) first; on a miss
  * the GPU bake's pixels are read back and stored, so the next load uploads them instead. The
@@ -19,20 +19,15 @@
  */
 
 import type { World } from "@toyart/core";
-import {
-  ImpostorDraw,
-  impostorDraw,
-  impostorFrameFade,
-  impostorStartM,
-} from "../../impostors/impostor_fade.ts";
-import type { ImpostorStats } from "../../impostors/impostor_types.ts";
-import { impostorsNeedRebake } from "../../impostors/impostor_rebake.ts";
+import { IMPOSTOR_WARM_UP_FADE, impostorStartM } from "../../impostors/impostor_fade.ts";
+import { IMPOSTOR_FADE_M, type ImpostorStats } from "../../impostors/impostor_types.ts";
+import { impostorsNeedRebake, KeyDirectionValue } from "../../impostors/impostor_rebake.ts";
 import type { QualitySettings } from "../../quality.ts";
 import type { Any } from "../grass/grass_material.ts";
-import { IMPOSTOR_FADE_USER_DATA } from "../materials/impostor_fade_term.ts";
+import { IMPOSTOR_FADE_USER_DATA, ImpostorFadeValue } from "../materials/impostor_fade_term.ts";
 import { nextImpostorToBake } from "./impostor_bake_queue.ts";
 import { bakeImpostor, type ImpostorLight } from "./impostor_baker.ts";
-import { ImpostorBatches } from "./impostor_batches.ts";
+import { ImpostorBatches, ImpostorCard } from "./impostor_batches.ts";
 import { type ImpostorAtlasStore, impostorCacheKey } from "./impostor_cache.ts";
 import { ImpostorOwners } from "./impostor_owners.ts";
 import { readBackAtlas, speciesLookKeyParts } from "./impostor_readback.ts";
@@ -79,8 +74,10 @@ export class ImpostorRenderer {
   warmUp = false;
   #frame = 0;
   #keyCache: Any = null;
-  readonly #bakedKey = { x: 0, y: -1, z: 0 };
-  readonly #key = { x: 0, y: -1, z: 0 };
+  readonly #bakedKey = new KeyDirectionValue(0, -1, 0);
+  readonly #key = new KeyDirectionValue(0, -1, 0);
+  /** The card {@link frame} adds (a record: no boxed call arguments per owner, M21 I7). */
+  readonly #card = new ImpostorCard();
 
   constructor(
     three: Any,
@@ -125,6 +122,9 @@ export class ImpostorRenderer {
     this.#bakeOne(true);
     const origin = this.#world.resource("floatingOrigin").position;
     const start = impostorStartM(this.#settings);
+    // Read once, before the loop: a module constant or field load merged into the per-owner fade
+    // makes V8 keep the fade as a boxed value (M21 I7).
+    const warmUpFade = this.warmUp ? IMPOSTOR_WARM_UP_FADE * 1 : -1;
     for (let i = 0; i < owners.length; i++) {
       const owner = owners[i];
       const species = this.#species.get(owner.species);
@@ -136,14 +136,32 @@ export class ImpostorRenderer {
         const y = position.y - origin.y + species.offset.y;
         const z = position.z - origin.z + species.offset.z;
         const dx = x - camera.x, dy = y - camera.y, dz = z - camera.z;
-        fade = impostorFrameFade(Math.sqrt(dx * dx + dy * dy + dz * dz), start, this.warmUp);
-        if (fade > 0) this.#batches.add(owner.species, x, y, z, fade);
+        // `impostorFrameFade` written out: V8 boxes the double arguments and result of a call it
+        // does not inline, an allocation per instance per Frame (M21 I7). The tests hold the two
+        // equal (impostor_frame_fade_test.ts).
+        const t = (Math.sqrt(dx * dx + dy * dy + dz * dz) - start) / IMPOSTOR_FADE_M;
+        fade = warmUpFade >= 0 ? warmUpFade : t <= 0 ? 0 : t >= 1 ? 1 : t;
+        if (fade > 0) {
+          const card = this.#card;
+          card.x = x;
+          card.y = y;
+          card.z = z;
+          card.fade = fade;
+          this.#batches.add(owner.species, card);
+        }
       }
-      const draw = impostorDraw(fade);
+      // `impostorDraw(fade) === ImpostorDraw.card`, written out for the same reason.
+      const cardOnly = fade >= 1;
       for (let m = 0; m < owner.meshes.length; m++) {
         const mesh = owner.meshes[m];
-        mesh.userData[IMPOSTOR_FADE_USER_DATA] = fade;
-        if (draw === ImpostorDraw.card) mesh.visible = false;
+        // A holder per mesh (created once): a fractional number stored in userData would box.
+        let holder = mesh.userData[IMPOSTOR_FADE_USER_DATA];
+        if (!(holder instanceof ImpostorFadeValue)) {
+          holder = new ImpostorFadeValue();
+          mesh.userData[IMPOSTOR_FADE_USER_DATA] = holder;
+        }
+        holder.value = fade;
+        if (cardOnly) mesh.visible = false;
       }
     }
     this.#batches.end();

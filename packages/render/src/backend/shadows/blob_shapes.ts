@@ -97,29 +97,53 @@ function shapeFalloff(three: ThreeModule): TslNode {
 }
 
 /**
- * Writes instance `index`: a quad at `(x, y, z)` (origin-relative), turned by `yaw` about +Y
- * (cosine and sine), `2 · radiusX` wide along its local X and `2 · radiusZ` deep, with its alpha
- * and shape. Allocation-free.
+ * One instance's values: a quad at `(x, y, z)` (origin-relative), turned by `yaw` about +Y (cosine
+ * and sine), `2 · radiusX` wide along its local X and `2 · radiusZ` deep, with its alpha and shape
+ * `(kind, aspect, softness)`. A reusable record: passed as eleven call arguments, the doubles would
+ * be boxed whenever the call is not inlined, an allocation per blob per Frame (M21 I7).
  */
+export interface BlobInstance {
+  x: number;
+  y: number;
+  z: number;
+  cosYaw: number;
+  sinYaw: number;
+  radiusX: number;
+  radiusZ: number;
+  alpha: number;
+  kind: number;
+  aspect: number;
+  softness: number;
+}
+
+/** A fresh instance record (setup only). */
+export function createBlobInstance(): BlobInstance {
+  return {
+    x: 0,
+    y: 0,
+    z: 0,
+    cosYaw: 1,
+    sinYaw: 0,
+    radiusX: 0,
+    radiusZ: 0,
+    alpha: 0,
+    kind: 0,
+    aspect: 1,
+    softness: 0,
+  };
+}
+
+/** Writes instance `index` from `instance` ({@link BlobInstance}). Allocation-free. */
 export function writeBlobInstance(
   blobs: BlobMesh,
   index: number,
-  x: number,
-  y: number,
-  z: number,
-  cosYaw: number,
-  sinYaw: number,
-  radiusX: number,
-  radiusZ: number,
-  alpha: number,
-  kind: number,
-  aspect: number,
-  softness: number,
+  instance: Readonly<BlobInstance>,
 ): void {
+  const { x, y, z, cosYaw, sinYaw } = instance;
   const matrices = blobs.mesh.instanceMatrix.array;
   const m = index * 16;
-  const width = 2 * radiusX;
-  const depth = 2 * radiusZ;
+  const width = 2 * instance.radiusX;
+  const depth = 2 * instance.radiusZ;
   // Column-major R_y(yaw) · S(width, 1, depth).
   matrices[m] = cosYaw * width;
   matrices[m + 1] = 0;
@@ -137,11 +161,11 @@ export function writeBlobInstance(
   matrices[m + 13] = y;
   matrices[m + 14] = z;
   matrices[m + 15] = 1;
-  blobs.alpha.array[index] = alpha;
+  blobs.alpha.array[index] = instance.alpha;
   const shapes = blobs.shape.array;
-  shapes[index * 3] = kind;
-  shapes[index * 3 + 1] = aspect;
-  shapes[index * 3 + 2] = softness;
+  shapes[index * 3] = instance.kind;
+  shapes[index * 3 + 1] = instance.aspect;
+  shapes[index * 3 + 2] = instance.softness;
 }
 
 /** Marks the written instances for upload and sets the draw count. */

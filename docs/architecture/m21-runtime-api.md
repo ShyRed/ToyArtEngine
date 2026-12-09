@@ -1772,6 +1772,22 @@ plane AO 1; cavity < 1; convex edge curvature > 0; determinism) and `mesh_detail
 tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, TAE9723),
 `art_sheet_layout_test.ts`, `bitmap_font_test.ts`, alloc gates for the systems of I7.
 
+- Implementation note (fix-2): the Impostor fade, the contact shadow update and the Shaft Cards
+  are gated in `packages/render/src/backend/m21_frame_alloc_test.ts` (in `test:alloc`):
+  `ImpostorRenderer.frame` with its card batches, `BlobShadows.update` with the contact-AO decals
+  and `ShaftCards.update`. All three allocated before. The causes and fixes, each commented in the
+  code: `Math.hypot` boxes its arguments (`Math.sqrt` in `shaft_card_layout.ts`, `contact_ao.ts`
+  and `impostor_rebake.ts`); a call V8 does not inline boxes its double arguments and result
+  (`blobShape` and `writeBlobInstance` take reusable records, `BlobShapeInput` and `BlobInstance`;
+  `ImpostorBatches.add` takes an `ImpostorCard`; `ImpostorRenderer.frame` writes the
+  `impostorFrameFade` math out, held equal by `impostor_frame_fade_test.ts`); objects of the shared
+  `{ x, y, z }` literal map may hold tagged fields (`CastOrigin`, `KeyDirectionValue`); a batch cell
+  key past the small-integer range is a boxed `Map` key (`batchCellKey` clamps the cell grid to
+  ±65 km); a fractional number stored in `userData` boxes, so the renderer keeps an
+  `ImpostorFadeValue` holder per mesh (`objectImpostorFade` reads a holder or a number). The
+  `GrassRenderer.frame` height refresh is not gated here: `grass_alloc_test.ts` covers tile planning
+  and the bender upload.
+
 - Implementation note (E): no WebGL2 gap was found: every node of `M21_RENDER_NODES` has a
   WebGL2 path (SMAA replaces MSAA where the scene pass cannot multisample, the others run as on
   WebGPU); `docs/procedural-art.md#webgl2` records this.
