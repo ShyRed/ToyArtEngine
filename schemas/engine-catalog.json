@@ -6124,7 +6124,7 @@
     {
       "after": [],
       "before": [],
-      "doc": "Requests a generated Toy Figure for every toyFigure Entity whose figure is missing or was generated at another detail (Quality).",
+      "doc": "Requests a generated Toy Figure for every toyFigure Entity whose figure is missing or was requested at another detail (Quality) or with other toyFigure data.",
       "name": "engine.toyFigures",
       "order": 11,
       "phase": "postTick",
