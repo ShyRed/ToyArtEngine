@@ -144,7 +144,9 @@ Every Material Family gets its ambient light and its glossy reflection from the 
   probe's hue.
 
 `game.renderer.environment.weight` (default 1) multiplies both terms; 0 turns the environment light
-off without a rebuild (the Negative Control `negctl-environment-off` does this).
+off without a rebuild. The Negative Control `negctl-environment-off` gets the same image through its
+style instead (`lighting.environment { intensity: 0, reflection: 0 }`), because a Visual Baseline
+case sets a style, not a renderer member.
 `renderer.environment.stats` counts regenerations. A failed regeneration keeps the probe only and
 warns once ([TAE2021](errors.md#tae2021)).
 

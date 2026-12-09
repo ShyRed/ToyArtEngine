@@ -586,6 +586,14 @@ export const ENVIRONMENT_CHANGE_DELTA_E = 0.02;
   fixed level (`single`), × `environment.reflection × specularWeight × weight`.
 - **Paper Cutouts, particles, water** read the probe for ambient only.
 - `environment.weight = 0` is the Negative Control `negctl-environment-off` (§17.2).
+- Implementation note (fix-2): the manifest case `negctl-environment-off` cannot set a renderer
+  member (Visual Baseline cases carry a Level, a Quality and a style, no automation hook), so it
+  turns the environment light off through its style instead: an override
+  `lighting.environment { intensity: 0, reflection: 0 }`. The two are equivalent in the image:
+  the diffuse weight is `intensity × weight` and the reflection weight `reflection × weight`, so
+  either zero sets both uniforms to 0 (`environment_light_test.ts` checks the `weight` path and the
+  products). `game.renderer.environment.weight` stays the runtime switch; its only check is the
+  unit test.
 
 - Implementation note (L, §0.1): confirmed on three 0.187: `PMREMGenerator.fromCubemap(cube,
   target)` renders into a passed target laid out like `_allocateTarget` and returns it, so one
