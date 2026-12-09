@@ -1101,6 +1101,7 @@ export type {
   FaceExpression,
   GeneratedFigure,
   GenerationCache,
+  MeshDetail,
   MeshDetailOptions,
   TextureBakeSpec,
   ToyFigureArchetype,

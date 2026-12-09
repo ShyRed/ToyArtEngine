@@ -37,16 +37,23 @@ export interface MeshData {
    * Neutral `(1, 0, 0, 0)` until `computeMeshDetail` fills it (`finishMesh` does for every
    * shipped mesh Generator).
    */
-  readonly detail: Float32Array;
+  readonly detail: MeshDetail;
   /** Optional Texture Bake for this part; null = the family's default bake from style. */
   readonly bake: TextureBakeSpec | null;
 }
+
+/**
+ * Per-vertex generated detail (M21 §10): {@link MESH_DETAIL_STRIDE} floats per vertex,
+ * `[ao 0–1 (1 = open), curvature −1–1 (convex > 0), wear 0–1, reserved 0]`, uploaded as the
+ * `toyDetail` vec4 attribute.
+ */
+export type MeshDetail = Float32Array;
 
 /** Floats per vertex in `MeshData.detail`. */
 export const MESH_DETAIL_STRIDE = 4;
 
 /** Neutral detail for `vertexCount` vertices: ao 1 (open), curvature 0, wear 0, reserved 0. */
-export function neutralMeshDetail(vertexCount: number): Float32Array {
+export function neutralMeshDetail(vertexCount: number): MeshDetail {
   const detail = new Float32Array(vertexCount * MESH_DETAIL_STRIDE);
   for (let i = 0; i < detail.length; i += MESH_DETAIL_STRIDE) detail[i] = 1;
   return detail;
