@@ -179,7 +179,9 @@ export class RecipeContent {
 
   /** True while a change waits for its debounce. */
   get waiting(): boolean {
-    for (const tracked of this.#tracked.values()) if (tracked.dueAt >= 0) return true;
+    // Walks the array, not the Map: a Map iterator allocates, and this runs every Frame (PERF-05).
+    const list = this.#list;
+    for (let index = 0; index < list.length; index++) if (list[index].dueAt >= 0) return true;
     return false;
   }
 
