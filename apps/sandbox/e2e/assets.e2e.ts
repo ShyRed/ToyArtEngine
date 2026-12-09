@@ -40,6 +40,7 @@ import {
   waitUntilReady,
 } from "./assets_page.ts";
 import { readableAgainstSurround } from "./checklist_probes.ts";
+import { waitFrames } from "./perf_page.ts";
 import { capturePixels, launchSwiftShader, renderFrames } from "./sandbox_page.ts";
 import { changedMask, maskBounds, silhouetteEdge } from "./silhouette.ts";
 
@@ -96,7 +97,10 @@ async function skinnedToyAndLoaders(page: Page, dracoFetches: readonly DracoFetc
     const t = window.toyart!;
     t.set(t.query("animator")[0], "hidden", {});
   });
-  await renderFrames(page, 1);
+  // One worked Frame (its cull applies `hidden`), not one animation frame: paused, the Frame Rate
+  // Cap works at most 30 fps (M18 §7), and while the first capture's readback held the draw the
+  // cheap Frames ran every other animation frame, so the next one may do no Frame work at all.
+  await waitFrames(page, 1);
   const hidden = await capturePixels(page, VIEWPORT);
   // deno-lint-ignore no-window
   await page.evaluate(() => window.toyart!.resume());

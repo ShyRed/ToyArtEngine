@@ -86,7 +86,11 @@ export async function stepAndRender(page: Page, frames: number): Promise<void> {
   }
 }
 
-/** Wait for `frames` animation frames of the page. */
+/**
+ * Wait for `frames` animation frames of the page. Not every animation frame works a Frame: the
+ * Frame Rate Cap skips some (at most 30 fps while paused, M18 §7), so a step that needs N Frames
+ * to have run waits with `waitFrames` (`perf_page.ts`, by `state().frame`).
+ */
 export async function renderFrames(page: Page, frames: number): Promise<void> {
   await page.evaluate((count) =>
     new Promise<void>((resolve) => {
