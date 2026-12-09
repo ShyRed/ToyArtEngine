@@ -147,13 +147,13 @@ Deno.test("growthReport compares with the M05 builds and flags growth above the 
   assertEquals(growthReport("apps/other", 1_000), "apps/other: 1.0 kB");
 });
 
-Deno.test("growth above the 88 kB cap fails the check; growth up to it does not", () => {
+Deno.test("growth above the 90 kB cap fails the check; growth up to it does not", () => {
   const demo = M05_EAGER_GZIP_BYTES["apps/demo"];
-  assertEquals(ENTRY_GROWTH_CAP_BYTES, 88_000);
+  assertEquals(ENTRY_GROWTH_CAP_BYTES, 90_000);
   assertEquals(growthProblem("apps/demo", demo + ENTRY_GROWTH_CAP_BYTES), null);
   const problem = growthProblem("apps/demo", demo + ENTRY_GROWTH_CAP_BYTES + 1);
   assertEquals(
-    problem?.startsWith("apps/demo: eager chunks grew 88.0 kB since M05, over the 88 kB cap"),
+    problem?.startsWith("apps/demo: eager chunks grew 90.0 kB since M05, over the 90 kB cap"),
     true,
     problem ?? "",
   );

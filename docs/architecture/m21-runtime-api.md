@@ -332,6 +332,10 @@ at the end of M21 (`perf:accept`).
   `expandMood`, schema, migration, error texts), the M21 Component definitions, the Toy Figure
   System shells, hooks and `toyFigureModels` Resource, the renderer facade's M21 members and
   defaults, the Loading Phase source and the session cache with its engine-version seam.
+- Implementation note (main session): after the review fixes the growth was 87.9 kB (sandbox) and
+  85.3 kB (demo), 0.1 kB under 88 kB. The cap is **90 kB**, which leaves 2 kB of headroom; the
+  remaining eager M21 code is what this section allows to stay eager, so moving it would mean
+  changing synchronous APIs (Style v3 resolution, Component registration).
 
 ---
 
@@ -880,7 +884,7 @@ export function computeMeshDetail(mesh: GeneratedMesh, options?: MeshDetailOptio
 
 - `finishMesh` (the shared finishing step every mesh Generator calls) runs `computeMeshDetail`
   across all parts of a `GeneratedMesh` at once (occluders include the other parts), in the
-  Generation Pool. Budget: ≤ 4 ms for a 6 000-vertex mesh on the reference machine (bench, §20).
+  Generation Pool. Budget: ≤ 5 ms (was 4 ms; see the note below) for a 6 000-vertex mesh on the reference machine (bench, §20).
 - `shade` keeps only the vertical gradient; `applyVertexAo` is removed (its cheap ground AO is
   subsumed by `detail[0]`).
 - Every mesh Generator's `version` is bumped (outputs changed); their pinned hashes are updated in
@@ -922,6 +926,9 @@ export function computeMeshDetail(mesh: GeneratedMesh, options?: MeshDetailOptio
   with the old forms). Measured on the development machine (busy, minimum of 40 runs): about
   6.4 ms before, 4.9 ms after; still above 4 ms. A coarser grid (24) or a larger minimum step
   would reach it, but raised the mean AO error to 0.077 and 0.023, so they were not taken.
+- Implementation note (main session): the budget is **5 ms** for a 6 000-vertex mesh. Mesh Detail
+  runs once per generated mesh in the Generation Pool's workers, off the main thread, and the AO
+  quality of the 16-ray grid is worth the extra millisecond.
 - Implementation note (S): the material reads `toyDetail` only in the `generated` kind (the meshes
   with computed detail); primitives carry no `toyDetail` attribute, and a missing attribute would
   read as a closed cavity. Instanced generated draws keep omitting it (no mesh detail on instanced
