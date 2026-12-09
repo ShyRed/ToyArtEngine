@@ -119,7 +119,7 @@ export class EnvironmentLight {
     for (let i = 0; i < uniforms.sh.length; i++) {
       uniforms.sh[i].value.set(shader[i * 3], shader[i * 3 + 1], shader[i * 3 + 2]);
     }
-    const weight = Math.max(this.weight, 0);
+    const weight = Number.isFinite(this.weight) && this.weight > 0 ? this.weight : 0;
     uniforms.diffuseWeight.value = Math.max(vector[OFFSETS.intensity], 0) * weight;
 
     environmentInputs(vector, sky.sunDirection, this.#inputs);

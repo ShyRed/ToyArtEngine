@@ -23,6 +23,40 @@ export function createDetachedEnvironment(): RenderEnvironment {
   };
 }
 
+/**
+ * `renderer.environment` as the facade hands it out: reads go to the running backend's environment
+ * (`live()`), or to `detached` without one; a `weight` write goes to both, so the weight a Game set
+ * survives `stop()`/`start()` and Device Loss Recovery (the facade copies `detached.weight` into
+ * every new backend).
+ */
+export function createEnvironmentView(
+  detached: RenderEnvironment,
+  live: () => RenderEnvironment | undefined,
+): RenderEnvironment {
+  return {
+    get weight() {
+      return live()?.weight ?? detached.weight;
+    },
+    set weight(value: number) {
+      detached.weight = value;
+      const environment = live();
+      if (environment !== undefined) environment.weight = value;
+    },
+    get mapSize() {
+      return (live() ?? detached).mapSize;
+    },
+    get probe() {
+      return (live() ?? detached).probe;
+    },
+    get stats() {
+      return (live() ?? detached).stats;
+    },
+    invalidate() {
+      live()?.invalidate();
+    },
+  };
+}
+
 /** Texture Bakes before start: nothing resident, idle. */
 export const DETACHED_BAKES: TextureBakes = Object.freeze({
   stats: Object.freeze({
