@@ -167,12 +167,15 @@ export class StaticBatchPlan<M> {
     return due;
   }
 
-  /** Every item of a Chunk, owners in insertion order. */
+  /** Every item of a Chunk, owners in EntityId order. */
   itemsOf(chunk: string): StaticItem<M>[] {
     const state = this.#chunks.get(chunk);
     if (state === undefined) return [];
+    // By owner, not by arrival: the same Chunk merges to the same job on every load, so its result
+    // is found in the Generation Cache (M21 §11.3).
+    const owners = [...state.items.keys()].sort((a, b) => a - b);
     const items: StaticItem<M>[] = [];
-    for (const list of state.items.values()) items.push(...list);
+    for (const owner of owners) items.push(...state.items.get(owner)!);
     return items;
   }
 

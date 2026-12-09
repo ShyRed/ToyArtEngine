@@ -419,8 +419,9 @@ Recipe (the M03 micro-scale shader detail)
 
 **Generation Cache**:
 The best-effort IndexedDB store `toyart-generation` that keeps Texture Bakes, Toy Figure meshes and
-face atlases between page loads, keyed by recipe or Generator version, params, seed, size and
-backend kind; any failure falls back to generating, and it never holds critical data.
+face atlases, Impostor atlases and the Generation Pool results of shipped Generators between page
+loads, keyed by recipe or Generator version, params, seed, size and backend kind (a pool result:
+by the whole job); any failure falls back to generating, and it never holds critical data.
 _Avoid_: Bake cache, asset cache (Assets are imported files)
 
 **Mesh Detail**:

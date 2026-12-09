@@ -441,7 +441,10 @@ export class RecipeContent {
     tracked.inFlight++;
     this.#inFlight++;
     const onTimed = this.#chunkTimer(tracked, marker);
-    pool.run(job, { group: groupOf(id), transfer: critical !== undefined, onTimed }).then(
+    // M21 §11.3: cosmetic-only jobs answer from the Generation Cache on a warm load; jobs with
+    // Critical Data (large, transferred, Open World Chunks) always run.
+    const options = { group: groupOf(id), transfer: critical !== undefined, onTimed };
+    pool.run(job, { ...options, cache: critical === undefined }).then(
       (result) => {
         this.#settle(tracked);
         if (this.#tracked.get(id) !== tracked || tracked.submitted !== signature) return;

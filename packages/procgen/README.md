@@ -192,8 +192,8 @@ points with per-instance variation, and later steps can `avoid` earlier steps' i
   backend)` fills every default, so specs that bake the same pixels share one key;
   `BAKE_RECIPE_VERSIONS` are part of every key. The GPU graphs live in `@toyart/render`.
 - **Generation Cache.** `openGenerationCache(options?)` opens the IndexedDB database
-  `toyart-generation` (stores `bake`, `impostor`, `figure` plus an `entries` metadata store for the
-  LRU), capped at `GENERATION_CACHE_MAX_BYTES` (96 MiB); any failure turns it into a no-op for the
+  `toyart-generation` (version 2: stores `bake`, `impostor`, `figure`, `job` plus an `entries`
+  metadata store for the LRU), capped at `GENERATION_CACHE_MAX_BYTES` (96 MiB); any failure turns it into a no-op for the
   session (`stats.failures`). `createNoopGenerationCache()` and `createMemoryGenerationCache()`
   for tests. `sessionGenerationCacheOf(world)` is the one cache a Game session shares (bakes,
   figures, Impostors) with `enabled` (`game.generation.cache`, `?nocache=1`) and `engineVersion`.
@@ -233,6 +233,12 @@ job that is not structured-cloneable; a worker that crashes is terminated and re
   creates the pool on first use, once `loadGenerators` installed the generation code; it is
   disposed with the World). A Level without `recipe` and
   `kitGrid` Components never starts a worker.
+- Since M21 (PERF-14) the pool keeps results in the session Generation Cache: a run with
+  `cache: true` whose Generators all ship with the engine (merges included) is looked up under
+  `job` (key: sha-256 of the job's bytes and its Generator ids) and answered without a worker on a
+  hit; a computed result is stored. Render passes it for Recipe jobs without Critical Data, Kit
+  Pieces and Static Batch merges, so a warm load of a Level starts no worker. Game Generators'
+  jobs always run (their code is in no key). A cached answer is not timed (`onTimed`, `jobMs`).
 - The default worker (`createDefaultGenerationWorker()`) serves the shipped Generators. A Game with
   its own Generators writes a module worker on the public entry `@toyart/procgen/worker`:
 

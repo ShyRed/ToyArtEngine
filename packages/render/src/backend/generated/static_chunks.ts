@@ -109,7 +109,7 @@ export class StaticChunks {
     const group = `static:${chunk}`;
     pool.cancelGroup(group);
     this.#inFlight++;
-    pool.run({ kind: "merge", items }, { group }).then(
+    pool.run({ kind: "merge", items }, { group, cache: true }).then(
       (result) => {
         this.#inFlight--;
         if (result.kind !== "merge" || this.#requests.get(chunk) !== request) return;

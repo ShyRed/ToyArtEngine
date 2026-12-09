@@ -1158,6 +1158,19 @@ export const GENERATION_CACHE_MAX_BYTES: number; // 96 MiB (TUNED)
   `remove`; a `get` that finds a corrupt entry drops it only if nothing replaced or evicted it
   meanwhile. Concurrent puts (Impostor atlases per species, figures, bakes) therefore never
   subtract one entry twice, and `stats.bytes` matches the store and stays within `maxBytes`.
+- Implementation note (main session): a fourth namespace, `job`, keeps Generation Pool results
+  (PERF-14), and the database is `toyart-generation` version 2 (the upgrade adds the store; an
+  open connection closes on `versionchange`, so an old tab never blocks it). The pool takes the
+  session cache (`GenerationPoolOptions.cache`, passed by the procgen Plugin); a run with
+  `cache: true` whose Generators all ship with the engine (merges included) is looked up first
+  under the sha-256 of the job's bytes (`cache/value_codec.ts`: plain data and typed arrays) and
+  its Generator ids, answered without a worker on a hit, and stored when computed. Render sets it
+  for Recipe jobs without Critical Data, Kit Pieces and Static Batch merges; a Chunk's merge items
+  are ordered by owner so the job is the same on every load. Game Generators' jobs always run,
+  since their code is in no key. Before, a warm load still started the pool's workers, whose
+  module download at the M18 throttle took about 180 ms of its 255–285 ms `meshesMs`; with the
+  results cached `meshesMs` is 70–99 ms and no worker starts. A cold load with the cache on looks
+  every job up before it queues (after the cache opens), which a `?nocache=1` load skips.
 
 ---
 

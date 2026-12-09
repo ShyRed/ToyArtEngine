@@ -1,7 +1,8 @@
 /**
  * The Generation Cache (M21 contract §11.3, PROC-33): baked textures, Impostor atlases and Toy
  * Figure meshes kept across sessions in IndexedDB `toyart-generation`, so a second load of a
- * Level skips the GPU and Generation Pool work.
+ * Level skips the GPU and Generation Pool work. Since PERF-14 it also keeps Generation Pool
+ * results (`job`, `worker/job_cache.ts`), so a warm load starts no worker.
  *
  * `openGenerationCache` loads the store and the least-recently-used cache lazily
  * (`stored_cache.ts`, `indexed_db_store.ts`), so neither is in the eager bundle. Without
@@ -11,8 +12,8 @@
  * @module
  */
 
-/** What a cache entry holds. */
-export type GenerationCacheNamespace = "bake" | "impostor" | "figure";
+/** What a cache entry holds (`job`: a Generation Pool result). */
+export type GenerationCacheNamespace = "bake" | "impostor" | "figure" | "job";
 
 /** Hit, miss, size and failure counters of a Generation Cache. */
 export interface GenerationCacheStats {
@@ -49,7 +50,7 @@ export interface GenerationCacheOptions {
 /** Default size cap of the Generation Cache: 96 MiB (TUNED). */
 export const GENERATION_CACHE_MAX_BYTES: number = 96 * 1024 * 1024;
 
-/** Opens IndexedDB `toyart-generation` v1 (one store per namespace); falls back to a no-op cache. */
+/** Opens IndexedDB `toyart-generation` v2 (one store per namespace); falls back to a no-op cache. */
 export async function openGenerationCache(
   options: GenerationCacheOptions = {},
 ): Promise<GenerationCache> {

@@ -247,7 +247,7 @@ export class KitGridContent {
       generator: "kitPiece",
       seed: resolved.seed,
       params: resolved.params,
-    }).then(
+    }, { cache: true }).then(
       (result) => {
         this.#inFlight--;
         if (result.kind !== "generator" || this.#meshes.get(group.meshKey) !== entry) return;

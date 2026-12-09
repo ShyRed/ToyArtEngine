@@ -1,8 +1,10 @@
 /**
  * The IndexedDB {@link GenerationCacheStore} (M21 contract §11.3): database `toyart-generation`
- * version 1 with one object store per namespace (`bake`, `impostor`, `figure`: the bytes under
- * the hashed key) and an `entries` store of metadata (namespace, key, size, last use), so opening
- * the cache never reads the bytes. DOM-only; loaded lazily by `openGenerationCache`.
+ * version 2 with one object store per namespace (`bake`, `impostor`, `figure`, and since version 2
+ * `job`: the bytes under the hashed key) and an `entries` store of metadata (namespace, key, size,
+ * last use), so opening the cache never reads the bytes. An upgrade only adds the missing stores;
+ * a connection closes when another page upgrades the database, so it never blocks that upgrade
+ * (its cache then fails and turns into a no-op). DOM-only; loaded lazily by `openGenerationCache`.
  *
  * @module
  */
@@ -13,9 +15,9 @@ import type { GenerationCacheNamespace } from "./generation_cache.ts";
 /** The database name. */
 export const GENERATION_CACHE_DATABASE = "toyart-generation";
 /** The database version. */
-export const GENERATION_CACHE_DATABASE_VERSION = 1;
+export const GENERATION_CACHE_DATABASE_VERSION = 2;
 /** The byte stores, one per namespace. */
-const NAMESPACES: readonly GenerationCacheNamespace[] = ["bake", "impostor", "figure"];
+const NAMESPACES: readonly GenerationCacheNamespace[] = ["bake", "impostor", "figure", "job"];
 /** The metadata store. */
 const ENTRIES = "entries";
 
@@ -43,7 +45,11 @@ export async function openIndexedDbStore(
         created.createObjectStore(ENTRIES, { keyPath: "id" });
       }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const opened = request.result;
+      opened.onversionchange = () => opened.close();
+      resolve(opened);
+    };
     request.onerror = () => reject(request.error ?? new Error("indexedDB.open failed"));
     request.onblocked = () => reject(new Error("indexedDB.open is blocked"));
   });

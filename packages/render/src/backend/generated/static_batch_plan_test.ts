@@ -82,3 +82,11 @@ Deno.test("static batches: settled generation makes every dirty Chunk due withou
   assertEquals(plan.takeDue(10, true), [], "clean Chunks are not due again");
   assertEquals(plan.dirty, false);
 });
+
+Deno.test("static batches: a Chunk's items come in owner order, whatever order they arrived in", () => {
+  const plan = new StaticBatchPlan<string>();
+  plan.setOwnerItems(B, [item("b", 10, 10)], 0);
+  plan.setOwnerItems(A, [item("a1", 12, 10), item("a2", 14, 10)], 0);
+  // The same merge job on every load, so its result is found in the Generation Cache.
+  assertEquals(plan.itemsOf("0,0").map((entry) => entry.mesh), ["a1", "a2", "b"]);
+});
