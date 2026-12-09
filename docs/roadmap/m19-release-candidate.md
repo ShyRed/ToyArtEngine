@@ -1,6 +1,6 @@
 # M19 1.0 Release Candidate
 
-**Status:** planned · **Depends on:** [M16](m16-gameplay-kit-and-starters.md), [M17](m17-distribution-and-operations.md), [M18](m18-performance-mobile-accessibility.md), [M22](m22-ui-and-showcase-polish.md) · **Features:** 2 · [Roadmap](README.md)
+**Status:** planned · **Depends on:** [M16](m16-gameplay-kit-and-starters.md), [M17](m17-distribution-and-operations.md), [M18](m18-performance-mobile-accessibility.md), [M23](m23-performance-hardening.md) · **Features:** 2 · [Roadmap](README.md)
 
 ## Goal
 
@@ -46,7 +46,8 @@ game following only the published docs.
 
 ## Dependencies
 
-M16 (starters), M17 (release pipeline), M18 (budgets met), M22 (the polished showcase starters and demo the release candidate is soaked with; M21 through it).
+M16 (starters), M17 (release pipeline), M18 (budgets set), M23 (the budgets met without raised caps on the
+polished showcase starters and demo the release candidate is soaked with; M22 and M21 through it).
 
 ## Risks / open questions
 
