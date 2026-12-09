@@ -7,7 +7,7 @@
  * through the `spawn` console command (`limits.frame.remotePlayers.mobileLow`), standing in for
  * Remote Copies: they draw like them (skinned, outlined, blob shadows). Since M21 the four Look
  * Target Levels are measured the same way at `high` and `low` after their generated content is
- * applied; a Look Target whose Level does not exist yet is an ignored step with a note.
+ * applied; a missing Look Target Level file fails the test.
  *
  * `TOYART_E2E_FRAME_BUDGET_SHARD=<index>/<count>` runs every `count`-th case starting at `index`
  * (the `frame-budget-*` CI shards: each case is a fresh page whose SwiftShader shader compile
@@ -24,7 +24,7 @@ import { type PerfBudgets, readBudgets } from "../../../tools/perf/budgets.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { openAutomationPage, SANDBOX_URL, waitFrames } from "./perf_page.ts";
 import { frameBudgetCases } from "./frame_budget_cases.ts";
-import { levelAvailable, missingLevelNote } from "./look_levels.ts";
+import { requireLevel } from "./look_levels.ts";
 
 /** The Prefab spawned as stand-ins for Remote Copies. */
 const REMOTE_PREFAB = "prefab.windup-toy";
@@ -65,11 +65,7 @@ Deno.test({
           continue;
         }
         const { level, quality } = item;
-        if (!await levelAvailable(level)) {
-          console.log(missingLevelNote(level, `frame budget ${level} at ${quality}`));
-          await t.step({ name: `${level} at ${quality}`, ignore: true, fn: () => {} });
-          continue;
-        }
+        await requireLevel(level);
         await t.step(`${level} at ${quality}`, async () => {
           const limit = limitsFor(budgets, quality);
           const opened = await openAutomationPage(

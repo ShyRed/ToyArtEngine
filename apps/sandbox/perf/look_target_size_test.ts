@@ -2,8 +2,7 @@
  * Look Target size (M21 contract §17.1, §18.2, §20.1): each Look Target Level JSON plus the Recipes
  * it references stays within `limits.generation.levelGzipBytes` (150 kB gzip) of the Budget File,
  * and references no imported mesh, texture, audio or MIDI asset beyond the shared toy set (the
- * sandbox's `content/source/` sidecars). A Look Target Level that does not exist yet is skipped
- * with a note (stream T adds them). The measuring rules are checked on the M11 sample village and
+ * sandbox's `content/source/` sidecars). A missing Look Target Level file fails the test. The measuring rules are checked on the M11 sample village and
  * on synthetic input, so the test has teeth before the Levels exist.
  *
  * @module
@@ -11,7 +10,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { readBudgets } from "../../../tools/perf/budgets.ts";
-import { levelAvailable, LOOK_LEVELS, missingLevelNote } from "../e2e/look_levels.ts";
+import { LOOK_LEVELS, requireLevel } from "../e2e/look_levels.ts";
 import {
   measureLookTarget,
   readRecipes,
@@ -30,11 +29,7 @@ Deno.test("M21 §17.1: every Look Target Level with its Recipes is at most 150 k
   const limit = (await readBudgets()).limits.generation.levelGzipBytes;
   assertEquals(limit, 153_600, "the contract's 150 kB");
   for (const level of LOOK_LEVELS) {
-    if (!await levelAvailable(level.name)) {
-      console.log(missingLevelNote(level.name, `look target size ${level.name}`));
-      await t.step({ name: level.name, ignore: true, fn: () => {} });
-      continue;
-    }
+    await requireLevel(level.name);
     await t.step(level.name, async () => {
       const text = await Deno.readTextFile(new URL(level.file, REPO_ROOT));
       const download = await measureLookTarget(text, recipes, sharedAssets);

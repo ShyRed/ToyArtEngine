@@ -19,8 +19,8 @@ export const FRAME_BUDGET_LEVELS = [
 ] as const;
 
 /**
- * The four Look Target Levels (M21 §18.3): measured after `generation.whenIdle()`, and skipped
- * with a note while their Level file does not exist yet (`look_levels.ts`).
+ * The four Look Target Levels (M21 §18.3): measured after `generation.whenIdle()`; a missing Level
+ * file fails the case (`requireLevel` in `look_levels.ts`).
  */
 export const FRAME_BUDGET_LOOK_LEVELS: readonly string[] = LOOK_LEVELS.map((level) => level.name);
 

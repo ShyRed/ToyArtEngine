@@ -1,9 +1,11 @@
 /**
  * The Look Target Levels (M21 contract §17.1) and the Toy Figure crowd as the e2e tests, the
  * probe, the frame budget and the Art Review sheet see them: `?level=` name, Asset ID, source file
- * and camera rig. Stream T adds the Level files after the M21 integration (stream F the crowd), so
- * every consumer asks {@link levelAvailable} first and reports a missing Level as a skip with
- * {@link missingLevelNote} instead of failing. Not a test file.
+ * and camera rig. Every Level exists, so the e2e and size tests call {@link requireLevel}, which
+ * fails on a missing Level file (a renamed or deleted Level never turns an exit-criterion test into
+ * a skip). Only the Art Review sheet and the frame-rate probe, which also run on partial checkouts,
+ * ask {@link levelAvailable} and report a missing Level with {@link missingLevelNote}. Not a test
+ * file.
  *
  * @module
  */
@@ -68,9 +70,6 @@ export const TOY_FIGURE_CROWD = {
   file: "apps/sandbox/src/levels/toy_figure_crowd.ts",
 } as const;
 
-/** Who adds the Levels this module lists (the `pending` value of their visual cases). */
-export const LOOK_LEVELS_PENDING = "M21 stream T";
-
 /** The repository root. */
 const REPO_ROOT = new URL("../../../", import.meta.url);
 
@@ -92,10 +91,27 @@ export async function levelAvailable(name: string): Promise<boolean> {
   }
 }
 
-/** The skip message for a Level that does not exist yet. */
+/** The skip message for a Level that does not exist in this checkout. */
 export function missingLevelNote(name: string, what: string): string {
   const file = levelSourceFile(name) ?? name;
-  return `${what} skipped: Level ${name} does not exist yet (${file}; ${LOOK_LEVELS_PENDING})`;
+  return `${what} skipped: Level ${name} does not exist (${file})`;
+}
+
+/**
+ * Rejects when the source file of Level `name` (by default the file this module lists for it) does
+ * not exist; Levels this module does not list always pass.
+ */
+export async function requireLevel(
+  name: string,
+  file: string | null = levelSourceFile(name),
+): Promise<void> {
+  if (file === null) return;
+  try {
+    if ((await Deno.stat(new URL(file, REPO_ROOT))).isFile) return;
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+  throw new Error(`Level ${name} is missing: ${file} does not exist`);
 }
 
 /** The Look Target Levels that exist in this checkout, in LT order. */
