@@ -1938,6 +1938,8 @@ numbers (a test keeps them in sync).
   `softwareGpuAllowanceMs` (1500, unchanged in the Budget File); downloads, parsing, generation
   and the first Frame keep the 5 s. The e2e logs the load report and how the limit was formed.
   Real GPUs keep `firstPlayableMs` alone, and PERF-03 stays judged on the real-GPU reference run.
+  A slower warm-up is therefore not caught by this CI gate but by the real-GPU run (M23's
+  PERF-19 automates it); the owner chose this over a flat allowance on 2026-12-09.
 
 ---
 
