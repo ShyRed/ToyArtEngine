@@ -569,7 +569,7 @@ function shardsRunning(file: string): CiShardFilter[] {
   return ciShards().filter((shard) => matchesFilter(file, shard));
 }
 
-Deno.test("M21 §20.2: every Look Target Level at every Quality runs in exactly one look shard, with its warm-up once", async () => {
+Deno.test("M21 §20.2: every Look Target Level at every Quality runs in exactly one look shard, with its warm-up once", () => {
   const shards = shardsRunning("look_targets.e2e.ts");
   for (const level of LOOK_LEVELS) {
     for (const quality of LOOK_QUALITIES) {
@@ -588,7 +588,7 @@ Deno.test("M21 §20.2: every Look Target Level at every Quality runs in exactly 
   }
 });
 
-Deno.test("M21 §20.2: every render node entry runs in exactly one shard", async () => {
+Deno.test("M21 §20.2: every render node entry runs in exactly one shard", () => {
   const lookShards = shardsRunning("look_targets.e2e.ts");
   const nodeShards = shardsRunning("render_nodes.e2e.ts");
   const lookLevels = new Set<string>(LOOK_LEVELS.map((level) => level.name));

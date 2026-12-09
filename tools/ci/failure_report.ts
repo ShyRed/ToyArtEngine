@@ -115,7 +115,13 @@ async function logsOf(
   const logs: JobLog[] = [];
   for (const job of bad) {
     try {
-      const text = await gh(["api", `repos/${repository}/actions/jobs/${job.id}/logs`]);
+      // Job logs hold ANSI colour codes; gh refuses to print them without this flag, and
+      // cleanLogLine strips them afterwards.
+      const text = await gh([
+        "api",
+        "--allow-escape-sequences",
+        `repos/${repository}/actions/jobs/${job.id}/logs`,
+      ]);
       logs.push({ jobId: job.id, lines: text.split("\n") });
     } catch (error) {
       console.warn(`no log for ${job.name}: ${error instanceof Error ? error.message : error}`);
