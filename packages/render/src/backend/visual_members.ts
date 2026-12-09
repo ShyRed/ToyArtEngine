@@ -37,6 +37,11 @@ export interface VisualMemberContext {
   readonly world: World;
   readonly scene: Scene;
   readonly backend: "webgpu" | "webgl2";
+  /**
+   * The adapter class (`renderer.adapter`); on `"swiftshader"` the Texture Bakes are capped at
+   * `SOFTWARE_BAKE_MAX_PX` (`bakes/bake_budget.ts`). Absent: `"unknown"`.
+   */
+  readonly adapter?: "swiftshader" | "gpu" | "unknown";
   /** The Quality Preset in use (changes on a Quality switch). */
   readonly settings: () => QualitySettings;
   /** `renderer.time` (M21 §16). */

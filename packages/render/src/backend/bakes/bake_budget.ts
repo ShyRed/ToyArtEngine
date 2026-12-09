@@ -11,6 +11,24 @@ import { bakeGpuBytes } from "./bake_textures.ts";
 /** Smallest size a halved bake may reach. */
 export const MIN_BAKE_SIZE_PX = 64;
 
+/**
+ * Largest Texture Bake on a software rasterizer (`renderer.adapter` `"swiftshader"`, the CI and
+ * headless-browser GPU), px. Such a GPU renders every bake texel on the CPU, and the bake's
+ * readback waits behind the Frames queued in front of it: a 512 px bake took about 9 s there
+ * (minutes on a CI runner), and a Quality switch re-bakes every slot at its new size. Capped,
+ * every Quality from `low` up bakes at this size, so a switch re-bakes nothing. Real GPUs keep
+ * the Quality's size.
+ */
+export const SOFTWARE_BAKE_MAX_PX = 128;
+
+/** The bake size of a Quality's `textureBakeSize` on an adapter class (see {@link SOFTWARE_BAKE_MAX_PX}). */
+export function bakeSizeFor(
+  qualityPx: number,
+  adapter: "swiftshader" | "gpu" | "unknown",
+): number {
+  return adapter === "swiftshader" ? Math.min(qualityPx, SOFTWARE_BAKE_MAX_PX) : qualityPx;
+}
+
 /** The outcome of {@link fitBakeBudget}. */
 export interface BakeBudgetFit {
   /** The size of each bake, in the order given. */

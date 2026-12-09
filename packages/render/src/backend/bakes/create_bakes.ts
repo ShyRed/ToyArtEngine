@@ -3,6 +3,7 @@
  * pixel source, the World's session Generation Cache (`sessionGenerationCacheOf`: the engine
  * sets its engine version and turns it off for `game.generation.cache = false` and `?nocache=1`)
  * and the toy material binder ({@link MaterialBakes}), which it installs on the backend's toy materials.
+ * On a software rasterizer the Quality's bake size is capped ({@link bakeSizeFor}).
  *
  * @module
  */
@@ -11,6 +12,7 @@ import type { World } from "@toyart/core";
 import { sessionGenerationCacheOf } from "@toyart/procgen";
 import type { BackendBakes, VisualMemberContext } from "../visual_members.ts";
 import { familyBakeRecipes } from "../../materials/family_bakes.ts";
+import { bakeSizeFor } from "./bake_budget.ts";
 import { BakeRunner } from "./bake_runner.ts";
 import { createGpuBakeSource } from "./gpu_bake_source.ts";
 import { MaterialBakes } from "./material_bakes.ts";
@@ -24,7 +26,10 @@ export function createBackendBakes(context: VisualMemberContext): BackendBakes {
     backend: context.backend,
     quality: () => {
       const settings = context.settings();
-      return { sizePx: settings.textureBakeSize, budgetBytes: settings.textureBakeGpuBytes };
+      return {
+        sizePx: bakeSizeFor(settings.textureBakeSize, context.adapter ?? "unknown"),
+        budgetBytes: settings.textureBakeGpuBytes,
+      };
     },
     levelName: () => currentLevelName(context.world),
     // Wall clock for `stats.totalMs` only (CPU timing, never a uniform: render_time_scan_test).

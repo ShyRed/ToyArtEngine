@@ -1,6 +1,11 @@
 import { assert, assertEquals } from "@std/assert";
 import { BAKE_RECIPE_INFO, BAKE_RECIPES, bakeCacheKey } from "@toyart/procgen";
-import { fitBakeBudget, MIN_BAKE_SIZE_PX } from "./bake_budget.ts";
+import {
+  bakeSizeFor,
+  fitBakeBudget,
+  MIN_BAKE_SIZE_PX,
+  SOFTWARE_BAKE_MAX_PX,
+} from "./bake_budget.ts";
 import { bakeUniformValues, CELLS_PER_M } from "./bake_params.ts";
 import { bakeSpecKey } from "./bake_spec_key.ts";
 import { bakeGpuBytes, packedPixels } from "./bake_textures.ts";
@@ -8,6 +13,14 @@ import { bakeGpuBytes, packedPixels } from "./bake_textures.ts";
 Deno.test("bakeGpuBytes counts mip 0 and its chain (4/3)", () => {
   assertEquals(bakeGpuBytes(256), Math.ceil((256 * 256 * 4 * 4) / 3));
   assertEquals(bakeGpuBytes(1), 6);
+});
+
+Deno.test("bakeSizeFor caps bakes on a software rasterizer only", () => {
+  assertEquals(bakeSizeFor(1024, "swiftshader"), SOFTWARE_BAKE_MAX_PX);
+  assertEquals(bakeSizeFor(256, "swiftshader"), SOFTWARE_BAKE_MAX_PX, "low is capped too");
+  assertEquals(bakeSizeFor(64, "swiftshader"), 64, "a smaller size stays");
+  assertEquals(bakeSizeFor(1024, "gpu"), 1024);
+  assertEquals(bakeSizeFor(512, "unknown"), 512);
 });
 
 Deno.test("fitBakeBudget leaves bakes alone under the cap", () => {

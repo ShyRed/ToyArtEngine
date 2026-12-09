@@ -226,6 +226,7 @@ export class BrowserRenderBackend implements RenderBackend {
       world,
       scene: parts.scene,
       backend,
+      adapter,
       settings: () => this.settings,
       clock: this.#clock,
       materials: parts.materials,

@@ -1112,6 +1112,15 @@ export interface TextureBakeStats {
   Generation Cache for a bake that was released, unbaked and unstored, when the warm-up ended:
   four misses on every load of lookVillage (11 of 15 hits, below the 80 % `warm` mark). The bake
   binding is no part of a pipeline, so the warm-up still compiles what the drawn content needs.
+- Implementation note (main session): on a software rasterizer (`renderer.adapter` is
+  `"swiftshader"`) a bake's size is `min(textureBakeSize, SOFTWARE_BAKE_MAX_PX = 128)`
+  (`bakeSizeFor` in `backend/bakes/bake_budget.ts`; `VisualMemberContext` gained an optional
+  `adapter`). There the CPU renders every bake texel and the readback waits behind the queued
+  scene Frames (about 4 fps at `medium`): a 512 px re-bake took about 9 s locally and minutes on
+  a CI runner, and a Quality switch re-bakes every slot, so `look_targets.e2e.ts` spent 50 s
+  locally (6 min on CI) in the `medium` switch's `whenIdle()`. Capped, every Quality bakes at the
+  same size there and a switch re-bakes nothing. Real GPUs keep the Quality's size; SwiftShader
+  captures show softer bakes, which the CI baselines record.
 
 ### 11.3 Generation Cache (procgen, DOM-only, lazy)
 
