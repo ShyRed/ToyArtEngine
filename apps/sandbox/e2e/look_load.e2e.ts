@@ -12,10 +12,12 @@
  *    recorded on the milestone page (M21 §18.3 note).
  * 2. **Warm**: the same page reloads twice in the same context with the cache on (the first reload
  *    fills it, and its deferred bakes are drained into the cache); the second report must say
- *    `cache: "warm"`. Its generation work (`totalMs` plus the deferred Texture Bakes, timed by
- *    draining `__toyart.generation.whenIdle()`) must be at most `limits.generation.warmCacheRatio`
- *    × the cold one measured the same way: cache misses bake after the first playable Frame (M21
- *    §11.2), so the report's `totalMs` alone no longer holds them.
+ *    `cache: "warm"`. Its generation work (`totalMs` without the Pipeline Warm-up's `warmUpMs`,
+ *    plus the deferred Texture Bakes, timed by draining `__toyart.generation.whenIdle()`) must be
+ *    at most `limits.generation.warmCacheRatio` × the cold one measured the same way: cache misses
+ *    bake after the first playable Frame (M21 §11.2), so the report's `totalMs` alone no longer
+ *    holds them, and the warm-up compiles the same pipelines on both loads (the Generation Cache
+ *    stores no pipeline), so it is no generation work the cache could halve.
  *
  * A missing Level file fails the test. Runs in the `look-load` CI
  * shard.
@@ -67,6 +69,11 @@ async function reload(page: Page): Promise<void> {
   await page.reload();
   // deno-lint-ignore no-window
   await page.waitForFunction(() => window.__toyart?.state().ready === true);
+}
+
+/** The report's generation work: its `totalMs` without the Pipeline Warm-up (see the module doc). */
+function generationMs(report: GenerationLoadReport): number {
+  return report.totalMs - report.warmUpMs;
 }
 
 /** One line of the load report for the log. */
@@ -133,10 +140,14 @@ Deno.test({
             const warm = await loadReport(page, names);
             console.log(describe(`${level.name} warm`, warm));
             assertEquals(warm.cache, "warm");
-            // Generation work = the report's total plus the deferred bakes, cold and warm alike.
-            const warmMs = warm.totalMs + await deferredBakesMs(page);
-            const coldMs = cold.totalMs + coldDeferredMs;
+            // Generation work = the report's total without the warm-up, plus the deferred bakes.
+            const warmMs = generationMs(warm) + await deferredBakesMs(page);
+            const coldMs = generationMs(cold) + coldDeferredMs;
             const limitMs = limits.generation.warmCacheRatio * coldMs;
+            console.log(
+              `${level.name}: generation warm ${warmMs} ms, cold ${coldMs} ms, ` +
+                `limit ${limitMs.toFixed(0)} ms`,
+            );
             assert(
               warmMs <= limitMs,
               `${level.name}: warm generation ${warmMs} ms > ${limitMs.toFixed(0)} ms ` +

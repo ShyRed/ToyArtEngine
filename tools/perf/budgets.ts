@@ -75,7 +75,10 @@ export interface PerfLimits {
   /** Grass blades drawn per Quality (= `QualitySettings.grassBlades`). */
   readonly grassBlades: Readonly<Record<QualityLevel, number>>;
   readonly generation: {
-    /** A warm (cached) load's generation `totalMs` at most this share of the cold one (PERF-14). */
+    /**
+     * A warm (cached) load's generation work at most this share of the cold one (PERF-14): the
+     * load report's `totalMs` without `warmUpMs`, plus the deferred Texture Bakes.
+     */
     readonly warmCacheRatio: number;
     /** Gzip bytes a Level's generation inputs may add (Recipes, specs). */
     readonly levelGzipBytes: number;

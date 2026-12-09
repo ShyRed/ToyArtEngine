@@ -1849,6 +1849,20 @@ numbers (a test keeps them in sync).
   Static Batch is due at once instead of `REGENERATE_DEBOUNCE_MS` after its last change
   (`StaticBatchPlan.takeDue`): no further change is coming to wait for, as at the end of a Level
   load. It takes the 100 ms debounce off `meshesMs`, cold and warm.
+- Implementation note (main session): "generation" in the PERF-14 ratio leaves the Pipeline
+  Warm-up out: `look_load.e2e.ts` compares `totalMs − warmUpMs` plus the deferred bakes, cold and
+  warm, and logs both. The warm-up compiles the same pipelines on both loads (the Generation Cache
+  stores no pipeline) and takes 800–1550 ms on the reference machine, several times the cold
+  generation work (300–360 ms), so with it in the sum no cache could halve the total. PERF-14
+  lists the warm-up apart from generation time. Reference run (Edge, real GPU, `low`, M18
+  throttle) with the fixes of the §9.1, §11.3 and this section's notes:
+
+  | Level       | Cold first playable | Cold generation | Warm generation | Limit (0.5 × cold) | Warm first playable |
+  | ----------- | ------------------: | --------------: | --------------: | -----------------: | ------------------: |
+  | lookMeadow  |             3434 ms |          332 ms |          109 ms |             166 ms |             3030 ms |
+  | lookGlade   |             3552 ms |          360 ms |          113 ms |             180 ms |             3070 ms |
+  | lookVillage |             3317 ms |          333 ms |          125 ms |             167 ms |             3649 ms |
+  | lookDesert  |             3874 ms |          321 ms |          122 ms |             161 ms |             3463 ms |
 
 ---
 

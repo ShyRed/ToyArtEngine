@@ -172,9 +172,12 @@ budgets for them. The binding contract is [M21 runtime API](architecture/m21-run
   the slowest local measurement, 4.4 s, × 1.5, until CI numbers are accepted) and within
   `firstPlayableMs` on a real GPU. Two reloads with the cache on follow (the first fills it); the
   second must report `cache: "warm"`, and its generation work must be at most `warmCacheRatio` ×
-  the cold one. Generation work is the report's `totalMs` plus the Texture Bakes the cache
-  missed, which render after the first playable Frame (one per Frame, about 3 ms of submit each)
-  and which the test times by draining `__toyart.generation.whenIdle()`.
+  the cold one. Generation work is the report's `totalMs` without the Pipeline Warm-up
+  (`warmUpMs`: it compiles the same pipelines on both loads, and no cache stores a pipeline) plus
+  the Texture Bakes the cache missed, which render after the first playable Frame (one per Frame,
+  about 3 ms of submit each) and which the test times by draining
+  `__toyart.generation.whenIdle()`. A warm load answers its generation jobs from the Generation
+  Cache (namespace `job`) and starts no worker.
 - **Compile hitches**: `warm_up.e2e.ts` (shards `warm-up-<level>`, one Look Target each) walks the hero for 10 s after warm-up;
   `__toyart.perf().stats.pipelinesSinceWarmUp` must stay 0. With `TOYART_E2E_WEBGPU=1` it also
   checks that no Frame takes longer than `compileHitchMs` (recorded, not in CI).
