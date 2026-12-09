@@ -268,9 +268,8 @@ export class BakeRunner {
     try {
       const cache = await this.#options.cache;
       pixels = await cache.get("bake", bakeCacheKey(slot.spec, sizePx, this.#options.backend));
-    } catch (error) {
-      this.#fail(slot, error);
-      return;
+    } catch {
+      pixels = null; // A cache that cannot answer is a miss (I4): the GPU bakes the slot.
     }
     if (pixels !== null && pixels.byteLength === sizePx * sizePx * 4) {
       this.#stats.cacheHits++;
@@ -302,9 +301,10 @@ export class BakeRunner {
       if (paced) this.#rest = bakeRestFrames(this.#options.now() - started);
       const pixels = await rendering;
       this.#stats.rendered++;
-      const cache = await this.#options.cache;
-      await cache.put("bake", bakeCacheKey(slot.spec, sizePx, this.#options.backend), pixels);
       this.#place(slot, pixels, sizePx);
+      const key = bakeCacheKey(slot.spec, sizePx, this.#options.backend);
+      // Best effort (I4): the pixels are shown whether or not the cache stores them.
+      await this.#options.cache.then((cache) => cache.put("bake", key, pixels)).catch(() => {});
     } catch (error) {
       this.#fail(slot, error);
     } finally {

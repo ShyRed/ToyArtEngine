@@ -48,3 +48,19 @@ Deno.test("a disabled session cache neither looks up nor stores", async () => {
   assertEquals(await session.get("bake", "a"), bytes(4));
   assertEquals([session.stats.hits, session.stats.misses], [1, 1]);
 });
+
+Deno.test("a cache that fails to open answers misses and stores nothing, then opens on a later call", async () => {
+  const store = createMemoryGenerationCacheStore();
+  let opens = 0;
+  const session = createSessionGenerationCache((options) => {
+    opens++;
+    if (opens === 1) {
+      return Promise.reject(new TypeError("Failed to fetch dynamically imported module"));
+    }
+    return createMemoryGenerationCache(options, store);
+  });
+  assertEquals(await session.get("bake", "a"), null, "a failed open is a miss, not a rejection");
+  await session.put("bake", "a", bytes(4)); // the retry opens the cache
+  assertEquals(await session.get("bake", "a"), bytes(4));
+  assertEquals(opens, 2);
+});
