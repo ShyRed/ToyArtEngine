@@ -1292,6 +1292,16 @@ unless the Entity already has one.
   and `stats.blades` / `stats.cards` count what the draws hold. A density grid wider than
   `GRASS_MAX_GRID_EDGE` = 4096 cells on a side is decoded at a whole-factor coarser cell
   (`grass_grid_fit.ts`) instead of allocating a texture past the device limit.
+- Implementation note (grass-bend fix): `grass_bend.e2e.ts` walks the hero sideways (left) off
+  lookGlade's stepping-stone path instead of forward along it: the stones stand in density holes
+  of the field, so on the path the default bender (0.5 m) parted almost no blades and the feet
+  crop changed by 0.18 to 0.20 (SwiftShader and a GPU alike) against the 0.5 mark. The crop is
+  the 64 × 32 band just above the feet (the hero's screen rectangle ends at the front of the bend
+  circle and bent blades rise above their roots), and the first capture waits until programs,
+  pipelines and draw calls hold still for three Frames: what the camera newly sees after the walk
+  compiles over the next Frames, and a capture taken meanwhile lacked the hero's outline hull.
+  In full grass the band differs by about 1.2 with the bend restored to 0.00. The bend itself was
+  never missing on WebGL2: the bender uniform reached the blades on both backends.
 
 ### 12.3 Budgets
 
@@ -1656,6 +1666,14 @@ export interface RenderTime {
 - Implementation note (E): the render backend, not the engine, holds Dynamic Resolution and
   Adaptive Quality and skips the Luminance Guard readback while frozen (the quality controller
   and the browser render backend read `renderer.time.frozen`).
+- Implementation note (grass-bend fix): a capture's readback holds the scene draw, as
+  `BakeRunner.draining` does (§11.2): from the end of the capture's render until its pixels are
+  read the canvas keeps its last Frame (`CaptureContext.holdDraws`). On WebGL2 three polls the
+  readback's GPU fence once per animation frame, and on SwiftShader each scene Frame drawn
+  meanwhile is queued in front of the next poll, so a deterministic 640 × 360 capture of
+  lookGlade at `high` took 55 to 66 s locally; with the hold `grass_bend.e2e.ts` (a cold open and
+  three such captures) took 1 min 46 s instead of 3 to 4 min. On a GPU the readback takes about
+  one Frame.
 
 ---
 

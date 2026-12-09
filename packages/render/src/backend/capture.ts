@@ -14,10 +14,16 @@
  * 8. Render the pipeline into an RGBA8 render target (sRGB-encoded output); debug draw only with
  *    `debug: true`.
  * 9. Restore the canvas target, camera aspect and rig state, then read back asynchronously and flip
- *    rows on WebGL2.
+ *    rows on WebGL2. The canvas keeps its last Frame until the readback is done.
  *
  * The backend skips its regular Frame work while a capture is in flight, and a capture does not
  * count as a Frame. Failures become TAE2005.
+ *
+ * Why the draw stays held during the readback: on WebGL2 three polls the readback's GPU fence
+ * once per animation frame, and every scene Frame drawn meanwhile is queued in front of the next
+ * poll. On a software rasterizer (SwiftShader) each such Frame takes seconds, so one 640 × 360
+ * capture took about a minute; held, the readback waits for the capture alone (the same reason
+ * `BakeRunner.draining` holds the draw). On a GPU the readback takes about one Frame.
  *
  * @module
  */
@@ -62,6 +68,11 @@ export interface CaptureContext {
   waitForQualitySwitch(): Promise<void>;
   /** Marks the capture in flight (the backend skips regular Frame work meanwhile). */
   setCapturing(capturing: boolean): void;
+  /**
+   * Step 9: keeps the canvas's last Frame (no scene draw) until the returned release runs; held
+   * during the readback (see the module doc). Regular Frame work other than the draw goes on.
+   */
+  holdDraws(): () => void;
   /**
    * Steps 2–4 for a `width / height` view; returns the function that restores the camera aspect
    * and the rig state (step 9).
@@ -135,9 +146,11 @@ export async function capturePipelinePixels(
     restoreFrame?.();
     context.setCapturing(false);
   }
+  const releaseDraws = context.holdDraws(); // synchronous after the finally: no Frame interleaves
   try {
     return await readPixels(context, target, width, height);
   } finally {
+    releaseDraws();
     target.dispose();
   }
 }

@@ -37,6 +37,7 @@ function harness(backend: "webgpu" | "webgl2" = "webgpu") {
   const canvas = new FakeCanvasTarget({ width: 640, height: 360 });
   let current = canvas;
   let bound: RenderTarget | null = null;
+  let readbackFails = false;
   const three = {
     CanvasTarget: FakeCanvasTarget,
     Vector2: class {
@@ -87,7 +88,8 @@ function harness(backend: "webgpu" | "webgl2" = "webgpu") {
     ) => {
       const data = new Uint8Array(w * h * 4);
       for (let row = 0; row < h; row++) data.fill(row, row * w * 4, (row + 1) * w * 4);
-      return Promise.resolve(data);
+      events.push("readback");
+      return readbackFails ? Promise.reject(new Error("lost")) : Promise.resolve(data);
     },
   };
   const pipeline: CapturePipeline = {
@@ -123,13 +125,26 @@ function harness(backend: "webgpu" | "webgl2" = "webgpu") {
       return Promise.resolve();
     },
     setCapturing: (capturing) => events.push(`capturing=${capturing}`),
+    holdDraws: () => {
+      events.push("hold draws");
+      return () => events.push("release draws");
+    },
     prepareFrame: (deterministic, width, height) => {
       events.push(`prepare deterministic=${deterministic} aspect=${(width / height).toFixed(3)}`);
       return () => events.push("restoreFrame");
     },
     renderDebug: () => events.push(`debug bound=${bound !== null} autoClear=${renderer.autoClear}`),
   };
-  return { context, events, canvas: () => current, original: canvas, exemptions: () => exemptions };
+  return {
+    context,
+    events,
+    canvas: () => current,
+    original: canvas,
+    exemptions: () => exemptions,
+    setReadbackFails: (fails: boolean) => {
+      readbackFails = fails;
+    },
+  };
 }
 
 Deno.test("capture: a 1280×720 capture of a 640×360 canvas renders every pass at 1280×720", async () => {
@@ -145,7 +160,19 @@ Deno.test("capture: a 1280×720 capture of a 640×360 canvas renders every pass 
   assertEquals(canvas(), original, "the canvas target is restored");
   assertEquals(events.filter((event) => event.startsWith("debug")).length, 0);
   assertEquals(events.includes("advance"), true, "the node frame advances before the render");
-  assertEquals(events.at(-1), "capturing=false");
+  assertEquals(events.slice(-4), ["capturing=false", "hold draws", "readback", "release draws"]);
+});
+
+Deno.test("capture: the canvas keeps its last Frame during the readback, also when it fails", async () => {
+  const { context, events, setReadbackFails } = harness("webgl2");
+  setReadbackFails(true);
+  const error = await assertRejects(() =>
+    capturePipelinePixels(context, { width: 4, height: 2, debug: false, deterministic: true })
+  );
+  assert(isToyArtError(error, "TAE2005"));
+  // Held after the capture's Frame work ended, released once the readback settled.
+  assertEquals(events.slice(-4), ["capturing=false", "hold draws", "readback", "release draws"]);
+  assertEquals(events.filter((event) => event === "hold draws").length, 1);
 });
 
 Deno.test("capture: debug: true draws the debug layer into the capture target after the pipeline", async () => {

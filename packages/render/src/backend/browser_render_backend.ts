@@ -118,6 +118,8 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly #debugPreset: () => Readonly<StylePreset>;
   readonly #stopWatching: (() => void)[];
   #capturing = false;
+  /** Capture readbacks in progress: the canvas keeps its last Frame meanwhile (`capture.ts`). */
+  #readbacks = 0;
   #wireframe = false;
   /** Since M13: the `water` surfaces (REN-17, `water/water_renderer.ts`). */
   readonly #water: WaterRenderer;
@@ -484,8 +486,9 @@ export class BrowserRenderBackend implements RenderBackend {
     if (this.#capturing || this.#quality.switching || sceneCompileLock(this.#renderer).busy) {
       return;
     }
-    if (this.#levelDrawHold.held() || this.#visual.bakes.draining) {
-      // The Level's pipelines compile in its warm-up, not one stalled Frame at a time (§9.1).
+    if (this.#levelDrawHold.held() || this.#visual.bakes.draining || this.#readbacks > 0) {
+      // The Level's pipelines compile in its warm-up, not one stalled Frame at a time (§9.1);
+      // a capture's readback waits for the capture alone (`capture.ts`).
       visualMembersBeforeDraw(this.#visual); // bakes, environment and Impostors keep up
       return;
     }
@@ -575,6 +578,14 @@ export class BrowserRenderBackend implements RenderBackend {
           this.#capturing = capturing;
           if (solo && capturing) this.thumbnails.applySolo();
           else if (solo) this.thumbnails.restoreSolo();
+        },
+        holdDraws: () => {
+          this.#readbacks++;
+          let held = true;
+          return () => {
+            if (held) this.#readbacks--;
+            held = false;
+          };
         },
         prepareFrame: (deterministic, width, height) => {
           const restore = this.#work.prepareFrame(deterministic, width, height);
