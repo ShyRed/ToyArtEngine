@@ -96,6 +96,8 @@ deno task probe:fps [--case <name>|all] [--url <game url>] [--mobile] [--bots <n
   `deno task soak --url <origin> --bots <n>` during the measurement; set `TOYART_SOAK_ADMIN_KEY`.
 - Desktop runs pass at mean ≥ 58 fps and p95 ≤ 18.5 ms, with the simulation and render CPU means
   within the budget file's desktop limits.
+- The statistics cover only the Frames of the measuring window (3 s warm-up, then `--seconds`),
+  never the Level's load Frames.
 - Each record prints as JSON (frame statistics, `simulationMs`, `renderCpuMs`, `gpuMs`, draw
   calls, triangles, dynamic scale, Quality) and is written to `apps/sandbox/perf/out/`. Copy it
   to the milestone page.

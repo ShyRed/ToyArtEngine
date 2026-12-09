@@ -12,7 +12,8 @@
  *    paused: idle motion, cutout wobble and dust motes run).
  * 4. Fail unless `renderInfo().backend` is `webgpu` (the criterion is about the WebGPU path).
  * 5. Warm up 3 s, measure 10 s, read `__toyart.frameTimes()` (the last 600 Frame durations) and
- *    `__toyart.perf()`.
+ *    `__toyart.perf()`; only the Frames of the 10 s window count (`windowFrames`: at 30 fps the
+ *    600 Frames reach back past the warm-up into the Level's load).
  * 6. Pass: mean fps ≥ 58 and p95 Frame time ≤ 18.5 ms. Print and write
  *    `apps/sandbox/perf/out/fps-<yyyy-mm-dd>.json` (git-ignored).
  *
@@ -55,7 +56,7 @@ import {
 import { waitUntilReady } from "../e2e/hello_scenario.ts";
 import { perf, PHONE_CONTEXT, PHONE_CPU_THROTTLE, throttleCpu } from "../e2e/perf_page.ts";
 import { readBudgets } from "../../../tools/perf/budgets.ts";
-import { type FpsRecord, frameStats } from "./frame_stats.ts";
+import { type FpsRecord, frameStats, windowFrames } from "./frame_stats.ts";
 import { caseQuery, parseProbeArgs, type ProbeArgs, probeUrl } from "./probe_args.ts";
 import { PROBE_CASES, type ProbeCase } from "./probe_cases.ts";
 import { levelAvailable, missingLevelNote } from "../e2e/look_levels.ts";
@@ -132,9 +133,10 @@ async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecor
     }
     await perf(page); // enables profiling where `profile=1` did not
     await delay(WARM_UP_MS);
+    const windowStart = await page.evaluate(() => performance.now());
     await delay(args.seconds * 1000);
     const snapshot = await perf(page);
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async (start) => {
       // deno-lint-ignore no-window
       const t = window.__toyart!;
       const gpu = navigator as unknown as {
@@ -147,17 +149,19 @@ async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecor
       return {
         gpu: adapter?.info?.description || adapter?.info?.vendor || "unknown",
         frameTimes: t.frameTimes(),
+        windowMs: performance.now() - start,
         drawCalls: info.drawCalls,
         programs: info.programs,
         generatedInstances: info.generated.visibleInstances,
       };
-    });
-    if (result.frameTimes.length === 0) throw new Error("__toyart.frameTimes() is empty");
+    }, windowStart);
+    const frameTimes = windowFrames(result.frameTimes, result.windowMs);
+    if (frameTimes.length === 0) throw new Error("__toyart.frameTimes() is empty");
     return {
       gpu: result.gpu,
       browser: browser.version(),
       backend,
-      ...frameStats(result.frameTimes),
+      ...frameStats(frameTimes),
       programs: result.programs,
       ...perfColumns(snapshot),
       drawCalls: result.drawCalls,

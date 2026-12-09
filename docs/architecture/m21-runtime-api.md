@@ -1780,6 +1780,14 @@ numbers (a test keeps them in sync).
   demo's `load_budget.e2e.ts`.
 - Implementation note (Q): `probe:fps --ultra` is a mode for any case; it cannot be combined with
   `--mobile`. Its records carry an `-ultra` suffix and print `RECORDED` instead of a pass mark.
+- Implementation note (main session): `probe:fps` judges only the Frames of its measuring window
+  (`windowFrames` in `apps/sandbox/perf/frame_stats.ts`). It used to take all of
+  `__toyart.frameTimes()`, the last 600 Frames: 10 s at 60 fps, but 20 s at the mobile proxy's
+  30 fps, which reaches back past the warm-up into the Level's load. The four Look Targets'
+  `--mobile` runs failed on that alone (mean 26.3–27.5 fps, p99 250 ms): every Frame over 60 ms
+  was drawn before `__toyart.state().ready`, while the Level loads and warms up; a long animation
+  frame trace showed none after `generation.whenIdle()`. Measured on the window they pass at
+  30.0 fps, p95 33.4 ms, p99 ≤ 33.5 ms.
 
 ---
 
