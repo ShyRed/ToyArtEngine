@@ -21,10 +21,11 @@
 #             device loss, flash and accessibility e2e, `frame-budget-1..5` a fifth of the frame
 #             budget cases each, and `memory-desktop` / `memory-mobile` one
 #             session of memory.e2e.ts each (soak bots and the DevHost, so they set up .NET).
-#             M21 §20.2: `look-targets-*` (one Level each, the Glade's Qualities in two) and
-#             `look-load` run the Look Target checks, `render-nodes-*` the forced-WebGL2 render
-#             node Frames, `grass-bend` and `warm-up-*` (one Level each) the grass bend and the
-#             warm-up, and the QA-04 cases are split over five visual shards
+#             M21 §20.2: `look-meadow`, `look-glade-low`/`-high`/`-ultra` (the Glade by Quality),
+#             `look-village` and `look-desert` run each Look Target's warm-up, Quality and render
+#             node checks on one page, `look-load` its loads, `render-nodes` the forced-WebGL2
+#             render node Frames of the other Levels, `grass-bend` the grass bend, and the QA-04
+#             cases are split over five visual shards
 #   art-sheet - QA-22 (M21 §17.3, §20.2): deno task art:sheet --renderer webgl2 on SwiftShader, a
 #             few subjects per part (artifacts art-sheet-part-*); art-sheet-merge composes them
 #             into the Art Review sheet, artifact art-sheet
@@ -126,19 +127,14 @@ jobs:
           - { name: visual-3, only: visual, skip: "", visual: 3/5 }
           - { name: visual-4, only: visual, skip: "", visual: 4/5 }
           - { name: visual-5, only: visual, skip: "", visual: 5/5 }
-          # M21 §20.1, §20.2: the Look Targets at every Quality, one Level per shard (a cold open at
-          # high takes minutes on SwiftShader; the Glade's Qualities in two shards), and their cold
-          # and warm loads. levels / qualities: TOYART_E2E_LEVELS / TOYART_E2E_QUALITIES below
-          # (apps/sandbox/e2e/level_shard.ts).
+          # M21 §9.2, §17.1, §20.1, §20.2: one shard per Look Target Level. look_targets.e2e.ts
+          # opens the Level cold at high on one page, runs its warm-up play, then checks every
+          # Quality and the Level's render node entries; the Glade's Qualities in three shards
+          # (low and medium, high with the warm-up, ultra), each under 8 minutes on a runner. levels / qualities: TOYART_E2E_LEVELS /
+          # TOYART_E2E_QUALITIES below (apps/sandbox/e2e/level_shard.ts).
+          - { name: look-meadow, only: look_targets, skip: "", visual: "", levels: lookMeadow }
           - {
-              name: look-targets-meadow,
-              only: look_targets,
-              skip: "",
-              visual: "",
-              levels: lookMeadow,
-            }
-          - {
-              name: look-targets-glade-low,
+              name: look-glade-low,
               only: look_targets,
               skip: "",
               visual: "",
@@ -146,27 +142,23 @@ jobs:
               qualities: "low,medium",
             }
           - {
-              name: look-targets-glade-high,
+              name: look-glade-high,
               only: look_targets,
               skip: "",
               visual: "",
               levels: lookGlade,
-              qualities: "high,ultra",
+              qualities: high,
             }
           - {
-              name: look-targets-village,
+              name: look-glade-ultra,
               only: look_targets,
               skip: "",
               visual: "",
-              levels: lookVillage,
+              levels: lookGlade,
+              qualities: ultra,
             }
-          - {
-              name: look-targets-desert,
-              only: look_targets,
-              skip: "",
-              visual: "",
-              levels: lookDesert,
-            }
+          - { name: look-village, only: look_targets, skip: "", visual: "", levels: lookVillage }
+          - { name: look-desert, only: look_targets, skip: "", visual: "", levels: lookDesert }
           - { name: look-load, only: look_load, skip: "", visual: "" }
           - { name: style-to-storybook, only: style_transition_to_storybook, skip: "", visual: "" }
           - { name: style-to-diorama, only: style_transition_to_diorama, skip: "", visual: "" }
@@ -209,22 +201,9 @@ jobs:
           - { name: firefox, only: crossbrowser, skip: "", visual: "" }
           - { name: webkit, only: crossbrowser, skip: "", visual: "" }
           - { name: webgl2, only: crossbrowser, skip: "", visual: "" }
-          # M21 §20.2: the forced-WebGL2 smoke Frame of every new render node, the Glade's entries
-          # in their own shard (its cold switch to high takes minutes on SwiftShader).
-          - {
-              name: render-nodes-glade,
-              only: render_nodes,
-              skip: "",
-              visual: "",
-              levels: lookGlade,
-            }
-          - {
-              name: render-nodes-rest,
-              only: render_nodes,
-              skip: "",
-              visual: "",
-              levels: "referenceDiorama,thirdpersonPark,level.procgen-village,toyFigureCrowd",
-            }
+          # M21 §20.2: the forced-WebGL2 smoke Frame of the new render nodes on Levels other than
+          # the Look Targets (look_targets.e2e.ts draws a Look Target's own entries).
+          - { name: render-nodes, only: render_nodes, skip: "", visual: "" }
           - { name: mobile, only: mobile, skip: "", visual: "" }
           - {
               name: perf-e2e,
@@ -232,13 +211,8 @@ jobs:
               skip: "",
               visual: "",
             }
-          # M21 §9.2, §12, §20.2: the grass bend and the warm-up open Look Target Levels cold at
-          # high; one shard each, the warm-up one Level per shard.
+          # M21 §12, §20.2: the grass bend opens lookGlade cold at high; its own shard.
           - { name: grass-bend, only: grass_bend, skip: "", visual: "" }
-          - { name: warm-up-meadow, only: warm_up, skip: "", visual: "", levels: lookMeadow }
-          - { name: warm-up-glade, only: warm_up, skip: "", visual: "", levels: lookGlade }
-          - { name: warm-up-village, only: warm_up, skip: "", visual: "", levels: lookVillage }
-          - { name: warm-up-desert, only: warm_up, skip: "", visual: "", levels: lookDesert }
           # frame_budget.e2e.ts opens nineteen fresh pages (eleven M18 cases, the four Look
           # Targets at high and low) whose SwiftShader shader compiles take up to about two
           # minutes each on a runner: five shards, one fifth of its cases each
@@ -255,7 +229,7 @@ jobs:
           - {
               name: rest,
               only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music,coop,examples,crossbrowser,mobile,frame_budget,load_budget,device_loss,flash_limiter,accessibility,memory,look_targets,look_load,render_nodes,grass_bend,warm_up",
+              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music,coop,examples,crossbrowser,mobile,frame_budget,load_budget,device_loss,flash_limiter,accessibility,memory,look_targets,look_load,render_nodes,grass_bend",
               visual: "",
             }
     env:

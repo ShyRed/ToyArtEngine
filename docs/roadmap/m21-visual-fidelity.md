@@ -158,7 +158,7 @@ criteria that depend on them are not met.
 | Frame time at `ultra`, each Look Target           | the same cases with `--ultra`                                                           | none (recorded)             | 60.0 fps, p95 16.8 ms on all four (glade: 398 draws, 2.0 M triangles, GPU 1.9 ms)           |
 | Cold first playable Frame on a real GPU (PERF-03) | `look_load.e2e.ts` with `TOYART_E2E_WEBGPU=1` (Edge, `low`, M18 throttle, `?nocache=1`) | 5000 ms                     | **pass**: meadow 3434, glade 3552, village 3317, desert 3874 ms                             |
 | Warm cache halves generation (PERF-14)            | the same run, second open with the cache on                                             | warm ≤ 0.5 × cold           | **pass**: 109/332, 113/360, 125/333, 122/321 ms (Pipeline Warm-up excluded, contract §18.3) |
-| Compile hitches after warm-up                     | `warm_up.e2e.ts` with `TOYART_E2E_WEBGPU=1`                                             | no Frame over 50 ms in 10 s | **pass**: 0 pipelines since warm-up, worst Frame 16.9–17.0 ms                               |
+| Compile hitches after warm-up                     | `warm_up.e2e.ts` (now `look_targets.e2e.ts`) with `TOYART_E2E_WEBGPU=1`                 | no Frame over 50 ms in 10 s | **pass**: 0 pipelines since warm-up, worst Frame 16.9–17.0 ms                               |
 | Look Targets on WebGPU at every Quality           | `look_targets.e2e.ts` with `TOYART_E2E_WEBGPU=1`                                        | no errors                   | **pass**: 16 of 16 steps                                                                    |
 
 Measured on 2026-12-09 on the development machine (Edge with WebGPU; Chrome is not installed
@@ -166,7 +166,7 @@ there).
 
 CI checks the software-GPU side of the same criteria on every push: `frame_budget.e2e.ts` (draw
 calls and triangles), `look_load.e2e.ts` (cold and warm on the SwiftShader allowance) and
-`warm_up.e2e.ts` (no pipeline compiled after warm-up).
+the warm-up step of `look_targets.e2e.ts` (no pipeline compiled after warm-up).
 
 **Decided: the mesh-detail bench.** The budget is 5 ms for 6 000 vertices (contract §10): the pass
 runs once per generated mesh in the Generation Pool's workers, and the 4 ms variants raised the AO

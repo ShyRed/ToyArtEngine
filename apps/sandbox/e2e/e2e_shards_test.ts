@@ -21,8 +21,14 @@ import {
 import { parseVisualShard, type VisualShard } from "./visual_runner.ts";
 import { shardVisualCases } from "./visual_cases.ts";
 import { FRAME_BUDGET_CASES, frameBudgetCases } from "./frame_budget_cases.ts";
-import { inLevelShard, type LevelShard, parseLevelShard, shardQualities } from "./level_shard.ts";
-import { LOOK_LEVELS } from "./look_levels.ts";
+import {
+  inLevelShard,
+  inQualityShard,
+  type LevelShard,
+  lookLevelPlan,
+  parseLevelShard,
+} from "./level_shard.ts";
+import { LOOK_LEVELS, LOOK_QUALITIES } from "./look_levels.ts";
 import { M21_RENDER_NODES } from "./render_nodes_list.ts";
 
 Deno.test("parsePrefixes splits a comma list and treats empty as unset", () => {
@@ -97,13 +103,11 @@ const MEMORY_SHARDS = ["memory-desktop", "memory-mobile"];
 const FRAME_BUDGET_FILE = "apps/sandbox/e2e/frame_budget.e2e.ts";
 const FRAME_BUDGET_SHARDS = [1, 2, 3, 4, 5].map((index) => `frame-budget-${index}`);
 /**
- * M21 §20.2: the Look Target specs run a few Levels (and Qualities) per shard (`level_shard.ts`):
- * file → the prefix of its shard names.
+ * M21 §20.2: the Look Target spec runs one Level (and, for the Glade, some Qualities) per shard
+ * (`level_shard.ts`): file → the prefix of its shard names.
  */
 const LEVEL_SHARDED = new Map([
-  ["apps/sandbox/e2e/look_targets.e2e.ts", "look-targets-"],
-  ["apps/sandbox/e2e/render_nodes.e2e.ts", "render-nodes-"],
-  ["apps/sandbox/e2e/warm_up.e2e.ts", "warm-up-"],
+  ["apps/sandbox/e2e/look_targets.e2e.ts", "look-"],
 ]);
 
 Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser once per their shards)", async () => {
@@ -568,21 +572,24 @@ Deno.test("M18 §17: sandbox specs that open the demo get the demo built and ser
   assertEquals(await names("server"), []);
 });
 
-Deno.test("M21 §20.2: the Look Target, render node, grass bend and warm-up e2e run in their shards", async () => {
+/** The Look Target shards, one per Level, the Glade's Qualities in three. */
+const LOOK_SHARDS = [
+  "look-meadow",
+  "look-glade-low",
+  "look-glade-high",
+  "look-glade-ultra",
+  "look-village",
+  "look-desert",
+];
+
+Deno.test("M21 §20.2: the Look Target, render node and grass bend e2e run in their shards", async () => {
   const shards = await ciShards();
   const runIn = (file: string) =>
     shards.filter((shard) => matchesFilter(file, shard)).map((shard) => shard.name);
-  assertEquals(runIn("look_targets.e2e.ts"), [
-    "look-targets-meadow",
-    "look-targets-glade-low",
-    "look-targets-glade-high",
-    "look-targets-village",
-    "look-targets-desert",
-  ]);
+  assertEquals(runIn("look_targets.e2e.ts"), LOOK_SHARDS);
   assertEquals(runIn("look_load.e2e.ts"), ["look-load"]);
-  assertEquals(runIn("render_nodes.e2e.ts"), ["render-nodes-glade", "render-nodes-rest"]);
+  assertEquals(runIn("render_nodes.e2e.ts"), ["render-nodes"]);
   assertEquals(runIn("grass_bend.e2e.ts"), ["grass-bend"]);
-  assertEquals(runIn("warm_up.e2e.ts"), LOOK_LEVELS.map((level) => `warm-up-${level.slug}`));
   const visual = shards.filter((shard) => shard.visual !== null);
   assertEquals(visual.length, 5, "five visual shards");
   for (const shard of visual) assertEquals(shard.visual!.count, 5);
@@ -611,40 +618,44 @@ async function shardsRunning(file: string): Promise<CiShard[]> {
   return (await ciShards()).filter((shard) => matchesFilter(file, shard));
 }
 
-Deno.test("M21 §20.2: every Look Target Level warms up in exactly one warm-up shard", async () => {
-  const shards = await shardsRunning("warm_up.e2e.ts");
-  for (const level of LOOK_LEVELS) {
-    const runIn = shards.filter((shard) => inLevelShard(shard.levelShard, level.name));
-    assertEquals(runIn.map((shard) => shard.name), [`warm-up-${level.slug}`], level.name);
-    assertEquals(runIn[0].levelShard.levels, [level.name], "one Level per warm-up shard");
-  }
-});
-
-Deno.test("M21 §20.2: every Look Target Level at every Quality runs in exactly one look-targets shard", async () => {
+Deno.test("M21 §20.2: every Look Target Level at every Quality runs in exactly one look shard, with its warm-up once", async () => {
   const shards = await shardsRunning("look_targets.e2e.ts");
-  const qualities = ["low", "medium", "high", "ultra"] as const;
   for (const level of LOOK_LEVELS) {
-    for (const quality of qualities) {
+    for (const quality of LOOK_QUALITIES) {
       const runIn = shards.filter((shard) =>
-        inLevelShard(shard.levelShard, level.name) &&
-        shardQualities(shard.levelShard, qualities).includes(quality)
+        lookLevelPlan(shard.levelShard, level.name, LOOK_QUALITIES)?.qualities.includes(quality)
       );
       assertEquals(runIn.length, 1, `${level.name} at ${quality}: ${runIn.map((s) => s.name)}`);
     }
+    const warmUps = shards.filter((shard) =>
+      lookLevelPlan(shard.levelShard, level.name, LOOK_QUALITIES)?.warmUp === true
+    );
+    assertEquals(warmUps.length, 1, `${level.name} warms up in ${warmUps.map((s) => s.name)}`);
   }
   for (const shard of shards) {
     assertEquals(shard.levelShard.levels?.length, 1, `${shard.name} opens one Level`);
   }
 });
 
-Deno.test("M21 §20.2: every render node entry runs in exactly one render-nodes shard", async () => {
-  const shards = await shardsRunning("render_nodes.e2e.ts");
+Deno.test("M21 §20.2: every render node entry runs in exactly one shard", async () => {
+  const lookShards = await shardsRunning("look_targets.e2e.ts");
+  const nodeShards = await shardsRunning("render_nodes.e2e.ts");
+  const lookLevels = new Set<string>(LOOK_LEVELS.map((level) => level.name));
   for (const node of M21_RENDER_NODES) {
-    const runIn = shards.filter((shard) => inLevelShard(shard.levelShard, node.level));
+    // look_targets.e2e.ts draws the entries on its Level at the Qualities it checks;
+    // render_nodes.e2e.ts takes the entries on every other Level.
+    const runIn = lookLevels.has(node.level)
+      ? lookShards.filter((shard) =>
+        lookLevelPlan(shard.levelShard, node.level, LOOK_QUALITIES)?.qualities.includes(
+          node.quality,
+        )
+      )
+      : nodeShards.filter((shard) =>
+        inLevelShard(shard.levelShard, node.level) &&
+        inQualityShard(shard.levelShard, node.quality)
+      );
     assertEquals(runIn.length, 1, `${node.id} on ${node.level}: ${runIn.map((s) => s.name)}`);
   }
-  const glade = shards.find((shard) => shard.name === "render-nodes-glade");
-  assertEquals(glade?.levelShard.levels, ["lookGlade"], "the Glade has its own shard");
 });
 
 Deno.test("M21 §20.2: ci.yml passes the matrix levels and qualities to the e2e run", async () => {

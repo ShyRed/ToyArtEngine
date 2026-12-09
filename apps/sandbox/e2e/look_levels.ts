@@ -28,6 +28,9 @@ export interface LookLevel {
   readonly rig: "side" | "follow" | "threeQuarter";
 }
 
+/** The Qualities a Look Target is checked at, in Quality order (`look_targets.e2e.ts`). */
+export const LOOK_QUALITIES = ["low", "medium", "high", "ultra"] as const;
+
 /** The four Look Target Levels in LT order. */
 export const LOOK_LEVELS: readonly LookLevel[] = [
   {

@@ -236,8 +236,8 @@ apps/sandbox/
   content/recipes/look/*.recipe.json   Level-specific Recipes
   src/levels/toy_figure_crowd.ts       code Level `toyFigureCrowd`
   baselines/manifest.json              format v2 (§17.2)
-  e2e/look_targets.e2e.ts, render_nodes.e2e.ts, grass_bend.e2e.ts, warm_up.e2e.ts,
-      look_load.e2e.ts, art_sheet_capture.ts
+  e2e/look_targets.e2e.ts, render_nodes.e2e.ts, grass_bend.e2e.ts, look_load.e2e.ts,
+      look_checks_page.ts, art_sheet_capture.ts
   perf/probe_cases.ts                  + look-* cases
 tools/art/                             art_sheet.ts (CLI), sheet_layout.ts, bitmap_font.ts
 tools/perf/budgets.json                + limits of §18
@@ -892,7 +892,7 @@ readonly pipelinesSinceWarmUp: number;
 
 `__toyart.perf()` reports both. After warm-up, a count above `QualitySettings.pipelineBudget`
 logs **TAE2023** (warning, once per Level and Quality). `look_targets.e2e.ts` fails on it, and
-`warm_up.e2e.ts` fails when `pipelinesSinceWarmUp` grows during 10 s of scripted play on any Look
+on `pipelinesSinceWarmUp` growing during 10 s of scripted play on any Look
 Target (the CI proxy for "no compile hitch longer than 50 ms"; the real-GPU WebGPU frame-time check
 of §18 runs with `TOYART_E2E_WEBGPU=1` and is recorded on the milestone page).
 
@@ -1121,6 +1121,14 @@ export interface TextureBakeStats {
   locally (6 min on CI) in the `medium` switch's `whenIdle()`. Capped, every Quality bakes at the
   same size there and a switch re-bakes nothing. Real GPUs keep the Quality's size; SwiftShader
   captures show softer bakes, which the CI baselines record.
+- Implementation note (main session): while `whenIdle()` renders the remaining bakes
+  (`BakeRunner.draining`), the backend draws no scene Frame and keeps the last one, as it does
+  under the Level draw hold; the bakes, environment and Impostors still run their per-Frame work.
+  A bake's readback polls its GPU fence once per animation frame, and on SwiftShader every scene
+  Frame queued in front of it made one 128 px bake take about 13 s: a cold `openLookPage` of
+  lookMeadow at `high` spent 94 s in `whenIdle()` locally, 12.5 s with the hold (ready after 15 s
+  instead of 97 s). On a GPU the drain takes milliseconds, so a Game that awaits
+  `renderer.bakes.whenIdle()` sees at most a few repeated Frames.
 
 ### 11.3 Generation Cache (procgen, DOM-only, lazy)
 
@@ -1826,7 +1834,8 @@ numbers (a test keeps them in sync).
   time is recorded with no pass mark. Results go to the milestone page (VERIFIED).
 - **Frame budget e2e** (`frame_budget.e2e.ts`) adds the four Look Targets at `high` and `low`
   (draw calls and triangles against `limits.frame`); its cases go to the frame-budget shards.
-- **Compile hitches**: §9.2 (`warm_up.e2e.ts` in CI; the WebGPU frame-time variant with
+- **Compile hitches**: §9.2 (the warm-up step of `look_targets.e2e.ts` in CI, formerly
+  `warm_up.e2e.ts`; the WebGPU frame-time variant with
   `TOYART_E2E_WEBGPU=1` checks no Frame over `compileHitchMs` in the first 10 s after warm-up and
   is recorded).
 - Implementation note (Q): the frame-budget cases run in five `frame-budget-*` shards.
@@ -1908,7 +1917,7 @@ Each code is added to its package's error catalog, `docs/errors.md` and the engi
 | Captures accepted as baselines; two in a row differ less than thresholds            | `visual.e2e.ts` (double capture, byte-identical) for the frozen look cases; baselines accepted from CI artifacts in their own commit                                                                                                                                                           |
 | PERF-01 at `high`, 30 fps at `low` mobile proxy; `ultra` recorded                   | `probe:fps` look cases (VERIFIED, milestone page); `frame_budget.e2e.ts` look cases (CI)                                                                                                                                                                                                       |
 | PERF-03 cold; warm cache halves generation (PERF-14)                                | `look_load.e2e.ts`; `load_report_test.ts` (fake clock); `generation_cache_test.ts` (memory fake: hits, LRU, failures → no-op)                                                                                                                                                                  |
-| No compile hitch > 50 ms in the first 10 s after warm-up                            | `warm_up.e2e.ts` (`pipelinesSinceWarmUp` stays 0, CI); WebGPU frame-time variant (recorded); `level_prewarm_test.ts` (phases, order)                                                                                                                                                           |
+| No compile hitch > 50 ms in the first 10 s after warm-up                            | `look_targets.e2e.ts` warm-up step (`pipelinesSinceWarmUp` stays 0, CI); WebGPU frame-time variant (recorded); `level_prewarm_test.ts` (phases, order)                                                                                                                                         |
 | ≤ 150 kB gzip per Look Target; no imported textures or GLBs                         | `look_target_size_test.ts` (size, and every Asset ID referenced is a Recipe, Generator, Level or shared toy-set asset)                                                                                                                                                                         |
 | Environment light changes the look (Negative Control)                               | `negctl-environment-off`; `sh_probe_test.ts` (constant sky → DC only; sun lobe direction), `env_trigger_test.ts` (ΔE, interval, frozen)                                                                                                                                                        |
 | Moods blend across a Style Zone (unit test and capture)                             | `expand_mood_test.ts`, `mood_zone_blend_test.ts` (50 % zone = OKLab midpoint of the two Moods' values); `mood-blend-zone-high`                                                                                                                                                                 |
@@ -1975,6 +1984,25 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
   `e2e_shards_test.ts` checks that every Look Target Level (at every Quality) and every render
   node entry runs in exactly one shard. The first CI run still records each shard's time; a shard
   over 8 minutes is split further (§20.2).
+- Implementation note (main session): superseding the Look Target shards above after the first
+  CI run (run 48314991411: `look-targets-meadow`, `-village` and `-glade-low`, `render-nodes-rest`
+  and `warm-up-glade` passed 10 minutes, most of it Texture Bakes re-rendered on SwiftShader, see
+  the §11.2 note), the Look Target checks of one Level share one page and one shard: CI went from
+  eleven jobs (`look-targets-*`, `warm-up-*`, `render-nodes-*`) to seven. `look_targets.e2e.ts`
+  opens each Level of its shard cold at `high` with live render time, runs the §9.2 warm-up play
+  there (what `warm_up.e2e.ts` did; that file is gone, its checks are `warmUpProblems` in
+  `look_checks_page.ts`), then checks every Quality of the shard and, after each Quality's check,
+  the `M21_RENDER_NODES` entries on that Level at that Quality. A shard whose
+  `TOYART_E2E_QUALITIES` leaves out `high` opens at its first Quality and runs no warm-up
+  (`lookLevelPlan` in `level_shard.ts`). Shards: `look-meadow`, `look-glade-low` (`low,medium`),
+  `look-glade-high` (`high`, the warm-up), `look-glade-ultra` (`ultra`), `look-village`,
+  `look-desert`, and
+  `render-nodes` (`TOYART_E2E_FORCE_WEBGL2=1`), where `render_nodes.e2e.ts` now takes only the
+  entries on Levels other than the Look Targets. `e2e_shards_test.ts` checks that every Look
+  Target Level at every Quality, its warm-up and every render node entry run in exactly one shard.
+  Locally (with the §11.2 drain hold) a whole Level takes 100 s (lookDesert) to 165 s
+  (lookVillage, lookMeadow), and lookGlade 320 s, hence its three shards; a shard that passes
+  8 minutes on a runner is split by Quality the same way.
 
 ### 20.3 Streams
 

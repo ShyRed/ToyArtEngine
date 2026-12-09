@@ -6,7 +6,13 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { inLevelShard, parseLevelShard, shardQualities } from "./level_shard.ts";
+import {
+  inLevelShard,
+  inQualityShard,
+  lookLevelPlan,
+  parseLevelShard,
+  shardQualities,
+} from "./level_shard.ts";
 
 const ALL = ["low", "medium", "high", "ultra"] as const;
 
@@ -24,4 +30,28 @@ Deno.test("a shard takes only its Levels, and its Qualities in Quality order", (
   assert(inLevelShard(shard, "lookMeadow"));
   assert(!inLevelShard(shard, "lookVillage"));
   assertEquals(shardQualities(shard, ALL), ["high", "ultra"]);
+});
+
+Deno.test("inQualityShard takes every Quality when unset, else only the shard's", () => {
+  assert(inQualityShard(parseLevelShard("lookGlade", undefined), "high"));
+  const low = parseLevelShard("lookGlade", "low,medium");
+  assert(inQualityShard(low, "medium"));
+  assert(!inQualityShard(low, "high"), "a render node at high runs in the other shard");
+});
+
+Deno.test("lookLevelPlan opens at high for the warm-up when the shard checks high", () => {
+  assertEquals(lookLevelPlan(parseLevelShard(undefined, undefined), "lookMeadow", ALL), {
+    qualities: ["high", "low", "medium", "ultra"],
+    warmUp: true,
+  });
+  assertEquals(lookLevelPlan(parseLevelShard("lookGlade", "low,medium"), "lookGlade", ALL), {
+    qualities: ["low", "medium"],
+    warmUp: false,
+  });
+  assertEquals(lookLevelPlan(parseLevelShard("lookGlade", "ultra,high"), "lookGlade", ALL), {
+    qualities: ["high", "ultra"],
+    warmUp: true,
+  });
+  assertEquals(lookLevelPlan(parseLevelShard("lookGlade", undefined), "lookMeadow", ALL), null);
+  assertEquals(lookLevelPlan(parseLevelShard("lookGlade", "potato"), "lookGlade", ALL), null);
 });

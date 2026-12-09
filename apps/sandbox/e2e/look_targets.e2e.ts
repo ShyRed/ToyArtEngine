@@ -1,99 +1,89 @@
 /**
- * Look Targets render at every Quality without errors (M21 contract §17.1, §20.1 first row): each
- * of the four Look Target Levels opens on `low` with frozen render time, then switches through
- * `medium`, `high` and `ultra` (`__toyart.setQuality`, the one place a pipeline may be built), and
- * at each Quality:
+ * The Look Target Levels end to end (M21 contract §9.2, §17.1, §20.1), one page per Level:
  *
- * 1. the backend is the run's (`webgl2` in CI, `webgpu` with `TOYART_E2E_WEBGPU=1`, recorded) and
- *    `renderInfo().quality` is the Quality asked for;
- * 2. a 960 × 540 capture is a drawn Frame (not black, not one colour);
- * 3. the page logged no console error, no error code, no TAE2013 (recompile outside a Quality
- *    switch) and no TAE2023 (pipeline count above the Quality's `pipelineBudget`).
+ * 1. **Warm-up** (§9.2, when the run checks `high`): the Level opens cold at `high` with live
+ *    render time and waits for its generated content; then the hero walks a square for 10 s of
+ *    scripted play. Fails when `__toyart.perf().stats.pipelinesSinceWarmUp` is above 0 after the
+ *    play (a pipeline built in play is a compile hitch risk; the CI proxy for "no compile hitch
+ *    longer than 50 ms"), when the page logged an error, TAE2013 or TAE2023, and with
+ *    `TOYART_E2E_WEBGPU=1` (headed real GPU, recorded on the milestone page) when a Frame of the
+ *    play took longer than `limits.compileHitchMs` of `tools/perf/budgets.json`.
+ * 2. **Every Quality** (§17.1): the page starts at the Quality it opened with and switches through
+ *    the others (`__toyart.setQuality`, the one place a pipeline may be built); at each, the
+ *    backend is the run's (`webgl2` in CI, `webgpu` with `TOYART_E2E_WEBGPU=1`, recorded),
+ *    `renderInfo().quality` is the Quality asked for, a 960 × 540 capture is a drawn Frame (not
+ *    black, not one colour), and the page logged no console error, error code, TAE2013 or TAE2023.
+ * 3. **Render nodes** (§20.1): right after the Quality's check, the `M21_RENDER_NODES` entries on
+ *    this Level at that Quality draw their smoke Frame (`render_nodes.e2e.ts` runs the entries on
+ *    other Levels).
  *
- * A missing Level file fails the test. CI runs it in the `look-targets-*` shards: one Level each,
- * the Glade split into `low,medium` and `high,ultra` (`TOYART_E2E_LEVELS`, `TOYART_E2E_QUALITIES`,
- * `level_shard.ts`); the page opens at the first Quality of its shard.
+ * A missing Level file fails the test. CI runs one Level per `look-<level>` shard
+ * (`TOYART_E2E_LEVELS`), a Level split over two shards by Quality where one would take too long
+ * (`TOYART_E2E_QUALITIES`, `level_shard.ts`): the shard with `high` opens there and runs the
+ * warm-up; the other opens at its first Quality.
  *
  * @module
  */
 
 import { assertEquals } from "@std/assert";
-import type { Page } from "playwright";
-import { base64ToBytes } from "../../../tools/visual/rgba_image.ts";
-import { undrawnProblem } from "./look_checks.ts";
-import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
+import { readBudgets } from "../../../tools/perf/budgets.ts";
+import { LOOK_LEVELS, LOOK_QUALITIES, requireLevel } from "./look_levels.ts";
+import { launchLookBrowser, openLookPage } from "./look_page.ts";
 import {
-  failingLogged,
-  launchLookBrowser,
-  openLookPage,
-  runBackend,
-  whenGenerated,
-} from "./look_page.ts";
-import { unexpectedErrors, waitFrames } from "./perf_page.ts";
-import { inLevelShard, levelShardFromEnv, otherShardNote, shardQualities } from "./level_shard.ts";
-
-/** The Qualities in the order the page switches through them (a shard takes a subset). */
-const QUALITIES = ["low", "medium", "high", "ultra"] as const;
-
-/** Every problem of the page at its current Quality. */
-async function qualityProblems(
-  page: Page,
-  quality: string,
-  consoleErrors: readonly string[],
-): Promise<string[]> {
-  const problems: string[] = [];
-  const info = await page.evaluate(async () => {
-    // deno-lint-ignore no-window
-    const t = window.__toyart!;
-    const render = t.renderInfo();
-    const raw = await t.capturePixels({ width: 960, height: 540, deterministic: true });
-    return { backend: render.backend, quality: render.quality, raw };
-  });
-  if (info.backend !== runBackend()) problems.push(`backend ${info.backend} != ${runBackend()}`);
-  if (info.quality !== quality) problems.push(`quality ${info.quality} != ${quality}`);
-  const image = {
-    width: info.raw.width,
-    height: info.raw.height,
-    rgba: base64ToBytes(info.raw.rgba),
-  };
-  const undrawn = undrawnProblem(image);
-  if (undrawn !== null) problems.push(undrawn);
-  problems.push(...await failingLogged(page));
-  problems.push(...unexpectedErrors(consoleErrors).map((text) => `console error: ${text}`));
-  return problems;
-}
+  nodeProblems,
+  qualityProblems,
+  switchQuality,
+  warmUpProblems,
+} from "./look_checks_page.ts";
+import { levelShardFromEnv, lookLevelPlan, otherShardNote } from "./level_shard.ts";
+import { M21_RENDER_NODES } from "./render_nodes_list.ts";
 
 Deno.test({
-  name: "M21 §17.1: every Look Target renders at every Quality without errors",
+  name:
+    "M21 §9.2, §17.1, §20.1: each Look Target warms up, renders at every Quality and draws its render nodes",
   sanitizeOps: false,
   sanitizeResources: false,
   async fn(t) {
+    const compileHitchMs = (await readBudgets()).limits.compileHitchMs;
     const shard = levelShardFromEnv();
-    const qualities = shardQualities(shard, QUALITIES);
     const browser = await launchLookBrowser();
     try {
       for (const level of LOOK_LEVELS) {
-        if (!inLevelShard(shard, level.name) || qualities.length === 0) {
+        const plan = lookLevelPlan(shard, level.name, LOOK_QUALITIES);
+        if (plan === null) {
           console.log(otherShardNote(level.name, `look targets ${level.name}`));
           continue;
         }
         await requireLevel(level.name);
-        const opened = await openLookPage(browser, level.name, qualities[0]);
+        const opening = performance.now();
+        const opened = await openLookPage(browser, level.name, plan.qualities[0], {
+          frozen: false,
+        });
         try {
-          for (const quality of qualities) {
+          const readyS = ((performance.now() - opening) / 1000).toFixed(0);
+          console.log(
+            `look targets ${level.name}: ready at ${plan.qualities[0]} after ${readyS} s`,
+          );
+          if (plan.warmUp) {
+            await t.step(`${level.name}: no pipeline after the warm-up`, async () => {
+              const label = `warm-up ${level.name}`;
+              assertEquals(await warmUpProblems(opened.page, label, compileHitchMs), []);
+            });
+          }
+          for (const quality of plan.qualities) {
             await t.step(`${level.name} at ${quality}`, async () => {
-              if (quality !== qualities[0]) {
-                await opened.page.evaluate(
-                  // deno-lint-ignore no-window
-                  (q) => window.__toyart!.setQuality(q as never),
-                  quality,
-                );
-                await whenGenerated(opened.page);
-              }
-              await waitFrames(opened.page, 3);
+              await switchQuality(opened.page, quality);
               const problems = await qualityProblems(opened.page, quality, opened.consoleErrors);
               assertEquals(problems, [], `${level.name} at ${quality}`);
             });
+            const nodes = M21_RENDER_NODES.filter((node) =>
+              node.level === level.name && node.quality === quality
+            );
+            for (const node of nodes) {
+              await t.step(`${node.label} (${level.name} at ${quality})`, async () => {
+                assertEquals(await nodeProblems(opened, node), [], `${node.label}: ${node.why}`);
+              });
+            }
           }
         } finally {
           await opened.close();
