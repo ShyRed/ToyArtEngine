@@ -131,6 +131,21 @@ export class AuthoredGrassFields {
     if (this.#refreshRow === 0) this.#refreshField++;
   }
 
+  /**
+   * Refreshes every row of every field in `sources[0 … count)` at once (a deterministic capture,
+   * M21 §16): the round-robin refresh needs about 33 Frames per field, so two captures a few
+   * Frames apart could see different rows. Every field's `heightsVersion` moves, so its heights
+   * upload again; the round-robin position is kept.
+   */
+  refreshAllHeights(sources: readonly GrassFieldSource[], count: number): void {
+    if (this.#physics === undefined) return;
+    for (let field = 0; field < count; field++) {
+      const source = sources[field];
+      for (let row = 0; row < GRASS_HEIGHT_SAMPLES; row++) this.#castRow(source, row);
+      source.heightsVersion++;
+    }
+  }
+
   /** Forgets every field. */
   clear(): void {
     this.#byId.clear();

@@ -575,6 +575,7 @@ export class BrowserRenderBackend implements RenderBackend {
         // Bakes. A slot built by the capture's own sync (after its warm-up and style upload) drew
         // without its bake and outline style in the first of two captures, but not the second.
         settleScene: async () => {
+          this.#visual.grass.settleHeights(); // ground heights final, not one row per Frame
           this.#work.sync(1); // the alpha the capture's own sync uses (`FrameWork.prepareFrame`)
           await this.#visual.bakes.whenIdle();
         },

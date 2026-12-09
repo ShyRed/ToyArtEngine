@@ -163,6 +163,14 @@ export class GrassRenderer {
     stats.tiles = plan.count;
   }
 
+  /**
+   * A deterministic capture's settle step (M21 §16): every field's ground heights final before
+   * the capture's Frame plans and uploads them.
+   */
+  settleHeights(): void {
+    this.#sources.settleHeights();
+  }
+
   /** Removes every draw and stops listening. */
   dispose(): void {
     for (const entry of this.#entries.values()) entry.draw.dispose();

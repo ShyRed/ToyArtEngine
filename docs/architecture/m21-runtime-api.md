@@ -1688,8 +1688,9 @@ export interface RenderTime {
   `lookMeadow` differed by the Frames drawn between them (U12). The authored Grass Fields' ground
   heights still refresh one row per Frame (`AuthoredGrassFields.refreshHeights`), so blades over
   colliders that arrived after the field rise over about 33 Frames per field; until that
-  converges two captures can differ (seen on `lookMeadow` with throttled CPU). That is left to the
-  grass owner.
+  converges two captures can differ (seen on `lookMeadow` with throttled CPU). Fixed in the settle
+  step below: it first refreshes every row of every authored field at once
+  (`BackendGrass.settleHeights`, `GrassFieldSources.settleHeights`).
 - Implementation note (fix-4): a deterministic capture skips its three warm-up renders when the
   previous deterministic capture already rendered the same pipeline at the same size and nothing
   was built since, its compile included (`CaptureTargets.isWarm`: node builds plus pipelines
@@ -1702,7 +1703,9 @@ export interface RenderTime {
   while the Tick is paused), and then waits for the Texture Bakes (`bakes.whenIdle()`, which this
   step already did). Before, the capture's own sync in step 2 built such a slot after the warm-up
   and after the style upload, so the first of two captures drew the figure without its bake and
-  without outline style, and the second (after a regular Frame) with both.
+  without outline style, and the second (after a regular Frame) with both. Since the same fix
+  round the settle step first refreshes the authored Grass Fields' ground heights in full, so the
+  capture does not depend on how far the one-row-per-Frame refresh has come.
 
 ---
 

@@ -85,6 +85,11 @@ export type BackendGrass = RenderGrass & VisualMemberHooks & {
    * both grass pipelines compile before play.
    */
   setWarmUp(warmUp: boolean): void;
+  /**
+   * A deterministic capture's settle step (§16): refreshes every field's ground heights at once
+   * instead of one row per Frame, so repeated captures see the same heights.
+   */
+  settleHeights(): void;
 };
 /** `renderer.impostors` with its backend hooks. */
 export type BackendImpostors = RenderImpostors & VisualMemberHooks & {

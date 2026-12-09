@@ -59,6 +59,17 @@ export class GrassFieldSources {
     this.#authored.refreshHeights(this.list, this.#authoredSources);
   }
 
+  /**
+   * Rebuilds changed fields and refreshes every row of ground heights at once (a deterministic
+   * capture's settle step, M21 §16), instead of the one row per Frame of {@link update}.
+   */
+  settleHeights(): void {
+    const authoredChanged = this.#authored.update();
+    const chunksChanged = this.#chunks.update(this.#world);
+    if (authoredChanged || chunksChanged) this.#rebuildList();
+    this.#authored.refreshAllHeights(this.list, this.#authoredSources);
+  }
+
   /** Stops listening and forgets every source. */
   dispose(): void {
     for (const unsubscribe of this.#unsubscribe) unsubscribe();

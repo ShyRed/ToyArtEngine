@@ -28,6 +28,9 @@ export function createBackendGrass(context: VisualMemberContext): BackendGrass {
     setWarmUp(warmUp) {
       renderer.setWarmUp(warmUp);
     },
+    settleHeights() {
+      renderer.settleHeights();
+    },
     beforeDraw() {
       const camera = context.activeCamera();
       renderer.frame(camera.position, context.clock.nowS);

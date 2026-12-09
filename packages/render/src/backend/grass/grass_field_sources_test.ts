@@ -88,3 +88,32 @@ function captureErrors(run: () => void): string[] {
   }
   return lines;
 }
+
+Deno.test("GrassFieldSources: settleHeights refreshes every row at once, not one per Frame (M21 §16)", () => {
+  let groundY = 0;
+  const physics = {
+    casts: 0,
+    groundBelow() {
+      physics.casts++;
+      return groundY;
+    },
+  };
+  const { world, sources } = setup(physics as unknown as ReturnType<typeof slopedGround>);
+  world.spawn({
+    transform: { position: { x: 0, y: 0, z: 0 } },
+    grassField: { size: { x: 8, y: 8 } },
+  });
+  world.flush();
+  sources.update();
+  const source = sources.list[0];
+  // A ground collider arrives after the field: one Frame refreshes one row only.
+  groundY = 0.5;
+  sources.update();
+  assertEquals(source.heights.filter((height) => height === 0.5).length, GRASS_HEIGHT_SAMPLES);
+  const version = source.heightsVersion;
+  const casts = physics.casts;
+  sources.settleHeights();
+  assertEquals(physics.casts - casts, GRASS_HEIGHT_SAMPLES ** 2);
+  assert(source.heights.every((height) => height === 0.5), "every row refreshed");
+  assert(source.heightsVersion > version, "the heights upload again");
+});
