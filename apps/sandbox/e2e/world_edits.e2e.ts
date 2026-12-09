@@ -6,7 +6,8 @@
  *
  * 1. Kit Piece: page A places a stone wall cell in the home Chunk (`openWorld.editKitPiece`);
  *    page B's socket receives the op at most 2 server Ticks (plus delivery slack) after A's socket
- *    sent the Game Action (best of 3 edits after a warm-up), and B's Chunk's `editSeq` then grows.
+ *    sent the Game Action (best of 3 edits after a warm-up; a timing budget of
+ *    `timing_budget.ts`), and B's Chunk's `editSeq` then grows.
  * 2. Quota: with a full bucket, 11 edits at once from A: the first 10 succeed, the 11th fails with
  *    TAE8952.
  * 3. Request limits: a headless guest in the same Open World asks for a Chunk beyond the
@@ -52,6 +53,7 @@ import {
   startVite,
 } from "./server_harness.ts";
 import { openRoomsPage, type RoomsPage, roomState, waitForRoom } from "./rooms_page.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
 
 /** The Open World's home Chunk. */
 const HOME: ChunkKeyData = { x: 0, z: 0 };
@@ -134,11 +136,17 @@ async function kitPieceReachesB(a: Page, b: Page): Promise<void> {
   const lags: number[] = [];
   for (const x of [4, 6, 8]) lags.push(await timeKitPiece(a, b, wallCell(x, 10)));
   console.log(`world edits: A's action to B's op ${lags.join(", ")} ms`);
-  const best = Math.min(...lags);
-  assert(
-    best <= 2 * SERVER_TICK_MS + DELIVERY_SLACK_MS,
-    `B received the Kit Piece ${best} ms after A sent it (2 Ticks = ${2 * SERVER_TICK_MS} ms)`,
-  );
+  // Deterministic in `timeKitPiece`: B received each op and its Chunk's `editSeq` reached it.
+  // M23: "within 2 server Ticks" needs the server Tick on the wire (a Tick stamp on `EditOps`, or
+  // the Snapshot Tick that carries it) to be judged in Ticks instead of wall time.
+  checkTimingBudget({
+    name: "world edits: A's Kit Piece action to B's op (best of 3)",
+    measuredMs: Math.min(...lags),
+    limitMs: 2 * SERVER_TICK_MS + DELIVERY_SLACK_MS,
+    detail: `2 Ticks = ${2 * SERVER_TICK_MS} ms + ${DELIVERY_SLACK_MS} ms slack; lags ${
+      lags.join(", ")
+    } ms`,
+  });
 }
 
 /**

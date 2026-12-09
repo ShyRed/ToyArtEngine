@@ -1732,6 +1732,42 @@ _Avoid_: load test, stress test
 A headless client of a Soak that joins a Room and walks a path like a Player.
 _Avoid_: fake player, dummy client
 
+## Continuous integration
+
+**CI gate**:
+The last job of a CI run (ADR 0130): it waits for every other job and is the run's one verdict.
+It fails when a job that is not advisory failed, was cancelled or timed out. It is the check a
+branch rule requires.
+_Avoid_: required checks (plural), green build
+
+**CI Failure Report**:
+What the CI gate writes: a job summary, plus `failures.json` in the `ci-failures` artifact. It
+lists every failed job and every failed, flaky, quarantined or cut-off e2e test, each with the
+command that reruns it, along with the Timing Budgets over their limit and the new visual cases.
+_Avoid_: test report, CI log
+
+**Timing Budget**:
+A wall-clock limit in an e2e test, in ms (a load time, a latency, beat lateness, a long task),
+checked with `checkTimingBudget`. Pull requests only record it; the nightly run enforces it.
+Counts (draw calls, programs, heap, bundle bytes) are not Timing Budgets: they gate every run.
+_Avoid_: perf assert, time limit
+
+**Flaky test**:
+An e2e test that failed and then passed on its one isolated retry in the same shard. It does not
+fail the shard; the CI Failure Report lists it.
+_Avoid_: intermittent, random failure
+
+**Quarantine List**:
+`apps/sandbox/e2e/quarantine.json`: known-flaky e2e tests, each with a reason and a date. They
+still run, and their failures are reported, not failed.
+_Avoid_: skip list, ignore list
+
+**New visual case**:
+A QA-04 case with no Visual Baseline on the required backend key that captured the same twice and
+passed its probes and budgets. It passes the run, and the Accept visual baselines workflow
+commits its capture.
+_Avoid_: missing baseline (a local, unrequired key)
+
 ## Flagged ambiguities (resolved)
 
 - **"World"** means the ECS container only. A place Players inhabit is a **Game World**.

@@ -21,6 +21,7 @@ import { undrawnProblem } from "./look_checks.ts";
 import { failingLogged, pipelineCounters, runBackend, whenGenerated } from "./look_page.ts";
 import { type AutomationPage, delay, unexpectedErrors, waitFrames } from "./perf_page.ts";
 import type { RenderNodeCase } from "./render_nodes_list.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
 
 /** Every problem of the page at its current Quality (§17.1). */
 export async function qualityProblems(
@@ -117,7 +118,8 @@ export async function playSquare(page: Page): Promise<void> {
 /**
  * §9.2 on a page opened cold at `high` (live time): plays {@link playSquare} and returns the
  * problems: a pipeline built since the warm-up, a failing logged code, and on WebGPU a Frame of
- * the play longer than `compileHitchMs`. `label` prefixes the log lines.
+ * the play longer than `compileHitchMs` (a timing budget of `timing_budget.ts`: a problem when
+ * enforced, a report line with `TOYART_E2E_TIMING=report`). `label` prefixes the log lines.
  */
 export async function warmUpProblems(
   page: Page,
@@ -142,7 +144,15 @@ export async function warmUpProblems(
     const frames = await page.evaluate(() => window.__toyart!.frameTimes());
     const worst = Math.max(...frames);
     console.log(`${label}: worst Frame ${worst.toFixed(1)} ms (recorded)`);
-    if (worst > compileHitchMs) problems.push(`a Frame took ${worst} ms > ${compileHitchMs} ms`);
+    try {
+      checkTimingBudget({
+        name: `${label}: worst Frame`,
+        measuredMs: worst,
+        limitMs: compileHitchMs,
+      });
+    } catch (error) {
+      problems.push(error instanceof Error ? error.message : String(error));
+    }
   }
   return problems;
 }

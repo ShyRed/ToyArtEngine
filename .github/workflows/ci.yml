@@ -61,13 +61,36 @@ on:
   push:
     branches: [main]
   pull_request:
+  # ADR 0130: the nightly run enforces the timing budgets (TOYART_E2E_TIMING=enforce) on main.
+  schedule:
+    - cron: "23 2 * * *"
+  # ADR 0130: run everything, or only some e2e shards (the other jobs skip), one test of them, or
+  # one test many times. The CI gate's summary prints the command for each failed test.
   workflow_dispatch:
+    inputs:
+      shards:
+        description: "Comma-separated e2e shard names (apps/sandbox/e2e/ci_shards.ts); empty runs everything"
+        required: false
+        default: ""
+      filter:
+        description: "deno test --filter for the e2e files of those shards (a test name or /regex/)"
+        required: false
+        default: ""
+      repeat:
+        description: "Run the selected e2e tests this many times (a flake hunt; no retries)"
+        required: false
+        default: "1"
+      timing:
+        description: "Timing budgets: report (default) or enforce"
+        required: false
+        default: "report"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A dispatched run gets its own group, so several single-shard runs can go at once.
+  group: ci-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -78,6 +101,8 @@ env:
 jobs:
   deno:
     name: Deno (TypeScript)
+    # ADR 0130: a dispatch that names e2e shards runs only those.
+    if: ${{ !inputs.shards }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -93,12 +118,60 @@ jobs:
       - name: Install dependencies (lockfile must be up to date)
         run: deno install --frozen
 
-      # deno task ci without the unit tests (the unit-tests job) and e2e (the e2e job).
-      - name: deno task ci:static
-        run: deno task ci:static
+      # deno task ci:static (deno task ci without the unit tests and e2e), one step per command:
+      # ADR 0130, every check runs and reports even after another failed; check:bundle and
+      # perf:check need the build. e2e_shards_test.ts keeps these steps equal to ci:static.
+      - name: deno task fmt:check
+        if: ${{ !cancelled() }}
+        run: deno task fmt:check
+
+      - name: deno task lint
+        if: ${{ !cancelled() }}
+        run: deno task lint
+
+      - name: deno task check
+        if: ${{ !cancelled() }}
+        run: deno task check
+
+      - name: deno task test:alloc
+        if: ${{ !cancelled() }}
+        run: deno task test:alloc
+
+      - name: deno task codegen:check
+        if: ${{ !cancelled() }}
+        run: deno task codegen:check
+
+      - name: deno task release:check
+        if: ${{ !cancelled() }}
+        run: deno task release:check
+
+      - name: deno task assets:check
+        if: ${{ !cancelled() }}
+        run: deno task assets:check
+
+      - name: deno task assets:generate --check
+        if: ${{ !cancelled() }}
+        run: deno task assets:generate --check
+
+      - name: deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen
+        if: ${{ !cancelled() }}
+        run: deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen
+
+      - name: deno task build
+        id: build
+        if: ${{ !cancelled() }}
+        run: deno task build
+
+      - name: deno task check:bundle
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: deno task check:bundle
+
+      - name: deno task perf:check
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: deno task perf:check
 
       # M11 §14.1: one contact sheet (PNG + .json) per shipped Generator Preset, written by the
-      # procgen:preview --all step of deno task ci:static.
+      # procgen:preview --all step above.
       - name: Upload procgen previews
         if: always()
         uses: actions/upload-artifact@v7
@@ -108,153 +181,69 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # ADR 0130: plans the e2e matrix from apps/sandbox/e2e/ci_shards.ts (all shards, or the ones a
+  # workflow_dispatch run names in `shards`).
+  e2e-plan:
+    name: E2E plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+
+      - name: Plan the e2e shards
+        id: plan
+        run: deno run --allow-env --allow-write apps/sandbox/e2e/ci_shards.ts
+        env:
+          CI_SHARDS: ${{ inputs.shards }}
+
   e2e:
     name: E2E (${{ matrix.shard.name }})
+    needs: e2e-plan
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        # only/skip: prefixes of e2e file names; the last shard skips what the others run, so every
-        # e2e file runs in exactly one shard. visual: the QA-04 cases of that job (index/count,
-        # balanced by estimated time, visual_shards.ts). Both checked by e2e_shards_test.ts.
-        shard:
-          # M21 §20.2: eight visual shards for the Look Target cases, each estimated at most about
-          # 8 minutes of e2e on a runner (a series stays in one shard; visual_shards.ts).
-          - { name: visual-1, only: visual, skip: "", visual: 1/8 }
-          - { name: visual-2, only: visual, skip: "", visual: 2/8 }
-          - { name: visual-3, only: visual, skip: "", visual: 3/8 }
-          - { name: visual-4, only: visual, skip: "", visual: 4/8 }
-          - { name: visual-5, only: visual, skip: "", visual: 5/8 }
-          - { name: visual-6, only: visual, skip: "", visual: 6/8 }
-          - { name: visual-7, only: visual, skip: "", visual: 7/8 }
-          - { name: visual-8, only: visual, skip: "", visual: 8/8 }
-          # M21 §9.2, §17.1, §20.1, §20.2: one shard per Look Target Level. look_targets.e2e.ts
-          # opens the Level cold at high on one page, runs its warm-up play, then checks every
-          # Quality and the Level's render node entries; the Glade's Qualities in three shards
-          # (low and medium, high with the warm-up, ultra), each under 8 minutes on a runner. levels / qualities: TOYART_E2E_LEVELS /
-          # TOYART_E2E_QUALITIES below (apps/sandbox/e2e/level_shard.ts).
-          - { name: look-meadow, only: look_targets, skip: "", visual: "", levels: lookMeadow }
-          - {
-              name: look-glade-low,
-              only: look_targets,
-              skip: "",
-              visual: "",
-              levels: lookGlade,
-              qualities: "low,medium",
-            }
-          - {
-              name: look-glade-high,
-              only: look_targets,
-              skip: "",
-              visual: "",
-              levels: lookGlade,
-              qualities: high,
-            }
-          - {
-              name: look-glade-ultra,
-              only: look_targets,
-              skip: "",
-              visual: "",
-              levels: lookGlade,
-              qualities: ultra,
-            }
-          - { name: look-village, only: look_targets, skip: "", visual: "", levels: lookVillage }
-          - { name: look-desert, only: look_targets, skip: "", visual: "", levels: lookDesert }
-          - { name: look-load, only: look_load, skip: "", visual: "" }
-          - { name: style-to-storybook, only: style_transition_to_storybook, skip: "", visual: "" }
-          - { name: style-to-diorama, only: style_transition_to_diorama, skip: "", visual: "" }
-          - { name: style-from-blend, only: style_transition_from_blend, skip: "", visual: "" }
-          - { name: capture-hello-quality, only: "capture,hello,quality", skip: "", visual: "" }
-          - { name: platformer, only: platformer, skip: "", visual: "" }
-          - { name: assets, only: assets, skip: "", visual: "" }
-          # M05 §19.8: ui.e2e.ts (UI exit criteria) and dev_server.e2e.ts (the dev server's dependency scan).
-          - { name: ui, only: "ui,dev_server", skip: "", visual: "" }
-          # M06 §16.3: server.e2e.ts starts the DevHost (dotnet run) and its own Vite dev server.
-          - { name: server, only: server, skip: "", visual: "" }
-          # M08 §21.3: editor.e2e.ts (preview) and editor_dev.e2e.ts (Vite dev); editor_server.e2e.ts
-          # (DevHost, about 6.5 min on CI) has its own shard to keep each job under 10 min.
-          - { name: editor, only: editor, skip: editor_server, visual: "" }
-          - { name: editor-server, only: editor_server, skip: "", visual: "" }
-          # M09 §15.3: rooms.e2e.ts starts the DevHost and two browser contexts in one Room.
-          - { name: rooms, only: rooms, skip: "", visual: "" }
-          # M10 §16.3: authority.e2e.ts restarts the DevHost under two pages of one Room.
-          - { name: authority, only: authority, skip: "", visual: "" }
-          # M11 §16: procgen.e2e.ts (village long tasks, grass draw calls, Kit painting).
-          - { name: procgen, only: procgen, skip: "", visual: "" }
-          # M12 §15.3: critical.e2e.ts starts the DevHost and two pages of one Room.
-          - { name: critical, only: critical, skip: "", visual: "" }
-          # M13 §17: each starts the DevHost (QA-18 large coordinates, streaming, world edits).
-          - { name: large-coords, only: large_coords, skip: "", visual: "" }
-          - { name: streaming, only: streaming, skip: "", visual: "" }
-          - { name: world-edits, only: world_edits, skip: "", visual: "" }
-          # M14 §19.3: audio.e2e.ts (gesture unlock, renders, ducking, impacts, captions) and
-          # audio_heap.e2e.ts (60 s heap check) in the sound garden.
-          - { name: audio, only: audio, skip: "", visual: "" }
-          # M15 §14.3: music.e2e.ts (bar-quantized layers, stems, 60 s beat timing, MIDI, stalls)
-          # in the music box.
-          - { name: music, only: music, skip: "", visual: "" }
-          # M20 §13.2: coop.e2e.ts (two fake pads in the co-op yard: joins, Group Camera, device loss).
-          - { name: coop, only: coop, skip: "", visual: "" }
-          # M16 §21: examples.e2e.ts opens every Gameplay Kit example of apps/examples.
-          - { name: examples, only: examples, skip: "", visual: "" }
-          # M18 §17: crossbrowser.e2e.ts in Firefox, WebKit and Chromium with forced WebGL2 (the
-          # browser and the WebGL2 switch follow the shard name in env below).
-          - { name: firefox, only: crossbrowser, skip: "", visual: "" }
-          - { name: webkit, only: crossbrowser, skip: "", visual: "" }
-          - { name: webgl2, only: crossbrowser, skip: "", visual: "" }
-          # M21 §20.2: the forced-WebGL2 smoke Frame of the new render nodes on Levels other than
-          # the Look Targets (look_targets.e2e.ts draws a Look Target's own entries).
-          - { name: render-nodes, only: render_nodes, skip: "", visual: "" }
-          - { name: mobile, only: mobile, skip: "", visual: "" }
-          - {
-              name: perf-e2e,
-              only: "load_budget,device_loss,flash_limiter,accessibility",
-              skip: "",
-              visual: "",
-            }
-          # M21 §12, §20.2: the grass bend opens lookGlade cold at high; its own shard.
-          - { name: grass-bend, only: grass_bend, skip: "", visual: "" }
-          # frame_budget.e2e.ts opens nineteen fresh pages (eleven M18 cases, the four Look
-          # Targets at high and low) whose SwiftShader shader compiles take up to about two
-          # minutes each on a runner: five shards, one fifth of its cases each
-          # (TOYART_E2E_FRAME_BUDGET_SHARD below).
-          - { name: frame-budget-1, only: frame_budget, skip: "", visual: "" }
-          - { name: frame-budget-2, only: frame_budget, skip: "", visual: "" }
-          - { name: frame-budget-3, only: frame_budget, skip: "", visual: "" }
-          - { name: frame-budget-4, only: frame_budget, skip: "", visual: "" }
-          - { name: frame-budget-5, only: frame_budget, skip: "", visual: "" }
-          # memory.e2e.ts runs deno task soak (the DevHost and 8 bots) with a browser session; one
-          # shard per session (TOYART_E2E_MEMORY_BROWSER below) keeps each job under 10 min.
-          - { name: memory-desktop, only: memory, skip: "", visual: "" }
-          - { name: memory-mobile, only: memory, skip: "", visual: "" }
-          - {
-              name: rest,
-              only: "",
-              skip: "visual,style_transition,capture,hello,quality,platformer,assets,ui,dev_server,server,editor,rooms,authority,procgen,critical,large_coords,streaming,world_edits,audio,music,coop,examples,crossbrowser,mobile,frame_budget,load_budget,device_loss,flash_limiter,accessibility,memory,look_targets,look_load,render_nodes,grass_bend",
-              visual: "",
-            }
+        # One entry per shard of apps/sandbox/e2e/ci_shards.ts (every field a string, empty when
+        # unset); e2e_shards_test.ts checks that every e2e file and QA-04 case runs in one shard.
+        shard: ${{ fromJSON(needs.e2e-plan.outputs.shards) }}
     env:
       # deno task e2e skips unless this is set (QA-03, M01 contract §14.4).
       TOYART_E2E: "1"
+      TOYART_E2E_SHARD: ${{ matrix.shard.name }}
       TOYART_E2E_ONLY: ${{ matrix.shard.only }}
       TOYART_E2E_SKIP: ${{ matrix.shard.skip }}
       TOYART_VISUAL_SHARD: ${{ matrix.shard.visual }}
-      # QA-04 (M03 contract §13.4): a missing baseline of this backend key fails visual.e2e.ts.
+      # QA-04 (M03 contract §13.4): a missing baseline of this backend key is a new case (ADR 0130).
       TOYART_VISUAL_REQUIRE: webgl2-swiftshader-linux
-      # M18 §17 (apps/sandbox/e2e/e2e_browser.ts): crossbrowser.e2e.ts reads these two (the M21
-      # render-nodes shards the WebGL2 switch).
-      TOYART_E2E_BROWSER: ${{ (matrix.shard.name == 'firefox' || matrix.shard.name == 'webkit') && matrix.shard.name || 'chromium' }}
-      TOYART_E2E_FORCE_WEBGL2: ${{ (matrix.shard.name == 'webgl2' || startsWith(matrix.shard.name, 'render-nodes')) && '1' || '' }}
+      # M18 §17 (apps/sandbox/e2e/e2e_browser.ts): the browser, forced WebGL2, headed (Firefox).
+      TOYART_E2E_BROWSER: ${{ matrix.shard.browser }}
+      TOYART_E2E_FORCE_WEBGL2: ${{ matrix.shard.forceWebgl2 }}
+      TOYART_E2E_HEADED: ${{ matrix.shard.headed }}
       # M21 §20.2 (apps/sandbox/e2e/level_shard.ts): the Levels and Qualities of a Look Target shard.
-      TOYART_E2E_LEVELS: ${{ matrix.shard.levels || '' }}
-      TOYART_E2E_QUALITIES: ${{ matrix.shard.qualities || '' }}
-      # M18 §0.1: headless Firefox finds no GL on the runner; headed under xvfb-run it gets Mesa's GLX.
-      TOYART_E2E_HEADED: ${{ matrix.shard.name == 'firefox' && '1' || '' }}
+      TOYART_E2E_LEVELS: ${{ matrix.shard.levels }}
+      TOYART_E2E_QUALITIES: ${{ matrix.shard.qualities }}
       # M18 §17, M21 §20.2: frame_budget.e2e.ts runs one fifth of its cases per frame-budget shard.
-      TOYART_E2E_FRAME_BUDGET_SHARD: ${{ matrix.shard.name == 'frame-budget-1' && '1/5' || (matrix.shard.name == 'frame-budget-2' && '2/5' || (matrix.shard.name == 'frame-budget-3' && '3/5' || (matrix.shard.name == 'frame-budget-4' && '4/5' || (matrix.shard.name == 'frame-budget-5' && '5/5' || '')))) }}
+      TOYART_E2E_FRAME_BUDGET_SHARD: ${{ matrix.shard.frameBudget }}
       # M18 §17: memory.e2e.ts runs only this browser session (memory-desktop / memory-mobile).
-      TOYART_E2E_MEMORY_BROWSER: ${{ matrix.shard.name == 'memory-mobile' && 'mobile' || (matrix.shard.name == 'memory-desktop' && 'desktop' || '') }}
+      TOYART_E2E_MEMORY_BROWSER: ${{ matrix.shard.memoryBrowser }}
+      # ADR 0130 (apps/sandbox/e2e/renderer_check.ts): the WebGL2 renderer every Chromium shard
+      # checks before its tests (swiftshader, or llvmpipe in the trial shard).
+      TOYART_E2E_RENDERER: ${{ matrix.shard.renderer }}
+      # ADR 0130 (apps/sandbox/e2e/timing_budget.ts): wall-clock budgets are recorded on pull
+      # requests and pushes, enforced by the nightly run (or a dispatch with timing=enforce).
+      TOYART_E2E_TIMING: ${{ github.event_name == 'schedule' && 'enforce' || inputs.timing || 'report' }}
+      # ADR 0130 (apps/sandbox/e2e/e2e_runs.ts): one isolated retry of a failure while the shard is
+      # young enough; a dispatch can pick one test (filter) and repeat it (a flake hunt).
+      TOYART_E2E_RETRIES: "1"
+      TOYART_E2E_FILTER: ${{ inputs.filter }}
+      TOYART_E2E_REPEAT: ${{ inputs.repeat }}
     steps:
       - uses: actions/checkout@v7
 
@@ -267,15 +256,14 @@ jobs:
       - name: Install dependencies (lockfile must be up to date)
         run: deno install --frozen
 
-      # Only the server, editor-server, rooms, authority, critical, large-coords, streaming,
-      # world-edits and memory shards run .NET (their e2e files run the DevHost).
+      # The shards whose e2e files run the DevHost (ci_shards.ts `dotnet`).
       - uses: actions/setup-dotnet@v6
-        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms' || matrix.shard.name == 'authority' || matrix.shard.name == 'critical' || matrix.shard.name == 'large-coords' || matrix.shard.name == 'streaming' || matrix.shard.name == 'world-edits' || startsWith(matrix.shard.name, 'memory-')
+        if: matrix.shard.dotnet == '1'
         with:
           global-json-file: global.json
 
       - name: Cache NuGet packages
-        if: matrix.shard.name == 'server' || matrix.shard.name == 'editor-server' || matrix.shard.name == 'rooms' || matrix.shard.name == 'authority' || matrix.shard.name == 'critical' || matrix.shard.name == 'large-coords' || matrix.shard.name == 'streaming' || matrix.shard.name == 'world-edits' || startsWith(matrix.shard.name, 'memory-')
+        if: matrix.shard.dotnet == '1'
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
@@ -287,15 +275,31 @@ jobs:
       - name: Install the Playwright browser (and its system libraries)
         uses: ./.github/actions/install-playwright
         with:
-          browsers: ${{ (matrix.shard.name == 'firefox' || matrix.shard.name == 'webkit') && matrix.shard.name || 'chromium' }}
+          browsers: ${{ matrix.shard.browser }}
+
+      # ADR 0130: the llvmpipe trial needs Mesa's EGL and DRI drivers.
+      - name: Install Mesa (llvmpipe trial)
+        if: matrix.shard.renderer == 'llvmpipe'
+        run: sudo apt-get install -y --no-install-recommends libegl-mesa0 libegl1 libgl1-mesa-dri libgles2
 
       - name: deno task e2e
-        run: ${{ matrix.shard.name == 'firefox' && 'xvfb-run -a ' || '' }}deno task e2e
+        run: ${{ matrix.shard.headed == '1' && 'xvfb-run -a ' || '' }}deno task e2e
 
-      # always(), not failure(): a green run's actuals are what `deno task visual:accept` takes
-      # (apps/sandbox/baselines/README.md); one artifact per visual shard.
+      # ADR 0130: the JUnit reports, e2e-result.json, timing.jsonl and visual-new.jsonl of this
+      # shard, read by the CI gate.
+      - name: Upload the e2e report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report-${{ matrix.shard.name }}
+          path: apps/sandbox/e2e/out/report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # always(), not failure(): a run's actuals of new and changed cases are what `deno task
+      # visual:accept` takes (apps/sandbox/baselines/README.md); one artifact per visual shard.
       - name: Upload visual regression results
-        if: always() && startsWith(matrix.shard.name, 'visual')
+        if: always() && matrix.shard.visual != ''
         uses: actions/upload-artifact@v7
         with:
           name: visual-regression-${{ matrix.shard.name }}
@@ -316,6 +320,8 @@ jobs:
 
   bench:
     name: Benchmarks (calibrated)
+    # ADR 0130: a dispatch that names e2e shards runs only those.
+    if: ${{ !inputs.shards }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -361,6 +367,8 @@ jobs:
 
   soak-smoke:
     name: Soak (64 bots, 2 minutes)
+    # ADR 0130: a dispatch that names e2e shards runs only those.
+    if: ${{ !inputs.shards }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -402,6 +410,8 @@ jobs:
 
   dotnet:
     name: .NET (${{ matrix.os }})
+    # ADR 0130: a dispatch that names e2e shards runs only those.
+    if: ${{ !inputs.shards }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -461,6 +471,8 @@ jobs:
 
   aot:
     name: Native AOT publish and smoke (${{ matrix.rid }})
+    # ADR 0130: a dispatch that names e2e shards runs only those.
+    if: ${{ !inputs.shards }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -523,6 +535,8 @@ jobs:
 
   unit-tests:
     name: Deno unit tests
+    # ADR 0130: a dispatch that names e2e shards runs only those.
+    if: ${{ !inputs.shards }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -545,6 +559,8 @@ jobs:
 
   template-clients:
     name: Template clients (headless tests)
+    # ADR 0130: a dispatch that names e2e shards runs only those.
+    if: ${{ !inputs.shards }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -565,6 +581,8 @@ jobs:
 
   template:
     name: Game template (${{ matrix.template }}, dotnet run)
+    # ADR 0130: a dispatch that names e2e shards runs only those.
+    if: ${{ !inputs.shards }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -609,6 +627,8 @@ jobs:
 
   template-aot:
     name: Game template (Native AOT publish)
+    # ADR 0130: a dispatch that names e2e shards runs only those.
+    if: ${{ !inputs.shards }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -644,6 +664,8 @@ jobs:
 
   template-docker:
     name: Game template (Docker image)
+    # ADR 0130: a dispatch that names e2e shards runs only those.
+    if: ${{ !inputs.shards }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -687,3 +709,61 @@ jobs:
       # /readyz, register), replace the container on the same volume and sign in again.
       - name: deno task template:smoke --mode docker
         run: deno task template:smoke --mode docker
+
+  # ADR 0130: the run's one verdict, and the one check a branch rule needs to require. Waits for
+  # every job, reads every e2e shard's report and the logs of failed jobs that left none, writes
+  # the CI Failure Report (job summary, artifact ci-failures with failures.json) and fails when a
+  # job that is not advisory failed, was cancelled or timed out. Advisory: the llvmpipe trial
+  # shard, and the calibrated benchmarks except on main and in the nightly run.
+  gate:
+    name: CI gate
+    if: ${{ !cancelled() }}
+    needs:
+      - deno
+      - e2e-plan
+      - e2e
+      - bench
+      - soak-smoke
+      - dotnet
+      - aot
+      - unit-tests
+      - template-clients
+      - template
+      - template-aot
+      - template-docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+
+      - name: Download the e2e reports
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: e2e-report-*
+          path: ci-artifacts
+
+      - name: CI Failure Report
+        run: >-
+          deno run --allow-read --allow-write --allow-env --allow-run=gh
+          tools/ci/failure_report.ts --artifacts ci-artifacts --out ci-failures
+          --advisory "E2E (llvmpipe-${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && ',Benchmarks (calibrated)' || '' }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_REF: ${{ github.head_ref || github.ref_name }}
+
+      - name: Upload the CI Failure Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-failures
+          path: ci-failures/
+          if-no-files-found: ignore
+          retention-days: 30

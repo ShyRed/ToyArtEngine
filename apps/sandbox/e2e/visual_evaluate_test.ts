@@ -12,8 +12,13 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { writePng } from "../../../tools/visual/png_encode.ts";
 import { type RgbaImage, solidImage } from "../../../tools/visual/rgba_image.ts";
 import type { VisualCase, VisualManifest } from "../../../tools/visual/visual_manifest.ts";
-import type { VisualProbeReport } from "../../../tools/visual/visual_report.ts";
-import { type CaseCapture, evaluateCase, type EvaluateOptions } from "./visual_runner.ts";
+import type { VisualCaseReport, VisualProbeReport } from "../../../tools/visual/visual_report.ts";
+import {
+  type CaseCapture,
+  evaluateCase,
+  type EvaluateOptions,
+  recordNewCases,
+} from "./visual_runner.ts";
 
 const REQUIRED_KEY = "webgl2-swiftshader-linux";
 const LOCAL_KEY = "webgl2-swiftshader-windows";
@@ -107,16 +112,33 @@ Deno.test("a negative control passes only when it differs, and only within its b
   assertStringIncludes(lost.failure ?? "", "heroReadable must still pass");
 });
 
-Deno.test("a missing baseline fails only for a required key; repeatability is always checked", async () => {
+Deno.test("a missing required baseline is new (ADR 0130); repeatability is always checked", async () => {
   const dirs = await folders();
   const missing: VisualCase = { ...base, id: "new-case" };
-  const required = await evaluateCase(manifest, missing, REQUIRED_KEY, captureOf(GREY), {
-    ...dirs,
-    writeLocal: false,
-    requiredKeys: [REQUIRED_KEY],
-  });
-  assertEquals(required.status, "fail");
-  assertStringIncludes(required.failure ?? "", "missing baseline");
+  const ci = { ...dirs, writeLocal: false, requiredKeys: [REQUIRED_KEY] };
+  const required = await evaluateCase(manifest, missing, REQUIRED_KEY, captureOf(GREY), ci);
+  assertEquals([required.status, required.failure], ["new", null]);
+  // A new case still has to capture the same twice and pass its probes.
+  const unstable = await evaluateCase(
+    manifest,
+    missing,
+    REQUIRED_KEY,
+    captureOf(GREY, { repeatable: false }),
+    ci,
+  );
+  assertEquals(unstable.status, "fail");
+  assertStringIncludes(unstable.failure ?? "", "two deterministic captures differ");
+  const unreadable = await evaluateCase(
+    manifest,
+    missing,
+    REQUIRED_KEY,
+    captureOf(GREY, {
+      probes: [{ name: "heroReadable", pass: false, value: 0.1, detail: "contrast 0.1" }],
+    }),
+    ci,
+  );
+  assertEquals(unreadable.status, "fail");
+  assertStringIncludes(unreadable.failure ?? "", "heroReadable: contrast 0.1");
   const optional = await evaluateCase(manifest, missing, LOCAL_KEY, captureOf(GREY), {
     ...dirs,
     writeLocal: false,
@@ -168,4 +190,15 @@ Deno.test("--local writes a missing baseline for a non-required key only", async
     requiredKeys: [],
   });
   assertEquals(notWritten.status, "missing-baseline");
+});
+
+Deno.test("recordNewCases appends one visual-new.jsonl line per new case", async () => {
+  const dir = await Deno.makeTempDir({ prefix: "visual-new-" });
+  const report = (id: string, status: VisualCaseReport["status"]) =>
+    ({ id, status }) as unknown as VisualCaseReport;
+  await recordNewCases(REQUIRED_KEY, [report("a", "new"), report("b", "pass")], dir);
+  await recordNewCases(REQUIRED_KEY, [report("c", "new")], dir);
+  const lines = (await Deno.readTextFile(`${dir}/visual-new.jsonl`)).trim().split("\n");
+  assertEquals(lines.map((line) => JSON.parse(line).case), ["a", "c"]);
+  assertEquals(JSON.parse(lines[0]).key, REQUIRED_KEY);
 });

@@ -23,6 +23,7 @@ import {
   type VisualCaseReport,
   type VisualProbeReport,
 } from "../../../tools/visual/visual_report.ts";
+import { e2eReportDir, e2eShard } from "./report_dir.ts";
 
 /** The repository root. */
 export const REPO_ROOT = new URL("../../../", import.meta.url);
@@ -324,7 +325,17 @@ export async function evaluateCase(
       visualCase,
     );
     if (baselineRequired(manifest, key, requiredKeys)) {
-      always.push(`missing baseline ${key}/${baselineId}.png (required: TOYART_VISUAL_REQUIRE)`);
+      // ADR 0130: a required case without a baseline is "new", not failed, when it captures the
+      // same twice and its budgets and probes hold; the Accept visual baselines workflow then
+      // commits its actual.png. Only what a baseline would decide is left unchecked.
+      if (expect === "match") {
+        always.push(...budgetProblems(manifest, visualCase, capture));
+        for (const probe of capture.probes) {
+          if (!probe.pass) always.push(`${probe.name}: ${probe.detail}`);
+        }
+      }
+      const failure = always.length === 0 ? null : always.join("; ");
+      return { ...base, ...empty, status: failure === null ? "new" : "fail", failure };
     }
     const failure = always.length === 0 ? null : always.join("; ");
     return { ...base, ...empty, status: failure === null ? "missing-baseline" : "fail", failure };
@@ -374,4 +385,25 @@ export async function evaluateCase(
   const failure = problems.length === 0 ? null : problems.join("; ");
   const status = failure !== null ? "fail" : written ? "baseline-written" : "pass";
   return { ...base, ...numbers, status, failure };
+}
+
+/** The record file of new visual cases inside the e2e report folder (ADR 0130). */
+export const VISUAL_NEW_FILE = "visual-new.jsonl";
+
+/**
+ * Append one `visual-new.jsonl` line (`{"case","key","shard"}`) per case of status `new` to the
+ * e2e report folder, for the CI Failure Report and the Accept visual baselines workflow.
+ */
+export async function recordNewCases(
+  key: string,
+  cases: readonly VisualCaseReport[],
+  reportDir: string = e2eReportDir(),
+): Promise<void> {
+  const added = cases.filter((item) => item.status === "new");
+  if (added.length === 0) return;
+  await Deno.mkdir(reportDir, { recursive: true });
+  const lines = added.map((item) =>
+    `${JSON.stringify({ case: item.id, key, shard: e2eShard() })}\n`
+  );
+  await Deno.writeTextFile(`${reportDir}/${VISUAL_NEW_FILE}`, lines.join(""), { append: true });
 }

@@ -147,6 +147,26 @@ Besides the Chromium suite, CI runs the shards `firefox`, `webkit` and `webgl2`
 (`crossbrowser.e2e.ts`, browser from `TOYART_E2E_BROWSER`, `TOYART_E2E_FORCE_WEBGL2=1`), `mobile`
 (`mobile.e2e.ts`), `perf-e2e` (frame and load budgets, device loss, flash limiter,
 accessibility), `memory-desktop` and `memory-mobile`. Every job keeps `timeout-minutes: 10`.
+The shards are listed in `apps/sandbox/e2e/ci_shards.ts`.
+
+### Timing Budgets: recorded on pull requests, enforced nightly (ADR 0130)
+
+A wall-clock limit in an e2e test (a load time, a latency, beat lateness, a long task) is a Timing
+Budget, checked with `checkTimingBudget` (`apps/sandbox/e2e/timing_budget.ts`), never with `assert`.
+A CI runner renders with SwiftShader on 4 shared CPUs, and its wall time varies by 3 to 17 % between
+runs (2× outliers), so:
+
+- `TOYART_E2E_TIMING=report` (pull requests, pushes, dispatches by default): the budget is
+  appended to `timing.jsonl` in the e2e report folder, never fails, and the CI gate lists every
+  budget over its limit in its summary.
+- `enforce` (the nightly scheduled run on `main`, a dispatch with `timing=enforce`, and local runs
+  with the variable unset): an exceeded budget fails the test, as the assert it replaced did.
+- The test asserts the deterministic part itself (a revision arrived, a beat number, a resumed
+  seat) and times only the latency.
+
+Counts are not Timing Budgets and gate every run: draw calls, triangles, programs, pipelines,
+heap, bundle sizes. The calibrated benchmarks (`bench:check`) are advisory on pull requests and
+gate on `main` and in the nightly run. `frame-budget`'s draw-call checks stay blocking.
 
 ## Look Targets (M21)
 

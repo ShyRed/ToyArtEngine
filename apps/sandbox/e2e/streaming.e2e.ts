@@ -9,7 +9,8 @@
  *    `activation.overBudgetFrames` is 0 and `activation.p95Ms` ≤ 16; at least one Chunk was
  *    generated, with `generation.p95Ms` ≤ 128 (a gross-regression
  *    guard: headless SwiftShader competes with the workers for the CPU; the strict 2 ms activation and 8 ms generation maxima are the manual
- *    `probe:streaming`, §19.2). The stats, `generation.maxMs` and `warmMaxMs` included, are printed.
+ *    `probe:streaming`, §19.2). The two p95 limits are timing budgets (`timing_budget.ts`); the
+ *    rest is asserted. The stats, `generation.maxMs` and `warmMaxMs` included, are printed.
  * 2. Stall: in a fresh area the Chunk east of the Player's Chunk is withheld
  *    (`openWorld.withhold`). Pushing the character past the shared border for 1 s keeps it inside
  *    its own Chunk (soft wall, 0.05 m), above the ground it stood on, counts a stall and shows the
@@ -39,9 +40,10 @@ import {
   waitForOpenWorld,
 } from "./open_world_page.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
-import { streamingCiFailures } from "../perf/streaming_criteria.ts";
+import { CI_ACTIVATION_P95_MS, CI_GENERATION_P95_MS } from "../perf/streaming_criteria.ts";
 import { createTempRoots, type DevHost, startDevHost, startVite } from "./server_harness.ts";
 import { openRoomsPage, type RoomsPage, waitForRoom } from "./rooms_page.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
 
 /** Flight speed, m/s (M13 exit criterion 2). */
 const FLY_SPEED = 50;
@@ -72,7 +74,21 @@ async function fly(page: Page): Promise<void> {
   console.log(
     `streaming: generation maxMs ${stats.generation.maxMs}, warmMaxMs ${stats.generation.warmMaxMs} (reported, not gated on CI)`,
   );
-  assertEquals(streamingCiFailures(stats), []);
+  // Deterministic: the scheduler started no unit over its budget, and Chunks were generated.
+  assertEquals(stats.activation.overBudgetFrames, 0, "Frames that started a unit over budget");
+  assert(stats.generation.jobs > 0, "no Chunk was generated during the flight");
+  // The p95 times are wall time on a CPU shared with SwiftShader: timing budgets.
+  checkTimingBudget({
+    name: "streaming activation p95 per Frame",
+    measuredMs: stats.activation.p95Ms,
+    limitMs: CI_ACTIVATION_P95_MS,
+  });
+  checkTimingBudget({
+    name: "streaming generation p95 per Chunk",
+    measuredMs: stats.generation.p95Ms,
+    limitMs: CI_GENERATION_P95_MS,
+    detail: `${stats.generation.jobs} jobs, maxMs ${stats.generation.maxMs}`,
+  });
   assert(stats.recenters >= 2, `a 3 km flight Recenters (${stats.recenters})`);
 }
 

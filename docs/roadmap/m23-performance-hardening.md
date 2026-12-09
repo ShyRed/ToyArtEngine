@@ -114,6 +114,25 @@ release candidate's test content and the heaviest Levels the engine ships.
     and the lazy synchronous APIs.
   - `docs/performance.md` updated (per-pass report, long-Frame attribution, load probe), and
     `features.md` notes for PERF-01, PERF-03, PERF-06, PERF-10 and PERF-14.
+- **CI and testing (ADR 0130 follow-ups):** M21's CI round already added the CI gate with its CI
+  Failure Report, Timing Budgets recorded on pull requests and enforced nightly, isolated retries
+  with the Quarantine List, new visual cases without a red run, single-shard dispatches and an
+  advisory llvmpipe trial shard. M23 takes the rest:
+  - **Renderer.** Decide on llvmpipe from the trial shard's shader compile and Frame times. If it
+    wins, switch the Chromium shards and regenerate the baselines in one PR.
+  - **An engine-owned ready signal.** One `__toyart` call covering every async queue (Texture Bakes,
+    Impostors, Grass heights, Generation Pool jobs, pipeline compiles). Captures call it before and
+    after, and fail loudly when work landed in between.
+  - **Fewer browser tests.** Move logic checks into headless stepped-clock tests (`createTestWorld`,
+    `RoomFixture`, a fake transport with seeded latency and loss), and keep e2e for what needs a
+    browser.
+  - **The Timing Budgets left in wall time get deterministic replacements:**
+    - a server Tick stamp on Edit Layer ops for `world_edits`
+    - the rooms step 1 walk in Ticks
+  - **Shards by changed paths.** The `E2E plan` job picks shards from the changed files, always
+    behind the CI gate, never with workflow-level path filters.
+  - **A nightly timing history.** Keep every Timing Budget and benchmark of the nightly run, so a
+    slow drift shows as a trend, not as one red night.
 
 ## Exit criteria
 

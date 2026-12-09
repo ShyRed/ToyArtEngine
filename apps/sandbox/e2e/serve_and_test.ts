@@ -31,8 +31,15 @@
  * The file name ends in `_test.ts`, so `deno test apps/` also loads it as a test module; everything
  * runs only when it is the main module (`deno run`), so loading it there does nothing.
  *
+ * Step 4 runs through `e2e_runs.ts` (ADR 0130): a JUnit report and `e2e-result.json` in the report
+ * folder, the isolated retry (`TOYART_E2E_RETRIES`), the Quarantine List, `TOYART_E2E_FILTER` and
+ * `TOYART_E2E_REPEAT`. Before building, `renderer_check.ts` checks the WebGL2 renderer that
+ * `TOYART_E2E_RENDERER` names. A run that fails before the tests still writes `e2e-result.json`.
+ *
  * @module
  */
+
+import { type E2eRunSettings, e2eRunSettings, runE2eTests, writeE2eResult } from "./e2e_runs.ts";
 
 /** One app served for the e2e tests. */
 export interface ServedApp {
@@ -220,12 +227,32 @@ export function isSelfServed(file: string): boolean {
   return SELF_SERVED_E2E.includes(file.slice(file.lastIndexOf("/") + 1));
 }
 
+/** A run that failed before or around the tests: record it in `e2e-result.json`, return 1. */
+async function runFailed(settings: E2eRunSettings, startedAt: number, error: string) {
+  console.error(`e2e: ${error}`);
+  await writeE2eResult(settings.reportDir, {
+    version: 1,
+    shard: settings.shard,
+    exitCode: 1,
+    elapsedMs: Math.round(performance.now() - startedAt),
+    failed: [],
+    flaky: [],
+    quarantined: [],
+    retrySkipped: null,
+    runError: error,
+  });
+  return 1;
+}
+
 /** Steps 1 to 5; returns the exit code. */
 async function main(args: readonly string[]): Promise<number> {
   if (Deno.env.get("TOYART_E2E") !== "1") {
     console.log("e2e skipped (set TOYART_E2E=1)");
     return 0;
   }
+  const startedAt = performance.now();
+  const settings = e2eRunSettings((name) => Deno.env.get(name));
+  await Deno.remove(settings.reportDir, { recursive: true }).catch(() => {});
   const filter: E2eFilter = {
     only: parsePrefixes(Deno.env.get("TOYART_E2E_ONLY")),
     skip: parsePrefixes(Deno.env.get("TOYART_E2E_SKIP")),
@@ -235,15 +262,17 @@ async function main(args: readonly string[]): Promise<number> {
   );
   const apps = plan.filter((entry) => entry.files.length > 0);
   if (apps.length === 0) {
-    console.error(`e2e: no *.e2e.ts file matches ${JSON.stringify(filter)}`);
-    return 1;
+    return runFailed(settings, startedAt, `no *.e2e.ts file matches ${JSON.stringify(filter)}`);
   }
+  // Loaded here: it imports Playwright, which the unit tests that load this module never need.
+  const { checkE2eRenderer } = await import("./renderer_check.ts");
+  const rendererError = await checkE2eRenderer();
+  if (rendererError !== null) return runFailed(settings, startedAt, rendererError);
   const served = appsToServe(plan);
   if (served.length > 0) {
     const buildCode = await buildApps(served.length === 1 ? served[0].name : undefined);
     if (buildCode !== 0) {
-      console.error(`e2e: the build failed (code ${buildCode})`);
-      return buildCode;
+      return runFailed(settings, startedAt, `the build failed (code ${buildCode})`);
     }
   }
 
@@ -256,9 +285,19 @@ async function main(args: readonly string[]): Promise<number> {
       SERVED_APPS.map((app) => [app.urlVariable, baseUrl(app)]),
     );
     if (args.includes("--local")) env.TOYART_VISUAL_LOCAL = "1";
-    testCode = await deno(["test", "-A", ...files], repoRoot, env);
+    testCode = await runE2eTests(
+      files,
+      env,
+      settings,
+      (testArgs, testEnv) => deno(["test", ...testArgs], repoRoot, testEnv),
+      startedAt,
+    );
   } catch (error) {
-    console.error(`e2e: ${error instanceof Error ? error.message : error}`);
+    testCode = await runFailed(
+      settings,
+      startedAt,
+      error instanceof Error ? error.message : String(error),
+    );
   } finally {
     for (const { server } of servers) await stopServer(server);
   }

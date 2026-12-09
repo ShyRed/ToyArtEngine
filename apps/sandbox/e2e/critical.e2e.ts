@@ -12,8 +12,8 @@
  * 3. Live terrain change: a protocol-level observer (`createRealtimeClient` in this process) joins
  *    the pages' Room; once both pages applied their generated content, page A previews
  *    `terrain.amplitude` (what the editor's Generation section sends); the observer receives the
- *    new `CriticalData` within 1 s of A's socket sending `CriticalParams` (§10.4 budget), and page
- *    B then shows the new revision with changed heights.
+ *    new `CriticalData` within 1 s of A's socket sending `CriticalParams` (§10.4 budget, a timing
+ *    budget of `timing_budget.ts`), and page B then shows the new revision with changed heights.
  * 4. Cosmetic change: page A changes a cosmetic override of its working setting; A regenerates its
  *    meadow (generation stats), B's revision and generation stats stay unchanged.
  *
@@ -39,6 +39,7 @@ import {
   startVite,
 } from "./server_harness.ts";
 import { openRoomsPage, type RoomsPage, roomState, waitForRoom } from "./rooms_page.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
 import type { Page } from "playwright";
 
 const YARD = "level.critical-yard";
@@ -273,10 +274,14 @@ async function liveTerrainChange(
   assert(result.ok, `preview refused: ${JSON.stringify(result)}`);
   const after = (await criticalSummary(b))!;
   assert(JSON.stringify(after.heights) !== JSON.stringify(before.heights), "heights changed");
-  assert(
-    wireMs <= LIVE_BUDGET_MS,
-    `the observer received the change ${wireMs} ms after A's socket sent it (budget ${LIVE_BUDGET_MS} ms)`,
-  );
+  // Deterministic above: the observer received a newer revision and B applied it with changed
+  // heights. How long the wire took is a timing budget.
+  checkTimingBudget({
+    name: "critical change from A's socket to the observer",
+    measuredMs: wireMs,
+    limitMs: LIVE_BUDGET_MS,
+    detail: `B's page ${pageMs} ms, B applied ${appliedMs} ms after the preview call`,
+  });
 }
 
 /** Step 4: a cosmetic override regenerates A's meadow only. */

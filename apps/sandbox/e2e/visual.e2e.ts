@@ -80,6 +80,7 @@ import {
   evaluateCase,
   installedPlaywrightVersion,
   parseVisualShard,
+  recordNewCases,
   REPO_ROOT,
   VISUAL_OUT_DIR,
 } from "./visual_runner.ts";
@@ -271,6 +272,7 @@ Deno.test({
         `${JSON.stringify(report, null, 2)}\n`,
       );
       console.log(formatReportSummary(report));
+      await recordNewCases(key, cases);
     }
     const failures = cases.filter((item) => item.status === "fail");
     assertEquals(

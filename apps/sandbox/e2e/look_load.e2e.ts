@@ -19,7 +19,9 @@
  *    holds them, and the warm-up compiles the same pipelines on both loads (the Generation Cache
  *    stores no pipeline), so it is no generation work the cache could halve.
  *
- * A missing Level file fails the test. Runs in the `look-load` CI
+ * Both limits are timing budgets (`timing_budget.ts`): enforced, or only reported with
+ * `TOYART_E2E_TIMING=report`; the load report's `cache` value is always asserted. A missing Level
+ * file fails the test. Runs in the `look-load` CI
  * shard.
  *
  * @module
@@ -32,6 +34,7 @@ import { readBudgets } from "../../../tools/perf/budgets.ts";
 import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
 import { launchLookBrowser, lookUrl } from "./look_page.ts";
 import { automationState, openAutomationPage, throttleNetwork } from "./perf_page.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
 
 /**
  * Waits for the load report of the Level (`names`: its `?level=` name and Asset ID, whichever the
@@ -120,10 +123,13 @@ Deno.test({
             const budgetMs = adapter === "swiftshader"
               ? limits.load.lookSoftwareGpuFirstPlayableMs
               : limits.load.firstPlayableMs;
-            assert(
-              firstPlayableMs !== null && firstPlayableMs <= budgetMs,
-              `${level.name}: first playable Frame after ${firstPlayableMs} ms > ${budgetMs} ms`,
-            );
+            assert(firstPlayableMs !== null, `${level.name}: no first playable Frame recorded`);
+            checkTimingBudget({
+              name: `${level.name}: first playable Frame (cold)`,
+              measuredMs: firstPlayableMs,
+              limitMs: budgetMs,
+              detail: `adapter ${adapter}`,
+            });
             const coldDeferredMs = await deferredBakesMs(page);
             console.log(`${level.name} cold: deferred bakes ${coldDeferredMs} ms`);
             // The same page with the cache on: the first reload fills it, the second is warm.
@@ -148,11 +154,12 @@ Deno.test({
               `${level.name}: generation warm ${warmMs} ms, cold ${coldMs} ms, ` +
                 `limit ${limitMs.toFixed(0)} ms`,
             );
-            assert(
-              warmMs <= limitMs,
-              `${level.name}: warm generation ${warmMs} ms > ${limitMs.toFixed(0)} ms ` +
-                `(${limits.generation.warmCacheRatio} × cold ${coldMs} ms)`,
-            );
+            checkTimingBudget({
+              name: `${level.name}: warm generation`,
+              measuredMs: warmMs,
+              limitMs,
+              detail: `${limits.generation.warmCacheRatio} × cold ${coldMs} ms`,
+            });
           } finally {
             await opened.close();
           }

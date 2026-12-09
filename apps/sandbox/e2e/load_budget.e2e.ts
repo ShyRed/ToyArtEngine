@@ -14,6 +14,8 @@
  * playable Frame (REN-41), so that compile time is measured there and follows the runner's load;
  * a real GPU spends a fraction of it and keeps the plain limit. The adapter, the load report, the
  * limit and how it was formed are logged (M21 contract §18.3, note "CI fix, PERF-03 allowance").
+ * The limit is a timing budget (`timing_budget.ts`): enforced, or only reported with
+ * `TOYART_E2E_TIMING=report`.
  *
  * The served build is the e2e build (automation on), which is the plain build plus the gated
  * automation code; its size is within a few kB of what Players load.
@@ -21,11 +23,11 @@
  * @module
  */
 
-import { assert } from "@std/assert";
 import { chromium } from "playwright";
 import { readBudgets } from "../../../tools/perf/budgets.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { automationState, DEMO_URL, openAutomationPage, throttleNetwork } from "./perf_page.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
 
 Deno.test({
   name: "PERF-03: the demo's first playable Frame within 5 s at 20 Mbit/s",
@@ -71,10 +73,12 @@ Deno.test({
         console.log(
           `first playable Frame after ${firstPlayableMs} ms (20 Mbit/s, no cache); ${budget}`,
         );
-        assert(
-          firstPlayableMs! <= budgetMs,
-          `first playable Frame after ${firstPlayableMs} ms, ${budget}`,
-        );
+        checkTimingBudget({
+          name: "PERF-03 first playable Frame",
+          measuredMs: firstPlayableMs!,
+          limitMs: budgetMs,
+          detail: budget,
+        });
       } finally {
         await opened.close();
       }

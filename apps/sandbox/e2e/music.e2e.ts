@@ -13,8 +13,9 @@
  *    and raised 0.3 → 0.5 → 0.7 once per bar, change the same layers on the same bars.
  * 3. Beat timing (row 3): 60 s of `clock.onBeat` calls: no missing or repeated beat, the median of
  *    `firedPerfMs − expectedPerfMs` within ±2 ms and its 95th percentile ≤ 5 ms (the max is
- *    logged). Beats a main-thread stall held up (§14.4: due while the page ran no task, fired as
- *    it came back) are logged and left out, at most a quarter of them.
+ *    logged; both limits are timing budgets of `timing_budget.ts`). Beats a main-thread stall held
+ *    up (§14.4: due while the page ran no task, fired as it came back) are logged and left out, at
+ *    most a quarter of them.
  * 4. MIDI (row 4): `playMidi("midi.shop-tune")` schedules `musicBox`, `bass` and `feltDrums` notes
  *    and `stats().missed` stays 0.
  * 5. Stall (row 6): three 100 ms main-thread stalls during playback leave `stats().late` at 0, and
@@ -49,6 +50,7 @@ import {
 } from "./music_timing.ts";
 import { SHOP_TUNE_BPM } from "../../../tools/assets/toys/music_box_tunes.ts";
 import { TOY_BAND_STEMS_SCORE_NAME } from "../src/levels/toy_band_stems.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
 
 /** Largest distance of a change from its bar's clock time, s (§14.1). */
 const BAR_TOLERANCE_S = 0.001;
@@ -156,8 +158,20 @@ async function beatTiming(page: Page): Promise<void> {
     `${stalled.length} of ${all.count} beats held up by main-thread stalls: the music box page ` +
       `no longer keeps its main thread mostly idle (M15 §0.1)`,
   );
-  assert(Math.abs(stats.medianMs) <= MEDIAN_LIMIT_MS, `median ${stats.medianMs} ms`);
-  assert(stats.p95Ms <= P95_LIMIT_MS, `95th percentile ${stats.p95Ms} ms`);
+  // Deterministic above: no missing or repeated beat (`breaks`, from the Music Clock's beat
+  // numbers). When `onBeat` ran on the main thread is wall time: timing budgets.
+  checkTimingBudget({
+    name: "music beat lateness |median|",
+    measuredMs: Math.abs(stats.medianMs),
+    limitMs: MEDIAN_LIMIT_MS,
+    detail: line(stats),
+  });
+  checkTimingBudget({
+    name: "music beat lateness 95th percentile",
+    measuredMs: stats.p95Ms,
+    limitMs: P95_LIMIT_MS,
+    detail: line(stats),
+  });
 }
 
 /** Step 4. */

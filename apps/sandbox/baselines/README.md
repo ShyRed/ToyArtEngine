@@ -69,20 +69,31 @@ deno task visual              # build, preview, visual.e2e.ts only (TOYART_E2E=1
 deno task visual -- --local   # also write missing baselines under local/<your key>/
 ```
 
-A key without baselines reports "missing baseline" and still writes the actual PNGs; only keys in
-`TOYART_VISUAL_REQUIRE` (CI sets `webgl2-swiftshader-linux`) fail on a missing baseline.
+A key without baselines reports "missing baseline" and still writes the actual PNGs. On a key in
+`TOYART_VISUAL_REQUIRE` (CI sets `webgl2-swiftshader-linux`) a case without a baseline is a **new
+visual case** (ADR 0130): it passes when it captures the same twice and its probes and budgets
+hold, and fails otherwise. The CI gate's summary and `failures.json` list the new cases. A new case
+never needs a red run.
 
 ## Reviewing and accepting a look change
 
-1. Push. CI fails the changed cases (or reports missing baselines on the first run).
-2. Download every `visual-regression-*` artifact of the run, for example
-   `gh run download <run id> --pattern "visual-regression-*" --dir <folder>` (one subfolder each).
-3. `deno task visual:accept <folder>/visual-regression-*` merges their reports, copies `actual.png`
-   of every `match` case of `webgl2-swiftshader-linux` here and prints the diff summary. It refuses
-   any other backend key, and a set of artifacts that misses a case.
-4. Review `compare.png` (expected | actual | diff, differing pixels in red) of every changed case and
-   list those cases in the PR description.
-5. Commit the PNGs.
+1. Push. CI fails the changed cases and lists the new ones.
+2. Review `compare.png` (expected | actual | diff, differing pixels in red) of every changed case,
+   and `actual.png` of every new one, in the run's `visual-regression-*` artifacts. List the
+   changed cases in the PR description.
+3. `gh workflow run visual-accept.yml --ref <branch> -f run_id=<run id>`. The **Accept visual
+   baselines** workflow (`.github/workflows/visual-accept.yml`) takes only a finished CI run of the
+   branch tip. It downloads every `visual-regression-*` artifact of that run and runs
+   `deno task visual:accept` over them. Then it commits the PNGs and dispatches CI on the new
+   commit.
+
+Locally, the same takes three commands:
+
+1. `gh run download <run id> --pattern "visual-regression-*" --dir <folder>`
+2. `deno task visual:accept <folder>/visual-regression-*`. It merges the reports and copies
+   `actual.png` of every `match` case of `webgl2-swiftshader-linux` here. It refuses any other
+   backend key, and a set of artifacts that misses a case.
+3. Commit the PNGs.
 
 ## When everything must be regenerated
 

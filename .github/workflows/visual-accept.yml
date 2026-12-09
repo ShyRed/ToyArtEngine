@@ -1,0 +1,93 @@
+# Accept visual baselines (ADR 0130): commits the QA-04 captures of a finished CI run on this
+# branch as the new baselines (deno task visual:accept over every visual-regression-* artifact of
+# that run), then dispatches CI on the new commit. New cases (no baseline yet) and changed cases
+# are both taken; the CI gate's summary prints the command for a run with new cases:
+#
+#   gh workflow run visual-accept.yml --ref <branch> -f run_id=<CI run id>
+#
+# Review compare.png of every changed case in the run's artifacts before accepting, and list the
+# changed cases in the PR description (apps/sandbox/baselines/README.md).
+#
+# Only someone with write access can dispatch it. It refuses a run of another branch, a run from a
+# fork, and a run whose commit is no longer the branch tip, so it never commits stale pixels.
+
+name: Accept visual baselines
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "The CI run on this branch whose visual-regression artifacts become the baselines"
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: visual-accept-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  accept:
+    name: Accept visual baselines
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the run belongs to this branch's tip
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          case "$RUN_ID" in ''|*[!0-9]*) echo "::error::run_id must be a number"; exit 1 ;; esac
+          info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '[.head_branch, .head_sha, .head_repository.full_name, .path, .status] | @tsv')
+          IFS=$'\t' read -r branch sha repo path status <<< "$info"
+          [ "$repo" = "$GITHUB_REPOSITORY" ] || { echo "::error::run $RUN_ID comes from $repo, not this repository"; exit 1; }
+          [ "$path" = ".github/workflows/ci.yml" ] || { echo "::error::run $RUN_ID is not a CI run ($path)"; exit 1; }
+          [ "$status" = "completed" ] || { echo "::error::run $RUN_ID is still $status"; exit 1; }
+          [ "$branch" = "$GITHUB_REF_NAME" ] || { echo "::error::run $RUN_ID ran on $branch, not $GITHUB_REF_NAME"; exit 1; }
+          [ "$sha" = "$GITHUB_SHA" ] || { echo "::error::run $RUN_ID tested $sha, but $GITHUB_REF_NAME is at $GITHUB_SHA: rerun CI first"; exit 1; }
+
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.5
+
+      - name: Download the run's visual regression results
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: visual-regression-*
+          path: visual-artifacts
+
+      - name: deno task visual:accept
+        run: deno task visual:accept visual-artifacts/*
+
+      - name: Commit the baselines and dispatch CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          git add apps/sandbox/baselines
+          if git diff --cached --quiet; then
+            echo "::notice::the baselines already match run $RUN_ID"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Accept visual baselines from CI run $RUN_ID" \
+            -m "The QA-04 captures of run $RUN_ID, taken with deno task visual:accept by the Accept visual baselines workflow (ADR 0130)."
+          git push origin "HEAD:$GITHUB_REF_NAME"
+          # A push with GITHUB_TOKEN starts no workflow; a dispatch does.
+          gh workflow run ci.yml --ref "$GITHUB_REF_NAME"
+          {
+            echo "## Accepted visual baselines from run $RUN_ID"
+            echo
+            git show --stat --format= HEAD | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"

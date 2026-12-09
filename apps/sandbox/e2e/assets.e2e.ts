@@ -16,8 +16,8 @@
  * 3. AST-10 lease leak: reloading `level.assets-demo` returns every Asset's ref count to its value
  *    after the first load.
  * 4. Exit 6 hot reload: rewriting a Level file on disk (`content/levels/e2e-hot.level.json`,
- *    git-ignored, deleted in `finally`) moves `crate-a` by 2 m in the running page within 1 s,
- *    without a page reload (`window.__loadId` unchanged).
+ *    git-ignored, deleted in `finally`) moves `crate-a` by 2 m in the running page without a page
+ *    reload (`window.__loadId` unchanged); "within 1 s" is a timing budget (`timing_budget.ts`).
  * 5. D16: a hostile Level document carrying `__proto__` keys is rejected (TAE7201/TAE7208) and
  *    `Object.prototype` stays clean.
  *
@@ -43,6 +43,7 @@ import { readableAgainstSurround } from "./checklist_probes.ts";
 import { waitFrames } from "./perf_page.ts";
 import { capturePixels, launchSwiftShader, renderFrames } from "./sandbox_page.ts";
 import { changedMask, maskBounds, silhouetteEdge } from "./silhouette.ts";
+import { checkTimingBudget } from "./timing_budget.ts";
 
 const VIEWPORT = { width: 480, height: 270 } as const;
 const QUERY = "quality=low&renderer=webgl2&level=assetsDemo&automation=1";
@@ -171,8 +172,14 @@ async function hotReload(page: Page) {
   );
   assert(reload !== null, "lastHotReload() records the apply");
   assertEquals([reload.assetId, reload.changed], ["level.e2e-hot", 1]);
-  const elapsed = reload.appliedAt - writeTime;
-  assert(elapsed < 1000, `hot reload took ${elapsed} ms (budget 1000 ms)`);
+  // The apply itself is asserted above (the crate moved, `lastHotReload()` names the Level); the
+  // file watcher's latency is a timing budget.
+  checkTimingBudget({
+    name: "hot reload of level.e2e-hot",
+    measuredMs: reload.appliedAt - writeTime,
+    limitMs: 1_000,
+    detail: "from the file write to lastHotReload().appliedAt",
+  });
   assertEquals(
     await page.evaluate(() => (globalThis as { __loadId?: string }).__loadId),
     loadId,
