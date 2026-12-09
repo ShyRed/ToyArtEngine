@@ -64,3 +64,21 @@ Deno.test("a cache that fails to open answers misses and stores nothing, then op
   assertEquals(await session.get("bake", "a"), bytes(4));
   assertEquals(opens, 2);
 });
+
+Deno.test("prepare opens the cache once when enabled, and never when disabled", async () => {
+  const store = createMemoryGenerationCacheStore();
+  const opened: GenerationCacheOptions[] = [];
+  const session = createSessionGenerationCache((options) => {
+    opened.push(options);
+    return createMemoryGenerationCache(options, store);
+  });
+  session.enabled = false;
+  session.prepare();
+  assertEquals(opened, []);
+  session.enabled = true;
+  session.engineVersion = "2.1.0";
+  session.prepare();
+  assertEquals(opened, [{ engineVersion: "2.1.0" }], "opened before any lookup");
+  await session.get("bake", "a");
+  assertEquals(opened.length, 1, "the lookup reuses the opened cache");
+});

@@ -1181,6 +1181,10 @@ export const GENERATION_CACHE_MAX_BYTES: number; // 96 MiB (TUNED)
   module download at the M18 throttle took about 180 ms of its 255–285 ms `meshesMs`; with the
   results cached `meshesMs` is 70–99 ms and no worker starts. A cold load with the cache on looks
   every job up before it queues (after the cache opens), which a `?nocache=1` load skips.
+- Implementation note (main session): `SessionGenerationCache.prepare()` opens the underlying
+  cache before the first lookup; a browser Game calls it at start unless `?nocache=1`, so the
+  first `job` lookup of a Level load waits neither for the lazy cache chunks nor for the database
+  (warm `meshesMs` 58–93 ms instead of 70–146 ms on the reference machine).
 
 ---
 

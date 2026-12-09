@@ -40,6 +40,7 @@ import type { BrowserGameOptions } from "./game_options.ts";
 import { createLevelWarmUpRun, createLoadingSource, type LevelPrewarm } from "./level_prewarm.ts";
 import type { GenerationLoadRecorder, GenerationLoadReport } from "./generation/load_report.ts";
 import { toyFigureModelsOf } from "./figures/toy_figure_models.ts";
+import { sessionGenerationCacheOf } from "@toyart/procgen";
 import { uiRuntimeInternal } from "@toyart/ui";
 import { levelWiringOf } from "./level_wiring.ts";
 import { createLevelFade, type FadeElement, type LevelFade } from "./glue/level_fade.ts";
@@ -401,6 +402,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     const renderer = this.renderer;
     // M21 §11.3: ?nocache=1 starts the session with the Generation Cache off.
     if (this.#resolved.generationCache === false) this.generation.cache = false;
+    // PERF-14: the cache opens while the Level loads, before its first lookup.
+    else sessionGenerationCacheOf(this.world).prepare();
     // M21 §9.1: generation, figures and bakes first, then the Pipeline Warm-up through the
     // renderer; each Level load is timed for its load report (§18.1).
     const generation = this.generation;

@@ -8,7 +8,8 @@
  * - `engineVersion`: `ENGINE_VERSION` of `@toyart/engine`, whose major.minor goes into every key
  *   (render and procgen cannot import the engine, so the engine sets it here).
  *
- * The underlying IndexedDB cache opens on the first lookup with the engine version set by then.
+ * The underlying IndexedDB cache opens on the first lookup with the engine version set by then,
+ * or earlier through {@link SessionGenerationCache.prepare}.
  * `stats.hits` and `misses` count the lookups that reached it (the load report's cache use);
  * `bytes` and `failures` are the underlying cache's.
  *
@@ -29,6 +30,11 @@ export interface SessionGenerationCache extends GenerationCache {
   enabled: boolean;
   /** The engine version for the keys (major.minor); read when the cache opens. Default "0.0". */
   engineVersion: string;
+  /**
+   * Opens the underlying cache now when enabled (set `engineVersion` first), so the first lookup
+   * of a Level load does not wait for the lazy chunks and the database to open. Never throws.
+   */
+  prepare(): void;
 }
 
 /** Opens the underlying cache (tests pass an in-memory one). */
@@ -74,6 +80,9 @@ export function createSessionGenerationCache(
     enabled: true,
     engineVersion: "0.0",
     stats,
+    prepare() {
+      if (session.enabled) void cache();
+    },
     async get(namespace: GenerationCacheNamespace, key: string): Promise<Uint8Array | null> {
       if (!session.enabled) return null;
       const ready = await cache();
