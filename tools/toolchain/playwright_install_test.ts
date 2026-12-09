@@ -31,12 +31,12 @@ function jobsOf(workflow: string): Map<string, string> {
 /**
  * True for a job that opens Chromium: the e2e tests (also behind a prefix such as the `firefox`
  * shard's `xvfb-run -a`), a template smoke test that runs a Game, or the Art Review sheet (M21
- * §17.3).
+ * §17.3; the `--merge` job only reads the parts).
  */
 function opensChromium(job: string): boolean {
   return /run: [^\n]*deno task e2e\s*$/m.test(job) ||
     /template:smoke[^\n]*--mode run/.test(job) ||
-    /run: deno task art:sheet/.test(job);
+    /deno task art:sheet(?! --merge)/.test(job);
 }
 
 Deno.test("every CI and release job that opens Chromium uses the cached Playwright install", async () => {
