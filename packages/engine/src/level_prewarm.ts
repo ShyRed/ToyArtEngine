@@ -3,7 +3,9 @@
  * pending; the next rendered Frame (the browser's `engine.overlay` System, postRender) starts
  * `renderer.prewarm()`, so the scene pass compiles the render objects `render.sync` just created
  * and renders once off screen inside the recompile-guard exemption. Level loads stay synchronous
- * at the Tick boundary; nothing here is awaited by them.
+ * at the Tick boundary; nothing here is awaited by them. Runs never overlap: a Level loaded while a
+ * prewarm runs starts its own when that one finishes (once a Frame was rendered after the load),
+ * so an older run's renderer prewarm cannot reopen the deferred Texture Bakes during a newer run.
  *
  * Browser `start()` waits for the first Level's prewarm ({@link LevelPrewarm.idle}), so automation
  * reports `ready` only once the first Level is compiled and later measurements (e2e recompile
@@ -122,10 +124,19 @@ export function createLevelPrewarm(): LevelPrewarm {
   let phase: GameLoadingPhase | null = null;
   let pending = false;
   let running: Promise<void> | null = null;
+  /** A Frame rendered after the pending load while a run was still going. */
+  let frameSeen = false;
   let frameWaiters: (() => void)[] = [];
+
+  const wakeFrameWaiters = (): void => {
+    const waiters = frameWaiters;
+    frameWaiters = [];
+    for (const wake of waiters) wake();
+  };
 
   const start = (): void => {
     if (prewarm === null) return;
+    frameSeen = false;
     const done = prewarm((next) => {
       phase = next;
     }).catch((error: unknown) => {
@@ -138,6 +149,12 @@ export function createLevelPrewarm(): LevelPrewarm {
       if (running !== done) return;
       running = null;
       phase = null;
+      // Runs never overlap (§9.1): a load during this run starts the next one now, after this
+      // run's renderer prewarm reopened the deferred Texture Bakes, when its Frame was rendered.
+      if (pending && frameSeen) {
+        start();
+        wakeFrameWaiters();
+      }
     });
     running = done;
     // Cleared only now: `busy` stays true through the run's synchronous start.
@@ -157,25 +174,35 @@ export function createLevelPrewarm(): LevelPrewarm {
     },
     frameRendered(): void {
       if (!pending || prewarm === null) return;
+      if (running !== null) {
+        frameSeen = true; // starts when the running one finishes
+        return;
+      }
       start();
-      const waiters = frameWaiters;
-      frameWaiters = [];
-      for (const wake of waiters) wake();
+      wakeFrameWaiters();
     },
     attach(next: LevelPrewarmRun | null, nextRecorder?: GenerationLoadRecorder): void {
       prewarm = next;
       recorder = next === null ? null : nextRecorder ?? null;
     },
     async idle(): Promise<void> {
-      if (pending && prewarm !== null) {
+      for (;;) {
+        if (running !== null) {
+          await running; // a pending run may start from its end
+          continue;
+        }
+        if (!pending || prewarm === null) return;
         let timer: ReturnType<typeof setTimeout> | undefined;
-        await new Promise<void>((resolve) => {
-          frameWaiters.push(resolve);
-          timer = setTimeout(resolve, FIRST_FRAME_WAIT_MS);
+        const started = await new Promise<boolean>((resolve) => {
+          frameWaiters.push(() => resolve(true));
+          timer = setTimeout(() => resolve(false), FIRST_FRAME_WAIT_MS);
         });
         clearTimeout(timer);
+        if (!started) {
+          while (running !== null) await running;
+          return;
+        }
       }
-      while (running !== null) await running;
     },
   };
 }

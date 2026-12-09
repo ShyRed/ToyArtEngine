@@ -156,3 +156,57 @@ Deno.test("an attached recorder hears every Level load", () => {
   schedule.levelLoaded();
   assertEquals(loads, 1, "only while attached");
 });
+
+Deno.test("a Level loaded during a prewarm starts its run only after the running one ends", async () => {
+  const schedule = createLevelPrewarm();
+  const order: string[] = [];
+  const releases: (() => void)[] = [];
+  let runs = 0;
+  schedule.attach(async (enter) => {
+    const run = ++runs;
+    order.push(`run ${run} started`);
+    enter("baking");
+    await new Promise<void>((resolve) => releases.push(resolve));
+    enter("warmingUp");
+    order.push(`run ${run} done`);
+  });
+  schedule.levelLoaded();
+  schedule.frameRendered();
+  assertEquals(schedule.phase, "baking");
+  schedule.levelLoaded(); // Level B loads while Level A's run is still going
+  schedule.frameRendered();
+  schedule.frameRendered();
+  assertEquals(runs, 1, "the second run waits for the first");
+  assertEquals(schedule.busy, true);
+  const idle = schedule.idle().then(() => order.push("idle"));
+  releases[0]();
+  while (runs < 2) await Promise.resolve();
+  assertEquals(order, ["run 1 started", "run 1 done", "run 2 started"]);
+  assertEquals(schedule.phase, "baking", "the second run's phase");
+  assertEquals(schedule.busy, true);
+  releases[1]();
+  await idle;
+  assertEquals(order, ["run 1 started", "run 1 done", "run 2 started", "run 2 done", "idle"]);
+  assertEquals([schedule.phase, schedule.busy], [null, false]);
+});
+
+Deno.test("a Level loaded during a prewarm waits for a Frame rendered after the load", async () => {
+  const schedule = createLevelPrewarm();
+  let runs = 0;
+  let release = () => {};
+  schedule.attach(async () => {
+    runs++;
+    await new Promise<void>((resolve) => (release = resolve));
+  });
+  schedule.levelLoaded();
+  schedule.frameRendered();
+  schedule.levelLoaded(); // no Frame since: render.sync has not built the new Level yet
+  release();
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assertEquals(runs, 1);
+  assertEquals(schedule.busy, true, "still pending");
+  schedule.frameRendered();
+  assertEquals(runs, 2);
+  release();
+  await schedule.idle();
+});
