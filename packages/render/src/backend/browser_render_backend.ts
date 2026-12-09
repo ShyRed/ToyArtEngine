@@ -4,7 +4,8 @@
  * of the current Quality Preset and the Quality controller, capture, stats and the debug pass.
  *
  * - `render.draw` keeps the canvas's last Frame while a Quality switch or a scene pass compile
- *   (`post/scene_compile_lock.ts`, M21 §9.1) runs, or a capture runs.
+ *   (`post/scene_compile_lock.ts`, M21 §9.1) runs, or a capture runs, and while a new Level waits
+ *   for its warm-up (`level_draw_hold.ts`; only the visual members' per-Frame work runs then).
  * - The recompile guard's exemption covers Quality switches, prewarm, captures and the settle
  *   windows of `settle_window.ts` (start-up, after a switch, a drawing-buffer resize).
  * - Since M21: every shader time input reads the render clock (`renderer.time`, §16); while it is
@@ -80,6 +81,8 @@ import {
 import { RenderClock } from "./render_time.ts";
 import { ShadowModeControl } from "./shadows/shadow_mode_control.ts";
 import { createLevelWarmUpHost } from "./quality/level_warm_up_host.ts";
+import { LevelDrawHold } from "./level_draw_hold.ts";
+import { currentLevelId } from "./level_view.ts";
 import { type LevelWarmUpHost, runLevelWarmUp } from "./quality/warm_up.ts";
 import {
   applyVisualMembersQuality,
@@ -136,6 +139,8 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly #shadows: ShadowModeControl;
   /** Since M21 (§9.1): the Level warm-up's steps on this backend. */
   readonly #levelWarmUp: LevelWarmUpHost;
+  /** Since M21 (§9.1, PERF-03): no scene draw while a new Level waits for its warm-up. */
+  readonly #levelDrawHold: LevelDrawHold;
   /** `objectOf` as a stored function (no closure per Frame). */
   readonly #objectOfId = (id: EntityId): unknown => this.objectOf(id);
   /** The camera of the last drawn Frame (projectEntity / projectPoint, M05 §7.1). */
@@ -270,6 +275,7 @@ export class BrowserRenderBackend implements RenderBackend {
       settings: () => this.settings,
       level: () => this.#quality.level,
     });
+    this.#levelDrawHold = new LevelDrawHold(() => currentLevelId(world));
     this.editor = new EditorSeams(three, world, parts, buildPipeline, () => this.#settle.begin());
     this.picking = new EditorPicking(three, world, this.editor, this.#projection);
     this.thumbnails = new ThumbnailRenderer(
@@ -477,6 +483,11 @@ export class BrowserRenderBackend implements RenderBackend {
     if (this.#capturing || this.#quality.switching || sceneCompileLock(this.#renderer).busy) {
       return;
     }
+    if (this.#levelDrawHold.held()) {
+      // The Level's pipelines compile in its warm-up, not one stalled Frame at a time (§9.1).
+      visualMembersBeforeDraw(this.#visual); // bakes, environment and Impostors keep up
+      return;
+    }
     const time = this.#world.resource("time");
     const parts = this.#parts;
     const editor = this.editor;
@@ -525,12 +536,14 @@ export class BrowserRenderBackend implements RenderBackend {
     // Since M11: generated material variants compile with the Level (generated_warm_up.ts).
     // Since M21 (§9.1): the Level warm-up (shadow mode, environment, compile, hidden Frames).
     // Since M21 (§11.2): Texture Bakes the cache missed render in play once the warm-up is done.
+    const level = this.#levelDrawHold.warmUpStarted();
     try {
       await this.generated.prewarm(async () => {
         await runLevelWarmUp(this.#levelWarmUp);
       });
     } finally {
       this.#visual.bakes.startDeferred();
+      this.#levelDrawHold.warmedUp(level);
     }
   }
 

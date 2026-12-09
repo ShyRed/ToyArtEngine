@@ -30,6 +30,11 @@ export function isOpenWorldLevel(world: World): boolean {
   return openWorld !== undefined && openWorld !== null;
 }
 
+/** The current Level's Asset ID (`level.currentId`), `""` before the first load or without Levels. */
+export function currentLevelId(world: World): string {
+  return levelOf(world)?.currentId ?? "";
+}
+
 /** The current Level's name (or Asset ID), `"(none)"` before the first load or without Levels. */
 export function currentLevelName(world: World): string {
   const level = levelOf(world);

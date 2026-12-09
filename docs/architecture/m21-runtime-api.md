@@ -856,6 +856,19 @@ toys…") and `loading.warmingUp` ("Getting ready…").
   `PostPipeline.compile`): compiles never overlap, a queued one starts in a new task after the
   previous caller's synchronous warm-up render, `render.draw` keeps the last Frame while one runs
   or waits (as during a Quality switch), and captures wait for it.
+- Implementation note (main session): no scene draw while a Level loads (PERF-03). On WebGPU a
+  Frame that draws a material for the first time creates its render pipeline synchronously, and
+  the GPU process compiles such pipelines one after another before it presents again: drawing a
+  Look Target while it loaded compiled most of its pipelines that way, in two Frames that each
+  stalled for 1.2–1.7 s (Edge, real GPU), and the stalled Frames also starved the generated
+  content's apply queue, which runs per Frame. From the first Frame that sees `level.currentId`
+  change until the backend's `prewarm()` for that Level is done, `render.draw` now keeps the last
+  Frame and runs only the visual members' per-Frame work (`backend/level_draw_hold.ts`), so the
+  Level's pipelines compile in step 4 through `compileAsync` (`createRenderPipelineAsync`, which
+  the browser compiles in parallel). Cold first playable at `low` on the reference machine: 5.4–7.3
+  s before, 3.0–3.4 s after (`look_load.e2e.ts` with `TOYART_E2E_WEBGPU=1`). A Level loaded again
+  under the same id, and a backend created after its Level loaded (device loss recovery), hold
+  nothing; the start-up load shows its first Frame when the Level is playable.
 
 ### 9.2 Pipeline count and budget
 
