@@ -73,8 +73,9 @@ export interface CaptureContext {
   waitForQualitySwitch(): Promise<void>;
   /**
    * Step 1, deterministic only (after the Quality switch): builds the model slots whose asset
-   * became ready since the last Frame (a Toy Figure generated while the Tick is paused), then
-   * resolves when every Texture Bake the scene requested is resident (M21 §11.2, §16).
+   * became ready since the last Frame (a Toy Figure generated while the Tick is paused), gives
+   * every drawn Impostor species its atlas, then resolves when every Texture Bake the scene
+   * requested is resident (M21 §11.2, §13, §16).
    */
   settleScene(): Promise<void>;
   /** Marks the capture in flight (the backend skips regular Frame work meanwhile). */

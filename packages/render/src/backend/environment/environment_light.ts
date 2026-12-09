@@ -109,10 +109,33 @@ export class EnvironmentLight {
 
   /** Once per drawn Frame, before the main render. */
   beforeDraw(vector: Readonly<Float64Array>): void {
+    this.#applyProbe(vector);
+    environmentInputs(vector, this.#probeParams.sky.sunDirection, this.#inputs);
+    if (this.#trigger.check(this.#inputs, this.#clock.nowS, this.#clock.frozen)) this.#regenerate();
+    this.#applyReflection(vector);
+  }
+
+  /**
+   * A deterministic capture's view (§16): the probe and both weights from the capture's own sky
+   * and style (alpha 1, snapped camera), without the map trigger, which regular Frames run.
+   */
+  applyView(vector: Readonly<Float64Array>): void {
+    this.#applyProbe(vector);
+    this.#applyReflection(vector);
+  }
+
+  dispose(): void {
+    this.#cube.dispose();
+    this.#pmrem.dispose();
+    this.#uniforms.reflectionWeight.value = 0;
+    this.#uniforms.diffuseWeight.value = 0;
+  }
+
+  /** Step 1 and the diffuse weight of step 2. */
+  #applyProbe(vector: Readonly<Float64Array>): void {
     const uniforms = this.#uniforms;
     const params = this.#probeParams;
-    const sky = params.sky;
-    params.skyAmount = sky.skyAmount;
+    params.skyAmount = params.sky.skyAmount;
     shProbe(params, this.probe);
     shShaderCoefficients(this.probe, this.#shader);
     const shader = this.#shader;
@@ -121,19 +144,14 @@ export class EnvironmentLight {
     }
     const weight = Number.isFinite(this.weight) && this.weight > 0 ? this.weight : 0;
     uniforms.diffuseWeight.value = Math.max(vector[OFFSETS.intensity], 0) * weight;
-
-    environmentInputs(vector, sky.sunDirection, this.#inputs);
-    if (this.#trigger.check(this.#inputs, this.#clock.nowS, this.#clock.frozen)) this.#regenerate();
-    uniforms.reflectionWeight.value = this.#hasMap
-      ? Math.max(vector[OFFSETS.reflection], 0) * weight
-      : 0;
   }
 
-  dispose(): void {
-    this.#cube.dispose();
-    this.#pmrem.dispose();
-    this.#uniforms.reflectionWeight.value = 0;
-    this.#uniforms.diffuseWeight.value = 0;
+  /** The reflection weight of step 2 (0 without a map). */
+  #applyReflection(vector: Readonly<Float64Array>): void {
+    const weight = Number.isFinite(this.weight) && this.weight > 0 ? this.weight : 0;
+    this.#uniforms.reflectionWeight.value = this.#hasMap
+      ? Math.max(vector[OFFSETS.reflection], 0) * weight
+      : 0;
   }
 
   #regenerate(): void {

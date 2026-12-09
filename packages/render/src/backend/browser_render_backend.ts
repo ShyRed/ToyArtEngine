@@ -577,6 +577,7 @@ export class BrowserRenderBackend implements RenderBackend {
         settleScene: async () => {
           this.#visual.grass.settleHeights(); // ground heights final, not one row per Frame
           this.#work.sync(1); // the alpha the capture's own sync uses (`FrameWork.prepareFrame`)
+          await this.#visual.impostors.settle(); // every atlas now, not one species per Frame
           await this.#visual.bakes.whenIdle();
         },
         setCapturing: (capturing) => {
@@ -602,7 +603,7 @@ export class BrowserRenderBackend implements RenderBackend {
             if (deterministic) {
               this.#work.cull(editor.cullState(parts.cameraRig.position));
               editor.hideCutouts();
-              visualMembersPlanView(this.#visual); // grass and Impostors from the snapped camera
+              visualMembersPlanView(this.#visual); // grass, Impostors, shafts: snapped camera
             }
             editor.afterFrameUniforms();
           }

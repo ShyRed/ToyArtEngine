@@ -1706,6 +1706,20 @@ export interface RenderTime {
   without outline style, and the second (after a regular Frame) with both. Since the same fix
   round the settle step first refreshes the authored Grass Fields' ground heights in full, so the
   capture does not depend on how far the one-row-per-Frame refresh has come.
+- Implementation note (fix-5): CI run 48363317745 still found `look-meadow-low`,
+  `look-meadow-medium`, `look-meadow-bright-noon-high` and `mood-blend-zone-high` not repeatable.
+  Two causes, both reproduced locally with the page's CPU throttled ×6 and gone after the fix:
+  - The Impostors bake (or ask the Generation Cache for) one species per Frame, and the
+    capture's own plan (`visualMembersPlanView`) counted as one: after a Mood change (`bright-noon`
+    by `setStyle`, the 50 % Style Zone blend) re-baked atlases landed between the two captures,
+    and the distant cards changed shade. The settle step now gives every drawn species its atlas
+    first (`BackendImpostors.settle`: the cache lookups in flight and the rest are awaited, the
+    misses baked on the GPU inside the capture's guard exemption), before the Texture Bakes.
+  - The environment member's per-Frame work also reads the camera: the Shaft Cards turn towards
+    it, the god-ray sun is projected through it and the SH probe integrates the sky of the last
+    applied Frame uniforms. The capture's view now runs it from the snapped camera too
+    (`BackendEnvironment.planView`: probe, weights and light shafts, `EnvironmentLight.applyView`);
+    the environment map keeps its regular-Frame trigger, so a capture never regenerates it.
 
 ---
 

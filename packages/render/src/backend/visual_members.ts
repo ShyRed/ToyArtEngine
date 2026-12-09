@@ -70,7 +70,14 @@ export interface VisualMemberHooks {
 }
 
 /** `renderer.environment` with its backend hooks. */
-export type BackendEnvironment = RenderEnvironment & VisualMemberHooks;
+export type BackendEnvironment = RenderEnvironment & VisualMemberHooks & {
+  /**
+   * A deterministic capture's view (§16): the SH probe, the weights and the light shafts (Shaft
+   * Card placement, god-ray sun, mote inputs) from the capture's snapped camera and style; the
+   * environment map keeps its regular-Frame trigger.
+   */
+  planView(): void;
+};
 /** `renderer.bakes` with its backend hooks. */
 export type BackendBakes = TextureBakes & VisualMemberHooks & {
   /** The Level warm-up is done: cache-missed bakes render from the next drawn Frame on (§11.2). */
@@ -103,6 +110,11 @@ export type BackendImpostors = RenderImpostors & VisualMemberHooks & {
    * many were baked.
    */
   bakePending(): number;
+  /**
+   * A deterministic capture's settle step (§16): every species whose meshes are drawn gets its
+   * atlas now (cache answers awaited, misses baked), so none lands between two captures.
+   */
+  settle(): Promise<void>;
   /**
    * The Level warm-up's hidden Frames (§9.1 step 5): while on, every instance with a baked species
    * draws its card and its dithered mesh, so the card pipeline compiles before play.
@@ -150,13 +162,15 @@ export function visualMembersBeforeDraw(members: VisualMembers): void {
 }
 
 /**
- * A deterministic capture's view (M21 §16): the members that plan by camera distance (Grass Field
- * tiles and benders, Impostor fades) plan again from the capture's snapped camera. Otherwise the
- * capture drew the plan of the last regular Frame, whose camera was still easing towards the one
- * the capture snaps to, and two captures in a row differed by the Frames drawn between them.
- * Bakes and the environment keep their per-Frame work for regular Frames. Allocation-free.
+ * A deterministic capture's view (M21 §16): the members that plan by the camera (Grass Field
+ * tiles and benders, Impostor fades, the environment's probe and light shafts) plan again from
+ * the capture's snapped camera. Otherwise the capture drew the plan of the last regular Frame,
+ * whose camera was still easing towards the one the capture snaps to, and two captures in a row
+ * differed by the Frames drawn between them. The bakes and the environment map keep their
+ * per-Frame work for regular Frames. Allocation-free.
  */
 export function visualMembersPlanView(members: VisualMembers): void {
+  members.environment.planView();
   members.grass.beforeDraw();
   members.impostors.beforeDraw();
 }

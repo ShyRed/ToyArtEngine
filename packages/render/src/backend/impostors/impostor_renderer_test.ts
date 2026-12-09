@@ -27,15 +27,21 @@ const FAR_CAMERA = { x: 0, y: 2, z: 600 };
 function hittingStore() {
   const store = {
     loads: 0,
-    load(_key: string, viewSize: number): Promise<ImpostorCacheEntry> {
+    /** Answers delivered. */
+    answered: 0,
+    /** Answer after this many milliseconds (0: at once). */
+    delayMs: 0,
+    async load(_key: string, viewSize: number): Promise<ImpostorCacheEntry> {
       store.loads++;
+      if (store.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, store.delayMs));
+      store.answered++;
       const edge = atlasSize(viewSize);
-      return Promise.resolve({
+      return {
         viewSize,
         offset: { x: 0, y: 1, z: 0 },
         radius: 2,
         pixels: new Uint8Array(edge * edge * 4),
-      });
+      };
     },
     save: () => Promise.resolve(),
   };
@@ -93,6 +99,37 @@ Deno.test("ImpostorRenderer: turning the camera never re-bakes; one Mood turn as
   await frames(impostors, 20);
   assertEquals(store.loads, 2, "one turn, one lookup");
   assertEquals(impostors.stats.instances, 1, "the re-baked card draws");
+  impostors.dispose();
+  bench.content.dispose();
+});
+
+Deno.test("ImpostorRenderer: settle gives every species its atlas at once, lookups in flight included (§16)", async () => {
+  const { bench, world, mood, store, impostors } = setup();
+  world.spawn({ transform: {}, recipe: { recipe: "tree.layered-oak", seed: 1 } });
+  world.spawn({
+    transform: { position: { x: 6, y: 0, z: 0 } },
+    recipe: { recipe: "bush.clump", seed: 2 },
+  });
+  await bench.settle();
+  await impostors.loadCached();
+  await frames(impostors, 2);
+  assertEquals(store.loads, 2);
+  assertEquals(impostors.stats.instances, 2);
+
+  // A Mood turn: play asks the cache for one species per Frame. One Frame starts the first
+  // lookup; settle awaits it and asks for the other, so no atlas lands between two captures.
+  mood.y = Math.sin(Math.PI / 6);
+  mood.z = Math.cos(Math.PI / 6);
+  store.delayMs = 50; // a slow IndexedDB answer
+  impostors.frame(FAR_CAMERA);
+  assertEquals(store.loads, 3, "one lookup in flight");
+  store.delayMs = 0;
+  await impostors.settle();
+  assertEquals(store.loads, 4, "every species asked once");
+  assertEquals(store.answered, 4, "settle returns once every answer landed");
+  await frames(impostors, 5);
+  assertEquals(store.loads, 4, "nothing left for the Frames after the settle");
+  assertEquals(impostors.stats.instances, 2);
   impostors.dispose();
   bench.content.dispose();
 });

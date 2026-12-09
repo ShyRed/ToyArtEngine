@@ -143,6 +143,22 @@ Deno.test("environment: a moved light regenerates at most every 0.5 s of render 
   assertEquals(counts.cubeRenders, 2);
 });
 
+Deno.test("environment: a capture's view sets the probe and weights but never regenerates (§16)", () => {
+  const { three, counts, light, vector, skyParams } = setup();
+  light.beforeDraw(vector);
+  const probe = [...light.probe];
+  const storybook = styleVectorOf("storybook");
+  skyParamsFromVector(storybook, 0, skyParams); // the capture's own sky and style
+  light.applyView(storybook);
+  assertNotEquals([...light.probe], probe, "the probe follows the capture's sky");
+  const uniforms = environmentUniformsOf(three);
+  assertEquals(uniforms.diffuseWeight.value, storybook[INTENSITY]);
+  assertEquals(uniforms.reflectionWeight.value, storybook[REFLECTION]);
+  light.invalidate();
+  light.applyView(storybook);
+  assertEquals(counts.cubeRenders, 1, "the map stays with the regular Frames");
+});
+
 Deno.test("environment: a failed regeneration warns TAE2021 once and keeps the probe only", () => {
   const { three, light, vector } = setup({ failing: true });
   const logs = captureLogs();

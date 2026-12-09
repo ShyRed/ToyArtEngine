@@ -54,6 +54,11 @@ export function createBackendEnvironment(context: VisualMemberContext): BackendE
       light.beforeDraw(vector);
       shafts.beforeDraw(vector, parts.frameStyle.sky.sunDirection, context.activeCamera());
     },
+    planView() {
+      const vector = parts.styleUniforms.frameVector;
+      light.applyView(vector);
+      shafts.beforeDraw(vector, parts.frameStyle.sky.sunDirection, context.activeCamera());
+    },
     dispose() {
       shafts.dispose();
       light.dispose();

@@ -32,6 +32,7 @@ export function createBackendImpostors(context: VisualMemberContext): BackendImp
     stats: impostors.stats,
     loadCached: () => impostors.loadCached(),
     bakePending: () => impostors.bakePending(),
+    settle: () => impostors.settle(),
     setWarmUp(warmUp) {
       impostors.warmUp = warmUp;
     },

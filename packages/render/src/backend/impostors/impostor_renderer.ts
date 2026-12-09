@@ -73,6 +73,8 @@ export class ImpostorRenderer {
   readonly #keyLight: ImpostorKeyLight;
   readonly #species = new Map<string, Species>();
   readonly #used = new Set<string>();
+  /** Generation Cache lookups on their way (awaited by {@link settle}). */
+  readonly #loads = new Set<Promise<void>>();
   readonly #options: ImpostorRendererOptions;
   #settings: QualitySettings;
   /**
@@ -220,6 +222,19 @@ export class ImpostorRenderer {
     return baked;
   }
 
+  /**
+   * A deterministic capture's settle step (M21 §16): every species whose meshes are drawn gets its
+   * atlas for the current key light now: the cache lookups play started and those for the
+   * remaining species are awaited, then the misses bake on the GPU ({@link bakePending}). So no
+   * atlas lands, one species per Frame, between two captures. Run inside the capture's
+   * recompile-guard exemption.
+   */
+  async settle(): Promise<void> {
+    await this.loadCached();
+    while (this.#loads.size > 0) await Promise.allSettled(this.#loads);
+    this.bakePending();
+  }
+
   /** True when the owner's Entity is hidden (`hidden`, or by the editor): it draws no card. */
   #hidden(owner: ImpostorOwner): boolean {
     return this.#world.has(owner.entity, "hidden") ||
@@ -283,7 +298,7 @@ export class ImpostorRenderer {
     const generation = species.generation;
     const viewSize = this.#settings.impostorViewSize;
     species.lookup = "pending";
-    return this.#options.store!.load(cacheKey, viewSize).then((entry) => {
+    const load = this.#options.store!.load(cacheKey, viewSize).then((entry) => {
       if (species.generation !== generation || this.#species.get(species.key) !== species) return;
       if (entry === null) {
         species.lookup = "missed";
@@ -297,6 +312,9 @@ export class ImpostorRenderer {
         radius: species.radius,
       });
     });
+    this.#loads.add(load);
+    void load.then(() => this.#loads.delete(load), () => this.#loads.delete(load));
+    return load;
   }
 
   #bake(
