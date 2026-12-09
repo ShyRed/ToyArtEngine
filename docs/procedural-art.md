@@ -487,7 +487,9 @@ Every distinct node graph is a render pipeline, and compiling one mid-play is a 
 2. **Warming up** ("Getting ready…"): the shadow mode for the Level's camera rig, the environment
    map, `compileAsync` of the scene pass, then `WARM_UP_FRAMES` (3) hidden Frames with culling off
    through the real shadow passes and post graph, which compiles what `compileAsync` does not
-   (shadow pipelines, post stages, skinned variants).
+   (shadow pipelines, post stages, skinned variants), one Frame to the canvas (its output
+   format), and a wait until the GPU has compiled and drawn all of it, so play starts without a
+   frozen Frame.
 
 `game.renderer.stats.pipelines` is the live pipeline count and `pipelinesSinceWarmUp` the ones
 created since; both show in `__toyart.perf()`. A count above the Quality's `pipelineBudget` after

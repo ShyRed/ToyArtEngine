@@ -869,6 +869,16 @@ toys…") and `loading.warmingUp` ("Getting ready…").
   s before, 3.0–3.4 s after (`look_load.e2e.ts` with `TOYART_E2E_WEBGPU=1`). A Level loaded again
   under the same id, and a backend created after its Level loaded (device loss recovery), hold
   nothing; the start-up load shows its first Frame when the Level is playable.
+- Implementation note (main session): after the hidden Frames the warm-up draws one Frame to the
+  canvas as play draws it (`LevelWarmUpHost.presentFrame`: culling on, no warm-up draws) and then
+  waits for `device.queue.onSubmittedWorkDone()` (`gpuIdle`, no wait on WebGL2) before the Level
+  is playable. The hidden Frames create the pipelines compiling cannot reach (post passes, the
+  grass and Impostor warm-up draws) synchronously, and the first canvas Frame created the output
+  passes' canvas-format variants (Gaussian blur, RTT and output quads; the hidden Frames render
+  into an RGBA8 target). The GPU process compiled those one after another after the warm-up, so
+  the first shown Frames froze for 230–750 ms (no `requestAnimationFrame` while the main thread
+  was idle), which `pipelinesSinceWarmUp` never saw. That time is now part of `warmUpMs` and play
+  starts smooth; the canvas shows the Level from that Frame on, a wait before it is playable.
 
 ### 9.2 Pipeline count and budget
 

@@ -18,6 +18,7 @@ import {
   visualMembersBeforeDraw,
   visualMembersIdle,
 } from "../visual_members.ts";
+import { advanceNodeFrame } from "../frame_advance.ts";
 import { PipelineBudgetCheck } from "./pipeline_count.ts";
 import {
   disableFrustumCulling,
@@ -79,6 +80,14 @@ export function createLevelWarmUpHost(deps: LevelWarmUpDeps): LevelWarmUpHost {
         visual.grass.setWarmUp(false);
       }
     },
+    presentFrame() {
+      advanceNodeFrame(deps.renderer);
+      visualMembersBeforeDraw(deps.visual);
+      deps.pipeline().render();
+    },
+    gpuIdle: () =>
+      deps.renderer.backend.device?.queue?.onSubmittedWorkDone().catch(() => {}) ??
+        Promise.resolve(),
     pipelines: () => deps.counters.pipelines,
     markWarmedUp: () => deps.counters.markWarmedUp(),
     checkBudget(pipelines) {

@@ -45,6 +45,11 @@ function recordingHost(options: { current?: boolean; compileFails?: boolean } = 
       return () => steps.push("cullingOn");
     },
     renderHiddenFrames: (frames) => steps.push(`frames ${frames} exempt=${exempt}`),
+    presentFrame: () => steps.push(`present exempt=${exempt}`),
+    gpuIdle: async () => {
+      await Promise.resolve();
+      steps.push(`gpuIdle exempt=${exempt}`);
+    },
     pipelines: () => {
       steps.push(`pipelines exempt=${exempt}`);
       return 42;
@@ -67,7 +72,9 @@ Deno.test("runLevelWarmUp: the §9.1 order, Impostor atlases and steps 3–5 ins
     "cullingOff",
     `frames ${WARM_UP_FRAMES} exempt=1`,
     "cullingOn",
+    "present exempt=1",
     "end",
+    "gpuIdle exempt=0",
     "pipelines exempt=0",
     "markWarmedUp",
     "checkBudget 42",
@@ -79,6 +86,7 @@ Deno.test("runLevelWarmUp: a pipeline replaced during the compile skips the hidd
   const { host, steps } = recordingHost({ current: false });
   await runLevelWarmUp(host);
   assertEquals(steps.some((step) => step.startsWith("frames")), false);
+  assertEquals(steps.some((step) => step.startsWith("present")), false);
   assertEquals(steps.includes("markWarmedUp"), true);
 });
 

@@ -392,7 +392,10 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   instanced blob shadows (disc, capsule, oval; squash with the body) and adds contact-AO patches
   under static props in the same draw; a screen-space contact shadow stage runs at `ultra`.
 - **Pipeline Warm-up.** `renderer.prewarm()` sets the shadow mode, regenerates the environment,
-  compiles the scene pass and renders `WARM_UP_FRAMES` (3) hidden Frames with culling off.
+  compiles the scene pass, renders `WARM_UP_FRAMES` (3) hidden Frames with culling off and one
+  Frame to the canvas, then waits for the GPU to finish them (WebGPU), so the pipelines those
+  Frames created compile before play. From a Level change until then `render.draw` keeps the
+  last Frame.
   `renderer.stats.pipelines` and `pipelinesSinceWarmUp` count live and late pipelines; above
   `pipelineBudget` after warm-up is TAE2023.
 - **Texture Bakes** (`renderer.bakes`, `TextureBakes`: `stats`, `whenIdle()`, `whenCached()`):

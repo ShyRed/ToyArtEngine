@@ -13,7 +13,8 @@
  *
  * Since M21 (§9.1) also the Level warm-up ({@link runLevelWarmUp}): after a Level load, the
  * renderer-side bakes, the Level's shadow mode and environment, the compile, {@link WARM_UP_FRAMES}
- * hidden Frames with frustum culling off, the pipeline count and the budget check (TAE2023).
+ * hidden Frames with frustum culling off, one Frame to the canvas, a wait for the GPU to finish
+ * them, the pipeline count and the budget check (TAE2023).
  *
  * @module
  */
@@ -55,6 +56,20 @@ export interface LevelWarmUpHost {
   disableFrustumCulling(): () => void;
   /** Step 5: {@link WARM_UP_FRAMES} hidden Frames through the post graph and shadow passes. */
   renderHiddenFrames(frames: number): void;
+  /**
+   * After step 5, inside the exemption: one Frame to the canvas as play draws it (culling on, no
+   * warm-up draws). The canvas format is not the hidden Frames' RGBA8 target's, so the output
+   * passes build their canvas variants here rather than in the first Frame of play.
+   */
+  presentFrame(): void;
+  /**
+   * After step 5 (PERF-03): resolves when the GPU has finished the work submitted so far. On
+   * WebGPU the hidden Frames create the pipelines compiling cannot reach (post passes, warm-up
+   * draws) synchronously, and the GPU process compiles those one after another before it presents
+   * again: waited for here, that happens before the Level is playable instead of freezing its
+   * first shown Frames. Resolves at once without a WebGPU device; never rejects.
+   */
+  gpuIdle(): Promise<void>;
   /** Step 6: the live pipeline count (`renderer.stats.pipelines`). */
   pipelines(): number;
   /** Step 6: `pipelinesSinceWarmUp` starts over. */
@@ -86,10 +101,12 @@ export async function runLevelWarmUp(host: LevelWarmUpHost): Promise<number> {
       } finally {
         restore();
       }
+      host.presentFrame();
     }
   } finally {
     host.endExemption();
   }
+  await host.gpuIdle();
   const pipelines = host.pipelines();
   host.markWarmedUp();
   host.checkBudget(pipelines);
