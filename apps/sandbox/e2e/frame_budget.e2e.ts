@@ -7,7 +7,8 @@
  * through the `spawn` console command (`limits.frame.remotePlayers.mobileLow`), standing in for
  * Remote Copies: they draw like them (skinned, outlined, blob shadows). Since M21 the four Look
  * Target Levels are measured the same way at `high` and `low` after their generated content is
- * applied; a missing Look Target Level file fails the test.
+ * applied; a missing Look Target Level file fails the test. A case in `DRAW_CALL_EXCEPTIONS` is
+ * held to its own draw-call ceiling until the milestone it names.
  *
  * `TOYART_E2E_FRAME_BUDGET_SHARD=<index>/<count>` runs every `count`-th case starting at `index`
  * (the `frame-budget-*` CI shards: each case is a fresh page whose SwiftShader shader compile
@@ -23,7 +24,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { type PerfBudgets, readBudgets } from "../../../tools/perf/budgets.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { openAutomationPage, SANDBOX_URL, waitFrames } from "./perf_page.ts";
-import { frameBudgetCases } from "./frame_budget_cases.ts";
+import { drawCallLimit, frameBudgetCases } from "./frame_budget_cases.ts";
 import { requireLevel } from "./look_levels.ts";
 
 /** The Prefab spawned as stand-ins for Remote Copies. */
@@ -68,6 +69,7 @@ Deno.test({
         await requireLevel(level);
         await t.step(`${level} at ${quality}`, async () => {
           const limit = limitsFor(budgets, quality);
+          const drawCalls = drawCallLimit(level, quality, limit.drawCalls);
           const opened = await openAutomationPage(
             browser,
             `${SANDBOX_URL}/?level=${level}&quality=${quality}&renderer=webgl2&automation=1&ui=0`,
@@ -82,9 +84,15 @@ Deno.test({
             console.log(
               `${level} ${quality}: ${peak.drawCalls} draw calls, ${peak.triangles} triangles`,
             );
+            if (drawCalls.exception !== null) {
+              console.log(
+                `${level} ${quality}: draw-call exception until ${drawCalls.exception.until}, ` +
+                  `ceiling ${drawCalls.drawCalls} (budget ${limit.drawCalls})`,
+              );
+            }
             assert(
-              peak.drawCalls <= limit.drawCalls,
-              `${peak.drawCalls} draw calls > ${limit.drawCalls}`,
+              peak.drawCalls <= drawCalls.drawCalls,
+              `${peak.drawCalls} draw calls > ${drawCalls.drawCalls}`,
             );
             assert(
               peak.triangles <= limit.triangles,

@@ -123,7 +123,9 @@ Limits are the values in `tools/perf/budgets.json`; no limit is raised in this m
 - **Draw calls:**
   - Every showcase Level stays at or below `limits.frame.desktopHigh.drawCalls` (300) at `high`
     and `limits.frame.mobileLow.drawCalls` (120) at `low` in `frame_budget.e2e.ts`. The Look
-    Target glade at `high` (336 in M21) is one of the cases.
+    Target glade at `high` (336 in M21) is one of the cases, and its entry in
+    `DRAW_CALL_EXCEPTIONS` (`apps/sandbox/e2e/frame_budget_cases.ts`, a 350 ceiling until PERF-15)
+    is removed.
   - `__toyart.perf()` reports draw calls per pass, and the passes sum to the total (unit and e2e
     test).
   - An Impostor owner that fades or hides does not add a draw call (render test), and no Impostor

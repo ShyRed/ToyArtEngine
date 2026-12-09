@@ -189,7 +189,8 @@ increases are reviewed as they come (contract §18 note).
   baselines with `perf:accept` / `bench:accept`, each in its own commit.
 - **Draw calls.** `lookGlade` draws 336 calls at `high`, over the 300 desktop budget, because
   Impostor owners keep their own instanced draws; batching them per species and Chunk is PERF-15
-  in [M23](m23-performance-hardening.md).
+  in [M23](m23-performance-hardening.md). Until then `frame_budget.e2e.ts` holds that one case to
+  a ceiling of 350 (`DRAW_CALL_EXCEPTIONS`, the owner's call on 2026-12-09).
 - **Eager bundle.** The growth since M05 is 87.8 kB under a cap raised from 80 to 90 kB (contract
   §2.3); M23 (PERF-21) brings it back under 80 kB.
 - **SwiftShader CI times.** A cold Look Target open at `high` takes 93–350 s in SwiftShader; the

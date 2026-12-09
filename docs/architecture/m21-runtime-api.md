@@ -1873,6 +1873,11 @@ numbers (a test keeps them in sync).
   178 MB live on M18 to 240–274 MB peak / 204 MB live, and phones of 2 GB and more give a page
   more than 256 MB. The heap growth check (no leak) is unchanged; peak increases are reviewed as
   they come. The mobile texture budget stays 256 MB.
+- Implementation note (owner's decision, 2026-12-09): lookGlade at `high` draws 335–336 calls
+  against `limits.frame.desktopHigh.drawCalls` (300), because every Impostor owner keeps its own
+  instanced draw. Until M23's PERF-15 batches them, `frame_budget.e2e.ts` holds that one case to a
+  ceiling of 350 through `DRAW_CALL_EXCEPTIONS` in `frame_budget_cases.ts`; every other case keeps
+  the budget, and M23 removes the entry.
 - Implementation note (Q): `probe:fps --ultra` is a mode for any case; it cannot be combined with
   `--mobile`. Its records carry an `-ultra` suffix and print `RECORDED` instead of a pass mark.
 - Implementation note (main session): `probe:fps` judges only the Frames of its measuring window

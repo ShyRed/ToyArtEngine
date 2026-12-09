@@ -54,6 +54,38 @@ export const FRAME_BUDGET_CASES: readonly FrameBudgetCase[] = [
   ),
 ];
 
+/**
+ * A case allowed above the budget's draw calls until a later milestone fixes it: the check uses
+ * `drawCalls` as its ceiling instead, so the case still fails if it grows further.
+ */
+export interface DrawCallException {
+  readonly level: string;
+  readonly quality: "high" | "low";
+  /** The ceiling, a little above the measured count. */
+  readonly drawCalls: number;
+  /** The milestone and feature ID that bring the case back under the budget. */
+  readonly until: string;
+}
+
+/**
+ * The draw-call exceptions (owner's decision, M21 §18.3 note): lookGlade at `high` draws 335-336
+ * calls against 300, because every Impostor owner keeps its own instanced draw.
+ */
+export const DRAW_CALL_EXCEPTIONS: readonly DrawCallException[] = [
+  { level: "lookGlade", quality: "high", drawCalls: 350, until: "M23 PERF-15" },
+];
+
+/** The draw-call ceiling of a case: its exception's, else the budget's `budgetDrawCalls`. */
+export function drawCallLimit(
+  level: string,
+  quality: "high" | "low",
+  budgetDrawCalls: number,
+): { readonly drawCalls: number; readonly exception: DrawCallException | null } {
+  const exception =
+    DRAW_CALL_EXCEPTIONS.find((item) => item.level === level && item.quality === quality) ?? null;
+  return { drawCalls: exception?.drawCalls ?? budgetDrawCalls, exception };
+}
+
 /** The cases of this run (`TOYART_E2E_FRAME_BUDGET_SHARD`, the `<index>/<count>` syntax of QA-04). */
 export function frameBudgetCases(shard: string | undefined): typeof FRAME_BUDGET_CASES {
   try {
