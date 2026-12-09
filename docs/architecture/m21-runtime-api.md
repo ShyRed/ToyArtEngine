@@ -2048,6 +2048,27 @@ tests (merge, undo), `render_time_scan_test.ts`, `visual_manifest_test.ts` (v2, 
   Locally (with the §11.2 drain hold) a whole Level takes 100 s (lookDesert) to 165 s
   (lookVillage, lookMeadow), and lookGlade 320 s, hence its three shards; a shard that passes
   8 minutes on a runner is split by Quality the same way.
+- Implementation note (CI fix, replication backlog): supersedes the M09 §10.5 time cap as the
+  M11 note "CI fix, M10 carry-over" reworked it. The `world-edits`, `critical` and template
+  `dotnet run` jobs failed with resyncs: the realtime traces logged "41 Snapshots arrived over
+  2.0 s without a Tick" up to six times per test, each followed by `close(4000, "dropped")` from
+  `resyncRemotes`, then TAE8111 for a Game Action sent while reconnecting, or a Room join seen
+  10 s late. The Snapshots kept arriving every 50 ms while no Tick ran for 5–7 s (the overflow at
+  14.0 s, the next Tick's drop at 18.9 s): the main thread was free, but `requestAnimationFrame`
+  did not fire while the browser's one SwiftShader GPU process rendered M21's heavier Frames,
+  Texture Bakes and Impostors for two pages. The arrival-gap rule only discounted stalls that
+  also block the message callbacks. A GPU-starved page is a stall, not a page that stopped
+  ticking, and a resync makes it worse (the full Snapshot rebuilds every Remote Copy, and the
+  server releases what the Player owned). Now `MAX_QUEUED_SNAPSHOT_SECONDS` (2 s) counts the time
+  in which Frames ran without a Tick while Snapshots waited: `net.clock` (once per Frame) adds the
+  time since the previous Frame, capped at `BACKLOG_STALL_GAP_MS` (250 ms), and a Frame that
+  ticks drains the queue. Edit Mode, a pause and a Screen that holds the Ticks still resync after
+  2 s; a page that runs no Frames at all (starved, a long task, a hidden tab) is bounded by
+  `MAX_BACKLOG_SNAPSHOT_SECONDS` (10 s of Snapshots) alone and applies its backlog at the next
+  Tick. Level changes still count no time. The warning names the cause (Frames without a Tick,
+  or the full queue). `snapshot_backlog_test.ts` covers tickless Frames, a starved page, Frames
+  far apart, the stall burst, the Level change and the memory cap. `template_smoke.ts` polls the
+  Room join on a timer instead of in `requestAnimationFrame`.
 
 ### 20.3 Streams
 

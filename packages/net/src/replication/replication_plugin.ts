@@ -12,10 +12,11 @@
  * | `net.send`        | `postTick` | labels `netSend` and `phaseEnd` (last)   |
  *
  * The client callbacks only queue messages; World changes happen in `net.receive`, inside Ticks.
- * The queue takes Snapshots for at most {@link MAX_QUEUED_SNAPSHOT_SECONDS} of arrivals while Ticks
- * do not run (a hidden tab, Edit Mode, a pause; a main-thread stall does not count) and at most
- * {@link MAX_BACKLOG_SNAPSHOT_SECONDS} of Snapshots in all: past that the rest is dropped, and the
- * next Tick drops the Remote Copies and resumes the connection for a full Snapshot.
+ * The queue takes Snapshots while Frames run without Ticks (Edit Mode, a pause) for at most
+ * {@link MAX_QUEUED_SNAPSHOT_SECONDS} (`net.clock` counts that time; a stall without Frames, such as
+ * a hidden tab or a busy GPU, does not count) and at most {@link MAX_BACKLOG_SNAPSHOT_SECONDS} of
+ * Snapshots in all: past that the rest is dropped, and the next Tick drops the Remote Copies and
+ * resumes the connection for a full Snapshot.
  * Tick Systems read time only through `netTime` and `ctx.time` (invariant 7). Without a Room every
  * System returns at once and allocates nothing (invariant 8).
  *
@@ -37,7 +38,7 @@ import { stepCorrection } from "./corrections.ts";
 import { NetEntity, NetRemote, NetTime } from "./net_components.ts";
 import { sendOwnedUpdate } from "./owned_updates.ts";
 import { stripRemoteCopy } from "./remote_copies.ts";
-import { receiveSystem, subscribeToClient } from "./replication_receive.ts";
+import { countBacklogFrame, receiveSystem, subscribeToClient } from "./replication_receive.ts";
 import {
   attachReplicationState,
   ReplicationState,
@@ -147,7 +148,8 @@ function attachQueries(world: World, state: ReplicationState): void {
 /** `net.clock`: the estimated server clock into `netTime`, once per Frame. */
 const clockSystem = defineSystem({
   phase: "input",
-  doc: "Writes the estimated server time and the render time of Remote Copies into netTime.",
+  doc:
+    "Writes the estimated server time and the render time of Remote Copies into netTime; counts Frames without a Tick towards the Snapshot backlog.",
   run(world, ctx) {
     const state = replicationStateOf(world);
     if (state === undefined) return;
@@ -158,11 +160,9 @@ const clockSystem = defineSystem({
       state.frameServerNowMs = NaN;
       return;
     }
-    const now = followServerClock(
-      state.frameServerNowMs,
-      ctx.time.realDelta,
-      client.clock.serverNow(),
-    );
+    const serverNow = client.clock.serverNow();
+    countBacklogFrame(state, serverNow);
+    const now = followServerClock(state.frameServerNowMs, ctx.time.realDelta, serverNow);
     state.frameServerNowMs = now;
     time.serverNowMs = now;
     time.renderTimeMs = now - state.options.interpolationDelayMs;

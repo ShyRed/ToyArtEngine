@@ -1,11 +1,12 @@
 /**
- * The Snapshot backlog (M09 contract §10.5; M11 contract §16.1 note): while the page keeps
- * receiving Snapshots and no Tick drains the queue (a hidden tab, Edit Mode, a pause) it takes them
- * for at most `MAX_QUEUED_SNAPSHOT_SECONDS`; past that the next Tick drops the Remote Copies and
- * resumes the connection, and the full Snapshot of the resume brings them back at the latest state.
- * A backlog the browser hands over at once after a main-thread stall is applied instead (the stall
- * counts at most `BACKLOG_STALL_GAP_MS`), and so is one queued while a Level change's load holds
- * the Ticks; only `MAX_BACKLOG_SNAPSHOT_SECONDS` of Snapshots bound the queue then.
+ * The Snapshot backlog (M09 contract §10.5; M11 contract §16.1 note; M21 contract note "CI fix,
+ * replication backlog"): while Frames run and no Tick drains the queue (Edit Mode, a pause) it
+ * takes Snapshots for at most `MAX_QUEUED_SNAPSHOT_SECONDS`; past that the next Tick drops the
+ * Remote Copies and resumes the connection, and the full Snapshot of the resume brings them back at
+ * the latest state. A stall without Frames (a long main-thread task, `requestAnimationFrame`
+ * starved by a busy GPU, a hidden tab) does not count: a gap between Frames counts at most
+ * `BACKLOG_STALL_GAP_MS`, and the backlog is applied at the next Tick. Neither does a Level
+ * change's load. Only `MAX_BACKLOG_SNAPSHOT_SECONDS` of Snapshots bound the queue then.
  *
  * @module
  */
@@ -43,7 +44,7 @@ function deliverUpdate(client: FakeRealtimeClient, i: number, gapMs: number): vo
   );
 }
 
-Deno.test("a backlog past the cap is dropped and resynchronized through a full Snapshot", async () => {
+Deno.test("Frames without Ticks past the time cap drop the backlog and resynchronize through a full Snapshot", async () => {
   const game = await createReplicationTestGame();
   try {
     const { world, client, simulation } = game;
@@ -55,7 +56,7 @@ Deno.test("a backlog past the cap is dropped and resynchronized through a full S
     simulation.step(1);
     assertEquals(replicationOf(world)!.remoteCount, 2);
 
-    // No Tick runs (a hidden tab) while the server keeps sending and the page keeps receiving.
+    // Frames run without a Tick (Edit Mode, a pause) while the server keeps sending.
     for (let i = 1; i <= 100; i++) {
       client.serverNowMs += SNAPSHOT_INTERVAL_MS;
       client.deliver(
@@ -67,6 +68,7 @@ Deno.test("a backlog past the cap is dropped and resynchronized through a full S
           despawns: i === 60 ? [4] : [],
         }),
       );
+      simulation.step(0);
     }
     const state = replicationStateOf(world)!;
     const cap = MAX_QUEUED_SNAPSHOT_SECONDS * client.welcome!.tickRateHz;
@@ -132,7 +134,31 @@ Deno.test("a backlog handed over at once after a main-thread stall is applied, n
   }
 });
 
-Deno.test("slow arrivals count at most the stall gap each towards the time cap", async () => {
+Deno.test("Snapshots that keep arriving while no Frame runs are applied at the next Tick", async () => {
+  const game = await createReplicationTestGame();
+  try {
+    const { world, client, simulation } = game;
+    client.enterRoom(1, 1);
+    client.deliver("Snapshot", testSnapshot({ full: true, spawns: [testSpawn({ netId: 3 })] }));
+    simulation.step(1);
+    // requestAnimationFrame starved for 7 s (the GPU works through shader compiles and bakes) while
+    // the message callbacks keep queueing Snapshots at the server's rate: no Frame, no Tick.
+    const starved = 7_000 / SNAPSHOT_INTERVAL_MS;
+    for (let i = 1; i <= starved; i++) deliverUpdate(client, i, SNAPSHOT_INTERVAL_MS);
+    const state = replicationStateOf(world)!;
+    assertEquals(state.needsResync, false, "a starved page is not a page that stopped ticking");
+    assertEquals(state.queuedSnapshots, starved);
+
+    simulation.step(1);
+    assertEquals(client.status, "connected", "the connection stays");
+    assertEquals(state.queuedSnapshots, 0);
+    assertEquals(state.remotes.get(3)!.position.x, starved, "the latest Snapshot is applied");
+  } finally {
+    game.dispose();
+  }
+});
+
+Deno.test("Frames far apart count at most the stall gap each towards the time cap", async () => {
   const game = await createReplicationTestGame();
   try {
     const { world, client, simulation } = game;
@@ -140,11 +166,15 @@ Deno.test("slow arrivals count at most the stall gap each towards the time cap",
     client.deliver("Snapshot", testSnapshot({ full: true, spawns: [testSpawn({ netId: 3 })] }));
     simulation.step(1);
     const state = replicationStateOf(world)!;
-    // One Snapshot per second without a Tick: each gap counts BACKLOG_STALL_GAP_MS.
-    const arrivals = MAX_QUEUED_SNAPSHOT_SECONDS * 1000 / BACKLOG_STALL_GAP_MS;
-    for (let i = 1; i <= arrivals; i++) deliverUpdate(client, i, 1_000);
-    assertEquals(state.needsResync, false, `after ${arrivals} arrivals`);
-    deliverUpdate(client, arrivals + 1, 1_000);
+    // One Frame without a Tick per second, a Snapshot before each: each counts BACKLOG_STALL_GAP_MS.
+    const frames = MAX_QUEUED_SNAPSHOT_SECONDS * 1000 / BACKLOG_STALL_GAP_MS;
+    for (let i = 1; i <= frames; i++) {
+      deliverUpdate(client, i, 1_000);
+      simulation.step(0);
+    }
+    assertEquals(state.needsResync, false, `after ${frames} Frames`);
+    assertEquals(state.backlogActiveMs, MAX_QUEUED_SNAPSHOT_SECONDS * 1000);
+    deliverUpdate(client, frames + 1, 1_000);
     assertEquals(state.needsResync, true);
   } finally {
     game.dispose();
@@ -164,9 +194,12 @@ Deno.test("a Level change's load holds Ticks without a resynchronization", async
       reason: "change",
       readyTimeoutMs: 30_000,
     });
-    // The Level loads for 5 s (no Tick) while the page keeps receiving.
+    // The Level loads for 5 s (Frames, no Tick) while the page keeps receiving.
     const loading = 5_000 / SNAPSHOT_INTERVAL_MS;
-    for (let i = 1; i <= loading; i++) deliverUpdate(client, i, SNAPSHOT_INTERVAL_MS);
+    for (let i = 1; i <= loading; i++) {
+      deliverUpdate(client, i, SNAPSHOT_INTERVAL_MS);
+      simulation.step(0);
+    }
     const state = replicationStateOf(world)!;
     assertEquals(state.needsResync, false, "a Level load is not a page that stopped ticking");
     assertEquals(state.queuedSnapshots, loading);

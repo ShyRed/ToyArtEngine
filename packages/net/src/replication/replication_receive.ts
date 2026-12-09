@@ -33,11 +33,14 @@ import { type ReplicationState, replicationStateOf } from "./replication_state.t
 import { applySnapshot } from "./snapshot_apply.ts";
 
 /**
- * Seconds the page may keep receiving Snapshots while no Tick drains the queue (a hidden tab, Edit
- * Mode, a pause) before it drops them and resynchronizes (TUNED 2 s). Only time in which the page
- * was dispatching messages counts (see {@link BACKLOG_STALL_GAP_MS}), and none between `LevelChange`
- * and `LevelStart`: the Level load holds the Ticks then, the server's Level ready timeout bounds
- * that hold, and a resume in the middle of the change would only delay it.
+ * Seconds the page may keep running Frames without a Tick while Snapshots wait in the queue (Edit
+ * Mode, a pause, a Screen that holds the Ticks) before it drops them and resynchronizes (TUNED
+ * 2 s). Only time in which Frames ran counts (see {@link BACKLOG_STALL_GAP_MS}), and none between
+ * `LevelChange` and `LevelStart`: the Level load holds the Ticks then, the server's Level ready
+ * timeout bounds that hold, and a resume in the middle of the change would only delay it. A page
+ * that runs no Frames at all (a hidden tab; a main thread or GPU busy for seconds) is bounded by
+ * {@link MAX_BACKLOG_SNAPSHOT_SECONDS} alone (M21 contract, implementation note "CI fix,
+ * replication backlog").
  */
 export const MAX_QUEUED_SNAPSHOT_SECONDS = 2;
 
@@ -48,11 +51,12 @@ export const MAX_QUEUED_SNAPSHOT_SECONDS = 2;
 export const MAX_BACKLOG_SNAPSHOT_SECONDS = 10;
 
 /**
- * A gap between two Snapshot arrivals longer than this counts as this long (TUNED 250 ms). A
- * main-thread stall (a Level load, the first Frame's shader compiles) blocks the Ticks and the
- * message callbacks alike; afterwards the browser hands over the whole backlog at once, often
- * right after the next Frame's Tick. That backlog is not a page that stopped ticking, so the stall
- * itself must not count towards {@link MAX_QUEUED_SNAPSHOT_SECONDS}.
+ * A gap between two Frames longer than this counts as this long towards
+ * {@link MAX_QUEUED_SNAPSHOT_SECONDS} (TUNED 250 ms). A stall blocks the Frames and with them the
+ * Ticks: a long main-thread task (a Level load), or `requestAnimationFrame` starved while the GPU
+ * works through shader compiles, bakes or a heavy Frame, during which the message callbacks keep
+ * queueing Snapshots. The next Frame ticks and drains that backlog: a stall is not a page that
+ * stopped ticking, so it must not count.
  */
 export const BACKLOG_STALL_GAP_MS = 250;
 
@@ -101,36 +105,42 @@ export function subscribeToClient(
 }
 
 /**
- * Counts one arriving Snapshot towards the backlog; true when the queue must not take it: the page
- * kept dispatching Snapshots for {@link MAX_QUEUED_SNAPSHOT_SECONDS} without a Tick (outside a
- * Level change), or the queue holds {@link MAX_BACKLOG_SNAPSHOT_SECONDS} of them. Logs a warning
- * then.
+ * Once per Frame (`net.clock`, before the Frame's Ticks), with the client's server time: while
+ * Snapshots wait in the queue (outside a Level change), the time since the previous Frame counts
+ * towards {@link MAX_QUEUED_SNAPSHOT_SECONDS}, at most {@link BACKLOG_STALL_GAP_MS}. A Frame that
+ * then ticks drains the queue and starts the count again.
+ */
+export function countBacklogFrame(state: ReplicationState, nowMs: number): void {
+  const last = state.backlogLastFrameMs;
+  state.backlogLastFrameMs = nowMs;
+  if (state.queuedSnapshots === 0 || state.levelPaused || Number.isNaN(last)) return;
+  state.backlogActiveMs += Math.min(Math.max(nowMs - last, 0), BACKLOG_STALL_GAP_MS);
+}
+
+/**
+ * True when the queue must not take another Snapshot: Frames ran without a Tick for
+ * {@link MAX_QUEUED_SNAPSHOT_SECONDS} while Snapshots waited, or the queue holds
+ * {@link MAX_BACKLOG_SNAPSHOT_SECONDS} of them. Logs a warning then.
  */
 function backlogIsFull(client: RealtimeClient, state: ReplicationState): boolean {
-  const now = client.clock.serverNow();
-  const gap = Number.isNaN(state.backlogLastArrivalMs) ? 0 : now - state.backlogLastArrivalMs;
-  state.backlogLastArrivalMs = now;
-  if (!state.levelPaused) {
-    state.backlogActiveMs += Math.min(Math.max(gap, 0), BACKLOG_STALL_GAP_MS);
-  }
   const tickRateHz = client.welcome?.tickRateHz ?? 20;
-  const full = state.backlogActiveMs >= MAX_QUEUED_SNAPSHOT_SECONDS * 1000 ||
-    state.queuedSnapshots >= MAX_BACKLOG_SNAPSHOT_SECONDS * tickRateHz;
-  if (full) {
-    state.log.warn(
-      `${state.queuedSnapshots} Snapshots arrived over ${
-        (state.backlogActiveMs / 1000).toFixed(1)
-      } s without a Tick; dropping the remote state and resuming the connection for a full Snapshot.`,
-    );
+  const ticklessFrames = state.backlogActiveMs >= MAX_QUEUED_SNAPSHOT_SECONDS * 1000;
+  if (!ticklessFrames && state.queuedSnapshots < MAX_BACKLOG_SNAPSHOT_SECONDS * tickRateHz) {
+    return false;
   }
-  return full;
+  const why = ticklessFrames
+    ? `while Frames ran ${(state.backlogActiveMs / 1000).toFixed(1)} s without a Tick`
+    : `without a Tick, the most the queue holds`;
+  state.log.warn(
+    `${state.queuedSnapshots} Snapshots queued ${why}; dropping the remote state and resuming the connection for a full Snapshot.`,
+  );
+  return true;
 }
 
 /** The queue was drained (or dropped): the backlog starts again from nothing. */
 function resetBacklog(state: ReplicationState): void {
   state.queuedSnapshots = 0;
   state.backlogActiveMs = 0;
-  state.backlogLastArrivalMs = NaN;
 }
 
 /** `net.receive`: the queued messages in arrival order, then registration, binding and holding. */

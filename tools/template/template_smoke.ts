@@ -101,6 +101,8 @@ const CLIENT_TIMEOUT_MS = 90_000;
 const READY_TIMEOUT_MS = 90_000;
 /** M09 §15.3: the Game auto-joins a Room this soon after its first Frame. */
 const ROOM_TIMEOUT_MS = 10_000;
+/** How often {@link roomJoined} reads the Room state, ms. */
+const ROOM_POLL_MS = 100;
 
 const REPO_ROOT = localPath(new URL("../../", import.meta.url));
 
@@ -483,7 +485,9 @@ type RoomProbe = { __toyart?: { state(): { room?: { status: string; roomId: stri
 
 /**
  * M09 §15.3: after the first Frame the template Game signs in, connects to `/ws` and quick joins a
- * Room of its start Level by itself, within {@link ROOM_TIMEOUT_MS}.
+ * Room of its start Level by itself, within {@link ROOM_TIMEOUT_MS}. The check polls on a timer,
+ * not in `requestAnimationFrame` (Playwright's default): a SwiftShader page may run no Frame for
+ * seconds while its GPU process works, and the Room state does not depend on Frames.
  */
 async function roomJoined(page: Page, deadline: number): Promise<void> {
   await page.waitForFunction(
@@ -492,7 +496,7 @@ async function roomJoined(page: Page, deadline: number): Promise<void> {
       return room?.status === "connected" && room.roomId !== null;
     },
     undefined,
-    { timeout: timeoutWithin(deadline, Date.now(), ROOM_TIMEOUT_MS) },
+    { polling: ROOM_POLL_MS, timeout: timeoutWithin(deadline, Date.now(), ROOM_TIMEOUT_MS) },
   );
   console.log("template:smoke: the Game auto-joined a Room");
 }
