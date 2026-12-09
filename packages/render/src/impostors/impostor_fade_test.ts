@@ -1,11 +1,13 @@
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { qualitySettings } from "../quality.ts";
 import {
+  IMPOSTOR_WARM_UP_FADE,
   impostorCardCovers,
   impostorDither,
   ImpostorDraw,
   impostorDraw,
   impostorFade,
+  impostorFrameFade,
   impostorMeshCovers,
   impostorStartM,
 } from "./impostor_fade.ts";
@@ -58,4 +60,12 @@ Deno.test("the fade's coverage never jumps by more than one dither level per 0.2
     previous = cardPixels;
   }
   assertEquals(previous, 16);
+});
+
+Deno.test("in the warm-up's hidden Frames every instance draws card and mesh, near or far", () => {
+  for (const distance of [0, 10, 35, 1000]) {
+    assertEquals(impostorFrameFade(distance, 35, true), IMPOSTOR_WARM_UP_FADE);
+    assertEquals(impostorDraw(impostorFrameFade(distance, 35, true)), ImpostorDraw.both);
+    assertEquals(impostorFrameFade(distance, 35, false), impostorFade(distance, 35));
+  }
 });

@@ -22,7 +22,7 @@ import type { World } from "@toyart/core";
 import {
   ImpostorDraw,
   impostorDraw,
-  impostorFade,
+  impostorFrameFade,
   impostorStartM,
 } from "../../impostors/impostor_fade.ts";
 import type { ImpostorStats } from "../../impostors/impostor_types.ts";
@@ -72,6 +72,11 @@ export class ImpostorRenderer {
   readonly #species = new Map<string, Species>();
   readonly #options: ImpostorRendererOptions;
   #settings: QualitySettings;
+  /**
+   * True during the Level warm-up's hidden Frames: every ready instance draws card and mesh
+   * ({@link impostorFrameFade}), so the card pipeline compiles in the warm-up.
+   */
+  warmUp = false;
   #frame = 0;
   #keyCache: Any = null;
   readonly #bakedKey = { x: 0, y: -1, z: 0 };
@@ -131,7 +136,7 @@ export class ImpostorRenderer {
         const y = position.y - origin.y + species.offset.y;
         const z = position.z - origin.z + species.offset.z;
         const dx = x - camera.x, dy = y - camera.y, dz = z - camera.z;
-        fade = impostorFade(Math.sqrt(dx * dx + dy * dy + dz * dz), start);
+        fade = impostorFrameFade(Math.sqrt(dx * dx + dy * dy + dz * dz), start, this.warmUp);
         if (fade > 0) this.#batches.add(owner.species, x, y, z, fade);
       }
       const draw = impostorDraw(fade);

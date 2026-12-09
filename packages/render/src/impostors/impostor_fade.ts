@@ -40,6 +40,21 @@ export function impostorFade(distance: number, startM: number): number {
   return t <= 0 ? 0 : t >= 1 ? 1 : t;
 }
 
+/**
+ * The card share every ready instance gets in the Level warm-up's hidden Frames (M21 §9.1 step 5):
+ * inside the fade band, so its card and its dithered mesh both draw and their pipelines compile
+ * then, even when no instance is beyond the Impostor distance at the start.
+ */
+export const IMPOSTOR_WARM_UP_FADE = 0.5;
+
+/**
+ * The card share of an instance this Frame: {@link impostorFade} in play, and
+ * {@link IMPOSTOR_WARM_UP_FADE} at any distance during the warm-up's hidden Frames.
+ */
+export function impostorFrameFade(distance: number, startM: number, warmUp: boolean): number {
+  return warmUp ? IMPOSTOR_WARM_UP_FADE : impostorFade(distance, startM);
+}
+
 /** Which batches draw an instance whose card share is `fade`. */
 export function impostorDraw(fade: number): ImpostorDraw {
   return fade <= 0 ? ImpostorDraw.mesh : fade >= 1 ? ImpostorDraw.card : ImpostorDraw.both;

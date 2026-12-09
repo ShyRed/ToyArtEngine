@@ -65,12 +65,17 @@ export function createLevelWarmUpHost(deps: LevelWarmUpDeps): LevelWarmUpHost {
     renderHiddenFrames(frames) {
       const pipeline = deps.pipeline();
       const visual = deps.visual;
-      warmUpRender(deps.three, deps.renderer, {
-        renderTo(target, width, height) {
-          visualMembersBeforeDraw(visual); // environment regeneration and friends, as in play
-          pipeline.renderTo(target, width, height);
-        },
-      }, frames);
+      visual.impostors.setWarmUp(true); // every Impostor card draws, near or far
+      try {
+        warmUpRender(deps.three, deps.renderer, {
+          renderTo(target, width, height) {
+            visualMembersBeforeDraw(visual); // environment regeneration and friends, as in play
+            pipeline.renderTo(target, width, height);
+          },
+        }, frames);
+      } finally {
+        visual.impostors.setWarmUp(false);
+      }
     },
     pipelines: () => deps.counters.pipelines,
     markWarmedUp: () => deps.counters.markWarmedUp(),

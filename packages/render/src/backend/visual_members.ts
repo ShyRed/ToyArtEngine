@@ -85,6 +85,11 @@ export type BackendImpostors = RenderImpostors & VisualMemberHooks & {
    * many were baked.
    */
   bakePending(): number;
+  /**
+   * The Level warm-up's hidden Frames (§9.1 step 5): while on, every instance with a baked species
+   * draws its card and its dithered mesh, so the card pipeline compiles before play.
+   */
+  setWarmUp(warmUp: boolean): void;
 };
 
 /** The four members of one backend. */

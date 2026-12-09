@@ -813,6 +813,12 @@ toys…") and `loading.warmingUp` ("Getting ready…").
   (`BakePixelSource.warm`, before `markWarmedUp`), so the misses that render in play build no
   pipeline (`pipelinesSinceWarmUp` stays 0). The misses render after the first playable Frame
   (§11.2). Impostor atlases still bake in step 2 inside the exemption.
+- Implementation note (integration fix): with Impostors baking again (§13 note), a Level whose
+  Impostor instances are all nearer than the Impostor distance at the start drew no card in the
+  hidden Frames, so the card pipeline compiled in play (`warm_up.e2e.ts`, lookDesert at `high`:
+  1 pipeline since warm-up). During step 5 every instance of a baked species now draws at card
+  share `IMPOSTOR_WARM_UP_FADE` (card and dithered mesh both; `impostorFrameFade`,
+  `BackendImpostors.setWarmUp`).
 
 ### 9.2 Pipeline count and budget
 
