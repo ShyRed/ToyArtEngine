@@ -3,7 +3,8 @@
  * (`backend_parts.ts`), the Frame work of each render System (`frame_work.ts`), the post pipeline
  * of the current Quality Preset and the Quality controller, capture, stats and the debug pass.
  *
- * - `render.draw` keeps the canvas's last Frame while a Quality switch compiles or a capture runs.
+ * - `render.draw` keeps the canvas's last Frame while a Quality switch or a scene pass compile
+ *   (`post/scene_compile_lock.ts`, M21 §9.1) runs, or a capture runs.
  * - The recompile guard's exemption covers Quality switches, prewarm, captures and the settle
  *   windows of `settle_window.ts` (start-up, after a switch, a drawing-buffer resize).
  * - Since M21: every shader time input reads the render clock (`renderer.time`, §16); while it is
@@ -44,6 +45,7 @@ import { createToyFloorOutput } from "./materials/material_class.ts";
 import { toyThree } from "./materials/toy_three.ts";
 import { createEdgeInkStage } from "./outline/edge_pass.ts";
 import { PostPipeline } from "./post/post_pipeline.ts";
+import { sceneCompileLock } from "./post/scene_compile_lock.ts";
 import { watchVisibility } from "./quality/page_visibility.ts";
 import { QualityController } from "./quality/quality_controller.ts";
 import { createQualityTargets } from "./quality/quality_targets.ts";
@@ -468,7 +470,11 @@ export class BrowserRenderBackend implements RenderBackend {
   }
 
   draw(): void {
-    if (this.#capturing || this.#quality.switching) return; // the canvas keeps the last Frame
+    // The canvas keeps the last Frame while a capture, a Quality switch or a scene pass compile
+    // runs (M21 §9.1: a render during a compile builds against the compile's target and MRT).
+    if (this.#capturing || this.#quality.switching || sceneCompileLock(this.#renderer).busy) {
+      return;
+    }
     const time = this.#world.resource("time");
     const parts = this.#parts;
     const editor = this.editor;
@@ -772,5 +778,6 @@ export class BrowserRenderBackend implements RenderBackend {
     for (let poll = 0; poll < MAX_SWITCH_POLLS && this.#quality.busy; poll++) {
       await new Promise((resolve) => setTimeout(resolve, 16));
     }
+    await sceneCompileLock(this.#renderer).idle(); // a Level warm-up compile (M21 §9.1)
   }
 }

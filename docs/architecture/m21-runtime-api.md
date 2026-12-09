@@ -835,6 +835,18 @@ toys…") and `loading.warmingUp` ("Getting ready…").
   1 pipeline since warm-up). During step 5 every instance of a baked species now draws at card
   share `IMPOSTOR_WARM_UP_FADE` (card and dithered mesh both; `impostorFrameFade`,
   `BackendImpostors.setWarmUp`).
+- Implementation note (main session): WebGPU compile isolation. three 0.187's
+  `PassNode.compileAsync` keeps the scene pass's render target and MRT set on the renderer while
+  `renderer.compileAsync` yields to the browser between render objects, and each later object
+  compiles against the then-current target. Frames kept drawing during the step 4 compile, so the
+  environment cube's sky (§5) rendered with the scene pass's MRT and a drawn Frame left another
+  target current for the compile: on WebGPU both built fragment shaders with an empty
+  `OutputType` (`fragment_Background.material`, the `particleSolid` toy material), an invalid
+  pipeline and an invalid command buffer every Frame after (WebGL2 ignores it). Every scene pass
+  compile now runs through a per-renderer lock (`backend/post/scene_compile_lock.ts`, used by
+  `PostPipeline.compile`): compiles never overlap, a queued one starts in a new task after the
+  previous caller's synchronous warm-up render, `render.draw` keeps the last Frame while one runs
+  or waits (as during a Quality switch), and captures wait for it.
 
 ### 9.2 Pipeline count and budget
 

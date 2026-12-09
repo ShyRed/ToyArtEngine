@@ -39,6 +39,7 @@ import { buildSmaaStage } from "./smaa_stage.ts";
 import { buildGradeStage, buildToneMapAndEncode } from "./grade_stage.ts";
 import type { PostUniforms } from "./post_uniforms.ts";
 import { LuminanceProbe } from "../flash/luminance_probe.ts";
+import { sceneCompileLock } from "./scene_compile_lock.ts";
 
 /** Stage 2 (edge ink, §7.2, stream B): mixes ink into `color` where the MRT normal/depth break. */
 export type EdgeInkStage = (input: {
@@ -267,9 +268,13 @@ export class PostPipeline implements PostPipelineApi {
     this.#renderer.setSize(width, height, false);
   }
 
-  /** Compiles every visible render object in the scene pass's render context (§8.5 step 4). */
+  /**
+   * Compiles every visible render object in the scene pass's render context (§8.5 step 4), one
+   * compile per renderer at a time ({@link sceneCompileLock}, M21 §9.1).
+   */
   compile(): Promise<void> {
-    return this.scenePass.compileAsync(this.#renderer);
+    const renderer = this.#renderer;
+    return sceneCompileLock(renderer).run(() => this.scenePass.compileAsync(renderer));
   }
 
   dispose(): void {
