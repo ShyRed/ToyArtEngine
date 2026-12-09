@@ -6,6 +6,11 @@
  * load of a browser Game (null until one finished, and always in headless Games). Like all of `window.__toyart`, it exists only in dev and
  * automation builds.
  *
+ * Since M21 (§11.2) `__toyart.generation.whenIdle()` in a browser Game also waits for every
+ * Texture Bake (`renderer.bakes.whenIdle()`): bakes the Generation Cache missed render after the
+ * first playable Frame, and frozen-time captures, the visual cases and the Art Review sheet wait
+ * here for the final pixels.
+ *
  * @module
  */
 
@@ -16,7 +21,10 @@ import type { GenerationLoadReport } from "./generation/load_report.ts";
 
 /** `__toyart.generation` (M11 §12.3). */
 export interface GenerationAutomation {
-  /** `game.generation.whenIdle()`: generated content of the current Level is applied. */
+  /**
+   * `game.generation.whenIdle()`: generated content of the current Level is applied; in a browser
+   * Game also every Texture Bake is resident (`renderer.bakes.whenIdle()`, M21 §11.2).
+   */
   whenIdle(): Promise<void>;
   /** `game.generation.stats()`: pool size, pending jobs, applied results, batches, instances. */
   stats(): GenerationStats;
@@ -37,7 +45,10 @@ export function createGenerationAutomation(
   const generation = () => host.game.generation;
   return {
     generation: {
-      whenIdle: () => guard("generation.whenIdle", () => generation()).whenIdle(),
+      whenIdle: async () => {
+        await guard("generation.whenIdle", () => generation()).whenIdle();
+        await host.renderer?.bakes.whenIdle();
+      },
       stats: () => guard("generation.stats", () => ({ ...generation().stats() })),
       loadReport: () => host.generationLoadReport?.() ?? null,
     },

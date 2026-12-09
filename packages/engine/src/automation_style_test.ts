@@ -196,6 +196,7 @@ function fakeRenderer(): { renderer: Renderer; calls: string[] } {
     bakes: {
       stats: { resident: 0, gpuBytes: 0, rendered: 0, cacheHits: 0, cacheMisses: 0, totalMs: 0 },
       whenIdle: () => Promise.resolve(),
+      whenCached: () => Promise.resolve(),
     },
     grass: { stats: { blades: 0, cards: 0, tiles: 0, benders: 0 } },
     impostors: { stats: { species: 0, instances: 0, atlasBytes: 0, bakedMs: 0 } },

@@ -34,6 +34,7 @@ export const DETACHED_BAKES: TextureBakes = Object.freeze({
     totalMs: 0,
   }),
   whenIdle: () => Promise.resolve(),
+  whenCached: () => Promise.resolve(),
 });
 
 /** Grass before start: nothing drawn. */

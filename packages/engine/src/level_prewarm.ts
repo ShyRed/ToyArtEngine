@@ -48,7 +48,10 @@ export interface LevelWarmUpSteps {
   readonly generationIdle: () => Promise<void>;
   /** Phase `baking`, step 1: Toy Figures are generated (`toyFigureModels.whenIdle()`). */
   readonly figuresIdle?: () => Promise<void>;
-  /** Phase `baking`, step 2: Texture Bakes and Impostor atlases (`renderer.bakes.whenIdle()`). */
+  /**
+   * Phase `baking`, step 2: Texture Bakes from the Generation Cache (`renderer.bakes.whenCached()`;
+   * cache misses render after the first playable Frame).
+   */
   readonly bakesIdle: () => Promise<void>;
   /** Phase `warmingUp`, steps 3–6: the renderer's Level warm-up (`renderer.prewarm()`). */
   readonly warmUp: () => Promise<void>;

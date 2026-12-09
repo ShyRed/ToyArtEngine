@@ -419,7 +419,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         {
           generationIdle: () => generation.whenIdle(),
           figuresIdle: () => figures.whenIdle(),
-          bakesIdle: () => renderer.bakes.whenIdle(),
+          // Cache hits only: misses render after the first playable Frame (M21 §11.2).
+          bakesIdle: () => renderer.bakes.whenCached(),
           warmUp: () => renderer.prewarm(),
         },
         recorder === undefined ? undefined : { recorder, now: () => performance.now() },

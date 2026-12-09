@@ -67,7 +67,10 @@ export interface VisualMemberHooks {
 /** `renderer.environment` with its backend hooks. */
 export type BackendEnvironment = RenderEnvironment & VisualMemberHooks;
 /** `renderer.bakes` with its backend hooks. */
-export type BackendBakes = TextureBakes & VisualMemberHooks;
+export type BackendBakes = TextureBakes & VisualMemberHooks & {
+  /** The Level warm-up is done: cache-missed bakes render from the next drawn Frame on (§11.2). */
+  startDeferred(): void;
+};
 /** `renderer.grass` with its backend hooks. */
 export type BackendGrass = RenderGrass & VisualMemberHooks;
 /** `renderer.impostors` with its backend hooks. */
@@ -124,13 +127,14 @@ export function visualMembersBeforeDraw(members: VisualMembers): void {
 }
 
 /**
- * Since M21 (§9.1 step 2): resolves when the Texture Bakes are resident and the Impostor species
- * have their Generation Cache answers ({@link BackendImpostors.loadCached}). The Level warm-up
- * awaits it before compiling, then bakes the remaining Impostor atlases
- * ({@link BackendImpostors.bakePending}) inside its recompile-guard exemption.
+ * Since M21 (§9.1 step 2): resolves when the Texture Bakes have their Generation Cache answers
+ * (hits resident, misses deferred to play: `TextureBakes.whenCached`) and the Impostor species
+ * have theirs ({@link BackendImpostors.loadCached}). The Level warm-up awaits it before compiling,
+ * then bakes the remaining Impostor atlases ({@link BackendImpostors.bakePending}) inside its
+ * recompile-guard exemption.
  */
 export async function visualMembersIdle(members: VisualMembers): Promise<void> {
-  await members.bakes.whenIdle();
+  await members.bakes.whenCached();
   await members.impostors.loadCached();
 }
 

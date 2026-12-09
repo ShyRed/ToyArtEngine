@@ -197,3 +197,61 @@ Deno.test("a Quality switch re-bakes at the new size and frees the old texture",
   bakes.dispose();
   assert(seen[1].disposed);
 });
+
+/** Lets pending promise callbacks run (a deferred bake's readback and upload). */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+Deno.test("cache misses wait for the warm-up, then render one per drawn Frame", async () => {
+  const { runner: bakes, source } = runner();
+  const seen: Texture[] = [];
+  bakes.acquire(GRAIN, (texture) => seen.push(texture));
+  bakes.acquire(LUMPS, (texture) => seen.push(texture));
+  await bakes.whenCached();
+  assertEquals([source.renders, source.warms, bakes.stats.cacheMisses], [0, 1, 2]);
+  assertEquals(seen.length, 0, "the materials keep the neutral bake");
+  bakes.frame();
+  assertEquals(source.renders, 0, "held until the Level warm-up is done");
+  bakes.startDeferred();
+  bakes.frame();
+  bakes.frame(); // the first bake is still reading back
+  assertEquals(source.renders, 1);
+  await settle();
+  assertEquals(seen.length, 1);
+  bakes.frame(); // the fake clock says the submit took 5 ms: one Frame of rest
+  assertEquals(source.renders, 1);
+  bakes.frame();
+  assertEquals(source.renders, 2);
+  await settle();
+  assertEquals([seen.length, bakes.stats.rendered, bakes.stats.resident], [2, 2, 2]);
+});
+
+Deno.test("cache hits are resident after whenCached; nothing is compiled or rendered", async () => {
+  const first = runner();
+  first.runner.acquire(GRAIN, () => {});
+  await first.runner.whenIdle();
+  const second = runner({ cache: Promise.resolve(first.cache) });
+  const seen: Texture[] = [];
+  second.runner.acquire(GRAIN, (texture) => seen.push(texture));
+  await second.runner.whenCached();
+  assertEquals(seen.length, 1);
+  assertEquals([second.source.renders, second.source.warms], [0, 0]);
+});
+
+Deno.test("a new Level holds its misses until its warm-up; whenIdle renders them at once", async () => {
+  let level = "yard";
+  const { runner: bakes, source } = runner({ levelName: () => level });
+  bakes.acquire(GRAIN, () => {});
+  await bakes.whenCached();
+  bakes.startDeferred();
+  bakes.frame();
+  await settle();
+  assertEquals(source.renders, 1);
+  level = "meadow";
+  bakes.acquire(LUMPS, () => {});
+  await settle(); // the lookup of the new Level's bake
+  bakes.frame();
+  assertEquals(source.renders, 1, "the new Level's warm-up has not let it go");
+  await bakes.whenIdle();
+  assertEquals(source.renders, 2);
+  assertEquals(bakes.stats.resident, 2);
+});

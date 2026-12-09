@@ -807,6 +807,12 @@ toys…") and `loading.warmingUp` ("Getting ready…").
   §13), the bakes step also awaits `impostors.loadCached()`, which asks the cache for every drawn
   species at once (no Frames needed), so `bakePending()` bakes on the GPU only the misses and
   stores them.
+- Implementation note (integration fix): step 2 no longer waits for Texture Bakes the Generation
+  Cache missed. The `baking` phase awaits `renderer.bakes.whenCached()` (new on `TextureBakes`):
+  cache hits upload, and while a miss waits every Bake Recipe's pipeline is compiled
+  (`BakePixelSource.warm`, before `markWarmedUp`), so the misses that render in play build no
+  pipeline (`pipelinesSinceWarmUp` stays 0). The misses render after the first playable Frame
+  (§11.2). Impostor atlases still bake in step 2 inside the exemption.
 
 ### 9.2 Pipeline count and budget
 
@@ -1011,6 +1017,21 @@ export interface TextureBakeStats {
   `shadowMap.enabled`, which a Quality switch toggles; the re-bake at the new size runs after the
   switch's exemption, so every bake pipeline was rebuilt (TAE2013 at `ultra` in
   `look_targets.e2e.ts`).
+- Implementation note (integration fix): Texture Bakes are off the first-playable path (PERF-03).
+  `TextureBakes` gains `whenCached()`: resolves when every requested bake has its cache answer
+  (hits resident, misses deferred) and is what the Level warm-up awaits. A miss keeps the neutral
+  1×1 texture until it renders in play, then its texture is swapped in by value (no new graph or
+  pipeline, I2). Deferred bakes start when the Level warm-up is done (`startDeferred`, called by
+  the backend's `prewarm()` even when it fails), at most one per drawn Frame and only while none
+  is reading back; a bake whose draw and submit took longer than `BAKE_FRAME_BUDGET_MS = 3` rests
+  the following Frames so the average stays within it (`backend/bakes/bake_pacing.ts`). A new
+  Level (`level.currentId` changes) holds them again until its own warm-up. `whenIdle()` keeps its
+  meaning ("every bake resident") and renders the deferred bakes at once, so frozen-time captures
+  see final bakes: a deterministic `capturePixels` awaits it, and `__toyart.generation.whenIdle()`
+  of a browser Game awaits it after generation (visual cases with `waitFor: "generation"`, the Art
+  Review sheet, `openLookPage`). `stats.totalMs` still counts all bake time since the Level load
+  began; the load report's `bakesMs` is read when the warm-up ends, before any deferred bake
+  starts, so it covers the cache uploads only (the report's shape is unchanged).
 
 ### 11.3 Generation Cache (procgen, DOM-only, lazy)
 
@@ -1203,6 +1224,14 @@ unchanged). Pure helpers `paintDensity(grid, centre, radius, strength, out)` liv
   integration). The Level warm-up asks the cache for every drawn species first
   (`impostors.loadCached()`, awaited with the bakes) and bakes only the misses on the GPU. `@toyart/procgen` exports
   `createMemoryGenerationCache` (the in-memory fake) for the render tests.
+- Implementation note (integration fix): Impostors never baked in the Look Target Levels (every
+  load report had `impostorsMs` 0). The Impostor Recipes are single-mesh Generators, so each
+  owner's one placement joined its Chunk's Static Batch, where no mesh carries the Entity's
+  `userData.entityId`, and `ImpostorOwners.findMeshes` found nothing to bake, hide or dither. The
+  generated drawables now keep every placement of an Impostor owner on its own instanced draws
+  (`generated_drawables.ts`, `impostor_owners_test.ts`). Near Impostor owners cost one draw per
+  owner and part instead of sharing their Chunk's batch; beyond the Impostor distance they are
+  hidden behind the species' instanced cards.
 
 ---
 

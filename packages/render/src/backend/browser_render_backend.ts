@@ -516,9 +516,14 @@ export class BrowserRenderBackend implements RenderBackend {
   async prewarm(): Promise<void> {
     // Since M11: generated material variants compile with the Level (generated_warm_up.ts).
     // Since M21 (§9.1): the Level warm-up (shadow mode, environment, compile, hidden Frames).
-    await this.generated.prewarm(async () => {
-      await runLevelWarmUp(this.#levelWarmUp);
-    });
+    // Since M21 (§11.2): Texture Bakes the cache missed render in play once the warm-up is done.
+    try {
+      await this.generated.prewarm(async () => {
+        await runLevelWarmUp(this.#levelWarmUp);
+      });
+    } finally {
+      this.#visual.bakes.startDeferred();
+    }
   }
 
   capturePixels(options: CaptureOptions = {}): Promise<CapturedPixels> {
@@ -539,7 +544,11 @@ export class BrowserRenderBackend implements RenderBackend {
         targets: parts.captureTargets,
         counters: parts.counters,
         pipeline: () => solo ? this.pipeline : editor.activePipeline(this.pipeline),
-        waitForQualitySwitch: () => this.#waitForQualitySwitch(),
+        // Since M21 (§11.2, §16): a deterministic capture shows the final Texture Bakes.
+        waitForQualitySwitch: async () => {
+          await this.#waitForQualitySwitch();
+          if (options.deterministic === true) await this.#visual.bakes.whenIdle();
+        },
         setCapturing: (capturing) => {
           this.#capturing = capturing;
           if (solo && capturing) this.thumbnails.applySolo();

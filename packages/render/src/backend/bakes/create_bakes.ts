@@ -45,10 +45,17 @@ export function createBackendBakes(context: VisualMemberContext): BackendBakes {
       return runner.stats;
     },
     whenIdle: () => runner.whenIdle(),
+    whenCached: () => runner.whenCached(),
+    startDeferred() {
+      runner.startDeferred();
+    },
     applyQuality() {
       runner.applyQuality();
     },
-    beforeDraw: syncStyle,
+    beforeDraw() {
+      syncStyle();
+      runner.frame();
+    },
     dispose() {
       context.materials?.setBakeHooks(null);
       binder.dispose();
