@@ -200,7 +200,7 @@
         "scale": 0.005,
         "strength": 0.3
       },
-      "specularWeight": 1,
+      "specularWeight": 0.3,
       "glazePooling": 0,
       "bake": {
         "recipe": "speckle",

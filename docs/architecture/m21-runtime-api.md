@@ -625,6 +625,19 @@ export const ENVIRONMENT_CHANGE_DELTA_E = 0.02;
   Renderer's lifetime; a `weight` written while a backend runs reaches that backend and is kept for
   every later one (Device Loss Recovery, `stop()`/`start()`). A non-finite or negative weight draws
   as 0.
+- Implementation note (owner's decision, 2026-12-09): the environment reflection lightened the
+  `vinyl` hero until QA-04's `heroReadable` probe (ΔL ≥ 0.15 between core and surround, or a dark
+  ring) failed: `blend50-medium` went from ΔL 0.180 / ring 0.219 on main to ΔL 0.071 / ring 0.125,
+  `negctl-outline-off` from ΔL 0.191 to 0.068, `negctl-soft-shading` from ΔL 0.184 to 0.111. Both
+  shipped presets now set `materials.vinyl.specularWeight` to 0.3 (was 1), which scales the toy
+  specular and the reflection of that family only; `lighting.environment.reflection`, the other
+  families and the 0.15 threshold are unchanged. Measured on SwiftShader at 0.5 / 0.4 / 0.3
+  (ΔL, ring): `blend50-medium` 0.120 / 0.158, 0.131 / 0.169, 0.143 / 0.179;
+  `negctl-outline-off` 0.123 / 0.146 (fails), 0.136 / 0.159, 0.149 / 0.173;
+  `negctl-soft-shading` 0.160 / 0.177, 0.170 / 0.185, 0.179 / 0.193. 0.3 is the highest of these
+  with a clear margin on every case. The Look Target cases `look-meadow-low`, `look-meadow-high`
+  and `look-glade-low` still fail `heroReadable` at 0.3 (ΔL 0.124 / 0.091 / 0.108); they
+  remain a separate open issue.
 
 ---
 

@@ -252,7 +252,8 @@ Do not use `MeshToonNodeMaterial` (its gradient-map ramp cannot crossfade or car
 
 \* Toon bands apply only when `toonMix` > 0 (Storybook uses 1); M03 draws 3 bands for every family (a per-family
 band count is deferred). "+ spec" adds a toon specular blob (threshold 0.92, softness 0.03); in data it is the
-family's `specularWeight` (1 for the "+ spec" families and `vinyl`, 0 otherwise). Each family's micro detail is one
+family's `specularWeight` (1 for the "+ spec" families, 0.3 for `vinyl` since M21 so that environment reflections
+keep the hero readable, 0 otherwise). Each family's micro detail is one
 fixed Detail Recipe; the Style Preset tunes only its scale and strength. `gelWater` transmission and `glassMarble`
 refraction are not drawn in M03 (water arrives in M13). The exact numbers per preset live in
 `packages/style/presets/*.style.json`.

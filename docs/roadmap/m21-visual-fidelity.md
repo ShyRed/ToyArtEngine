@@ -181,6 +181,13 @@ the owner confirmed this reading on 2026-12-09.
 178 MB before M21; the owner raised the budget on 2026-12-09 rather than cut the peak, and peak
 increases are reviewed as they come (contract §18 note).
 
+**Decided: vinyl's reflection.** The environment reflection made the `vinyl` hero too light for
+QA-04's `heroReadable` probe (ΔL 0.180 → 0.071 on `blend50-medium`). Both shipped presets lower
+`materials.vinyl.specularWeight` from 1 to 0.3, which brings `blend50-medium`,
+`negctl-outline-off` and `negctl-soft-shading` back over the threshold; the global
+`lighting.environment.reflection`, the other families and the threshold stay as they are. The
+owner decided this on 2026-12-09 (contract §5.2 note).
+
 ## Open issues
 
 - **Art Review.** Only the owner ticks it, on the `art:sheet` output attached to the pull request.
