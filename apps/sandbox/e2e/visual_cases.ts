@@ -16,6 +16,7 @@ import {
   type VisualManifest,
 } from "../../../tools/visual/visual_manifest.ts";
 import type { VisualShard } from "./visual_runner.ts";
+import { LOOK_READY_TIMEOUT_MS } from "./look_checks.ts";
 
 /** How many times `maxMeanDeltaE` two consecutive captures of a series may differ (§17.2). */
 export const SERIES_POP_FACTOR = 2;
@@ -25,6 +26,20 @@ export function caseQuery(manifest: VisualManifest, visualCase: VisualCase): str
   const query =
     `level=${visualCase.level}&quality=${visualCase.quality}&renderer=webgl2&automation=1&paused=1&seed=1&ui=0`;
   return visualCase.frozen === true ? `${query}&frozen=${frozenTimeS(manifest)}` : query;
+}
+
+/** How long the M03 reference cases may take to become ready, ms (the hello scenario's limit). */
+export const REFERENCE_CASE_READY_TIMEOUT_MS = 60_000;
+
+/**
+ * How long the page of a case may take to become ready, ms: a case that waits for generated
+ * content (the Look Target, crowd and series cases) gets the Look Target limit, because its cold
+ * open generates, bakes and compiles every pipeline behind the loading Screen.
+ */
+export function caseReadyTimeoutMs(visualCase: VisualCase): number {
+  return visualCase.waitFor === "generation"
+    ? LOOK_READY_TIMEOUT_MS
+    : REFERENCE_CASE_READY_TIMEOUT_MS;
 }
 
 /** The skip message of a pending case, or null when the case runs. */

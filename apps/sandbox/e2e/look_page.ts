@@ -12,7 +12,12 @@ import { type Browser, chromium, type Page } from "playwright";
 import type {} from "@toyart/engine"; // the Window.__toyart declaration
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { webgl2Forced } from "./e2e_browser.ts";
-import { failingEntries, lookQuery, type LookQueryOptions } from "./look_checks.ts";
+import {
+  failingEntries,
+  LOOK_READY_TIMEOUT_MS,
+  lookQuery,
+  type LookQueryOptions,
+} from "./look_checks.ts";
 import { type AutomationPage, openAutomationPage, SANDBOX_URL } from "./perf_page.ts";
 
 /** `TOYART_E2E_WEBGPU=1`: the recorded real-GPU WebGPU variant of an M21 spec. */
@@ -42,14 +47,7 @@ export function lookUrl(level: string, quality: string, options: LookQueryOption
   return `${SANDBOX_URL}/?${lookQuery(level, quality, runBackend(), options)}`;
 }
 
-/**
- * How long a Look Target page may take to become ready, ms. A cold open at `high` generates and
- * bakes every Texture Bake, Impostor atlas and Toy Figure and compiles every pipeline behind the
- * loading Screen; SwiftShader does all of it on the CPU. Measured cold at `high` on a desktop
- * CPU: desert 93 s, village 140 s, meadow 172 s, glade 350 s (147 s Texture Bakes, 158 s
- * warm-up).
- */
-export const LOOK_READY_TIMEOUT_MS = 600_000;
+export { LOOK_READY_TIMEOUT_MS };
 
 /** Opens a Level page and waits until it is ready and its generated content is applied. */
 export async function openLookPage(

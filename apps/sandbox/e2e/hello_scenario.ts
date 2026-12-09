@@ -43,15 +43,19 @@ async function headlessToyTransform(): Promise<TransformJson> {
   return transform;
 }
 
-/** How long the sandbox may take to become ready. */
-const READY_TIMEOUT_MS = 60_000;
+/** How long the sandbox may take to become ready by default, ms. */
+export const READY_TIMEOUT_MS = 60_000;
 
 /**
  * Wait until `__toyart.state().ready`. The first page error or console error fails at once with
  * that error (a failed start removes `__toyart`, so waiting would only end in a bare timeout), and a
- * timeout names every console error seen so far.
+ * timeout names every console error seen so far. `timeoutMs` defaults to {@link READY_TIMEOUT_MS}.
  */
-export async function waitUntilReady(page: Page, consoleErrors: readonly string[]): Promise<void> {
+export async function waitUntilReady(
+  page: Page,
+  consoleErrors: readonly string[],
+  timeoutMs: number = READY_TIMEOUT_MS,
+): Promise<void> {
   const failed = new Promise<never>((_resolve, reject) => {
     page.on("pageerror", (error) => reject(new Error(`page error before ready: ${error.message}`)));
     page.on("console", (m) => {
@@ -61,7 +65,7 @@ export async function waitUntilReady(page: Page, consoleErrors: readonly string[
   // The callback runs in the page, where `window` is the browser window.
   // deno-lint-ignore no-window
   const ready = page.waitForFunction(() => window.__toyart?.state().ready === true, undefined, {
-    timeout: READY_TIMEOUT_MS,
+    timeout: timeoutMs,
   });
   try {
     await Promise.race([ready, failed]);

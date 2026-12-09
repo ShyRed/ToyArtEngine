@@ -6,7 +6,10 @@
  *
  * 1. The manifest's Chromium flags and Playwright version must equal `SWIFTSHADER_FLAGS` and the
  *    installed Playwright, else "browser setup changed: regenerate baselines".
- * 2. One Chromium, one page per case, device scale 1. The page's canvas is tiny (160 × 90): captures
+ * 2. One Chromium and one browser context per run (shard), one page per case, device scale 1. The
+ *    shared context keeps the IndexedDB Generation Cache warm, so only the first case of a Level
+ *    and Quality pays a cold open (M21: a cold Look Target open at `high` takes minutes in
+ *    SwiftShader); a case that waits for generation gets the Look Target ready limit. The page's canvas is tiny (160 × 90): captures
  *    render into their own 640 × 360 target, so a small canvas only makes the page's regular Frames
  *    between captures cheap.
  * 3. `/?level=&quality=&renderer=webgl2&automation=1&paused=1&seed=1&ui=0` (no sandbox UI, M05 §16.6),
@@ -53,6 +56,7 @@ import { capturePixels, guardWarnings, launchSwiftShader, openSandbox } from "./
 import type { RgbaImage } from "../../../tools/visual/rgba_image.ts";
 import {
   caseQuery,
+  caseReadyTimeoutMs,
   checkedProbeNames,
   pendingNote,
   seriesPopFailure,
@@ -172,6 +176,10 @@ Deno.test({
       );
     }
     const browser = await launchSwiftShader();
+    const context = await browser.newContext({ viewport: PAGE_VIEWPORT, deviceScaleFactor: 1 });
+    // Pages share IndexedDB (the Generation Cache) but never Local Settings left by an earlier case.
+    // deno-lint-ignore no-window
+    await context.addInitScript(() => window.localStorage.clear());
     const cases: VisualCaseReport[] = [];
     const measuredKeys = new Set<string>();
     const seriesCaptures = new Map<string, RgbaImage>();
@@ -187,7 +195,9 @@ Deno.test({
         }
         const query = caseQuery(manifest, visualCase);
         const opening = performance.now();
-        const { page, consoleErrors } = await openSandbox(browser, query, PAGE_VIEWPORT);
+        const { page, consoleErrors } = await openSandbox(context, query, PAGE_VIEWPORT, {
+          readyTimeoutMs: caseReadyTimeoutMs(visualCase),
+        });
         const openMs = Math.round(performance.now() - opening);
         try {
           const { first, second, readability, timings, info } = await captureCase(page, visualCase);
