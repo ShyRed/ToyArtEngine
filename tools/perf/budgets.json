@@ -4,14 +4,14 @@
   "benchmarks": {},
   "bundles": {
     "demo": {
-      "core": 702206,
-      "eager": 395417,
-      "total": 2913716
+      "core": 823397,
+      "eager": 399329,
+      "total": 3073501
     },
     "sandbox": {
-      "core": 736461,
-      "eager": 407523,
-      "total": 2947971
+      "core": 858525,
+      "eager": 411783,
+      "total": 3108629
     }
   },
   "limits": {
