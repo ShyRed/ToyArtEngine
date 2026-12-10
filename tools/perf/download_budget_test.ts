@@ -1,7 +1,7 @@
 /**
  * The showcase download budget (PERF-13, M22 contract §18): the First Playable Set measured on a
  * fixture `dist/` (gzip level 9 for text, file bytes for compressed formats, the document for
- * `/`, missing paths listed), TAE9730 naming the five largest resources, the committed limit, and
+ * `/`, missing paths listed), TAE9732 for a missing static asset, TAE9730 naming the five largest resources, the committed limit, and
  * `perf:check --download` on a saved report.
  *
  * @module
@@ -16,6 +16,7 @@ import {
   type DownloadReport,
   formatDownloadReport,
   isCompressedFormat,
+  isStaticAssetPath,
   measureFirstPlayableSet,
   readDownloadReport,
   recordDownloadReport,
@@ -123,6 +124,55 @@ Deno.test("checkDownloadBudget: at the limit passes; over it TAE9730 names the f
   assert(message.includes("2800") && message.includes("2799"), message);
   for (const n of [7, 6, 5, 4, 3]) assert(message.includes(`/r${n}.js ${n * 100}`), message);
   assert(!message.includes("/r2.js") && !message.includes("/r1.js"), message);
+});
+
+Deno.test("static asset paths: build output and content JSON, not API calls", () => {
+  for (
+    const path of [
+      "/",
+      "/?level=hello",
+      "/levels/",
+      "/index.html",
+      "/assets/index-a.js",
+      "/assets/index-b.css?v=1",
+      "/assets/nunito-latin.woff2",
+      "/content/textures/wood.ktx2",
+      "/content/imported/toy.glb",
+      "/content/levels/hello.level.json",
+      "/game/content/manifest.json",
+      "/icons/toy-icons.svg",
+    ]
+  ) assert(isStaticAssetPath(path), path);
+  for (const path of ["/api/session", "/api/settings.json", "/healthz", "/ws"]) {
+    assert(!isStaticAssetPath(path), path);
+  }
+});
+
+Deno.test("checkDownloadBudget: a missing static asset fails with TAE9732 before the total", async () => {
+  const dist = await fixtureDist();
+  try {
+    // The page loaded its script and styles from a base path the measured dist/ does not have.
+    const report = await measureFirstPlayableSet(
+      dist,
+      ["/", "/game/assets/index-a.js", "/game/assets/index-b.css", "/api/session"],
+      "fixture",
+    );
+    assertEquals(report.missing, [
+      "/api/session",
+      "/game/assets/index-a.js",
+      "/game/assets/index-b.css",
+    ]);
+    const error = assertThrows(() => checkDownloadBudget(report, budgetsWithLimit(1e9)));
+    const message = (error as Error).message;
+    assertEquals((error as { code?: string }).code, "TAE9732");
+    assert(message.includes("/game/assets/index-a.js"), message);
+    assert(message.includes("/game/assets/index-b.css"), message);
+    assert(!message.includes("/api/session"), message);
+    // Only an API call missing: the budget check runs as before.
+    checkDownloadBudget({ ...report, missing: ["/api/session"] }, budgetsWithLimit(1e9));
+  } finally {
+    await Deno.remove(dist, { recursive: true });
+  }
 });
 
 Deno.test("the budget file sets the 3 MB First Playable limit", async () => {
