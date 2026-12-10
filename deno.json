@@ -234,7 +234,7 @@
     },
     "perf:check": {
       "description": "PERF-03, PERF-11 (M18 §15.3): gzip sizes of the eager, core and total bundle groups of apps/sandbox/dist and apps/demo/dist against the baselines in tools/perf/budgets.json; fails (TAE9718) more than 10 % over a baseline or with core over 1.5 MB; a missing baseline warns (TAE9719). Run right after a plain deno task build",
-      "command": "deno run --allow-read=apps,tools/perf tools/perf/perf_check.ts"
+      "command": "deno run --allow-read=apps,tools/perf,packages/ui/assets/fonts tools/perf/perf_check.ts"
     },
     "perf:accept": {
       "description": "PERF-11 (M18 §15.3): write the bundle groups of the current plain production build (deno task build) into tools/perf/budgets.json as the new baselines",
