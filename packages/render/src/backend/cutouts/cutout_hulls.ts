@@ -24,6 +24,7 @@ import { defineHullMaterialFactory, type HullMaterialHandle } from "../outline/h
 import type { MultiMaterialMesh } from "../particles/three_extras.ts";
 import type { StyleUniformsApi } from "../seams.ts";
 import type { Material, Mesh, ThreeModule } from "../three_types.ts";
+import { tagRenderPass } from "../passes/render_pass_tags.ts";
 import type { CutoutOutlines } from "./cutout_meshes.ts";
 import { setMaterialWireframe } from "../wireframe.ts";
 
@@ -95,6 +96,7 @@ export class CutoutHulls implements CutoutOutlines {
     if (this.#wireframe) setMaterialWireframe(handle.material, true);
     const hull = new this.#three.Mesh(mesh.geometry, handle.material);
     hull.name = `hull:${mesh.name}`;
+    tagRenderPass(hull, "outline"); // M24 §4.2
     hull.castShadow = false;
     hull.receiveShadow = false;
     mesh.add(hull);

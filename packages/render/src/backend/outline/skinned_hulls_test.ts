@@ -13,6 +13,7 @@ import { loadFixtureAsset, three } from "../models/model_test_kit.ts";
 import type { Material } from "../three_types.ts";
 import type { SkinnedMesh, TraversableObject } from "../three_types_skinning.ts";
 import { createSkinnedHull, skinnedHullGeometry } from "./skinned_hulls.ts";
+import { renderPassTagOf } from "../passes/render_pass_tags.ts";
 
 Deno.test("a skinned hull shares skin, index and morph data and extrudes along the outline normal", async () => {
   const asset = await loadFixtureAsset();
@@ -35,6 +36,7 @@ Deno.test("a skinned hull shares skin, index and morph data and extrudes along t
   assertStrictEquals(g.morphAttributes.position, s.morphAttributes.position);
   assertEquals(g.morphTargetsRelative, s.morphTargetsRelative);
   assertEquals(hull.castShadow, false);
+  assertEquals(renderPassTagOf(hull), "outline", "tagged for the pass report (M24 §4.2)");
 });
 
 Deno.test("instances of one Asset share each primitive's hull geometry", async () => {

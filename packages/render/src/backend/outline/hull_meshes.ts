@@ -41,6 +41,7 @@ import {
   type HullMaterialHandle,
 } from "./hull_material.ts";
 import { createSkinnedHull, skinnedHullGeometry } from "./skinned_hulls.ts";
+import { tagRenderPass } from "../passes/render_pass_tags.ts";
 import { setMaterialWireframe } from "../wireframe.ts";
 
 /** What hulls need to know about a drawn Entity (render sync's slot satisfies it). */
@@ -179,6 +180,7 @@ export class Hulls implements HullsApi {
         ? createSkinnedHull(this.#three, target.object as SkinnedMesh, material.handle.material)
         : new this.#three.Mesh(target.object.geometry, material.handle.material);
       mesh.name = `hull:${target.id}`;
+      tagRenderPass(mesh, "outline"); // M24 §4.2
       mesh.castShadow = false;
       mesh.receiveShadow = false;
       target.object.add(mesh);

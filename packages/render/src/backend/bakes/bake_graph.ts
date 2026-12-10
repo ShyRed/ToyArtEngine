@@ -14,6 +14,7 @@
 import type { BakeRecipeId } from "@toyart/procgen";
 import type { ThreeModule, TslNode, TslUniform } from "../three_types.ts";
 import type { BakeUniformValues } from "./bake_params.ts";
+import { markRenderKind } from "../passes/render_pass_tags.ts";
 import { BAKE_RECIPE_GRAPHS } from "./bake_recipes/bake_recipe_graphs.ts";
 
 /** Height slope (per uv, divided by the cells per tile) that maps to a full normal tilt. */
@@ -21,7 +22,10 @@ const SLOPE_PER_CELL = 4;
 
 /** The three members a bake quad needs (absent in recording stand-ins). */
 export interface BakeQuadThree {
-  readonly QuadMesh?: new (material: unknown) => { render(renderer: unknown): void };
+  readonly QuadMesh?: new (material: unknown) => {
+    readonly userData: Record<string, unknown>;
+    render(renderer: unknown): void;
+  };
   readonly NodeMaterial?: new () => BakeQuadMaterial;
 }
 
@@ -65,10 +69,12 @@ export function createBakeQuad(three: ThreeModule, recipe: BakeRecipeId): BakeQu
   );
   material.toneMapped = false;
   material.name = `bake:${recipe}`;
+  const quad = new t.QuadMesh(material);
+  markRenderKind(quad, "bake"); // M24 §4.2: Texture Bakes
   return {
     recipe,
     material,
-    quad: new t.QuadMesh(material),
+    quad,
     set(values, sizePx) {
       seed.value = values.seed;
       a.value = values.a;

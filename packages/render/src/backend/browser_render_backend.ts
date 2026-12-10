@@ -41,6 +41,11 @@ import { scaledPixelRatio } from "./resolution_scale.ts";
 import { drawDebugPass } from "./debug_pass.ts";
 import { advanceNodeFrame } from "./frame_advance.ts";
 import { FrameStats } from "./frame_stats.ts";
+import {
+  installRenderPassCounter,
+  type PassCountedRenderer,
+  type RenderPassCounter,
+} from "./passes/render_pass_counter.ts";
 import { FrameWork } from "./frame_work.ts";
 import { createToyFloorOutput, createToyNormalOutput } from "./materials/material_class.ts";
 import { toyThree } from "./materials/toy_three.ts";
@@ -115,6 +120,8 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly #work: FrameWork;
   readonly #quality: QualityController<PostPipeline>;
   readonly #stats: FrameStats;
+  /** The per-pass draw counter (PERF-17, M24 §4.2). */
+  readonly #passes: RenderPassCounter;
   readonly #settle: SettleWindow;
   readonly #debugPreset: () => Readonly<StylePreset>;
   readonly #stopWatching: (() => void)[];
@@ -212,6 +219,8 @@ export class BrowserRenderBackend implements RenderBackend {
     // render.draw resets the render counts itself, so stats.drawCalls is exactly one Frame (all
     // passes of the pipeline) whatever order three's own animation loop runs in.
     renderer.info.autoReset = false;
+    // M24 §4.2: draws attributed to passes, installed before the renderer's first render.
+    this.#passes = installRenderPassCounter(renderer as unknown as PassCountedRenderer);
     const parts = createBackendParts(three, renderer, {
       world,
       settings: this.settings,
@@ -237,7 +246,7 @@ export class BrowserRenderBackend implements RenderBackend {
       activeCamera: () => this.editor.activeCamera(),
       cameraPhysics: options.cameraPhysics,
     });
-    this.#stats = new FrameStats(options.stats);
+    this.#stats = new FrameStats(options.stats, this.#passes);
     this.#shadows = new ShadowModeControl({
       three,
       world,

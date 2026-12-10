@@ -17,6 +17,7 @@
 import { OUTLINE_NORMAL_ATTRIBUTE } from "./smooth_normals.ts";
 import type { Material, ThreeModule } from "../three_types.ts";
 import { type ModelGeometry, type SkinnedMesh, skinningThree } from "../three_types_skinning.ts";
+import { tagRenderPass } from "../passes/render_pass_tags.ts";
 
 /** The attributes a skinned hull geometry shares with its source. */
 const SHARED_ATTRIBUTES = ["position", "skinIndex", "skinWeight"] as const;
@@ -57,5 +58,6 @@ export function createSkinnedHull(
   hull.frustumCulled = source.frustumCulled;
   hull.castShadow = false;
   hull.receiveShadow = false;
+  tagRenderPass(hull, "outline"); // M24 §4.2
   return hull;
 }

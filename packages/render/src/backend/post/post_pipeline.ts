@@ -40,6 +40,7 @@ import { buildGradeStage, buildToneMapAndEncode } from "./grade_stage.ts";
 import type { PostUniforms } from "./post_uniforms.ts";
 import { LuminanceProbe } from "../flash/luminance_probe.ts";
 import { sceneCompileLock } from "./scene_compile_lock.ts";
+import { enterRenderKind, leaveRenderKind } from "../passes/render_pass_counter.ts";
 
 /** Stage 2 (edge ink, §7.2, stream B): mixes ink into `color` where the MRT normal/depth break. */
 export type EdgeInkStage = (input: {
@@ -253,7 +254,7 @@ export class PostPipeline implements PostPipelineApi {
   render(): void {
     this.applyUniforms();
     this.#renderer.setRenderTarget(null);
-    this.#pipeline.render();
+    this.#renderPipeline();
   }
 
   /** Renders the graph into `target` (captures and warm-ups; the caller sizes the canvas target). */
@@ -261,11 +262,24 @@ export class PostPipeline implements PostPipelineApi {
     this.applyUniforms();
     this.#renderer.setRenderTarget(target);
     try {
-      this.#pipeline.render();
+      this.#renderPipeline();
     } finally {
       this.#renderer.setRenderTarget(null);
     }
     this.probe?.warmUp(); // compiled with the graph (M18 §13.7)
+  }
+
+  /**
+   * The graph's quad renders count as `post`; the scene passes inside them keep their own kind
+   * (M24 §4.2).
+   */
+  #renderPipeline(): void {
+    enterRenderKind(this.#renderer, "post");
+    try {
+      this.#pipeline.render();
+    } finally {
+      leaveRenderKind(this.#renderer);
+    }
   }
 
   /** Resizes the drawing buffer (pass nodes follow it at their next render). */

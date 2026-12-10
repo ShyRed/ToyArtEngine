@@ -383,6 +383,22 @@ interface RenderStats {
 - The report window is the same as `drawCalls`: from `info.reset()` before the pipeline render to
   `FrameStats.update()`. I3 holds by construction and has a unit test with a fake `Info`.
 - Hulls, Impostor cards, Grass Field meshes and decal meshes are tagged where they are created.
+- Implementation note (B): three 0.187 checked: `WebGPUBackend.draw` calls `info.update` once per
+  draw (per merged draw of a `BatchedMesh`; indirect draws call it not at all, so they are in
+  neither the totals nor the passes), and `WebGLBufferRenderer` once per `render`,
+  `renderInstances` and `renderMultiDraw` (one call for a `WEBGL_multi_draw` batch, as three
+  counts it). The counter (`installRenderPassCounter`, once per renderer instance) also wraps
+  `info.reset` (the window start) and the private `backend.draw(renderObject, info)` to learn the
+  material three draws with (a group's material, the shadow material); without it the object's
+  own material counts. Kind resolution of a render call, in order: a `Shadow Map` scene name, the
+  scene's `userData.toyRenderKind` (set with the internal `markRenderKind` on the main scene, the
+  debug scene, the environment sky scene, the Impostor bake scene and the Texture Bake quads),
+  the enclosing render call's kind (a nested unmarked render inherits it), `post` for a top-level
+  `QuadMesh`, else `other`. Renders of three-owned objects take a kind from the internal
+  `enterRenderKind`/`leaveRenderKind` scope: the post pipeline's `RenderPipeline.render()` is a
+  `post` scope (its scene passes stay `scene` by their mark), the environment regeneration an
+  `environment` scope (the PMREM filter's box mesh). A shadow map's `tagged` always holds all four
+  tags, 0 included, so the report is written in place without allocation.
 
 ### 4.3 Surfaces
 
@@ -395,6 +411,14 @@ interface RenderStats {
 - The milestone page records the baseline table (Look Targets, the three starters' Levels, the demo
   Levels at `low` and `high`) from a CI artifact `frame-budget-passes.json` that each frame-budget
   shard writes into its report directory.
+- Implementation note (B): `renderInfo().passes` and `GameProfileReport.renderPasses` are copies
+  (the renderer writes `stats.passes` in place each Frame); `RenderInfo` gains `readonly passes:
+  RenderPassReport` and `@toyart/engine` exports the `GameProfileReport` type. The F3 overlay shows
+  them as one `Passes` row after `Triangles` (`scene 140 · shadow[0] 61 · outline 12`, or `none`).
+  The e2e helpers live in `apps/sandbox/e2e/frame_budget_passes.ts` (peak sample, the I3 sum
+  check, the breakdown, `frame-budget-passes.json` as `{ shard, cases: [{ level, quality,
+  drawCalls, triangles, passes }] }`, rewritten after each case); every frame-budget case,
+  `remotePlayers` included, samples inside `measureSettled`.
 
 ## 5. Lazy startup code (PERF-21)
 

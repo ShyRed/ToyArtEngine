@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import type { Object3D } from "../three_types.ts";
-import { renderPassTagOf, tagRenderPass } from "./render_pass_tags.ts";
+import { markRenderKind, renderPassTagOf, tagRenderPass } from "./render_pass_tags.ts";
 import { emptyRenderPassReport, RENDER_PASS_NAMES } from "../../render_passes.ts";
 
 Deno.test("tagRenderPass stores the tag in userData and renderPassTagOf reads it", () => {
@@ -18,4 +18,10 @@ Deno.test("the empty Render Pass Report has every pass at zero and no shadow map
     assertEquals(report.passes[name], { drawCalls: 0, triangles: 0, materials: 0 });
   }
   assertEquals(report.shadowMaps, []);
+});
+
+Deno.test("markRenderKind stores the render kind in userData", () => {
+  const scene = { userData: {} } as unknown as Object3D;
+  markRenderKind(scene, "environment");
+  assertEquals(scene.userData.toyRenderKind, "environment");
 });

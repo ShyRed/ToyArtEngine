@@ -29,6 +29,7 @@ import { ParticleSystem } from "./particles/particle_system.ts";
 import { createParticleVertexStage } from "./particles/particle_vertex.ts";
 import { createPostUniforms, type PostUniforms } from "./post/post_uniforms.ts";
 import { type CountedRenderer, RenderCounters } from "./render_counters.ts";
+import { markRenderKind } from "./passes/render_pass_tags.ts";
 import { RenderSync } from "./render_sync.ts";
 import { SkyNode } from "./sky_node.ts";
 import { StyleUniforms } from "./style_uniforms.ts";
@@ -87,9 +88,11 @@ export function createBackendParts(
   });
   const scene = new three.Scene();
   scene.name = "toyart:scene";
+  markRenderKind(scene, "scene"); // M24 §4.2
   scene.background = new three.Color("#000000");
   const debugScene = new three.Scene();
   debugScene.name = "toyart:debugScene";
+  markRenderKind(debugScene, "debug");
   const colors = new ColorResolver();
   const styleUniforms = new StyleUniforms(three);
   const shared = styleUniforms.shared;

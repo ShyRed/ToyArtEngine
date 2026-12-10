@@ -9,7 +9,8 @@
 import { assertEquals } from "@std/assert";
 import { NO_CONTACT_SHADOWS } from "../materials/toy_lighting_model.ts";
 import { type Any, createGrassSharedUniforms } from "./grass_material.ts";
-import { GrassMaterials } from "./grass_materials.ts";
+import { createGrassDrawMesh, GrassMaterials } from "./grass_materials.ts";
+import { renderPassTagOf } from "../passes/render_pass_tags.ts";
 
 Deno.test("grass materials: blades and cards receive no contact shadows", async () => {
   const three: Any = await import("three/webgpu");
@@ -21,4 +22,17 @@ Deno.test("grass materials: blades and cards receive no contact shadows", async 
   } finally {
     materials.dispose();
   }
+});
+
+Deno.test("grass draw meshes are tagged grass for the pass report (M24 §4.2)", async () => {
+  const three: Any = await import("three/webgpu");
+  const mesh = createGrassDrawMesh(
+    three,
+    new three.BufferGeometry(),
+    new three.MeshBasicMaterial(),
+    {
+      count: 0,
+    } as Any,
+  );
+  assertEquals(renderPassTagOf(mesh), "grass");
 });

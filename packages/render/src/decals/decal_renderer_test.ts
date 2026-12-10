@@ -20,6 +20,7 @@ import type { Material, Mesh, Scene, Texture, ThreeModule } from "../backend/thr
 import { DECAL_POLYGON_OFFSET, defineDecalMaterialFactory } from "./decal_material.ts";
 import { buildDecalGeometry } from "./decal_geometry.ts";
 import { DecalRenderer, type DecalToyMaterials } from "./decal_renderer.ts";
+import { renderPassTagOf } from "../backend/passes/render_pass_tags.ts";
 
 const three = (await import("three/webgpu")) as unknown as ThreeModule;
 
@@ -138,6 +139,7 @@ Deno.test("DecalRenderer: a mesh on the static ground only, placed at World − 
   assertEquals(decalMeshes(scene).length, 1);
   assertEquals([mesh.position.x, mesh.position.y, mesh.position.z], [0.25, 0, 0]);
   assertEquals(mesh.renderOrder, 13);
+  assertEquals(renderPassTagOf(mesh), "decal", "tagged for the pass report (M24 §4.2)");
   assertEquals([mesh.castShadow, mesh.receiveShadow], [false, true]);
   const position = mesh.geometry.getAttribute("position");
   assert(position.count >= 6);
