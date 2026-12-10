@@ -47,8 +47,16 @@ export interface EnvironmentLightContext {
   readonly renderer: WebGPURenderer;
   readonly clock: RenderClock;
   readonly sky: SkyUniforms;
-  /** The Frame's sky parameters (`FrameStyle.sky`, filled before `beforeDraw`). */
+  /** The Frame's sky parameters (`FrameStyle.sky`, filled by `refreshSky`). */
   readonly skyParams: Readonly<SkyParams>;
+  /**
+   * Fills `skyParams` and the `sky` uniforms from the uploaded style and the camera
+   * (`FrameStyle.applySky`), first thing in every {@link EnvironmentLight.beforeDraw}. Only a
+   * drawn Frame reaches `FrameStyle.apply`; without this a held or Level warm-up Frame rendered
+   * the map from the last drawn Frame's sky (before the first one, the default sky) and kept that
+   * sky as the trigger's reference. Absent: `skyParams` are filled by the caller.
+   */
+  readonly refreshSky?: () => void;
 }
 
 /** The environment light of one backend (see the module doc). */
@@ -62,6 +70,7 @@ export class EnvironmentLight {
   };
   readonly #renderer: WebGPURenderer;
   readonly #clock: RenderClock;
+  readonly #refreshSky: (() => void) | undefined;
   readonly #uniforms: EnvironmentUniforms;
   readonly #cube: EnvironmentCube;
   readonly #pmrem: EnvironmentPmrem;
@@ -76,6 +85,7 @@ export class EnvironmentLight {
   constructor(context: EnvironmentLightContext, settings: QualitySettings) {
     this.#renderer = context.renderer;
     this.#clock = context.clock;
+    this.#refreshSky = context.refreshSky;
     this.#uniforms = environmentUniformsOf(context.three);
     this.#cube = new EnvironmentCube(context.three, context.sky);
     this.#pmrem = new EnvironmentPmrem(context.three, context.renderer, this.#uniforms.pmrem);
@@ -108,8 +118,12 @@ export class EnvironmentLight {
     this.#trigger.invalidate();
   }
 
-  /** Once per drawn Frame, before the main render. */
+  /**
+   * Once per Frame before the main render, and in held and Level warm-up Frames: the sky of this
+   * Frame first, then the probe, the map trigger and the weights.
+   */
   beforeDraw(vector: Readonly<Float64Array>): void {
+    this.#refreshSky?.();
     this.#applyProbe(vector);
     environmentInputs(vector, this.#probeParams.sky.sunDirection, this.#inputs);
     if (this.#trigger.check(this.#inputs, this.#clock.nowS, this.#clock.frozen)) this.#regenerate();

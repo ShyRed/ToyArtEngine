@@ -524,6 +524,18 @@ interface RenderStats {
   triangles, passes } }`. The draw-call assertion names the largest pass by draw calls of the
   first, the triangle assertion the largest pass by triangles of the second
   (`largest pass grass 120000 triangles`).
+- Implementation note (CI): the environment map now renders from the sky of the Frame that runs
+  its trigger. `FrameStyle.apply` (sky parameters and sky uniforms) runs only in a drawn Frame, but
+  the trigger also runs in held Frames and in the Level warm-up's hidden Frames, so the warm-up
+  rendered the first map of a page from the default sky (sun straight up) and kept that sky as the
+  trigger's reference. The first drawn Frame then saw a moved sun and regenerated at the first
+  Frame at least 0.5 s of render time after the warm-up: inside a frame-budget sample when the
+  page settled quickly (`lookMeadow` and `lookGlade` at `low`, `environment 48` draws, 137 > 120;
+  main never measured it because its cold opens settled later), and in a paused capture only when
+  the one Frame at 0.5 s (the `step(30)` Frame) was drawn, which differed between a cold and a warm
+  open (§7.3). `EnvironmentLight` calls `refreshSky` (`FrameStyle.applySky`) before its trigger.
+  Captures whose map was the default sky's change pixels; their baselines are re-accepted with
+  `visual-accept.yml` after review.
 
 ## 5. Lazy startup code (PERF-21)
 
@@ -864,6 +876,9 @@ public sealed partial class FixturePlayer
   context through the new `inContext` option of `openAutomationPage` (closing such a page leaves
   the context open); `openLookPage` keeps a fresh context (`device_loss`). The cold-vs-warm test
   captures `LOOK_LEVELS[0]` at `low` and also asserts the load reports say `cold` then `warm`.
+- Implementation note (CI): the cold and warm captures differed (83,226 bytes, run 48551141377)
+  because the environment map came from the default sky in one of them (§4.3 note (CI)); Texture
+  Bakes, Impostor atlases and Toy Figures upload the same data cold or warm.
 
 ### 7.4 llvmpipe decision (ADR 0133)
 

@@ -105,11 +105,7 @@ export class FrameStyle {
     dt: number,
     snap: boolean,
   ): void {
-    const vector = this.#vector;
-    if (vector !== null) {
-      skyParamsFromVector(vector, cameraYawDeg, this.sky);
-      this.#skyNode.apply(this.sky);
-    }
+    this.applySky(cameraYawDeg);
     camera.updateMatrixWorld();
     measureFocus(camera, aim, origin, focusScratch);
     stepDofFocus(
@@ -123,6 +119,19 @@ export class FrameStyle {
     );
     writePostUniforms(this.#uniforms, this.post, this.grade, this.dof, this.focus);
     applyPostAccessibility(this.#uniforms, this.#knobs?.accessibility);
+  }
+
+  /**
+   * The sky parameters and sky uniforms of the uploaded style and `cameraYawDeg` (step one of
+   * {@link apply}). The environment map calls it before its trigger in every Frame that runs it,
+   * held and Level warm-up Frames included, which never reach `apply` (M24 implementation note
+   * (CI) in §4.3). Allocation-free.
+   */
+  applySky(cameraYawDeg: number): void {
+    const vector = this.#vector;
+    if (vector === null) return;
+    skyParamsFromVector(vector, cameraYawDeg, this.sky);
+    this.#skyNode.apply(this.sky);
   }
 
   /** Keeps the focus state (deterministic capture, §11.6). */
