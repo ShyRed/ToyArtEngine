@@ -266,7 +266,8 @@ jobs:
       # M21 §20.2 (apps/sandbox/e2e/level_shard.ts): the Levels and Qualities of a Look Target shard.
       TOYART_E2E_LEVELS: ${{ matrix.shard.levels }}
       TOYART_E2E_QUALITIES: ${{ matrix.shard.qualities }}
-      # M18 §17, M21 §20.2: frame_budget.e2e.ts runs one fifth of its cases per frame-budget shard.
+      # M18 §17, M21 §20.2: frame_budget.e2e.ts runs a weight-balanced share of its
+      # cases per frame-budget shard (shard_weights.json, M24 §7.2).
       TOYART_E2E_FRAME_BUDGET_SHARD: ${{ matrix.shard.frameBudget }}
       # M18 §17: memory.e2e.ts runs only this browser session (memory-desktop / memory-mobile).
       TOYART_E2E_MEMORY_BROWSER: ${{ matrix.shard.memoryBrowser }}
