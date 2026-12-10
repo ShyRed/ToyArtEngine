@@ -129,6 +129,32 @@ Deno.test("Edit Mode hands the panels to the editor; leaving it brings them back
   }
 });
 
+Deno.test("the console takes focus in the Tool Dock, not when an editor dock mounts it", () => {
+  const { game, fake, host, setMode } = setup();
+  try {
+    const panels = mountDevPanels(host);
+    panels.toggle("console"); // Backquote
+    const input = () => fake.activeElement as FakeUiElement | null;
+    assertEquals(input()?.tagName.toLowerCase(), "input", "the Tool Dock focuses the console");
+    assert(input()!.closest("[data-toyart-tool-panel]") !== null);
+
+    setMode("edit");
+    const outside = fake.createElement("button");
+    fake.body.append(outside);
+    outside.focus();
+    const editorGroup = fake.createElement("div");
+    fake.body.append(editorGroup);
+    const console = panels.toolPanels.find((panel) => panel.name === "console")!;
+    const mount = console.mount(editorGroup as unknown as HTMLElement);
+    assert(editorGroup.querySelector("input") !== null, "the console is in the editor dock");
+    assertEquals(fake.activeElement, outside, "a layout switch leaves the focus where it was");
+    mount.dispose();
+    panels.dispose();
+  } finally {
+    game.stop();
+  }
+});
+
 Deno.test("mounting the Tool Dock loads the Studio fonts through ui.fonts (M22 §4.4)", () => {
   const { game, host } = setup();
   try {

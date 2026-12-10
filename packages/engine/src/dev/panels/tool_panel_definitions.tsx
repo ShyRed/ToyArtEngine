@@ -113,7 +113,12 @@ export function toolPanelDefinitions(sources: ToolPanelSources): ToolPanelDefini
         element,
         <ConsolePanel game={game} state={sources.consoleState} onClose={sources.closeConsole} />,
       );
-      (root.querySelector("input") as { focus?: () => void } | null)?.focus?.();
+      // The Tool Dock shows the console when a Player opens it, so its input takes focus there.
+      // In the editor's docks a layout switch mounts it too; the editor focuses a panel it was
+      // asked to open (its `focusPanel`), and a switch must leave the focus (and Ctrl+1) alone.
+      if (element.closest("[data-toyart-tool-panel]") !== null) {
+        (root.querySelector("input") as { focus?: () => void } | null)?.focus?.();
+      }
       return cleanup;
     }),
   ];

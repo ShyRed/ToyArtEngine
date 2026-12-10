@@ -1093,6 +1093,11 @@ profiler panel, so there the setter is only remembered and F3 shows nothing (bef
 overlay rows also loaded in production debug builds). The `hello_scenario` e2e helper presses F3
 before it reads `[data-toyart-overlay-backend]`.
 
+Implementation note (CI): the console's input takes focus when it mounts only in the Tool Dock. In
+the editor's docks a Workspace Layout switch (Ctrl+3 to `debug`) also mounts it, and a focused text
+field would swallow the next Ctrl+1; there the editor's own focus request moves focus into a panel
+opened by its hotkey or the palette.
+
 ### 12.3 Hosts and hotkeys
 
 - **Edit Mode:** F2, F3, Backquote and Shift+F2 (network) open the panel in the editor's docks
