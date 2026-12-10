@@ -108,6 +108,7 @@ function createHeadlessGame(options: HeadlessGameOptions): HeadlessGame {
   const plugins = collectPlugins(options, renderPlugin, worldPlugin, enginePlugin, "none");
   const realtime = createRealtimeGlue(options, "headless", wiring.net, {
     webSocket: options.net?.webSocket,
+    realtime: options.net?.realtime,
     levels: options.levels,
   });
   if (realtime !== null) plugins.push(realtime.plugin);

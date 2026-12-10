@@ -96,8 +96,19 @@ export interface TestWorld {
 }
 
 /** A started headless Test World with its Level loaded (see the module doc). */
-export async function createTestWorld(options: TestWorldOptions = {}): Promise<TestWorld> {
-  const game = createGame(gameOptions(options));
+export function createTestWorld(options: TestWorldOptions = {}): Promise<TestWorld> {
+  return startTestWorld(options, {});
+}
+
+/**
+ * {@link createTestWorld} with extra `createGame` options on top (`createTestRoom` adds the
+ * fake servers and clock, M24 §6.2). Internal.
+ */
+export async function startTestWorld(
+  options: TestWorldOptions,
+  extra: Omit<Partial<HeadlessGameOptions>, "headless">,
+): Promise<TestWorld> {
+  const game = createGame({ ...gameOptions(options), ...extra });
   await game.start();
   try {
     for (let slot = 1; slot < (options.localPlayers ?? 1); slot++) {

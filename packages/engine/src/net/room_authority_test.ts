@@ -20,12 +20,9 @@ import {
   SaveNow,
 } from "@toyart/net";
 import { defineLevel } from "@toyart/world";
-import { createFakeServer } from "../../../net/src/testing/fake_server.ts";
-import {
-  createFakeRealtimeServer,
-  type FakeRealtimeServer,
-} from "../../../net/src/testing/fake_realtime_server.ts";
-import { TestBump } from "../../../net/src/testing/fake_game_protocol.ts";
+import { createFakeServer } from "@toyart/net/testing";
+import { createFakeRealtimeServer, type FakeRealtimeServer } from "@toyart/net/testing";
+import { TestBump } from "@toyart/net/testing";
 import { createGame } from "../create_game.ts";
 import type { HeadlessGame } from "../game.ts";
 import { platformerPlayer } from "../testing/test_levels.ts";

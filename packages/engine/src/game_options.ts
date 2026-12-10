@@ -22,7 +22,7 @@ import type { UiOptions } from "@toyart/ui";
 import type { ProjectDefinition } from "./project.ts";
 import type { SettingsStorage } from "./settings/settings_store.ts";
 import type { EditorPolicy } from "./editor/editor_policy.ts";
-import type { WebSocketFactory } from "@toyart/net";
+import type { RealtimeClientOptions, WebSocketFactory } from "@toyart/net";
 import type { MultiplayerOptions } from "./net/realtime_options.ts";
 import type { LocalPlayersOptions } from "./local_coop/local_players_options.ts";
 import type { FrameRateCap } from "./frame_rate/frame_rate_cap.ts";
@@ -192,6 +192,16 @@ export interface BrowserGameOptions extends GameOptionsBase {
   readonly frameRateCap?: FrameRateCap;
 }
 
+/**
+ * The realtime client options a headless Game's tests may set (M24 §6.2): `now` and `wallClock`
+ * (also the access token's expiry clock), `timers`, and the simulated link (`simulation`,
+ * `simulationSeed`).
+ */
+export type RealtimeClientSeams = Pick<
+  RealtimeClientOptions,
+  "now" | "wallClock" | "timers" | "simulation" | "simulationSeed"
+>;
+
 /** Options of a headless Game. */
 export interface HeadlessGameOptions extends GameOptionsBase {
   /** No DOM, renderer, devices or animation frame: deno test, workers, tools and AI agents. */
@@ -199,9 +209,14 @@ export interface HeadlessGameOptions extends GameOptionsBase {
   /**
    * Net client options of a headless Game with `account: { enabled: true }`: `fetch` (tests pass
    * the fake server's) and, with `multiplayer.mode` "auto", the realtime `webSocket` factory
-   * (default: the global WebSocket; M09 §11.1).
+   * (default: the global WebSocket; M09 §11.1). `realtime` is a test seam (M24 §6.2): the realtime
+   * client's clocks, timers and simulated link, which `createTestRoom` drives from one fake clock.
    */
-  readonly net?: { readonly fetch?: typeof fetch; readonly webSocket?: WebSocketFactory };
+  readonly net?: {
+    readonly fetch?: typeof fetch;
+    readonly webSocket?: WebSocketFactory;
+    readonly realtime?: RealtimeClientSeams;
+  };
   /**
    * Device sources of a headless Game (M20 §12.1, a test seam): `getGamepads` stands in for
    * `navigator.getGamepads`. Only gamepad adapters attach (slot 0's, and with `localPlayers.max >

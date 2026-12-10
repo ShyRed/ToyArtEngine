@@ -10,8 +10,8 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { setLogLevel } from "@toyart/core";
-import { createFakeServer } from "../../../net/src/testing/fake_server.ts";
-import { createFakeRealtimeServer } from "../../../net/src/testing/fake_realtime_server.ts";
+import { createFakeServer } from "@toyart/net/testing";
+import { createFakeRealtimeServer } from "@toyart/net/testing";
 import { FakeUiDocument } from "../../../ui/src/testing/fake_dom.ts";
 import { createGame } from "../create_game.ts";
 import type { HeadlessGame } from "../game.ts";

@@ -42,6 +42,7 @@ import {
 } from "../generated/protocol_codec.g.ts";
 import type { WebSocketFactory } from "../realtime/realtime_types.ts";
 import { FakeAuthority } from "./fake_realtime_authority.ts";
+import { markNetTesting } from "./net_testing_marker.ts";
 import { FakeCritical, type FakeCriticalDataOptions } from "./fake_realtime_critical.ts";
 import { FakeOpenWorld } from "./fake_realtime_open_world.ts";
 import { FakeGuestSeats } from "./fake_realtime_local_players.ts";
@@ -165,6 +166,11 @@ export interface FakeRealtimeServer {
   disconnect(playerId: number, reason: DisconnectReason): void;
   /** Closes every open socket from the server side (code 1006, as a network failure). */
   dropAll(): void;
+  /**
+   * Closes one Player's open connection from the server side (code 1006, as a network failure):
+   * the Player enters the grace window and may resume (M24 §6.2 `TestRoom.dropConnection`).
+   */
+  drop(playerId: number): void;
   /** A Player by id. */
   player(playerId: number): FakePlayer | undefined;
   /** The Room with this id. */
@@ -683,8 +689,12 @@ export function createFakeRealtimeServer(
     dropAll() {
       for (const connection of connections) closeConnection(connection, 1006);
     },
+    drop(playerId) {
+      const connection = openConnection(playerId);
+      if (connection !== null) closeConnection(connection, 1006);
+    },
     player: (playerId) => sessions.get(playerId)?.player,
     room: (roomId) => rooms.find((room) => room.roomId === roomId),
   };
-  return server;
+  return markNetTesting(server);
 }

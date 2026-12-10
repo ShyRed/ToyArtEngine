@@ -9,8 +9,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { isToyArtError } from "@toyart/core";
 import { defineLevel } from "@toyart/world";
-import { createFakeServer } from "../../../net/src/testing/fake_server.ts";
-import { createFakeRealtimeServer } from "../../../net/src/testing/fake_realtime_server.ts";
+import { createFakeServer } from "@toyart/net/testing";
+import { createFakeRealtimeServer } from "@toyart/net/testing";
 import { createGame } from "../create_game.ts";
 import { testSetting } from "./critical_test_kit.ts";
 

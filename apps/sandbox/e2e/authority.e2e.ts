@@ -8,8 +8,9 @@
  *    guest of its own) opens exactly that link: it starts on the sandbox's default Level, joins the
  *    Room by code, loads the Room's Level (`RoomJoined` for another Level) and removes `join=` from
  *    its address.
- * 2. Ownership race: both pages request `crate-a` at once; exactly one is granted, and both pages
- *    then see that Player as the Owner.
+ * 2. Ownership: page A requests `crate-a` over the real socket and is granted; both pages then see
+ *    A as the Owner. The race, the denial and the transfer are judged headless (M24 §6.4:
+ *    `test_room_authority_test.ts` and `RoomFixtureNetworkTests`).
  * 3. The Owner moves the crate (the other page sees it move), both Players move, both save
  *    (`saveNow`: the Player save and the Game World).
  * 4. Restart: the DevHost stops and starts again on the same address and database. Both pages
@@ -175,7 +176,7 @@ async function joinRaceAndSave(browser: Browser, host: DevHost): Promise<[RoomsP
   );
   assert(!b.page.url().includes("join="), `join= is removed: ${b.page.url()}`);
 
-  // 2. Both pages bind the crate, then race for it: exactly one wins.
+  // 2. Both pages bind the crate, then A requests it: one grant on the real socket.
   for (const page of [a, b]) {
     await page.page.waitForFunction(
       // deno-lint-ignore no-window
@@ -185,11 +186,9 @@ async function joinRaceAndSave(browser: Browser, host: DevHost): Promise<[RoomsP
     );
   }
   const request = `window.__toyart.room.requestOwnership(${JSON.stringify(CRATE)})`;
-  const grants = await Promise.all([roomOf<boolean>(a, request), roomOf<boolean>(b, request)]);
-  assertEquals(grants.filter((granted) => granted).length, 1, `grants ${JSON.stringify(grants)}`);
-  const [winner, other] = grants[0] ? [a, b] : [b, a];
-  const winnerId = grants[0] ? stateA.playerId! : stateB.playerId!;
-  await waitForOwner([a, b], winnerId);
+  assertEquals(await roomOf<boolean>(a, request), true, "A is granted the crate");
+  const [winner, other] = [a, b];
+  await waitForOwner([a, b], stateA.playerId!);
 
   // 3. The Owner moves the crate; both Players move and save.
   await moveEntity(winner.page, CRATE, CRATE_TARGET);
@@ -284,7 +283,7 @@ async function changeLevel(a: RoomsPage, b: RoomsPage): Promise<void> {
 }
 
 Deno.test({
-  name: "Authority: invite link, ownership race, restart with saves, server Level change",
+  name: "Authority: invite link, ownership grant, restart with saves, server Level change",
   sanitizeOps: false,
   sanitizeResources: false,
   async fn() {

@@ -7,7 +7,7 @@
 
 import { assertEquals } from "@std/assert";
 import { createNetClient } from "@toyart/net";
-import { createFakeServer } from "../../../net/src/testing/fake_server.ts";
+import { createFakeServer } from "@toyart/net/testing";
 import {
   createAccessTokenTracker,
   realtimeAccessToken,

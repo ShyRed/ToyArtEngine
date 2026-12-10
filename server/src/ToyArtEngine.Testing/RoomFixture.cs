@@ -28,6 +28,7 @@ public sealed class RoomFixture : IAsyncDisposable
     private readonly FixtureHost _host;
     private readonly RoomFixtureOptions _options;
     private readonly List<FixturePlayer> _players = [];
+    private readonly List<FixtureClient> _clients = [];
     private Room? _room;
     private long _ticks;
     private int _nextPlayerId;
@@ -78,14 +79,20 @@ public sealed class RoomFixture : IAsyncDisposable
     /// </summary>
     /// <param name="displayName">The display name (default <c>Player N</c>).</param>
     /// <param name="rttMs">The RTT the client reports; delegation prefers the lowest.</param>
+    /// <param name="network">
+    /// Latency, jitter and loss on the Player's link, both ways (M24 §6.3; default none): what the
+    /// Room sends reaches <see cref="FixturePlayer.Received{T}"/> after the delay, and the Player's
+    /// own messages reach the Room at the Tick their delay reaches.
+    /// </param>
     /// <returns>The joined Player.</returns>
     /// <exception cref="InvalidOperationException">The Room refused the join.</exception>
     /// <exception cref="TimeoutException">The Room did not answer within 10 s of wall time.</exception>
-    public FixturePlayer Join(string? displayName = null, int rttMs = 50)
+    public FixturePlayer Join(string? displayName = null, int rttMs = 50, NetworkConditions? network = null)
     {
         var playerId = ++_nextPlayerId;
         var player = new Player(playerId, Guid.NewGuid().ToString("D"), displayName ?? $"Player {playerId}");
-        var client = new FixtureClient(player);
+        var client = new FixtureClient(player, new FixtureNetwork(network), () => NowMs, () => ServerTick);
+        _clients.Add(client);
         player.TryAttach(client, out _);
         var refused = _room is null
             ? _host.Rooms.QuickJoin(player, client, new QuickJoin { RequestId = 1, Level = _options.Level })
@@ -106,6 +113,7 @@ public sealed class RoomFixture : IAsyncDisposable
             ? Quantization.DequantizePosition(transform, _host.Options.ChunkSizeMeters)
             : (0, 0, 0);
         fixturePlayer.PostMove(new Vector3d(spawn.X, spawn.Y, spawn.Z));
+        TickUntil(() => client.InboundPending == 0, "receive the first owned update");
         Tick();
         return fixturePlayer;
     }
@@ -118,8 +126,10 @@ public sealed class RoomFixture : IAsyncDisposable
         var room = NativeRoom;
         for (var i = 0; i < count; i++)
         {
+            PumpClients(); // Client messages due by this Tick reach the Room before it runs.
             room.Tick(NowMs);
             _ticks++;
+            PumpClients(); // Messages due by the next Tick's time arrive at it.
         }
     }
 
@@ -149,10 +159,10 @@ public sealed class RoomFixture : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(action);
         var requestId = ++_nextRequestId;
         var message = new GameAction { RequestId = requestId, ActionTag = action.Tag, Payload = action.Request.Encode(request) };
-        RoomManager.PostToRoom(player.Native, new GameActionCommand(player.Native, player.Client, message));
+        player.Client.PostInbound(() => RoomManager.PostToRoom(player.Native, new GameActionCommand(player.Native, player.Client, message)));
         var clock = Stopwatch.StartNew();
         GameActionResult? result;
-        while ((result = player.Client.Find<GameActionResult>(answer => answer.RequestId == requestId)) is null)
+        while ((result = player.Client.FindDelivered<GameActionResult>(answer => answer.RequestId == requestId)) is null)
         {
             if (clock.Elapsed > WallClockLimit)
             {
@@ -160,7 +170,7 @@ public sealed class RoomFixture : IAsyncDisposable
             }
 
             Tick();
-            if (player.Client.Find<GameActionResult>(answer => answer.RequestId == requestId) is null)
+            if (player.Client.FindDelivered<GameActionResult>(answer => answer.RequestId == requestId) is null)
             {
                 await Task.Delay(1).ConfigureAwait(false);
             }
@@ -257,6 +267,15 @@ public sealed class RoomFixture : IAsyncDisposable
             {
                 Thread.Sleep(1);
             }
+        }
+    }
+
+    /// <summary>Delivers what each fake connection has due by the clock, both ways.</summary>
+    private void PumpClients()
+    {
+        foreach (var client in _clients)
+        {
+            client.Pump();
         }
     }
 

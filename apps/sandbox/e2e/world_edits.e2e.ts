@@ -5,14 +5,11 @@
  * tab-scoped guests open the sandbox Open World (`level.open-world`). Then:
  *
  * 1. Kit Piece: page A places a stone wall cell in the home Chunk (`openWorld.editKitPiece`);
- *    page B's socket receives the op at most 2 server Ticks (plus delivery slack) after A's socket
- *    sent the Game Action (best of 3 edits after a warm-up; a timing budget of
- *    `timing_budget.ts`), and B's Chunk's `editSeq` then grows.
- * 2. Quota: with a full bucket, 11 edits at once from A: the first 10 succeed, the 11th fails with
- *    TAE8952.
- * 3. Request limits: a headless guest in the same Open World asks for a Chunk beyond the
- *    low-detail radius + 1 (refused `outOfRange`, TAE8962) and for one at exactly that distance
- *    (answered with a `ChunkSummary`).
+ *    page B's socket receives the op, and B's Chunk's `editSeq` then reaches it. No wall-clock
+ *    budget: "within 2 server Ticks" is judged on the server's Tick by `RoomFixtureNetworkTests`
+ *    (M24 §6.4).
+ * 2. Quota (TAE8952) and 3. request limits (TAE8962) moved to the server tests
+ *    `EditQuotaTests` and `ChunkRequestLimitTests` (M24 §6.4).
  * 4. Restart: A saves (`saveNow`), the DevHost stops and starts on the same address and database.
  *    Both pages rejoin; the home Chunk's Edit Layer has the same ops as before (persisted), and
  *    B's first `ChunkEdits` for it is incremental (`reset` false, `fromSeq` = the seq B knew, only
@@ -35,34 +32,18 @@ import { type NetTrace, traceNet, traceSocketCloses } from "./net_trace.ts";
 import {
   chunkInfo,
   type ChunkKeyData,
-  OPEN_WORLD_LEVEL,
   OPEN_WORLD_QUERY,
   type OpenWorldGlobals,
-  SERVER_TICK_MS,
   settle,
   waitForOpenWorld,
 } from "./open_world_page.ts";
-import { OpenWorldSocket } from "./open_world_socket.ts";
 import { nextFrame, tapFrames } from "./realtime_frames.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
-import {
-  createTempRoots,
-  type DevHost,
-  guestToken,
-  startDevHost,
-  startVite,
-} from "./server_harness.ts";
+import { createTempRoots, type DevHost, startDevHost, startVite } from "./server_harness.ts";
 import { openRoomsPage, type RoomsPage, roomState, waitForRoom } from "./rooms_page.ts";
-import { checkTimingBudget } from "./timing_budget.ts";
 
 /** The Open World's home Chunk. */
 const HOME: ChunkKeyData = { x: 0, z: 0 };
-/** Default low-detail radius + `OpenWorld:RequestSlack` (§11.3). */
-const REQUEST_RANGE = 6 + 1;
-/** Slack for socket delivery on top of the 2-Tick criterion, ms. */
-const DELIVERY_SLACK_MS = 50;
-/** Edits per second per Account (`OpenWorld:EditsPerSecond`). */
-const EDITS_PER_SECOND = 10;
 /** How long a page must stay connected and ticking before the edits after the restart, ms. */
 const STEADY_MS = 3_000;
 /**
@@ -98,12 +79,11 @@ function wallCell(x: number, z: number): Record<string, unknown> {
 }
 
 /**
- * A places a wall cell; returns how long after A's socket sent the Game Action B's socket received
- * the op, ms, once B's engine has applied it (its Chunk's `editSeq` reached the op).
+ * Step 1. A places a wall cell; B's socket receives the op and B's engine applies it (its Chunk's
+ * `editSeq` reaches the op). Returns the op's seq.
  */
-async function timeKitPiece(a: Page, b: Page, cell: Record<string, unknown>): Promise<number> {
+async function kitPieceReachesB(a: Page, b: Page, cell: Record<string, unknown>): Promise<number> {
   const before = (await chunkInfo(b, HOME))!.editSeq;
-  const actionSent = nextFrame(a, "sent", (message) => message.type === "GameAction");
   const opArrived = nextFrame(
     b,
     "received",
@@ -118,60 +98,9 @@ async function timeKitPiece(a: Page, b: Page, cell: Record<string, unknown>): Pr
     return openWorld.editKitPiece(key, edit);
   }, [HOME, cell] as const);
   if (!outcome.ok) throw new Error(`EditKitPiece failed: ${JSON.stringify(outcome)}`);
-  const lag = (await opArrived).at - (await actionSent).at;
+  await opArrived;
   await waitForEditSeq(b, outcome.result.seq);
-  return lag;
-}
-
-/**
- * Step 1. "Within 2 Ticks" is measured on the wire: B's socket receives the op at most 2 Ticks
- * (plus slack) after A's socket sent the Game Action, so a server that applies the action late
- * (a slow permission lookup, a queued Tick) fails it. The DevHost runs JIT-compiled, so one
- * warm-up edit goes first, and the gate takes the best of 3 edits: a server that is late every
- * time still fails, one delivery hiccup on a busy runner does not (§19.2). B's engine applying the
- * op has no tight wall-clock bound (a headless SwiftShader page runs a few Frames per second).
- */
-async function kitPieceReachesB(a: Page, b: Page): Promise<void> {
-  await timeKitPiece(a, b, wallCell(2, 10));
-  const lags: number[] = [];
-  for (const x of [4, 6, 8]) lags.push(await timeKitPiece(a, b, wallCell(x, 10)));
-  console.log(`world edits: A's action to B's op ${lags.join(", ")} ms`);
-  // Deterministic in `timeKitPiece`: B received each op and its Chunk's `editSeq` reached it.
-  // M24 (QA-25): "within 2 server Ticks" needs the server Tick on the wire (a Tick stamp on `EditOps`, or
-  // the Snapshot Tick that carries it) to be judged in Ticks instead of wall time.
-  checkTimingBudget({
-    name: "world edits: A's Kit Piece action to B's op (best of 3)",
-    measuredMs: Math.min(...lags),
-    limitMs: 2 * SERVER_TICK_MS + DELIVERY_SLACK_MS,
-    detail: `2 Ticks = ${2 * SERVER_TICK_MS} ms + ${DELIVERY_SLACK_MS} ms slack; lags ${
-      lags.join(", ")
-    } ms`,
-  });
-}
-
-/**
- * Step 2. The bucket refills to its burst (10) in 1 s; the 11 edits leave in one burst and the
- * server takes them in order, so exactly the 11th is limited.
- */
-async function quota(a: Page): Promise<number> {
-  await a.waitForTimeout(1_100); // the bucket refills to its burst
-  const outcomes = await a.evaluate(([key, count]) => {
-    const openWorld = (globalThis as unknown as OpenWorldGlobals).__toyart!.openWorld!;
-    const edits = Array.from({ length: count }, (_, i) =>
-      openWorld.editKitPiece(key, {
-        kit: "kit.stone-wall",
-        cellSize: 2,
-        layerHeight: 1,
-        x: 10 + i,
-        y: 0,
-        z: 20,
-      }));
-    return Promise.all(edits);
-  }, [HOME, EDITS_PER_SECOND + 1] as const);
-  const results = outcomes.map((outcome) => outcome.ok ? "ok" : outcome.code);
-  const expected = [...Array<string>(EDITS_PER_SECOND).fill("ok"), "TAE8952"];
-  assertEquals(results, expected, JSON.stringify(outcomes));
-  return Math.max(...outcomes.map((outcome) => outcome.ok ? outcome.result.seq : 0));
+  return outcome.result.seq;
 }
 
 /** Waits until the page's home Chunk has applied every op up to `seq`. */
@@ -183,23 +112,6 @@ function waitForEditSeq(page: Page, seq: number): Promise<unknown> {
     [HOME, seq] as const,
     { timeout: 10_000 },
   );
-}
-
-/** Step 3. */
-async function requestLimits(origin: string): Promise<void> {
-  const socket = await OpenWorldSocket.join(origin, await guestToken(origin), OPEN_WORLD_LEVEL);
-  try {
-    const far = HOME.x + REQUEST_RANGE + 1;
-    socket.requestChunks([{ chunkX: far, chunkZ: HOME.z, detail: "low" }]);
-    const refused = await socket.expect("ChunkRefused", (data) => data.chunkX === far);
-    assertEquals([refused.reason, refused.code], ["outOfRange", "TAE8962"]);
-    const edge = HOME.x + REQUEST_RANGE;
-    socket.requestChunks([{ chunkX: edge, chunkZ: HOME.z, detail: "low" }]);
-    const summary = await socket.expect("ChunkSummary", (data) => data.chunkX === edge);
-    assertEquals(summary.chunkZ, HOME.z);
-  } finally {
-    socket.close();
-  }
 }
 
 /** Collects every `ChunkEdits` of the home Chunk the page receives from now on. */
@@ -294,11 +206,11 @@ async function afterRestart(
   assertEquals(first.fromSeq, knownSeq, "resync starts at the seq B knew");
   assert(first.ops.every((op) => op.seq > knownSeq), "only newer ops");
   await Promise.all([steady(a), steady(b)]);
-  await kitPieceReachesB(a, b);
+  await kitPieceReachesB(a, b, wallCell(6, 10));
 }
 
 Deno.test({
-  name: "World edits: Kit Piece within 2 Ticks, quota, request limits, restart and resync",
+  name: "World edits: Kit Piece reaches B, restart and resync",
   sanitizeOps: false,
   sanitizeResources: false,
   async fn() {
@@ -324,9 +236,7 @@ Deno.test({
         await settle(page.page);
       }
       const [a, b] = pages;
-      await kitPieceReachesB(a.page, b.page);
-      const lastSeq = await quota(a.page);
-      await requestLimits(host.origin);
+      const lastSeq = await kitPieceReachesB(a.page, b.page, wallCell(2, 10));
 
       // A and B have applied every op A made before the restart.
       await waitForEditSeq(a.page, lastSeq);
