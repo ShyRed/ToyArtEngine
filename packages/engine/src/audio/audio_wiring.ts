@@ -2,7 +2,8 @@
  * Audio engine wiring (M14 contract §16): what one Game's engine Plugin does for audio.
  *
  * - `install` (Plugin setup): registers the `audio` Asset loader (every Game, headless included,
- *   so Levels that name audio Assets load anywhere) and routes caption cues to the ui widgets.
+ *   so Levels that name audio Assets load anywhere), routes caption cues to the ui widgets and
+ *   plays the `ui.sounds` events (`audio_ui_sounds.ts`).
  * - `startRuntime` (Plugin load): starts `import()` of the lazy audio entry without awaiting it,
  *   only when audio is available (never headless), and attaches it to the `audio` Resource.
  * - `systems`: `engine.audioImpacts` (postTick, every Game) forwards `contactImpact` events and
@@ -43,6 +44,7 @@ import type { ImpactGlue } from "./audio_impact_glue.ts";
 import { type AudioLazyModule, loadAudioLazy, loadedAudioLazy } from "./audio_lazy_types.ts";
 import type { ListenerGlue, ListenerView } from "./audio_listener_glue.ts";
 import { FeelGlue, QualityGlue } from "./audio_quality_glue.ts";
+import { installUiSounds } from "./audio_ui_sounds.ts";
 import type { CaptionRouter } from "./audio_ui_glue.ts";
 import { CaptionSettings } from "./caption_settings.ts";
 import { ImpactWarnings } from "./impact_warnings.ts";
@@ -125,13 +127,22 @@ export class AudioGlue {
     return { audioImpacts, audioListener, audioCues };
   }
 
-  /** Plugin setup: the `audio` and `midi` Asset loaders and the caption route; returns the disposer. */
+  /**
+   * Plugin setup: the `audio` and `midi` Asset loaders, the caption route and the UI sounds
+   * (`audio_ui_sounds.ts`, M22 §15.3); returns the disposer.
+   */
   install(world: World): () => void {
     this.#audioLoader = registerAudioLoaders(world);
     const audio = this.#audio(world);
     if (audio === null) return () => {};
-    this.captions.attach(world.resource("ui"));
-    return audio.onCaption((cue) => this.#glue()?.captions.handle(cue));
+    const ui = world.resource("ui");
+    this.captions.attach(ui);
+    const removeUiSounds = installUiSounds(ui, audio);
+    const removeCaptions = audio.onCaption((cue) => this.#glue()?.captions.handle(cue));
+    return () => {
+      removeCaptions();
+      removeUiSounds();
+    };
   }
 
   /**

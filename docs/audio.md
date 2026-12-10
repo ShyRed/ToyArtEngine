@@ -61,11 +61,11 @@ starts, so they never weigh on the first paint.
 
 Every sound is named by one string, a **Sound Reference** (ADR 0094):
 
-| Form           | Names                                                                                                                        |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `audio.<name>` | An imported `audio` Asset (`audio.garden-music`)                                                                             |
-| `sfx.<preset>` | An SFX Preset, shipped or the Game's own (`sfx.boing`)                                                                       |
-| `feel.<role>`  | A role of the active Style Preset's Audio Feel: `jump`, `land`, `footstep`, `pickup`, `bump`, `hurt`, `uiConfirm`, `uiHover` |
+| Form           | Names                                                                                                                                                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio.<name>` | An imported `audio` Asset (`audio.garden-music`)                                                                                                                                                   |
+| `sfx.<preset>` | An SFX Preset, shipped or the Game's own (`sfx.boing`)                                                                                                                                             |
+| `feel.<role>`  | A role of the active Style Preset's Audio Feel: `jump`, `land`, `footstep`, `pickup`, `bump`, `hurt`, `uiConfirm`, `uiHover`, and the UI sound roles `uiMove`, `uiBack`, `uiOpen`, `uiClose` (M22) |
 
 Anything else fails with TAE9802. Prefer `feel.*` for gameplay sounds: the Style Preset then decides
 the character (Diorama lands with a felt thump, Storybook with a pop), and a style change needs no

@@ -2,7 +2,8 @@
  * Toasts (UI-12, M05 contract §12.2, §18.8): at most three visible with a FIFO queue, the
  * length-scaled duration, timers on real time (`game.advance`) that also run during Tick Holds,
  * hover and focus pause, one announcement each (danger assertive), the DOM classes, dismiss,
- * clear, and TAE9405.
+ * clear, and TAE9405; since M22 (§15.3) the sprite icon per kind, the "+n" chip and the progress
+ * line paused with the timer.
  *
  * @module
  */
@@ -13,7 +14,11 @@ import { advanceFrames } from "../testing/ui_test_kit.ts";
 import { createScreenTestUi } from "../screens/screen_test_support.ts";
 import { MAX_VISIBLE_TOASTS, TOAST_ICONS, toastDuration } from "./toasts.ts";
 
-const visibleTexts = (slot: FakeUiElement) => slot.children.map((child) => child.textContent);
+/** Texts of the visible toasts (the "+n" chip excluded). */
+const visibleTexts = (slot: FakeUiElement) =>
+  slot.children.filter((child) => child.classList.contains("toy-toast")).map((child) =>
+    child.textContent
+  );
 
 Deno.test("a toast shows in the next flush and expires after its time of real Frames", () => {
   const test = createScreenTestUi();
@@ -157,7 +162,7 @@ Deno.test("DOM: a .toy-toast.toy-panel with the kind class, localized key text; 
   }
 });
 
-Deno.test("A11Y-02: success, warning and danger toasts show an icon (✓, !, ×); info shows none", () => {
+Deno.test("A11Y-02, M22: every kind shows its sprite icon, decorative, before the text", () => {
   const test = createScreenTestUi();
   try {
     const { game, ui } = test;
@@ -166,15 +171,63 @@ Deno.test("A11Y-02: success, warning and danger toasts show an icon (✓, !, ×)
     }
     game.advance(0.01);
     const slot = ui.slot("toast") as FakeUiElement;
-    const icons = slot.children.map((toast) => {
-      const icon = toast.querySelector(".toy-toast__icon");
-      if (icon !== null) assertEquals(icon.getAttribute("aria-hidden"), "true");
-      return icon?.textContent ?? null;
+    const iconOf = (toast: FakeUiElement) => {
+      const icon = toast.children[0];
+      assertEquals(icon.tagName.toLowerCase(), "toy-icon");
+      assertEquals(icon.getAttribute("aria-hidden"), "true");
+      assert(icon.classList.contains("toy-toast__icon"));
+      return icon.getAttribute("name");
+    };
+    const toasts = slot.children.filter((child) => child.classList.contains("toy-toast"));
+    assertEquals(toasts.map(iconOf), ["info", "check-circle", "alert-triangle"]);
+    assertEquals(TOAST_ICONS, {
+      info: "info",
+      success: "check-circle",
+      warning: "alert-triangle",
+      danger: "x-circle",
     });
-    assertEquals(icons.slice(0, 3), [null, "✓", "!"]);
-    assertEquals(TOAST_ICONS, { success: "✓", warning: "!", danger: "×" });
     advanceFrames(game, 40, 0.1);
-    assertEquals(slot.children[0]?.querySelector(".toy-toast__icon")?.textContent, "×");
+    assertEquals(iconOf(slot.children[0]), "x-circle");
+  } finally {
+    test.game.stop();
+  }
+});
+
+Deno.test("M22: a +n chip follows the visible toasts while some wait, and goes when none do", () => {
+  const test = createScreenTestUi();
+  try {
+    const { game, ui } = test;
+    for (const text of ["one", "two", "three", "four", "five"]) ui.toasts.show({ text });
+    game.advance(0.01);
+    const slot = ui.slot("toast") as FakeUiElement;
+    const chip = () => slot.querySelector(".toy-toast-more");
+    assertEquals(chip()?.textContent, "+2");
+    assertEquals(chip()?.getAttribute("aria-hidden"), "true");
+    assertEquals(slot.children.at(-1), chip(), "after the toasts");
+    advanceFrames(game, 31, 0.1);
+    assertEquals(chip(), null, "two left, both visible");
+    const sheets = test.document.body!.querySelectorAll('style[data-toyart-css="toasts"]');
+    assertEquals(sheets.length, 1);
+  } finally {
+    test.game.stop();
+  }
+});
+
+Deno.test("M22: the progress line carries the duration and pauses with the timer", () => {
+  const test = createScreenTestUi();
+  try {
+    const { game, ui } = test;
+    ui.toasts.show({ text: "Hover me", durationS: 4 });
+    game.advance(0.01);
+    const toast = (ui.slot("toast") as FakeUiElement).children[0];
+    assertEquals(toast.style.getPropertyValue("--toy-toast-duration"), "4s");
+    assert(toast.querySelector(".toy-toast__progress") !== null);
+    toast.dispatch("pointerenter");
+    game.advance(0.01);
+    assertEquals(toast.getAttribute("data-toy-paused"), "true");
+    toast.dispatch("pointerleave");
+    game.advance(0.01);
+    assertEquals(toast.getAttribute("data-toy-paused"), "false");
   } finally {
     test.game.stop();
   }

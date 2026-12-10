@@ -28,7 +28,7 @@ export const audioErrorTemplates = {
     level: "error",
     what: (p) => `${p.site} got "${p.ref}".`,
     why: () =>
-      'A Sound Reference is "audio.<name>" (an audio Asset ID), "sfx.<presetName>" (an SFX Preset, camelCase) or "feel.<role>" (a role of the active Style Preset: jump, land, footstep, pickup, bump, hurt, uiConfirm, uiHover).',
+      'A Sound Reference is "audio.<name>" (an audio Asset ID), "sfx.<presetName>" (an SFX Preset, camelCase) or "feel.<role>" (a role of the active Style Preset: jump, land, footstep, pickup, bump, hurt, uiConfirm, uiHover, uiMove, uiBack, uiOpen, uiClose).',
     fix: () =>
       'Use one of the three forms, for example "audio.garden-music", "sfx.boing" or "feel.jump".',
   }),

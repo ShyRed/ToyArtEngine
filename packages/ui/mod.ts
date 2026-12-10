@@ -95,6 +95,10 @@ export type { DialogAction, DialogOptions } from "./src/widgets/dialog.ts";
 export type { SpeechHandle, SpeechOptions } from "./src/widgets/speech.ts";
 export type { ToastHandle, ToastOptions, UiToasts } from "./src/widgets/toasts.ts";
 export { TOAST_ICONS } from "./src/widgets/toasts.ts";
+export type { DialogBox, DialogBoxChoice, DialogBoxOptions } from "./src/widgets/dialog_box.ts";
+export { dialogBox } from "./src/widgets/dialog_box.ts";
+export type { TypewriterOptions, TypewriterWidget } from "./src/widgets/typewriter.ts";
+export { typewriter, TYPEWRITER_CPS } from "./src/widgets/typewriter.ts";
 export type {
   SoundCue,
   SoundCuesWidget,
@@ -146,6 +150,9 @@ export type { GamepadGlyphStyle, UiGlyphs } from "./src/glyphs/ui_glyphs.ts";
 export { defaultGlyph } from "./src/glyphs/default_glyphs.ts";
 export { defineToyGlyphElement } from "./src/glyphs/toy_glyph_element.ts";
 export type { UiRuntime, UiRuntimeInternal } from "./src/ui_runtime.ts";
+// M22 §15.3 (UI-24): UI sound events; the engine plays the Audio Feel `ui*` roles for them.
+export type { UiSoundEvent, UiSounds } from "./src/ui_sounds.ts";
+export { UI_SOUND_EVENTS } from "./src/ui_sounds.ts";
 export { uiRuntimeInternal } from "./src/ui_runtime.ts";
 export type { UiOptions, UiPluginOptions } from "./src/ui_plugin.ts";
 export { createUiPlugin, getUi } from "./src/ui_plugin.ts";

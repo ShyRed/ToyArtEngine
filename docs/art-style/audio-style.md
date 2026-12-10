@@ -69,7 +69,8 @@ ii–V–I, I–♭VII–IV (Mixolydian lift). Phrases are 4 or 8 bars.
 | `sfx.roles`        | land and footstep `feltThump`, jump `boing`, pickup `plink`       | land `pop`, footstep `woodClack`, jump `boing`, pickup `plink`                        |
 
 In code the SFX character is the Audio Feel's `sfx.roles` table: gameplay plays `feel.jump`, `feel.land`,
-`feel.footstep`, `feel.pickup`, `feel.bump`, `feel.hurt`, `feel.uiConfirm` and `feel.uiHover`, and the active Style
+`feel.footstep`, `feel.pickup`, `feel.bump`, `feel.hurt`, `feel.uiConfirm` and `feel.uiHover`, the engine plays the UI sound
+roles `feel.uiMove`, `feel.uiConfirm`, `feel.uiBack`, `feel.uiOpen` and `feel.uiClose` for menu events, and the active Style
 Preset decides which SFX Preset answers (`sfx.pitchSemitones` shifts every SFX Preset).
 
 ## Procedural music rules (`@toyart/procgen` sequencer)

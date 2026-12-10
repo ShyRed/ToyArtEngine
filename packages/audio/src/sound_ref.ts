@@ -21,6 +21,10 @@ export const FEEL_ROLES = [
   "hurt",
   "uiConfirm",
   "uiHover",
+  "uiMove",
+  "uiBack",
+  "uiOpen",
+  "uiClose",
 ] as const;
 /** One Audio Feel SFX role (style's `SfxRole`). */
 export type FeelRole = typeof FEEL_ROLES[number];

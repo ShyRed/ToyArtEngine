@@ -17,6 +17,7 @@ import {
   moveFocus,
   stepValueControl,
 } from "./navigation.ts";
+import type { UiSoundEvent } from "../ui_sounds.ts";
 import type { OpenOnTrigger } from "./open_on.ts";
 import type { ScreenEntry } from "./screen_entry.ts";
 
@@ -39,6 +40,8 @@ export interface ScreenNavigatorDeps {
   /** The Input of the Player whose press `pressedTrigger` last found (M20 §5). */
   triggerInput(): Input;
   open(trigger: OpenOnTrigger): void;
+  /** Emits a UI sound event on `ui.sounds` (M22 §15.3). */
+  sound?(event: UiSoundEvent): void;
 }
 
 /** The navigation state of one runtime. */
@@ -84,6 +87,7 @@ export class ScreenNavigator {
     repeat.update(deps.input, frame);
     const direction = repeat.direction;
     if (direction !== null) {
+      const focusedBefore = document.activeElement;
       for (let i = 0; i < repeat.moves && deps.top() === top; i++) {
         const item = focusedItem(document, top.root);
         const horizontal = direction === "left" || direction === "right";
@@ -92,12 +96,14 @@ export class ScreenNavigator {
         }
         moveFocus(top, item, direction);
       }
+      if (document.activeElement !== focusedBefore) deps.sound?.("move");
     }
     if (deps.top() !== top || top.root === null) return;
     if (deps.input.pressed("menuConfirm")) {
       const item = focusedItem(document, top.root);
       if (item !== null && isChoiceStepper(item)) {
         stepValueControl(item, 1);
+        deps.sound?.("confirm");
       } else if (item !== null) {
         this.lastActivation = this.#source();
         item.click?.();
@@ -106,6 +112,7 @@ export class ScreenNavigator {
     }
     if (deps.input.pressed("menuBack")) {
       this.#repeat.reset();
+      deps.sound?.("back");
       deps.back(top);
     }
   }

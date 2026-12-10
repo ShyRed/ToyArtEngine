@@ -5,7 +5,7 @@
  * @module
  */
 
-/** Every SFX role, in the order of the M14 contract §13. */
+/** Every SFX role, in the order of the M14 contract §13, then the UI sound roles of M22 §15.3. */
 export const SFX_ROLES = [
   "jump",
   "land",
@@ -15,6 +15,10 @@ export const SFX_ROLES = [
   "hurt",
   "uiConfirm",
   "uiHover",
+  "uiMove",
+  "uiBack",
+  "uiOpen",
+  "uiClose",
 ] as const;
 
 /** One SFX role (`feel.<role>` names its sound in the active Style Preset). */

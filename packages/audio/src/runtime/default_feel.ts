@@ -24,6 +24,11 @@ export const DEFAULT_AUDIO_FEEL: ResolvedAudioFeel = Object.freeze({
       hurt: "sfx.hurt",
       uiConfirm: "sfx.uiClick",
       uiHover: "sfx.uiTick",
+      // UI sound roles (M22 §15.3, TUNED).
+      uiMove: "sfx.uiTick",
+      uiBack: "sfx.plasticClick",
+      uiOpen: "sfx.pop",
+      uiClose: "sfx.whoosh",
     }),
   }),
 });

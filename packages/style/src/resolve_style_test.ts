@@ -158,6 +158,6 @@ Deno.test("an unknown base id throws TAE4003", () => {
 });
 
 Deno.test("an invalid base preset throws TAE4001", () => {
-  const broken = { ...structuredClone(dioramaPreset), version: 4 } as unknown as StylePreset;
+  const broken = { ...structuredClone(dioramaPreset), version: 5 } as unknown as StylePreset;
   throwsCode(() => resolveStyle(broken), "TAE4001");
 });

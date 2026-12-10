@@ -15,6 +15,7 @@ import { createGame } from "../create_game.ts";
 import { resolveGameAudioOptions } from "../resolve_options.ts";
 import { loadAudioLazy } from "./audio_lazy_types.ts";
 import { AudioGlue } from "./audio_wiring.ts";
+import { defineScreen } from "@toyart/ui";
 import { defineProject } from "../project.ts";
 import type { MusicScore, MusicStyle, SfxPreset, ToyInstrument } from "@toyart/procgen";
 
@@ -216,6 +217,24 @@ Deno.test("a rejected runtime import makes audio unavailable: ready and preload 
     assertEquals(audio.state, "unavailable", "gestures no longer unlock");
   } finally {
     logs.dispose();
+    game.stop();
+  }
+});
+
+Deno.test("M22: a pushed Screen plays feel.uiOpen (sfx.pop) on the ui Bus once audio runs", async () => {
+  const { game, audio } = await browserGame();
+  try {
+    const plays: string[] = [];
+    audio.onVoiceStart((voice) => plays.push(`${voice.key}@${voice.bus}`));
+    game.ui.screens.push(
+      defineScreen({ name: "soundCheck", doc: "Pushed for its sound.", mount() {} }),
+    );
+    for (let i = 0; i < 20 && plays.length === 0; i++) {
+      game.step(1);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    assertEquals(plays, ["sfx.pop@ui"]);
+  } finally {
     game.stop();
   }
 });

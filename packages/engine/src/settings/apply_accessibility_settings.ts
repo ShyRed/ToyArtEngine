@@ -7,7 +7,7 @@
  * | `textScale`          | `ui.theme.textScale`                                                  |
  * | `colorVision`        | Style Layer `colorVision.<mode>` (lazy) and `ui.theme.colorVision`    |
  * | `highContrast`       | `ui.theme.highContrast`; `renderer.accessibility` outline scale 2, floor 1 |
- * | `reduceFlashing`     | `renderer.accessibility` flash intensity and bloom × 0.5              |
+ * | `reduceFlashing`     | `renderer.accessibility` flash intensity and bloom × 0.5; HUD blinks off |
  * | `holdToToggle`       | `input.toggleMode` of every Local Player (slots 1–3 also on join)     |
  * | `gameSpeed`          | `time.assistScale` while offline; 1 in a Room (TAE9049 at info)       |
  * | `jumpAssist`         | `physics.assists` { coyoteTimeScale 2, jumpBufferScale 1.5 }          |
@@ -320,6 +320,8 @@ export function accessibilityFieldAppliers(
       field: "accessibility.reduceFlashing",
       read: (document) => document.accessibility.reduceFlashing,
       apply(value) {
+        // M22 §14: the HUD drops its reduced-motion blinks (absent on ui test doubles).
+        (ui as Partial<UiRuntimeInternal>).setReduceFlashing?.(value === true);
         if (knobs === undefined) return;
         const scale = value === true ? REDUCE_FLASHING_SCALE : 1;
         knobs.flashIntensityScale = scale;

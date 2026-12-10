@@ -10,6 +10,10 @@
  * Lighting Mood `default`, shafts at strength 0, the environment light at 0/0, `fog.skyAmount` 0
  * and a `none` bake on every Material Family: a migrated custom preset looks exactly as it did.
  *
+ * v3 -> v4 (M22 contract §15.3): the Style Preset goes to `version` 4 and its Audio Feel roles
+ * gain the UI sound roles `uiMove`, `uiBack`, `uiOpen` and `uiClose` with the engine defaults
+ * (roles already present are kept).
+ *
  * @module
  */
 
@@ -130,6 +134,31 @@ function withDefaultBakes(materials: Record<string, unknown>): Record<string, un
   return result;
 }
 
+/** The UI sound roles Style Preset v4 adds, with the engine defaults of M22 §15.3 (TUNED). */
+export const UI_SOUND_ROLE_DEFAULTS: Readonly<Record<string, string>> = Object.freeze({
+  uiMove: "sfx.uiTick",
+  uiBack: "sfx.plasticClick",
+  uiOpen: "sfx.pop",
+  uiClose: "sfx.whoosh",
+});
+
+/**
+ * A Style Preset of `version` 3 as `version` 4: the Audio Feel roles gain the UI sound roles
+ * (roles already present are kept). Pure: returns a new object. Anything that is not an object is
+ * returned unchanged (validation reports it).
+ */
+export function upgradeStylePresetV3(preset: unknown): unknown {
+  if (!isRecord(preset)) return preset;
+  const audio = isRecord(preset.audio) ? preset.audio : {};
+  const sfx = isRecord(audio.sfx) ? audio.sfx : {};
+  const roles = isRecord(sfx.roles) ? sfx.roles : {};
+  return {
+    ...preset,
+    version: 4,
+    audio: { ...audio, sfx: { ...sfx, roles: { ...UI_SOUND_ROLE_DEFAULTS, ...roles } } },
+  };
+}
+
 /** One step of the `stylePreset` format (structurally a `DocumentMigration` of `@toyart/assets`). */
 export interface StylePresetDocumentMigration {
   readonly from: number;
@@ -156,6 +185,15 @@ export const STYLE_PRESET_DOCUMENT_MIGRATIONS: readonly StylePresetDocumentMigra
       migrate: (body: Record<string, unknown>) => ({
         ...body,
         preset: upgradeStylePresetV2(body.preset),
+      }),
+    },
+    {
+      from: 3,
+      doc:
+        "Style Preset version 4: Audio Feel roles gain the UI sound roles uiMove, uiBack, uiOpen and uiClose (engine defaults).",
+      migrate: (body: Record<string, unknown>) => ({
+        ...body,
+        preset: upgradeStylePresetV3(body.preset),
       }),
     },
   ]);

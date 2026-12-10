@@ -64,5 +64,5 @@ function moodOverride(mood: Readonly<LightingMood>): StyleOverride {
 function isPreset(value: Readonly<StylePreset> | Readonly<StyleOverride>): value is StylePreset {
   const candidate = value as Partial<StylePreset>;
   return typeof candidate.mood === "string" && typeof candidate.moods === "object" &&
-    candidate.moods !== null && typeof candidate.id === "string" && candidate.version === 3;
+    candidate.moods !== null && typeof candidate.id === "string" && candidate.version === 4;
 }
