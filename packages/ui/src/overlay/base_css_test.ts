@@ -110,7 +110,7 @@ Deno.test("touch targets, bold large button labels, the focus ring and wrapping 
   );
   assert(
     BASE_CSS.includes(
-      "[data-toyart-overlay] :focus-visible, [data-toyart-overlay] .toy-focus-ring:focus { outline: 3px solid var(--toy-color-focus); outline-offset: 3px; transition: none; }",
+      "[data-toyart-overlay] :focus-visible, [data-toyart-overlay] .toy-focus-ring:focus { outline: var(--toy-focus-ring-width) solid var(--toy-focus-ring-color); outline-offset: var(--toy-focus-ring-offset); transition: none; }",
     ),
   );
   assert(BASE_CSS.includes("overflow-wrap: anywhere;") && BASE_CSS.includes("hyphens: auto;"));
@@ -173,7 +173,11 @@ Deno.test("M14 captions: subtitle sizes, plate opacity, sound cues; reduced moti
   assert(BASE_CSS.includes("calc(var(--toy-text-min) * var(--toy-subtitle-scale))"));
   assert(BASE_CSS.includes("--toy-subtitle-scale: 1.35;"));
   assert(BASE_CSS.includes("--toy-subtitle-scale: 1.75;"));
-  assert(BASE_CSS.includes("rgb(0 0 0 / var(--toy-subtitle-bg-opacity))"));
+  assert(
+    BASE_CSS.includes(
+      "color-mix(in srgb, var(--toy-color-caption-bg) calc(var(--toy-subtitle-bg-opacity) * 100%), transparent)",
+    ),
+  );
   const reduced = '[data-toyart-overlay][data-toy-reduce-motion="true"]';
   assert(BASE_CSS.includes(`${reduced} .toy-subtitles__line { animation: toy-fade-in`));
   assert(BASE_CSS.includes(`${reduced} .toy-sound-cue { transition: none; }`));

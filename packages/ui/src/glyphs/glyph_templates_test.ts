@@ -1,8 +1,7 @@
 import { assertEquals, assertNotEquals } from "@std/assert";
 import { FakeUiDocument, type FakeUiElement } from "../testing/fake_dom.ts";
 import { createTestUi } from "../testing/ui_test_kit.ts";
-import { dioramaPreset, storybookPreset } from "@toyart/style";
-import { themeVariables } from "../theme/theme_variables.ts";
+import { SEMANTIC_DEFINITIONS } from "../theme/tokens_css.ts";
 import { createGlyphTemplateCache, glyphNodeOf, instantiateGlyph } from "./glyph_templates.ts";
 
 Deno.test("the cache builds a tree once per key", () => {
@@ -82,8 +81,6 @@ Deno.test("keycap labels are UI Theme text on panel (axe cannot measure SVG text
   }
   // The keycap background is the panel colour in both presets, so the label/background contrast
   // is the text/panel contrast that theme_variables_test.ts holds to 4.5:1.
-  for (const preset of [dioramaPreset, storybookPreset]) {
-    const values = themeVariables(preset.ui);
-    assertEquals(values["--toy-glyph-bg"], values["--toy-color-panel"], preset.id);
-  }
+  const tokens = new Map(SEMANTIC_DEFINITIONS);
+  assertEquals(tokens.get("--toy-glyph-bg"), tokens.get("--toy-color-panel"));
 });

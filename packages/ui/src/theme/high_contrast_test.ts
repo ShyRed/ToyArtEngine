@@ -30,7 +30,7 @@ function highContrast(tokens: Readonly<UiTokens>): Record<string, string> {
   return { ...base, ...highContrastVariables(base) };
 }
 
-const color = (variables: Record<string, string>, key: string) => variables[`--toy-color-${key}`];
+const color = (variables: Record<string, string>, key: string) => variables[`--toy-p-${key}`];
 
 /** Every label/fill pair a button or text shows (BASE_CSS buttons, toasts, text on panels). */
 const LABEL_PAIRS: readonly (readonly [string, string])[] = [
@@ -55,8 +55,8 @@ Deno.test("both presets: text and every button label ≥ 7:1, borders and focus 
     assert(focus >= HIGH_CONTRAST_FOCUS_RATIO, `${preset.id} focus ${focus}`);
     assert(hexToOklab(color(variables, "panel"))[0] >= 0.97, `${preset.id} panel lightness`);
     assertEquals(color(variables, "border"), color(variables, "text"));
-    assertEquals(variables["--toy-shadow-soft"], "none");
-    assert(Number.parseFloat(variables["--toy-border-width"]) >= 3);
+    assertEquals(variables["--toy-p-shadow-soft"], "none");
+    assert(Number.parseFloat(variables["--toy-p-border-width"]) >= 3);
   }
 });
 
@@ -84,24 +84,24 @@ Deno.test("ui.theme.highContrast writes the variant and the attribute; off resto
     flush();
     const base = themeVariables(dioramaPreset.ui);
     const variant = highContrast(dioramaPreset.ui);
-    assertEquals(root.style.getPropertyValue("--toy-color-panel"), base["--toy-color-panel"]);
+    assertEquals(root.style.getPropertyValue("--toy-p-panel"), base["--toy-p-panel"]);
     ui.theme.highContrast = true;
     assertEquals(ui.theme.highContrast, true);
     await uiRuntimeInternal(ui).themeLoaded();
     flush();
     assertEquals(root.getAttribute("data-toy-high-contrast"), "true");
-    for (const name of ["--toy-color-panel", "--toy-color-text", "--toy-color-primary"]) {
+    for (const name of ["--toy-p-panel", "--toy-p-text", "--toy-p-primary"]) {
       assertEquals(root.style.getPropertyValue(name), variant[name], name);
     }
-    assertEquals(root.style.getPropertyValue("--toy-shadow-soft"), "none");
+    assertEquals(root.style.getPropertyValue("--toy-p-shadow-soft"), "none");
     const writes = root.writes.style;
     flush();
     assertEquals(root.writes.style, writes, "a still theme writes nothing");
     ui.theme.highContrast = false;
     flush();
     assertEquals(root.getAttribute("data-toy-high-contrast"), null);
-    assertEquals(root.style.getPropertyValue("--toy-color-panel"), base["--toy-color-panel"]);
-    assertEquals(root.style.getPropertyValue("--toy-shadow-soft"), base["--toy-shadow-soft"]);
+    assertEquals(root.style.getPropertyValue("--toy-p-panel"), base["--toy-p-panel"]);
+    assertEquals(root.style.getPropertyValue("--toy-p-shadow-soft"), base["--toy-p-shadow-soft"]);
   } finally {
     game.stop();
   }

@@ -10,6 +10,10 @@
  *   a changed one is reduced to its exact 8-bit key and formatted through a 64-entry cache per
  *   variable, so a still style allocates and writes nothing and a Style Transition writes each
  *   changing variable once per Frame.
+ * - Since M22 (§3.2) it writes the primitive tier (`--toy-p-*`, `UI_THEME_VARIABLES`) only, the
+ *   derived primitives of `theme_derived.ts` included (recomputed only when an input hex changed);
+ *   `tokens_css.ts` maps the semantic tokens onto them, so a Game that sets a semantic token on
+ *   the Overlay root still overrides the preset.
  *
  * @module
  */
@@ -20,8 +24,14 @@ import type { UiFrameInfo, UiFramePart } from "../bindings/flush.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
 import { HexCache, oklabHexKey } from "./color_format_cache.ts";
 import { depthOklab, pickOnColor, softShadow } from "./theme_colors.ts";
+import {
+  DERIVED_PRIMITIVE_KEYS,
+  type DerivedPrimitives,
+  derivedPrimitives,
+} from "./theme_derived.ts";
 import { ThemeAccessibility } from "./theme_accessibility.ts";
 import {
+  colorPrimitive,
   READABLE_FONT,
   READABLE_LETTER_SPACING,
   READABLE_TEXT_BOOST,
@@ -71,27 +81,31 @@ export interface UiThemePart extends UiFramePart {
 
 const COLOR_COUNT = THEME_COLOR_KEYS.length;
 const slotOf = (name: string): number => UI_THEME_VARIABLES.indexOf(name);
-const COLOR_SLOT = THEME_COLOR_KEYS.map((key) => slotOf(`--toy-color-${key}`));
+const COLOR_SLOT = THEME_COLOR_KEYS.map((key) => slotOf(colorPrimitive(key)));
 const COLOR_INDEX = new Map<string, number>(THEME_COLOR_KEYS.map((key, index) => [key, index]));
 const DEPTH = THEME_DEPTH_KEYS.map((key) => ({
   color: COLOR_INDEX.get(key)!,
-  slot: slotOf(`--toy-color-${key}-depth`),
+  slot: slotOf(`--toy-p-${key}-depth`),
 }));
 const TEXT = COLOR_INDEX.get("text")!;
 const PANEL = COLOR_INDEX.get("panel")!;
-const PRIMARY = COLOR_INDEX.get("primary")!;
+const FOCUS = COLOR_INDEX.get("focus")!;
+const DANGER = COLOR_INDEX.get("danger")!;
+const SUCCESS = COLOR_INDEX.get("success")!;
+const SECONDARY = COLOR_INDEX.get("secondary")!;
 const ON = THEME_ON_KEYS.map((key) => ({
   color: COLOR_INDEX.get(key)!,
-  slot: slotOf(`--toy-color-on-${key}`),
+  slot: slotOf(`--toy-p-on-${key}`),
 }));
+/** The colours the derived primitives follow (theme_derived.ts). */
+const DERIVED_FROM = [PANEL, TEXT, FOCUS, DANGER, SUCCESS, SECONDARY];
+const DERIVED_SLOT = DERIVED_PRIMITIVE_KEYS.map((key) => slotOf(colorPrimitive(key)));
 const SIZE_SLOT = THEME_SIZE_VARIABLES.map(([name]) => slotOf(name));
-const SHADOW_SLOT = slotOf("--toy-shadow-soft");
-const FONT_DISPLAY_SLOT = slotOf("--toy-font-display");
-const FONT_BODY_SLOT = slotOf("--toy-font-body");
-const GLYPH_BG_SLOT = slotOf("--toy-glyph-bg");
-const GLYPH_ACCENT_SLOT = slotOf("--toy-glyph-accent");
-const LETTER_SPACING_SLOT = slotOf("--toy-letter-spacing");
-const TEXT_BOOST_SLOT = slotOf("--toy-text-boost");
+const SHADOW_SLOT = slotOf("--toy-p-shadow-soft");
+const FONT_DISPLAY_SLOT = slotOf("--toy-p-font-display");
+const FONT_BODY_SLOT = slotOf("--toy-p-font-body");
+const LETTER_SPACING_SLOT = slotOf("--toy-p-letter-spacing");
+const TEXT_BOOST_SLOT = slotOf("--toy-p-text-boost");
 
 /** Creates the theme part of one runtime. */
 export function createTheme(deps: UiPartDeps): UiThemePart {
@@ -115,6 +129,7 @@ export function createTheme(deps: UiPartDeps): UiThemePart {
   const depthLab = new Float64Array(3);
   const scratch = new Float64Array(3);
   const shadows = new Map<string, string>();
+  const derivedCache = new Map<string, DerivedPrimitives>();
   const sizes = new Float64Array(SIZE_SLOT.length).fill(Number.NaN);
   // This Frame's clamped alpha and unrounded sizes. Hot helpers read fractions from typed arrays
   // and take only integer arguments: a fraction passed as an argument is boxed (allocated) in code
@@ -215,8 +230,32 @@ export function createTheme(deps: UiPartDeps): UiThemePart {
       }
       setValue(SHADOW_SLOT, shadow);
     }
-    if (hexChanged[PANEL] === 1) setValue(GLYPH_BG_SLOT, panel);
-    if (hexChanged[PRIMARY] === 1) setValue(GLYPH_ACCENT_SLOT, values[COLOR_SLOT[PRIMARY]]);
+    evaluateDerivedPrimitives();
+  };
+
+  /** The M22 derived primitives, recomputed only when one of their input hexes changed. */
+  const evaluateDerivedPrimitives = () => {
+    let changed = false;
+    for (let i = 0; i < DERIVED_FROM.length; i++) {
+      if (hexChanged[DERIVED_FROM[i]] === 1) changed = true;
+    }
+    if (!changed) return;
+    const panel = values[COLOR_SLOT[PANEL]];
+    const text = values[COLOR_SLOT[TEXT]];
+    const focus = values[COLOR_SLOT[FOCUS]];
+    const danger = values[COLOR_SLOT[DANGER]];
+    const success = values[COLOR_SLOT[SUCCESS]];
+    const secondary = values[COLOR_SLOT[SECONDARY]];
+    const key = panel + text + focus + danger + success + secondary;
+    let found = derivedCache.get(key);
+    if (found === undefined) {
+      if (derivedCache.size >= 64) derivedCache.clear();
+      found = derivedPrimitives({ panel, text, focus, danger, success, secondary });
+      derivedCache.set(key, found);
+    }
+    for (let i = 0; i < DERIVED_PRIMITIVE_KEYS.length; i++) {
+      setValue(DERIVED_SLOT[i], found[DERIVED_PRIMITIVE_KEYS[i]]);
+    }
   };
 
   const evaluateSizes = () => {
