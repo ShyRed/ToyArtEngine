@@ -257,7 +257,7 @@
       "command": "deno run -A tools/art/art_sheet.ts"
     },
     "probe:fps": {
-      "description": "PERF-01 (M03 exit criterion 5, M18 §4.4): headed real-GPU Chromium fps probe, not part of ci: [--case <name>|all] (default referenceDiorama at high), [--url <game url>] (any running Game), [--mobile] (390 x 844, touch, 4x CPU throttle, low), [--ultra] (M21: quality ultra, recorded with no pass mark), [--bots <n>] (Soak Bots around the probed Player Character, needs --url), [--seconds 10]; cases include look-meadow, look-glade, look-village and look-desert (M21); prints fps with simulation, render CPU and GPU ms, draw calls, triangles, dynamic resolution and Quality",
+      "description": "PERF-01 (M03 exit criterion 5, M18 §4.4): headed real-GPU Chromium fps probe, not part of ci: [--case <name>|all] (default referenceDiorama at high), [--url <game url>] (any running Game), [--mobile] (390 x 844, touch, 4x CPU throttle, low), [--ultra] (M21: quality ultra, recorded with no pass mark), [--bots <n>] (Soak Bots around the probed Player Character, needs --url), [--seconds 10], [--pop-screens] (close an open title Screen before measuring); cases include look-meadow, look-glade, look-village and look-desert (M21); prints fps with simulation, render CPU and GPU ms, draw calls, triangles, dynamic resolution and Quality",
       "command": "deno run -A apps/sandbox/perf/fps_probe.ts"
     },
     "probe:streaming": {

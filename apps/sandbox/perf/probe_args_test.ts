@@ -25,6 +25,7 @@ Deno.test("parseProbeArgs: defaults, --case, --url, --mobile, --bots, --seconds"
     ultra: false,
     bots: 0,
     seconds: 10,
+    popScreens: false,
   });
   assertEquals(parseProbeArgs(["--case", "all", "--mobile", "--seconds=20"]).cases, [
     ...PROBE_CASES,
@@ -102,5 +103,13 @@ Deno.test("M21 §18.3: --ultra measures at ultra, records with no pass mark, not
   assertEquals(
     recordFailures(slow, { mobile: false, ultra: false }, limits),
     probeFailures(slow, false, limits),
+  );
+});
+
+Deno.test("--pop-screens asks the probe to close the open Screens before measuring", () => {
+  assertEquals(parseProbeArgs(["--url", "http://localhost:5174/"]).popScreens, false);
+  assertEquals(
+    parseProbeArgs(["--url", "http://localhost:5174/", "--pop-screens"]).popScreens,
+    true,
   );
 });

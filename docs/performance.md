@@ -33,7 +33,7 @@ Every limit lives in one file, `tools/perf/budgets.json` (read by `readBudgets` 
 
 | Budget                          | Check                                                                    | Where                         |
 | ------------------------------- | ------------------------------------------------------------------------ | ----------------------------- |
-| fps, simulation, render CPU     | `deno task probe:fps` (sandbox cases, `--url` per Starter Template)      | reference machine (recorded)  |
+| fps, simulation, render CPU     | `deno task probe:fps` (sandbox cases, `--url` per Game, `--pop-screens`) | reference machine (recorded)  |
 | mobile 30 fps                   | `probe:fps --mobile`; the reference phone (release checklist below)      | reference machine, manual     |
 | draw calls, triangles           | `frame_budget.e2e.ts`                                                    | CI shard `perf-e2e`           |
 | JS heap, textures               | `memory.e2e.ts` (2 min)                                                  | CI shards `memory-*`          |
