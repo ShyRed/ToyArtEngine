@@ -123,8 +123,8 @@ export async function playSquare(page: Page): Promise<void> {
 /**
  * §9.2 on a page opened cold at `high` (live time): plays {@link playSquare} and returns the
  * problems: a pipeline built since the warm-up, a failing logged code, and on WebGPU a Frame of
- * the play longer than `compileHitchMs` (a timing budget of `timing_budget.ts`: a problem when
- * enforced, a report line with `TOYART_E2E_TIMING=report`). `label` prefixes the log lines.
+ * the play longer than `compileHitchMs` (a timing budget of `timing_budget.ts`: a report line, and
+ * a problem only with `TOYART_E2E_TIMING=enforce`). `label` prefixes the log lines.
  */
 export async function warmUpProblems(
   page: Page,

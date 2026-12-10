@@ -866,3 +866,10 @@ Deno.test("ADR 0136: pull requests skip the benchmarks and the soak; e2e retries
   );
   assert(jobText(workflow, "e2e-plan").includes("CI_EVENT: ${{ github.event_name }}"));
 });
+
+Deno.test("ADR 0136: every CI run reports the Timing Budgets; nothing enforces them", async () => {
+  const workflow = await readCi();
+  assert(jobText(workflow, "e2e").includes("TOYART_E2E_TIMING: report\n"), "report on every event");
+  assert(!workflow.includes("enforce"), "no event and no dispatch input enforces them");
+  assert(!workflow.includes("inputs.timing"), "the timing dispatch input is gone");
+});

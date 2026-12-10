@@ -75,7 +75,8 @@ on:
   push:
     branches: [main]
   pull_request:
-  # ADR 0130: the nightly run enforces the timing budgets (TOYART_E2E_TIMING=enforce) on main.
+  # ADR 0136: the nightly run plans every shard and feeds the Timing History; like every run, it
+  # reports the Timing Budgets and never fails on them.
   schedule:
     - cron: "23 2 * * *"
   # ADR 0130: run everything, or only some e2e shards (the other jobs skip), one test of them, or
@@ -94,10 +95,6 @@ on:
         description: "Run the selected e2e tests this many times (a flake hunt; no retries)"
         required: false
         default: "1"
-      timing:
-        description: "Timing budgets: report (default) or enforce"
-        required: false
-        default: "report"
 
 permissions:
   contents: read
@@ -274,9 +271,9 @@ jobs:
       # ADR 0130 (apps/sandbox/e2e/renderer_check.ts): the WebGL2 renderer every Chromium shard
       # checks before its tests (swiftshader; ADR 0133 keeps SwiftShader).
       TOYART_E2E_RENDERER: ${{ matrix.shard.renderer }}
-      # ADR 0130 (apps/sandbox/e2e/timing_budget.ts): wall-clock budgets are recorded on pull
-      # requests and pushes, enforced by the nightly run (or a dispatch with timing=enforce).
-      TOYART_E2E_TIMING: ${{ github.event_name == 'schedule' && 'enforce' || inputs.timing || 'report' }}
+      # ADR 0136 (apps/sandbox/e2e/timing_budget.ts): wall-clock budgets are recorded on every run,
+      # the nightly one included, and never fail; the Timing History keeps their trend.
+      TOYART_E2E_TIMING: report
       # ADR 0130 (apps/sandbox/e2e/e2e_runs.ts): one isolated retry of a failure while the shard is
       # young enough; a dispatch can pick one test (filter) and repeat it (a flake hunt).
       TOYART_E2E_RETRIES: "1"
@@ -820,8 +817,9 @@ jobs:
   # every job, reads every e2e shard's report and the logs of failed jobs that left none, writes
   # the CI Failure Report (job summary, artifact ci-failures with failures.json) and fails when a
   # job that is not advisory failed, was cancelled or timed out. Advisory: the Timing History,
-  # and the calibrated benchmarks of a dispatch (pull requests skip them, ADR 0136). M24: a skipped e2e job (no shard selected) passes; a shard over 8 minutes fails only the
-  # nightly run (TAE9725, tools/ci/shard_durations.ts).
+  # and the calibrated benchmarks of a dispatch (pull requests skip them, ADR 0136). M24: a
+  # skipped e2e job (no shard selected) passes. ADR 0136: Timing Budgets and a shard over 8
+  # minutes (TAE9725, tools/ci/shard_durations.ts) are listed, never failing.
   gate:
     name: CI gate
     if: ${{ !cancelled() }}

@@ -14,8 +14,8 @@
  * playable Frame (REN-41), so that compile time is measured there and follows the runner's load;
  * a real GPU spends a fraction of it and keeps the plain limit. The adapter, the load report, the
  * limit and how it was formed are logged (M21 contract §18.3, note "CI fix, PERF-03 allowance").
- * The limit is a timing budget (`timing_budget.ts`): enforced, or only reported with
- * `TOYART_E2E_TIMING=report`.
+ * The limit is a timing budget (`timing_budget.ts`): reported, and enforced only with
+ * `TOYART_E2E_TIMING=enforce` (ADR 0136).
  *
  * The served build is the e2e build (automation on), which is the plain build plus the gated
  * automation code; its size is within a few kB of what Players load.

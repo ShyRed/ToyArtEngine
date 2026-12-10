@@ -30,19 +30,19 @@ function reportLines(dir: string): unknown[] {
   );
 }
 
-Deno.test("TOYART_E2E_TIMING: unset, empty or enforce enforces; report reports; else throws", () => {
-  assertEquals(timingMode(undefined), "enforce");
-  assertEquals(timingMode(""), "enforce");
-  assertEquals(timingMode("enforce"), "enforce");
+Deno.test("ADR 0136 TOYART_E2E_TIMING: unset, empty or report reports; enforce enforces; else throws", () => {
+  assertEquals(timingMode(undefined), "report");
+  assertEquals(timingMode(""), "report");
   assertEquals(timingMode("report"), "report");
+  assertEquals(timingMode("enforce"), "enforce");
   for (const bad of ["Report", "warn", "1", "off"]) {
     assertThrows(() => timingMode(bad), Error, "TOYART_E2E_TIMING");
   }
 });
 
 Deno.test("timingMode reads TOYART_E2E_TIMING by default", async () => {
-  await withEnv({ TOYART_E2E_TIMING: "report" }, () => assertEquals(timingMode(), "report"));
-  await withEnv({ TOYART_E2E_TIMING: undefined }, () => assertEquals(timingMode(), "enforce"));
+  await withEnv({ TOYART_E2E_TIMING: "enforce" }, () => assertEquals(timingMode(), "enforce"));
+  await withEnv({ TOYART_E2E_TIMING: undefined }, () => assertEquals(timingMode(), "report"));
 });
 
 Deno.test("enforce mode throws over the limit, naming the budget, and passes at the limit", async () => {

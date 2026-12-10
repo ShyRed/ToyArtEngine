@@ -19,8 +19,8 @@
  *    holds them, and the warm-up compiles the same pipelines on both loads (the Generation Cache
  *    stores no pipeline), so it is no generation work the cache could halve.
  *
- * Both limits are timing budgets (`timing_budget.ts`): enforced, or only reported with
- * `TOYART_E2E_TIMING=report`; the load report's `cache` value is always asserted. A missing Level
+ * Both limits are timing budgets (`timing_budget.ts`): reported, and enforced only with
+ * `TOYART_E2E_TIMING=enforce` (ADR 0136); the load report's `cache` value is always asserted. A missing Level
  * file fails the test. Runs in the `look-load` CI
  * shard.
  *

@@ -1,13 +1,13 @@
 /**
  * Timing budgets of the e2e tests: wall-clock limits in ms (first playable Frame, long tasks, beat
  * lateness, delivery latency, ...) that a noisy, CPU-starved CI runner (Chromium on SwiftShader)
- * can miss without anything being wrong. Correctness CI runs them in report mode, a nightly run
- * enforces them:
+ * can miss without anything being wrong. They are reported, never failing, on every CI run, the
+ * nightly one included (ADR 0136); the nightly Timing History keeps their trend:
  *
- * - `TOYART_E2E_TIMING`: `enforce` (also unset or empty) throws when a budget is exceeded, like
- *   the assert each call replaced; `report` never throws and warns when it is over. Both append
- *   one JSON line per budget to `timing.jsonl` in the report folder (enforce mode since M24 §9:
- *   the nightly Timing History reads it).
+ * - `TOYART_E2E_TIMING`: `report` (also unset or empty) never throws and warns when a budget is
+ *   over; `enforce` throws when it is exceeded, like the assert each call replaced (an explicit
+ *   opt-in, for a run on known hardware such as a real GPU). Both append one JSON line per budget
+ *   to `timing.jsonl` in the report folder (the nightly Timing History reads it).
  * - `TOYART_E2E_REPORT_DIR` (default `apps/sandbox/e2e/out/report/`): the report folder, shared
  *   with the e2e run report. The CI failure report (`tools/ci/`) reads `timing.jsonl` from it.
  * - `TOYART_E2E_SHARD`: the CI shard, written into every line (`null` when unset).
@@ -61,15 +61,16 @@ export interface TimingBudgetOptions {
 export const TIMING_REPORT_FILE = "timing.jsonl";
 
 /**
- * The mode of `value` (default: `TOYART_E2E_TIMING`): `report` is report mode; unset, empty or
- * `enforce` is enforce mode. Throws on anything else, so a typo cannot silently enforce.
+ * The mode of `value` (default: `TOYART_E2E_TIMING`): unset, empty or `report` is report mode
+ * (ADR 0136); `enforce` is enforce mode. Throws on anything else, so a typo cannot silently pick
+ * one.
  */
 export function timingMode(
   value: string | undefined = Deno.env.get("TOYART_E2E_TIMING"),
 ): TimingMode {
   const mode = (value ?? "").trim();
-  if (mode === "" || mode === "enforce") return "enforce";
-  if (mode === "report") return "report";
+  if (mode === "" || mode === "report") return "report";
+  if (mode === "enforce") return "enforce";
   throw new Error(`TOYART_E2E_TIMING="${value}" must be "enforce", "report" or unset`);
 }
 
