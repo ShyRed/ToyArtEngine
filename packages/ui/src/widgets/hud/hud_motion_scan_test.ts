@@ -156,15 +156,7 @@ Deno.test("UI motion animates transform, opacity, visibility, animated tokens an
     findings.push(...scanMotion(name, await Deno.readTextFile(file), tokens));
   }
   assertEquals(
-    findings.filter((finding) => !PENDING.has(`${finding.file}: ${finding.problem}`))
-      .map((finding) => `${finding.file}:${finding.line}: ${finding.problem}`),
+    findings.map((finding) => `${finding.file}:${finding.line}: ${finding.problem}`),
     [],
   );
 });
-
-/**
- * Findings in files of other M22 streams that their restyle removes (`file: problem`). The M16
- * button press transitions its `box-shadow` in `base_css.ts`, which the token restyle (§3.6, the
- * buttons transition `--toy-button-bg`) replaces; delete the entry once it is gone.
- */
-const PENDING = new Set(["overlay/base_css.ts: transition of box-shadow"]);

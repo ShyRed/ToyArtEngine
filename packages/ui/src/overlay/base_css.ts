@@ -15,7 +15,8 @@
  *   widths of text panels; rows wrap and Screens scroll instead of clipping.
  * - High Contrast (M18 §13.5): under `[data-toy-high-contrast="true"]` the focus ring is 4 px and
  *   the backdrop is denser; the UI Theme swaps the colour variables.
- * - Toned toasts show an icon (`.toy-toast__icon`, M18 §13.2).
+ * - Toasts (tones, icons), HUD hearts and the other HUD plates live in their area style sheets
+ *   (`toasts_css.ts`, `hud/hud_css.ts`, M22 §2.3), mounted by the first widget of the area.
  * - A Screen without a panel (`.toy-screen:not(.toy-panel)`, such as the kit's dialogue choices)
  *   scrolls but has no padding, so a hovered button's scale (and its easeOutBack overshoot) at its
  *   edge would overflow and show scrollbars. 6 px of padding gives that growth room (a negative
@@ -37,12 +38,6 @@ export const DISPLAY_FONT_WEIGHT = 800;
 
 /** The overlay prefix every rule starts with. */
 const O = "[data-toyart-overlay]";
-/**
- * The self-drawn heart of `.toy-heart` (a 24 × 22 outline: two arcs and a point), used as a mask
- * so the fill follows `--toy-color-danger`; half hearts fill the left half.
- */
-const HEART_MASK =
-  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21 2.6 11.6a5.9 5.9 0 0 1 9.4-7.4 5.9 5.9 0 0 1 9.4 7.4Z'/%3E%3C/svg%3E")`;
 /** easeOutBack (principles.md §11.2). */
 const BACK = "cubic-bezier(0.34, 1.56, 0.64, 1)";
 
@@ -148,11 +143,6 @@ ${O} .toy-screen[data-toy-state="leaving"] { animation: toy-pop-out 160ms ease-i
 @keyframes toy-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes toy-fade-out { from { opacity: 1; } to { opacity: 0; } }
 ${O} .toy-dialog { min-width: min(calc(20rem * var(--toy-text-scale)), 100%); }
-${O} .toy-toast { position: relative; padding-left: calc(1rem + 6px); border-left: 6px solid var(--toy-color-primary); }
-${O} .toy-toast--success { border-left-color: var(--toy-color-success); }
-${O} .toy-toast--warning { border-left-color: var(--toy-color-warning); }
-${O} .toy-toast--danger { border-left-color: var(--toy-color-danger); }
-${O} .toy-toast__icon { display: inline-block; min-width: 1em; margin-right: 0.4em; font-weight: 700; text-align: center; }
 ${O} .toy-bubble { max-width: min(calc(16rem * var(--toy-text-scale)), 80vw); padding: 0.5rem 0.75rem; border-radius: var(--toy-radius-m, 12px); }
 ${O} .toy-conflict { color: var(--toy-color-text); font-weight: 700; }
 ${O} .toy-loading { min-width: min(calc(18rem * var(--toy-text-scale)), 100%); text-align: center; }
@@ -161,16 +151,6 @@ ${O} .toy-loading__bar, ${O} .toy-bar {
   background: var(--toy-color-panel); border: var(--toy-border-width, 3px) solid var(--toy-color-border);
 }
 ${O} .toy-counter, ${O} .toy-hearts, ${O} .toy-timer, ${O} .toy-objective { display: inline-flex; align-items: center; gap: 0.4rem; }
-${O} .toy-hearts { filter: drop-shadow(0 2px 0 var(--toy-color-text)); }
-${O} .toy-heart {
-  display: inline-block; width: 1.6em; height: 1.45em; --toy-heart-color: var(--toy-color-danger);
-  background: var(--toy-heart-color);
-  -webkit-mask: ${HEART_MASK} center / contain no-repeat; mask: ${HEART_MASK} center / contain no-repeat;
-}
-${O} .toy-heart[data-fill="half"] {
-  background: linear-gradient(90deg, var(--toy-heart-color) 50%, color-mix(in srgb, var(--toy-heart-color) 35%, transparent) 50%);
-}
-${O} .toy-heart[data-fill="empty"] { opacity: 0.35; }
 ${O} .toy-minimap { border-radius: var(--toy-radius-m, 12px); overflow: hidden; }
 ${O}[data-toy-device="keyboardMouse"] .toy-hint--gamepad, ${O}[data-toy-device="keyboardMouse"] .toy-hint--touch,
 ${O}[data-toy-device="gamepad"] .toy-hint--keyboard, ${O}[data-toy-device="gamepad"] .toy-hint--touch,
@@ -190,7 +170,7 @@ const CONTROLS =
   border: var(--toy-border-width, 3px) solid var(--toy-button-border); border-radius: var(--toy-radius-m, 12px);
   background: var(--toy-button-bg); color: var(--toy-button-fg); padding: 0.25rem 1rem;
   box-shadow: 0 var(--toy-depth, 4px) 0 var(--toy-button-depth);
-  transition: transform 120ms ${BACK}, box-shadow 60ms ease-out;
+  transition: transform 120ms ${BACK}, --toy-button-bg var(--toy-motion-fast, 120ms) ease-out;
 }
 ${O} .toy-button--primary { --toy-button-bg: var(--toy-color-primary); --toy-button-fg: var(--toy-color-on-primary); --toy-button-depth: var(--toy-color-primary-depth); }
 ${O} .toy-button--secondary { --toy-button-bg: var(--toy-color-secondary); --toy-button-fg: var(--toy-color-on-secondary); --toy-button-depth: var(--toy-color-secondary-depth); }

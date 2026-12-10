@@ -9,6 +9,8 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { BASE_CSS } from "./base_css.ts";
+import { HUD_CSS } from "../widgets/hud/hud_css.ts";
+import { TOASTS_CSS } from "../widgets/toasts_css.ts";
 
 /** Every selector of every rule (keyframe steps and at-rule preludes excluded). */
 function selectors(css: string): string[] {
@@ -76,7 +78,8 @@ Deno.test("every public class name and hook of §4.3 has a rule", () => {
     "[data-toy-touch-controls",
     "toy-glyph",
   ];
-  const all = selectors(BASE_CSS).join("\n");
+  // Since M22 (§2.3) toasts and hearts live in their area style sheets, mounted by the first widget.
+  const all = [BASE_CSS, HUD_CSS, TOASTS_CSS].map(selectors).flat().join("\n");
   for (const name of names) assert(all.includes(name), name);
 });
 
@@ -128,12 +131,12 @@ Deno.test("touch targets, bold large button labels, the focus ring and wrapping 
 });
 
 Deno.test("hearts have a visible shape: a sized, masked heart in the danger colour, half filled", () => {
-  const heart = BASE_CSS.match(/\[data-toyart-overlay\] \.toy-heart \{([^}]*)\}/)?.[1] ?? "";
+  const heart = HUD_CSS.match(/\[data-toyart-overlay\] \.toy-heart \{([^}]*)\}/)?.[1] ?? "";
   assert(heart.includes("width: 1.6em;") && heart.includes("height: 1.45em;"), heart);
   assert(heart.includes("var(--toy-color-danger"), heart);
   assert(heart.includes('mask: url("data:image/svg+xml,'), heart);
-  assert(BASE_CSS.includes('.toy-heart[data-fill="half"] {\n  background: linear-gradient(90deg'));
-  assert(BASE_CSS.includes('.toy-heart[data-fill="empty"] { opacity: 0.35; }'));
+  assert(HUD_CSS.includes('.toy-heart[data-fill="half"] {\n  background: linear-gradient(90deg'));
+  assert(HUD_CSS.includes('.toy-heart[data-fill="empty"] { opacity: 0.35; }'));
 });
 
 Deno.test("stacked modal Screens share one grid cell; dialog actions are a row; HUD-text Glyphs keep their ink", () => {

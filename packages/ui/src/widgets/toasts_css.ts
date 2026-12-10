@@ -1,9 +1,9 @@
 /**
  * The toasts v2 style sheet (UI-24, M22 contract §15.3, §2.3), mounted once by the first toast
  * (`<style data-toyart-css="toasts">`): the toast on `--toy-toast-bg` / `--toy-toast-fg`, its
- * sprite icon, the entrance from the slot edge (transform and opacity), the progress line of the
- * time left (a `scaleX` animation over `--toy-toast-duration`, paused by `data-toy-paused`), and
- * the "+n" chip of queued toasts. Reduced motion fades toasts in over 120 ms and hides the moving
+ * sprite icon, a tone stripe per kind (`.toy-toast--success|warning|danger`), the entrance from
+ * the slot edge (transform and opacity), the progress line of the time left (a `scaleX`
+ * animation over `--toy-toast-duration`, paused by `data-toy-paused`), and the "+n" chip of queued toasts. Reduced motion fades toasts in over 120 ms and hides the moving
  * progress line. No literal colour (invariant 1).
  *
  * @module
@@ -25,6 +25,10 @@ export const TOASTS_CSS: string = `${O} .toy-toast {
   padding: var(--toy-space-2, 8px) var(--toy-space-4, 16px) calc(var(--toy-space-2, 8px) + 3px) var(--toy-space-3, 12px);
   animation: toy-toast-in var(--toy-motion-base, 220ms) ${BACK} both;
 }
+${O} .toy-toast { border-left: 6px solid var(--toy-color-primary); }
+${O} .toy-toast--success { border-left-color: var(--toy-color-success); }
+${O} .toy-toast--warning { border-left-color: var(--toy-color-warning); }
+${O} .toy-toast--danger { border-left-color: var(--toy-color-danger); }
 ${O} .toy-toast__icon { display: inline-block; flex: none; width: 1.25em; height: 1.25em; margin: 0; color: currentColor; }
 ${O} .toy-toast__progress {
   position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: currentColor; opacity: 0.35;
