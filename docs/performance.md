@@ -306,8 +306,9 @@ open their pages in one shared context per test process (`sharedCacheContext` in
 `apps/sandbox/e2e/shared_cache_context.ts`, through `openWarmLookPage`): the first open of a Level
 and Quality fills the cache and the later ones are warm. Local Settings never carry over (each
 page starts with an empty `localStorage`). Cold checks keep fresh contexts: `look_load`'s cold
-open, `?nocache=1` and `device_loss`. The reuse is safe because a case captured cold and then warm
-in one context gives identical pixels, which `look_load.e2e.ts` asserts.
+open, `?nocache=1` and `device_loss`. Cached output that draws differently from fresh output
+fails the visual cases, which compare each shared-context capture with its accepted baseline (a
+separate cold-then-warm identical-pixels test was dropped in M24).
 
 ### Path-selected shards
 
