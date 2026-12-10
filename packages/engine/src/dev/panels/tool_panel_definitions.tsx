@@ -21,12 +21,15 @@ import { DevToolsPanel } from "./dev_tools_panel.tsx";
 import { NetworkPanel } from "./network_panel.tsx";
 import { renderProfilerPanel } from "./profiler_panel.ts";
 
-/** The hotkey binding strings shown in tooltips (M22 §12.3). */
+/**
+ * The hotkey binding strings (M22 §12.3): `@toyart/input` shortcut bindings the editor matches
+ * with `matchesShortcut`; tooltips and the palette show them through `shortcutLabel` ("`").
+ */
 export const TOOL_PANEL_HOTKEYS: Readonly<Record<ToolPanelName, string>> = {
   devTools: "F2",
   profiler: "F3",
   network: "Shift+F2",
-  console: "`",
+  console: "Backquote",
 };
 
 /** The sprite icons of the panels (`IconName`s). */

@@ -12,7 +12,7 @@
  *   which fill the random spec) plus the size, so two Entities with the same figure share one
  *   portrait; the session cache hashes it with the engine version.
  * - The same key resolves to the same object URL for the Game's lifetime; concurrent calls share
- *   one capture.
+ *   one capture. Stopping the Game revokes the object URLs (`dispose`, called by the handle).
  *
  * Loaded on the first `game.figures.portrait` call (`game_figures.ts`), never eagerly.
  *
@@ -22,7 +22,7 @@
 import type { Entity, World } from "@toyart/core";
 import { type GenerationCache, sessionGenerationCacheOf } from "@toyart/procgen";
 import { figureErrors } from "./figure_errors.ts";
-import { type GameFigures, PORTRAIT_SIZE_PX } from "./game_figures.ts";
+import { type GameFiguresInternal, PORTRAIT_SIZE_PX } from "./game_figures.ts";
 
 export { type GameFigures, PORTRAIT_SIZE_PX } from "./game_figures.ts";
 /** The Generator-like version of the portrait framing; bump it when portraits look different. */
@@ -58,6 +58,9 @@ export function portraitCaptureOf(
 /** How a PNG becomes a URL (an object URL in browsers; tests pass their own). */
 export type PortraitUrlFactory = (png: Uint8Array) => string;
 
+/** How a URL from a {@link PortraitUrlFactory} is released (`URL.revokeObjectURL`). */
+export type PortraitUrlRevoke = (url: string) => void;
+
 /** `URL.createObjectURL` over a PNG Blob. */
 const objectUrlOf: PortraitUrlFactory = (png) =>
   URL.createObjectURL(new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" }));
@@ -66,6 +69,8 @@ const objectUrlOf: PortraitUrlFactory = (png) =>
 export interface GameFiguresOptions {
   /** How a PNG becomes a URL (default: an object URL). */
   readonly urlOf?: PortraitUrlFactory;
+  /** How a URL is released on dispose (default: `URL.revokeObjectURL`). */
+  readonly revoke?: PortraitUrlRevoke;
   /** The cache (default: the World's session Generation Cache). */
   readonly cache?: GenerationCache;
 }
@@ -75,16 +80,21 @@ export function createGameFigures(
   world: World,
   capture: PortraitCapture | null,
   options: GameFiguresOptions = {},
-): GameFigures {
+): GameFiguresInternal {
   const urlOf = options.urlOf ?? objectUrlOf;
+  const revoke = options.revoke ?? ((url: string) => URL.revokeObjectURL(url));
   const urls = new Map<string, Promise<string>>();
+  let disposed = false;
+  const release = (url: string) => {
+    if (url !== "") revoke(url);
+  };
   return {
     portrait(entity) {
       const figure = world.get(entity.id)?.toyFigure ?? entity.toyFigure;
       if (figure === undefined) {
         return Promise.reject(figureErrors.portraitWithoutFigure({ entity: entity.id }));
       }
-      if (capture === null) return Promise.resolve("");
+      if (capture === null || disposed) return Promise.resolve(""); // headless, or stopped
       const key = portraitKey(figure);
       let url = urls.get(key);
       if (url === undefined) {
@@ -96,6 +106,13 @@ export function createGameFigures(
         url.then((value) => value === "" && forget(), forget);
       }
       return url;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      // Pending captures are revoked when they resolve; failed ones handed out nothing.
+      for (const url of urls.values()) url.then(release, () => {});
+      urls.clear();
     },
   };
 }

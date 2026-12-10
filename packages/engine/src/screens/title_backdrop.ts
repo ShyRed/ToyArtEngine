@@ -8,7 +8,9 @@
  *   frozen (`?frozen=`, captures) the angle follows the frozen render time, so a capture is
  *   repeatable.
  * - `still`: one settled Frame, then `game.frameRate.holdStill()` until the title closes (the
- *   default at `low` Quality, where a moving backdrop costs too much).
+ *   default at `low` Quality, where a moving backdrop costs too much, and under Reduce motion,
+ *   where a moving full-screen camera is what the setting asks to avoid). A `live` backdrop whose
+ *   Player turns Reduce motion on while the title shows stops orbiting at once.
  * - `none`: a plain backdrop; also what a Game without a renderer (headless) gets.
  *
  * The backdrop runs from the ui flush (`ui.schedule`), so it needs no System of its own.
@@ -38,16 +40,18 @@ export type TitleBackdropMode = "live" | "still" | "none";
 
 /**
  * The backdrop the title uses: the requested one (default `live`); `live` becomes `still` at
- * `low` Quality, and anything becomes `none` without a renderer that draws a View Override.
+ * `low` Quality and under Reduce motion (`ui.reduceMotion`), and anything becomes `none` without
+ * a renderer that draws a View Override.
  */
 export function resolveTitleBackdrop(
   requested: TitleBackdropMode | undefined,
   quality: QualityLevel | undefined,
   canRender: boolean,
+  reduceMotion = false,
 ): TitleBackdropMode {
   const mode = requested ?? "live";
   if (!canRender || mode === "none") return "none";
-  return mode === "live" && quality === "low" ? "still" : mode;
+  return mode === "live" && (quality === "low" || reduceMotion) ? "still" : mode;
 }
 
 /** The point the view looks at: where its ray meets the ground plane y = 0, clamped in distance. */
@@ -108,6 +112,8 @@ export interface TitleBackdropHost {
   };
   /** `game.frameRate` (browser Games). */
   readonly frameRate?: { holdStill(): () => void; requestFrame(): void };
+  /** `ui.reduceMotion`: while true a live orbit holds its angle. Missing: never reduced. */
+  reduceMotion?(): boolean;
 }
 
 /** A running backdrop. */
@@ -139,7 +145,8 @@ export function startTitleBackdrop(
       if (base !== null) pivot = orbitPivot(base);
     } else {
       const clock = view.time;
-      elapsedS = clock?.frozen === true ? clock.nowS : elapsedS + host.realDelta();
+      if (clock?.frozen === true) elapsedS = clock.nowS;
+      else if (host.reduceMotion?.() !== true) elapsedS += host.realDelta();
       view.setViewOverride(orbitView(base, pivot!, titleOrbitAngle(elapsedS)));
     }
     host.schedule.read(live);

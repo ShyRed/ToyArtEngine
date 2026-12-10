@@ -641,8 +641,10 @@ guides [docs/ui-design.md](../../docs/ui-design.md), [docs/editor.md](../../docs
   dialogue runtime asks `game.figures.portrait(entity)` for a speaker with a `toyFigure`.
 - **Portraits.** `game.figures.portrait(entity): Promise<string>` (`GameFigures`) answers a
   `PORTRAIT_SIZE_PX` (256) PNG object URL of the figure's head, cached in the Generation Cache
-  namespace `portrait`; TAE9053 without a `toyFigure`; headless, and in browsers whose renderer has
-  no portrait capture yet, it resolves to `""` and the dialogue box shows the speaker's initial.
+  namespace `portrait`; TAE9053 without a `toyFigure`. Headless it resolves to `""` and the
+  dialogue box shows the speaker's initial. In a browser the head is rendered once the figure has
+  been generated (`renderer.portrait`); a failed capture is not cached, so the frame keeps the
+  initial and a later call tries again. Stopping the Game revokes the object URLs.
 - **Engine tools.** See the Engine tool panels bullet above: the Tool Dock, the profiler that
   starts closed (`game.debug.overlay` false), Shift+F2 for Network, and the Editor Host's
   `toolPanels`, `status` and `thumbnailCache`.

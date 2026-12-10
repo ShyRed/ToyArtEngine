@@ -92,7 +92,7 @@ Deno.test("the profiler tab and game.debug.overlay follow each other", () => {
       [["devTools", "bug", "F2"], ["profiler", "gauge", "F3"], ["network", "network", "Shift+F2"], [
         "console",
         "terminal",
-        "`",
+        "Backquote",
       ]],
     );
     panels.dispose();

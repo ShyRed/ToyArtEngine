@@ -18,6 +18,7 @@
  * @module
  */
 
+import { shortcutLabel } from "@toyart/input";
 import { createIcon } from "./studio_seam.ts";
 import {
   closeToolDockPanel,
@@ -129,10 +130,17 @@ export function createToolDock(options: ToolDockOptions): ToolDock {
     current.host.remove();
   };
 
-  const renderTabs = () => {
+  /** The tab buttons by panel, and what they were built from (the open panels and titles). */
+  const tabButtons = new Map<ToolPanelName, HTMLElement>();
+  let builtTabs = "";
+
+  /** Builds the tab strip again (the open panels or a title changed). */
+  const buildTabs = () => {
+    tabButtons.clear();
     tabs.replaceChildren();
     for (const name of state.open) {
       const panel = panels.get(name);
+      const hotkey = shortcutLabel(panel.hotkey);
       const wrapper = document.createElement("div");
       wrapper.setAttribute("class", "tae-tool-dock__tab");
       const tab = document.createElement("button");
@@ -140,8 +148,7 @@ export function createToolDock(options: ToolDockOptions): ToolDock {
       tab.setAttribute("class", "tae-tab");
       tab.setAttribute("role", "tab");
       tab.setAttribute("data-toyart-tool-tab", name);
-      tab.setAttribute("aria-selected", String(state.active === name));
-      tab.setAttribute("title", tooltipText(panel.title, panel.hotkey));
+      tab.setAttribute("title", tooltipText(panel.title, hotkey));
       const label = document.createElement("span");
       label.textContent = panel.title;
       tab.append(createIcon(document, panel.icon) as unknown as Node, label);
@@ -155,14 +162,49 @@ export function createToolDock(options: ToolDockOptions): ToolDock {
       close.append(createIcon(document, "x") as unknown as Node);
       close.addEventListener("click", () => update(closeToolDockPanel(state, name)));
       wrapper.append(tab, close);
-      attachTooltip(close, wrapper, tooltipText(closeLabel, panel.hotkey));
+      attachTooltip(close, wrapper, tooltipText(closeLabel, hotkey));
       tabs.append(wrapper);
+      tabButtons.set(name, tab);
     }
   };
 
-  const render = () => {
+  /**
+   * Updates the tab strip in place: a tab switch only moves `aria-selected`, so a focused tab
+   * keeps its focus. When the strip is built again (a tab opened or closed), the focus inside it
+   * returns to the same control, or to the shown tab when its own control went away.
+   */
+  const renderTabs = () => {
+    const key = state.open.map((name) => `${name}:${panels.get(name).title}`).join("|");
+    if (key !== builtTabs) {
+      builtTabs = key;
+      const focused = document.activeElement;
+      const hadFocus = focused !== null && tabs.contains(focused);
+      const focusTab = hadFocus ? focused.getAttribute("data-toyart-tool-tab") : null;
+      const focusClose = hadFocus ? focused.getAttribute("data-toyart-tool-close") : null;
+      buildTabs();
+      if (hadFocus) {
+        const again = focusTab !== null
+          ? tabButtons.get(focusTab as ToolPanelName)
+          : focusClose !== null
+          ? tabs.querySelector(`[data-toyart-tool-close="${focusClose}"]`)
+          : null;
+        const fallback = state.active === null ? undefined : tabButtons.get(state.active);
+        ((again ?? fallback) as HTMLElement | null | undefined)?.focus();
+      }
+    }
+    for (const [name, tab] of tabButtons) {
+      tab.setAttribute("aria-selected", String(state.active === name));
+    }
+  };
+
+  /** The width and its separator value (all a resize drag changes). */
+  const renderWidth = () => {
     root.style.setProperty("--tae-tool-dock-width", `${state.width}px`);
     edge.setAttribute("aria-valuenow", String(state.width));
+  };
+
+  const render = () => {
+    renderWidth();
     const visible = !suspended && state.active !== null;
     root.toggleAttribute("hidden", !visible);
     if (visible) root.setAttribute("data-toyart-studio", options.variant());
@@ -205,7 +247,7 @@ export function createToolDock(options: ToolDockOptions): ToolDock {
     if (drag === null) return;
     const width = drag.startWidth + drag.startX - (event as PointerEvent).clientX;
     state = resizeToolDock(state, width);
-    render();
+    renderWidth(); // only the width moves: the tabs and the panel stay as they are
   });
   const endDrag = () => {
     if (drag === null) return;

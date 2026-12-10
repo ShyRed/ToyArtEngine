@@ -77,7 +77,7 @@ function setup(initial = EMPTY_TOOL_DOCK, variant: "dark" | "light" = "dark") {
     name,
     title: () => `T:${name}`,
     icon: "bug",
-    hotkey: name === "console" ? "`" : "F2",
+    hotkey: name === "console" ? "Backquote" : "F2",
     render(element: HTMLElement) {
       const content = document.createElement("p");
       content.setAttribute("data-content", name);
@@ -138,6 +138,64 @@ Deno.test("the Tool Dock shows the open panels as tabs and mounts the shown one"
 
   dock.dispose();
   assertEquals(layer.querySelectorAll("[data-toyart-tool-dock]").length, 0);
+});
+
+Deno.test("switching and closing tabs from the keyboard keeps the focus in the tab strip", () => {
+  const { document, dock, root } = setup({
+    open: ["devTools", "console"],
+    active: "devTools",
+    width: 360,
+  });
+  const consoleTab = root.querySelector('[data-toyart-tool-tab="console"]')!;
+  consoleTab.focus();
+  consoleTab.click(); // Enter or Space on a focused tab
+  assertEquals(dock.state.active, "console");
+  assertEquals(document.activeElement, consoleTab, "the same tab button keeps the focus");
+  assertEquals(consoleTab.getAttribute("aria-selected"), "true");
+  assertEquals(
+    root.querySelector('[data-toyart-tool-tab="devTools"]')!.getAttribute("aria-selected"),
+    "false",
+  );
+
+  root.querySelector('[data-toyart-tool-tab="devTools"]')!.focus();
+  dock.show("network"); // a hotkey opens a tab: the strip is built again
+  assertEquals(
+    document.activeElement?.getAttribute("data-toyart-tool-tab"),
+    "devTools",
+    "the focus returns to the same tab in the rebuilt strip",
+  );
+
+  const close = root.querySelector('[data-toyart-tool-close="network"]')!;
+  close.focus();
+  close.click();
+  assertEquals(dock.state.open, ["devTools", "console"]);
+  assertEquals(
+    document.activeElement?.getAttribute("data-toyart-tool-tab"),
+    dock.state.active,
+    "closing the focused tab moves the focus to the shown tab",
+  );
+  dock.dispose();
+});
+
+Deno.test("a resize drag changes only the width, not the tabs", () => {
+  const { dock, root } = setup({ open: ["console"], active: "console", width: 360 });
+  const tab = root.querySelector('[data-toyart-tool-tab="console"]')!;
+  const edge = root.querySelector('[role="separator"]')!;
+  edge.dispatch("pointerdown", { clientX: 1000, pointerId: 1 });
+  edge.dispatch("pointermove", { clientX: 950 });
+  edge.dispatch("pointerup", {});
+  assertEquals(dock.state.width, 410);
+  assertEquals(root.style.getPropertyValue("--tae-tool-dock-width"), "410px");
+  assertEquals(edge.getAttribute("aria-valuenow"), "410");
+  assertEquals(root.querySelector('[data-toyart-tool-tab="console"]'), tab, "the same tab button");
+  dock.dispose();
+});
+
+Deno.test("tooltips show the hotkey's label, not its binding", () => {
+  const { dock, root } = setup({ open: ["console"], active: "console", width: 360 });
+  const tab = root.querySelector('[data-toyart-tool-tab="console"]')!;
+  assertEquals(tab.getAttribute("title"), "T:console (`)");
+  dock.dispose();
 });
 
 Deno.test("the Tool Dock restores a stored state with its width and Studio variant", () => {
