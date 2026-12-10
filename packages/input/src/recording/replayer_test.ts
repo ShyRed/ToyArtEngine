@@ -10,6 +10,10 @@ import { createInputPlugin } from "../input_plugin.ts";
 import { getGameInput, type InputRuntime } from "../input_state.ts";
 import { createTestInput } from "../testing/fakes.ts";
 import { INPUT_RECORDING_FORMAT, type InputRecording } from "./input_recording.ts";
+import { loadInputRecordingCode } from "./recording_loader.ts";
+
+// The recording code loads on demand (M22 §2.3); the input Plugin load awaits it in Games.
+await loadInputRecordingCode();
 
 type TestInput = ReturnType<typeof createTestInput>;
 

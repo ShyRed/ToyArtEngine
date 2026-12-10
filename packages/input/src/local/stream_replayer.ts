@@ -12,12 +12,8 @@
 
 import { inputErrors } from "../input_errors.ts";
 import type { InputRuntime } from "../input_runtime.ts";
-import {
-  INPUT_RECORDING_FORMAT,
-  INPUT_RECORDING_VERSION,
-  type InputRecording,
-  type InputRecordingStream,
-} from "../recording/input_recording.ts";
+import type { InputRecording, InputRecordingStream } from "../recording/input_recording.ts";
+import { INPUT_RECORDING_FORMAT, INPUT_RECORDING_VERSION } from "../recording/recording_format.ts";
 import type { LocalPlayerSlot } from "./local_player_types.ts";
 
 /** What the replayer needs from the driver. */

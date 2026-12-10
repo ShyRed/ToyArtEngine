@@ -227,11 +227,14 @@ export function addonProblems(
  * M24 §5, I5 (PERF-21, ADR 0135): one string per lazy startup entry that survives minification and
  * appears only in that entry's code: `haptics.lastPlay` (an automation guard name, so the
  * automation members of `automation/load_automation.ts`) and the realtime client's warning about
- * a failed `accessToken` callback (`@toyart/net/realtime`).
+ * a failed `accessToken` callback (`@toyart/net/realtime`). Since M22 (§2.3) also the Input
+ * Recording checks' Action entry rule (`recording_checks.ts`), which only the on-demand recording
+ * code (`@toyart/input`'s `recording_loader.ts`) and a Game's own `parseInputRecording` use.
  */
 export const LAZY_ENTRY_MARKERS: Readonly<Record<string, string>> = {
   automation: "haptics.lastPlay",
   "@toyart/net/realtime": "the accessToken callback failed",
+  "input recording": "flags 0..7 (1 held, 2 pressed, 4 released)",
 };
 
 /** Lazy startup entries whose marker appears in an eager chunk (M24 §5, I5). */
@@ -423,6 +426,9 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * implementation behind `@toyart/net/realtime`, loaded by a deferred client in `@toyart/net`
  * (75.7 kB and 73.0 kB), under the 76 kB target, so Style resolution stayed eager. M24 also checks
  * that both lazy entries stay out of the eager chunks ({@link LAZY_ENTRY_MARKERS}).
+ * M22 keeps 80 kB with a 78 kB target (M22 contract §2.3): at +78.7 kB (sandbox) and +76.6 kB
+ * (demo) the Input Recording code moved behind `import()`, loaded by the input Plugin's load
+ * (76.5 kB and 74.4 kB).
  */
 export const ENTRY_GROWTH_CAP_BYTES = 80_000;
 

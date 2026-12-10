@@ -18,6 +18,7 @@ import {
   localPlayersRuntime,
 } from "./local/local_players_resource.ts";
 import { resolveInputOptions } from "./resolve_input_options.ts";
+import { loadInputRecordingCode } from "./recording/recording_loader.ts";
 
 /** The runtime behind the World's `input` Resource (one Map lookup, no allocation). */
 function inputRuntime(world: World): InputRuntime {
@@ -72,6 +73,9 @@ export function createInputPlugin(
     // corePlugin registers (and creates) the time Resource first.
     create: (world: World) => new InputRuntime(world, resolved, world.resource("time")),
   });
+  // M22 §2.3: the Input Recording code loads on demand; the fetch starts now and the Plugin load
+  // awaits it, so recording and replay are synchronous once game.start() resolves.
+  void loadInputRecordingCode().catch(() => {}); // the Plugin load reports a failure
   return definePlugin({
     name: "input",
     doc: "Device-independent Actions and Axes, Tick latching, injection and haptics.",
@@ -79,5 +83,8 @@ export function createInputPlugin(
     resources: [InputResource, LocalPlayersResourceDefinition, HapticsResource],
     events: LOCAL_PLAYER_EVENTS,
     systems: { poll, latch, haptics: hapticsSystem },
+    load: async () => {
+      await loadInputRecordingCode();
+    },
   });
 }
