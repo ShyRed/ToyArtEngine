@@ -5,7 +5,8 @@
  *   `core` and `total` gzip groups of `apps/sandbox/dist` and `apps/demo/dist`
  *   (`bundle_budget.ts`) and fails with TAE9718 when a group is more than the budget file's
  *   `regression` (10 %) above its accepted baseline or `core` is above `limits.load.coreGzipBytes`
- *   (1.5 MB). An app without a baseline is reported with TAE9719 and passes.
+ *   (1.5 MB). An app without a baseline is reported with TAE9719 and passes. M22 (§4.6): it also
+ *   sums the vendored fonts (`font_budget.ts`) and fails with TAE9718 above `limits.fonts`.
  * - `perf:accept` (`perf_check.ts --accept`) writes the measured groups into the budget file's
  *   `bundles`. The build output is deterministic, so a local plain `deno task build` is fine.
  *
@@ -23,6 +24,7 @@ import {
   readBudgets,
 } from "./budgets.ts";
 import { compareBundles, measureApps } from "./bundle_budget.ts";
+import { compareFonts, measureFonts } from "./font_budget.ts";
 
 /** The budget file with `bundles` replaced by `measured` (other apps' baselines kept). */
 export function acceptBundles(
@@ -60,11 +62,14 @@ export async function runPerfCheck(options: PerfCheckOptions): Promise<number> {
     budgets.limits.load.coreGzipBytes,
   );
   console.log(`Bundle groups (gzip):\n- ${result.lines.join("\n- ")}`);
+  const fonts = compareFonts(await measureFonts(), budgets.limits.fonts);
+  console.log(`Vendored fonts (WOFF2 bytes):\n- ${fonts.lines.join("\n- ")}`);
+  const problems = [...result.problems, ...fonts.problems];
   if (result.missing.length > 0) {
     console.warn(toolchainErrors.missingBaseline({ ids: result.missing }).message);
   }
-  if (result.problems.length > 0) {
-    console.error(toolchainErrors.bundleOverBudget({ problems: result.problems }).message);
+  if (problems.length > 0) {
+    console.error(toolchainErrors.bundleOverBudget({ problems }).message);
     return 1;
   }
   console.log("perf:check passed.");
