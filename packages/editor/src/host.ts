@@ -56,6 +56,10 @@ export interface EditorUi {
   readonly toasts: {
     show(options: { readonly text: string }): unknown;
   };
+  /** `ui.fonts` (M22 §4.4): the shell loads the Studio roles with the Studio Theme. */
+  readonly fonts?: {
+    load(roles: readonly ("ui" | "mono")[]): Promise<void>;
+  };
 }
 
 /** The physics members the editor uses (the type of `game.physics` satisfies it). */

@@ -97,8 +97,8 @@
       box-sizing: border-box;
       height: 100%;
       max-height: 100%;
-      width: max(40%, min(20rem, 100%));
-      max-width: min(40%, 100%);
+      width: max(40%, min(calc(20rem * var(--toy-text-scale, 1)), 100%));
+      max-width: 100%;
       display: flex;
       flex-direction: column;
       justify-content: center;
@@ -107,7 +107,12 @@
       border: 0;
       border-radius: 0;
       box-shadow: none;
-      background: linear-gradient(90deg, var(--toy-color-panel) 55%, transparent);
+      /* Opaque behind the content box, so text keeps its contrast; only the padding fades. */
+      background: linear-gradient(
+        90deg,
+        var(--toy-color-panel) calc(100% - var(--toy-space-6, 24px)),
+        transparent
+      );
     }
 
     @media (max-width: 600px) {

@@ -38,7 +38,7 @@ ${O} .toy-toggle[aria-checked="true"] .toy-toggle__track { background: var(--toy
 ${O} .toy-toggle[aria-checked="true"] .toy-toggle__thumb { transform: translateX(1.5rem); background: var(--toy-color-on-accent, var(--toy-color-on-primary)); }
 ${O} .toy-tabs { display: flex; flex-wrap: wrap; gap: var(--toy-space-2, 0.5rem); }
 ${O} .toy-tab { color: var(--toy-tab-fg, var(--toy-color-text)); }
-${O} .toy-tab[aria-selected="true"] { background: var(--toy-color-primary); color: var(--toy-tab-active-fg, var(--toy-color-on-primary)); box-shadow: 0 var(--toy-depth, 4px) 0 var(--toy-color-primary-depth); }
+${O} .toy-tab[aria-selected="true"] { background: var(--toy-color-primary); color: var(--toy-color-on-primary); box-shadow: 0 var(--toy-depth, 4px) 0 var(--toy-color-primary-depth); }
 ${O} .toy-menu-list { align-items: stretch; }
 ${O} .toy-menu-list .toy-button { width: 100%; min-height: ${ROW}; }
 ${O} .toy-button--icon { display: inline-flex; align-items: center; justify-content: flex-start; gap: var(--toy-space-3, 0.75rem); text-align: left; }

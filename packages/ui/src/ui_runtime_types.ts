@@ -152,6 +152,8 @@ export interface UiRuntimeInternal {
   windowBlurred(): void;
   /** System `ui.flush`: one three-pass flush. */
   flushFrame(): void;
+  /** Seconds of real time the flushes have seen (the sum of `time.realDelta`; `step` adds 0). */
+  realTimeS(): number;
   /** System `ui.navigation`. */
   navigateFrame(): void;
   /** Watcher calls of every Bound with this label (automation). */

@@ -28,17 +28,23 @@ export const PAUSE_BLUR_PX = 6;
 export const SCREENS_PHONE_MAX_WIDTH_PX = 600;
 /** easeOutBack (principles.md §11.2) unless the token is defined. */
 const BACK = "var(--toy-ease-out-back, cubic-bezier(0.34, 1.56, 0.64, 1))";
-/** The share of the view the title's menu plate takes (§13.2). */
+/** The least share of the view the title's menu plate takes (§13.2); it widens to 20 rem × Text Scale. */
 const TITLE_WIDTH = "40%";
+/**
+ * Where the title plate's gradient starts to fade: the end of its content box, so every heading
+ * and menu label sits on the opaque panel colour (its contrast pairs hold) and only the right
+ * padding fades into the backdrop.
+ */
+const TITLE_OPAQUE_UNTIL = "calc(100% - var(--toy-space-6, 24px))";
 /** The share of the view the settings side panel takes; the rest stays undimmed (§13.3). */
 const SETTINGS_WIDTH = "55%";
 
 const TITLE = `${O} .toy-screen.toy-title {
   place-self: stretch start; box-sizing: border-box; height: 100%; max-height: 100%;
-  width: max(${TITLE_WIDTH}, min(calc(20rem * var(--toy-text-scale, 1)), 100%)); max-width: min(${TITLE_WIDTH}, 100%);
+  width: max(${TITLE_WIDTH}, min(calc(20rem * var(--toy-text-scale, 1)), 100%)); max-width: 100%;
   display: flex; flex-direction: column; justify-content: center; gap: var(--toy-space-5, 20px);
   padding: var(--toy-space-8, 40px) var(--toy-space-6, 24px); border: 0; border-radius: 0; box-shadow: none;
-  background: linear-gradient(90deg, var(--toy-color-panel) 55%, transparent);
+  background: linear-gradient(90deg, var(--toy-color-panel) ${TITLE_OPAQUE_UNTIL}, transparent);
 }
 ${O} .toy-title .toy-heading {
   font-size: var(--toy-text-xxl, calc(40px * var(--toy-text-scale, 1))); line-height: 1.1; margin: 0;

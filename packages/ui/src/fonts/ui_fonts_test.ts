@@ -19,6 +19,7 @@ interface FakeHeadElement {
   readonly attributes: Map<string, string>;
   textContent: string | null;
   setAttribute(name: string, value: string): void;
+  remove(): void;
 }
 
 /** A document with a head and a scripted `document.fonts`. */
@@ -39,12 +40,17 @@ function fakeDocument(options: { readonly fail?: boolean } = {}) {
     head: { append: (node: never) => void head.push(node as FakeHeadElement) },
     createElement(tag: string): FakeHeadElement {
       const attributes = new Map<string, string>();
-      return {
+      const element: FakeHeadElement = {
         tag,
         attributes,
         textContent: null,
         setAttribute: (name, value) => void attributes.set(name, value),
+        remove: () => {
+          const index = head.indexOf(element);
+          if (index >= 0) head.splice(index, 1);
+        },
       };
+      return element;
     },
     fonts,
   };
@@ -140,6 +146,45 @@ Deno.test("Studio roles load their own file table; readable follows readableFont
   await fake.releaseAll();
   await loading;
   assertEquals(part.queue.completed(), 3);
+});
+
+Deno.test("Studio roles: check answers after load, a failed Studio file logs TAE2026", async () => {
+  const fake = fakeDocument({ fail: true });
+  const part = createUiFonts({
+    document: fake.document,
+    readableFont: () => false,
+    studioFiles: () => Promise.resolve(STUDIO_FONT_FILES),
+  });
+  assertEquals(part.fonts.check("ui"), false, "not loaded yet");
+  const logs = captureLogs();
+  const loading = part.fonts.load(["ui", "mono"]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(part.queue.pending(), 2, "both Studio families count in the fonts Work Queue");
+  await fake.releaseAll();
+  await loading;
+  logs.dispose();
+  assert(part.fonts.check("ui"));
+  assert(part.fonts.check("mono"));
+  const preloads = STUDIO_FONT_FILES.filter((file) => file.preload).map((file) => file.url);
+  assertEquals([...part.fonts.failed].sort(), [...preloads].sort());
+  assertEquals(logs.records.map((record) => record.code), preloads.map(() => "TAE2026" as const));
+});
+
+Deno.test("dispose removes the inserted rules and preloads; a later load inserts nothing", async () => {
+  const fake = fakeDocument();
+  const part = createUiFonts({ document: fake.document, readableFont: () => false });
+  const loading = part.fonts.load(["display"]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert(fake.head.length > 0);
+  await fake.releaseAll();
+  await loading;
+  part.dispose!();
+  assertEquals(fake.head, [], "the host page keeps nothing of a stopped Game");
+  const late = part.fonts.load(["readable"]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(fake.head, [], "a load after dispose inserts nothing");
+  await fake.releaseAll();
+  await late;
 });
 
 Deno.test("the stacks name the family, its fallback face and system fonts (§4.2)", () => {

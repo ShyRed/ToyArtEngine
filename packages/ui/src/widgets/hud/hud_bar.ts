@@ -3,8 +3,9 @@
  * role="meter">` with `aria-valuenow` (0–100, written on change), its accessible name from
  * `labelKey`, and a `.toy-bar__fill` child. The fill's length is the registered token
  * `--toy-hud-fill` (0..1) on the fill, drawn as `transform: scaleX(var(--toy-hud-fill))`, so the bar
- * animates without layout; `--toy-bar-value` (M05) on the bar carries the same value. Both are
- * written from the rounded percentage, so they change exactly when `aria-valuenow` does.
+ * animates without layout; `--toy-bar-value` (M05) on the bar carries the same value. All three
+ * are written by one Bound over the rounded percentage, so they change exactly when
+ * `aria-valuenow` does and a still bar allocates nothing per flush (PERF-05).
  *
  * With `icon`, the bar sits in a plate row `<div class="toy-bar-row toy-hud__plate">[icon][bar]`,
  * and the row is the returned element; without one the bar itself is returned (it has no text,
@@ -27,6 +28,17 @@ import {
   widgetLabel,
 } from "./hud_widget.ts";
 import { ensureHudCss } from "./hud_sheet.ts";
+
+/** `String(i)` for every whole percentage 0..100 (`aria-valuenow`). */
+const PERCENT_TEXT: readonly string[] = /* @__PURE__ */ Array.from(
+  { length: 101 },
+  (_, i) => String(i),
+);
+/** `String(i / 100)` for every whole percentage 0..100 (the fill variables). */
+const FRACTION_TEXT: readonly string[] = /* @__PURE__ */ Array.from(
+  { length: 101 },
+  (_, i) => String(i / 100),
+);
 
 /** A bar for a 0..1 value. */
 export function hudBar(
@@ -62,13 +74,16 @@ export function hudBar(
     const value = options.value(world);
     return Number.isFinite(value) ? Math.round(Math.min(1, Math.max(0, value)) * 100) : 0;
   };
-  const now = ui.attribute(bar, "aria-valuenow", percent, { label });
-  const fraction = (world: World) => percent(world) / 100;
-  const length = ui.styleVariable(bar, "--toy-bar-value", fraction, { label: `${label}.fill` });
-  const hudFill = ui.styleVariable(fill, "--toy-hud-fill", fraction, {
-    label: `${label}.hudFill`,
-  });
-  disposers.push(() => now.dispose(), () => length.dispose(), () => hudFill.dispose());
+  // One Bound over the integer percentage (a Smi: a still bar allocates nothing per flush,
+  // PERF-05) writes `aria-valuenow` and both fill variables from a table of fraction strings.
+  const now = ui.bind(percent, { label });
+  now.watch((value) => {
+    bar.setAttribute("aria-valuenow", PERCENT_TEXT[value]);
+    const fraction = FRACTION_TEXT[value];
+    bar.style.setProperty("--toy-bar-value", fraction);
+    fill.style.setProperty("--toy-hud-fill", fraction);
+  }, { immediate: true });
+  disposers.push(() => now.dispose());
   return {
     element,
     dispose() {

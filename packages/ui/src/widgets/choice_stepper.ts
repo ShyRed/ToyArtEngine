@@ -1,8 +1,8 @@
 /**
  * The Choice Stepper (M05 contract §12.4): a menu-friendly replacement of a native select, a
  * `role="slider"` focus group item (`[data-toy-focusable]`, roving tabindex) whose value
- * menuLeft/menuRight and its two arrow buttons step; `menuConfirm` steps forward (navigation does
- * that through the arrow buttons). The arrow buttons are siblings of the slider inside
+ * menuLeft/menuRight and its two arrow buttons step; `menuConfirm` steps forward (navigation calls
+ * the registered value control step, never the arrow buttons). The arrow buttons are siblings of the slider inside
  * `.toy-stepper`, never its children: a slider may not contain interactive content (axe
  * `nested-interactive`, §12.4 implementation note). One Bound over the choice index (which also
  * counts as changed after a locale switch) writes the `<output>` text, `aria-valuetext`,
@@ -19,6 +19,7 @@
 import type { Selector } from "../bindings/bound.ts";
 import type { UiElement } from "../dom/ui_dom.ts";
 import { screensInternal } from "../screens/screens_internal.ts";
+import { registerValueControl } from "../screens/value_controls.ts";
 import { uiErrors } from "../ui_errors.ts";
 import type { UiRuntime } from "../ui_runtime.ts";
 import { type HudWidget, widgetElement } from "./hud/hud_widget.ts";
@@ -144,6 +145,9 @@ export function choiceStepper<T extends string>(
   };
   previous.addEventListener("click", clicked(-1));
   next.addEventListener("click", clicked(1));
+  // Menu navigation steps the value directly, never through a synthesized arrow click: a click
+  // would also be a `confirm` UI sound (M22 §15.3), while a navigated step is a `move`.
+  registerValueControl(control, step);
 
   /** The localization version the shown text was rendered in. */
   let renderedVersion = -1;

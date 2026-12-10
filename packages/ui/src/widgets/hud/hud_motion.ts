@@ -5,7 +5,9 @@
  * - **Count-up:** {@link CountUp} moves the shown value to a new value over
  *   {@link HUD_COUNT_UP_S} of real time, eased out; under reduced motion it jumps at once.
  * - **One-shot motions:** {@link HudMotion} sets `data-toy-motion="<kind>-a"` or `"<kind>-b"`,
- *   alternating, so CSS (`hud_css.ts`) restarts the animation on every trigger without a reflow.
+ *   alternating, so CSS (`hud_css.ts`) restarts the animation on a trigger without a reflow; the
+ *   same motion is not restarted while it still runs, so a value changing every Frame plays it
+ *   once per {@link HUD_PULSE_MS}.
  *   Pulse is `scale(1.12)` and back over 220 ms, bump `translateY(-4px)`, shake `translateX(±3px)`
  *   three times. Reduced motion swaps each for a 120 ms opacity blink; "reduce flashing" removes
  *   the blink (both in CSS, invariant 4: only `transform` and `opacity` animate).
@@ -17,6 +19,7 @@
 
 import type { UiElement } from "../../dom/ui_dom.ts";
 import type { UiRuntime } from "../../ui_runtime.ts";
+import type { UiRuntimeInternal } from "../../ui_runtime_types.ts";
 
 /** Seconds a counter takes to count up to a new value (TUNED). */
 export const HUD_COUNT_UP_S = 0.4;
@@ -93,14 +96,34 @@ export class CountUp {
   }
 }
 
-/** Restarts CSS one-shot motions on one element by alternating `data-toy-motion`. */
+/**
+ * The real-time clock of `ui` in seconds (`UiRuntimeInternal.realTimeS`), or undefined for a
+ * test double without it.
+ */
+export function hudClock(ui: UiRuntime): (() => number) | undefined {
+  const internal = ui as UiRuntime & Partial<Pick<UiRuntimeInternal, "realTimeS">>;
+  return typeof internal.realTimeS === "function" ? () => internal.realTimeS!() : undefined;
+}
+
+/**
+ * Restarts CSS one-shot motions on one element by alternating `data-toy-motion`. With a clock, the
+ * same motion is not restarted while it still runs (within {@link HUD_PULSE_MS} of real time): a
+ * value that changes every Frame (a ticking score, a draining hearts value) plays it once per
+ * window instead of restarting it every Frame, which would jitter, or under reduced motion hold
+ * the element in a constant dim flicker. A different motion (a heal right after damage) plays.
+ */
 export class HudMotion {
   readonly #element: UiElement;
+  readonly #clock: (() => number) | undefined;
   #flip = false;
   #plays = 0;
+  #lastKind: HudMotionKind | null = null;
+  #lastAtS = 0;
 
-  constructor(element: UiElement) {
+  /** `clock`: real seconds ({@link hudClock}); without one every play restarts the motion. */
+  constructor(element: UiElement, clock?: () => number) {
     this.#element = element;
+    this.#clock = clock;
   }
 
   /** Motions played so far (tests, automation). */
@@ -108,8 +131,15 @@ export class HudMotion {
     return this.#plays;
   }
 
-  /** Plays `kind` (restarting it when it is still running). */
+  /** Plays `kind`, restarting a running other motion; the same one runs on (see the class doc). */
   play(kind: HudMotionKind): void {
+    const clock = this.#clock;
+    if (clock !== undefined) {
+      const now = clock();
+      if (kind === this.#lastKind && now - this.#lastAtS < HUD_PULSE_MS / 1000) return;
+      this.#lastAtS = now;
+    }
+    this.#lastKind = kind;
     this.#flip = !this.#flip;
     this.#plays += 1;
     this.#element.setAttribute("data-toy-motion", this.#flip ? `${kind}-a` : `${kind}-b`);

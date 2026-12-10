@@ -15,12 +15,11 @@ import type { World } from "@toyart/core";
 import type { Selector } from "../../bindings/bound.ts";
 import type { UiElement } from "../../dom/ui_dom.ts";
 import type { UiRuntime } from "../../ui_runtime.ts";
-import { bindCompact, HudMotion } from "./hud_motion.ts";
+import { bindCompact, hudClock, HudMotion } from "./hud_motion.ts";
 import {
   hudPlate,
   type HudWidget,
   type HudWidgetOptions,
-  messageSelector,
   prependHudIcon,
   widgetElement,
   widgetLabel,
@@ -49,7 +48,7 @@ export function hudHearts(
   const element = hudPlate(ui, "hudHearts", "div", "toy-hearts");
   element.setAttribute("role", "img");
   prependHudIcon(ui, "hudHearts", element, options.icon);
-  const motion = new HudMotion(element);
+  const motion = new HudMotion(element, hudClock(ui));
   const hearts: UiElement[] = [];
   const fills: string[] = [];
   const maxHearts = (world: World) => {
@@ -91,14 +90,25 @@ export function hudHearts(
   halves.watch(writeFills, { immediate: true });
   halves.watch((now, before) => motion.play(now < before ? "shake" : "pulse"));
   const removeCompact = bindCompact(ui, element, label);
-  const ariaLabel = ui.attribute(
-    element,
-    "aria-label",
-    messageSelector(ui, () => options.labelKey ?? "engine.hud.hearts", {
-      value: (world) => halvesOf(world) / 2,
-      max: maxHearts,
-    }),
-  );
+  // The label reads the two integer Bounds above (registered earlier, so they hold this flush's
+  // values) and formats only when one of them or the locale changed: a fractional argument
+  // selector (`halves / 2`) would box a number on every flush (PERF-05).
+  const labelKey = options.labelKey ?? "engine.hud.hearts";
+  let labelHalves = -1;
+  let labelMax = -1;
+  let labelVersion = -1;
+  let labelText = "";
+  const ariaLabel = ui.attribute(element, "aria-label", () => {
+    const version = ui.localization.version;
+    if (halves.value === labelHalves && count.value === labelMax && version === labelVersion) {
+      return labelText;
+    }
+    labelHalves = halves.value;
+    labelMax = count.value;
+    labelVersion = version;
+    labelText = ui.localization.t(labelKey, { value: labelHalves / 2, max: labelMax });
+    return labelText;
+  });
   return {
     element,
     dispose() {

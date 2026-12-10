@@ -108,6 +108,8 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
   #flushes = 0;
   /** The Frame info handed to the parts, refilled every flush (no allocation, I14). */
   readonly #frame = new FrameInfo();
+  /** Seconds of real time the flushes have seen (a typed array: adding allocates nothing, I14). */
+  readonly #realTime = new Float64Array(1);
 
   constructor(context: UiRuntimeContext) {
     this.#world = context.world;
@@ -353,8 +355,13 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     const frame = this.#frame;
     frame.realDelta = time.realDelta;
     frame.alpha = time.alpha;
+    this.#realTime[0] += time.realDelta;
     flushFrame(this.#frameParts, this.schedule, frame);
     this.#flushes += 1;
+  }
+
+  realTimeS(): number {
+    return this.#realTime[0];
   }
 
   navigateFrame(): void {

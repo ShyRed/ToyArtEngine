@@ -128,3 +128,20 @@ Deno.test("Edit Mode hands the panels to the editor; leaving it brings them back
     game.stop();
   }
 });
+
+Deno.test("mounting the Tool Dock loads the Studio fonts through ui.fonts (M22 §4.4)", () => {
+  const { game, host } = setup();
+  try {
+    const loaded: string[][] = [];
+    const fonts = host.game.ui.fonts as { load(roles: readonly string[]): Promise<void> };
+    fonts.load = (roles) => {
+      loaded.push([...roles]);
+      return Promise.resolve();
+    };
+    const panels = mountDevPanels(host);
+    assertEquals(loaded, [["ui", "mono"]]);
+    panels.dispose();
+  } finally {
+    game.stop();
+  }
+});
