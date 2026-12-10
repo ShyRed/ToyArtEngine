@@ -63,3 +63,19 @@ Deno.test("a backend registers its render queues in order and unregisters them",
   assertEquals(work.list(), []);
   simulation.dispose();
 });
+
+Deno.test("scene-compiles counts background compiles, not a capture's own compile (M24 §3.4 note (CI))", async () => {
+  const simulation = createSimulation();
+  const work = simulation.world.resource("workQueues");
+  const parts = owners();
+  registerRenderWorkQueues(simulation.world, parts);
+  const captureCompile = parts.compiles.run(() => Promise.resolve(), { queueWork: false });
+  assertEquals(work.pendingWork().queues["scene-compiles"], { pending: 0, completed: 0 });
+  await captureCompile;
+  assertEquals(work.pendingWork().queues["scene-compiles"], { pending: 0, completed: 0 });
+  const levelCompile = parts.compiles.run(() => Promise.resolve());
+  assertEquals(work.pendingWork().queues["scene-compiles"], { pending: 1, completed: 0 });
+  await levelCompile;
+  assertEquals(work.pendingWork().queues["scene-compiles"], { pending: 0, completed: 1 });
+  simulation.dispose();
+});

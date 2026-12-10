@@ -302,6 +302,18 @@ Headless Games register only the queues whose owners exist there.
   over the registered `GENERATION_QUEUES` until settled. The Level Pipeline Warm-up keeps the M21
   wait (`whenContentIdle()`), as `level-warm-up` is itself a queue; `__toyart.generation.whenIdle`
   no longer waits for `renderer.bakes` separately (`texture-bakes` is one of its queues).
+- Implementation note (CI): work that a measurement itself awaits to completion is the
+  measurement's own step, not work that lands during it. A deterministic capture compiles the scene
+  pass in its warm-up (M21 §16), so every capture inside `measureSettled` bumped `scene-compiles`
+  and failed with TAE9052 (run 48534793040). `SceneCompileLock.run(compile, { queueWork: false })`
+  marks such a compile: it still serializes through the lock and holds the draw (`busy`), but
+  `scene-compiles` counts neither its `pending()` (`queuePending > 0 ? 1 : 0`) nor its
+  `completed()`. Only `capturePipelinePixels` passes it; Quality switch, Level warm-up and
+  post-load prewarm compiles keep counting. The capture's other steps are consistent with this
+  without a flag: `settleScene` drains only work its queues already count as pending
+  (`grass-heights`, `impostor-bakes`, `texture-bakes`), which the settle before the measurement
+  emptied, and its guard exemption (`counters.beginQualitySwitch`) is not the `quality-switch`
+  queue, whose `completed()` counts only `QualityController` switches.
 
 ### 3.5 Consumers (binding)
 
