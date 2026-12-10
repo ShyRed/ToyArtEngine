@@ -158,6 +158,7 @@
     "engine.tip.2": "Textgröße, hoher Kontrast und eine gut lesbare Schrift findest du unter Einstellungen, Barrierefreiheit.",
     "engine.tip.3": "Wenn das Spiel ruckelt, senke die Qualität unter Einstellungen, Grafik.",
     "engine.tip.4": "Jedes Menü lässt sich allein mit Tastatur, Gamepad oder Touch bedienen.",
-    "engine.tip.5": "Jede Steuerung lässt sich unter Einstellungen, Steuerung ändern."
+    "engine.tip.5": "Jede Steuerung lässt sich unter Einstellungen, Steuerung ändern.",
+    "language.qps": "Pseudo-Locale (qps)"
   }
 }

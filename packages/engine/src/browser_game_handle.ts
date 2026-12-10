@@ -295,6 +295,9 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     });
     // M21 §16: ?frozen=<s> freezes the render clock from the first Frame.
     if (this.#resolved.frozen !== null) this.renderer.time.freeze(this.#resolved.frozen);
+    // M22 §19.2: `?locale` requests a locale like a Player's choice (qps in dev builds only).
+    const urlLocale = this.#resolved.locale ?? null;
+    if (urlLocale !== null) this.ui.localization.setLocale(urlLocale);
 
     // M18 §12.3: touch controls load lazily once they become visible; §12.6: sticky aim projects
     // Assist Targets through the renderer.

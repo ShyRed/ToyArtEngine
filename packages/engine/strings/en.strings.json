@@ -158,6 +158,7 @@
     "engine.tip.2": "Text size, high contrast and a readable font are under Settings, Accessibility.",
     "engine.tip.3": "Lower the Quality under Settings, Graphics if the game feels slow.",
     "engine.tip.4": "Every menu works with a keyboard, a gamepad or touch alone.",
-    "engine.tip.5": "Change any control under Settings, Controls."
+    "engine.tip.5": "Change any control under Settings, Controls.",
+    "language.qps": "Pseudo-locale (qps)"
   }
 }
