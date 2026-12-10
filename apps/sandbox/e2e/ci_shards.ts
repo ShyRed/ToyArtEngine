@@ -1,7 +1,8 @@
 /**
  * The e2e shards of CI (ADR 0130): the `e2e` job of `.github/workflows/ci.yml` runs one job per
- * shard, its matrix planned by the `e2e-plan` job from this table
- * (`deno run --allow-env --allow-write apps/sandbox/e2e/ci_shards.ts`). A `workflow_dispatch` run
+ * shard, its matrix planned by the `e2e-plan` job from this table (`deno run ...
+ * apps/sandbox/e2e/ci_shards.ts`, which runs `ci_plan.ts`); a pull request runs only the shards
+ * its changed paths select (`ci_paths.ts`, M24 §8). A `workflow_dispatch` run
  * can plan only some shards (`CI_SHARDS`, comma-separated names), which is how one shard is rerun
  * on its own. `e2e_shards_test.ts` checks that every e2e file and every QA-04 case runs in exactly
  * one shard (the series noted there excepted).
@@ -27,7 +28,7 @@ export interface CiShard {
   readonly browser?: "firefox" | "webkit";
   /** `TOYART_E2E_FORCE_WEBGL2=1` (M18 §17, M21 §20.2). */
   readonly forceWebgl2?: boolean;
-  /** `TOYART_E2E_FRAME_BUDGET_SHARD` (M18 §17, M21 §20.2): a fifth of the frame budget cases. */
+  /** `TOYART_E2E_FRAME_BUDGET_SHARD` (M18 §17, M24 §7.2): a share of the frame budget cases. */
   readonly frameBudget?: string;
   /** `TOYART_E2E_MEMORY_BROWSER` (M18 §17): the memory.e2e.ts session of this shard. */
   readonly memoryBrowser?: "desktop" | "mobile";
@@ -42,20 +43,21 @@ export interface CiShard {
 }
 
 /**
- * The number of QA-04 visual shards (M21 §20.2): each estimated at about 5.5 minutes of tests on a
- * slow runner, so a 40 % slower runner still ends under the 10-minute job limit.
+ * The number of QA-04 visual shards (M21 §20.2; 12 since M24 §7.2): the cases balanced by their
+ * measured seconds (`shard_weights.json`) so every shard's `deno task e2e` stays under 6.5 minutes
+ * (TUNED) and its job under `SHARD_LIMIT_MINUTES` (`tools/ci/shard_durations.ts`).
  */
-export const VISUAL_SHARD_COUNT = 10;
+export const VISUAL_SHARD_COUNT = 12;
 
 const visualShards: CiShard[] = Array.from({ length: VISUAL_SHARD_COUNT }, (_, index) => ({
   name: `visual-${index + 1}`,
   only: ["visual"],
   visual: `${index + 1}/${VISUAL_SHARD_COUNT}`,
-  why: "QA-04 cases balanced by estimated time (visual_shards.ts); a series stays in one shard",
+  why: "QA-04 cases balanced by measured time (shard_weights.json); a series stays in one shard",
 }));
 
-/** The number of frame budget shards. */
-export const FRAME_BUDGET_SHARD_COUNT = 5;
+/** The number of frame budget shards (6 since M24 §7.2), balanced by `shard_weights.json`. */
+export const FRAME_BUDGET_SHARD_COUNT = 6;
 
 const frameBudgetShards: CiShard[] = Array.from(
   { length: FRAME_BUDGET_SHARD_COUNT },
@@ -64,7 +66,7 @@ const frameBudgetShards: CiShard[] = Array.from(
     only: ["frame_budget"],
     frameBudget: `${index + 1}/${FRAME_BUDGET_SHARD_COUNT}`,
     why: "frame_budget.e2e.ts opens nineteen fresh pages whose SwiftShader compiles take up to " +
-      "about two minutes each: one fifth of its cases per shard",
+      "about two minutes each: a sixth of its cases' measured time per shard (shard_weights.json)",
   }),
 );
 
@@ -313,8 +315,25 @@ export interface PlannedShard {
   readonly renderer: string;
 }
 
-/** The matrix entry of a shard. */
-export function plannedShard(shard: CiShard): PlannedShard {
+/**
+ * The WebGL2 renderer of every Chromium shard of a run (M24 §7.4, ADR 0133): `swiftshader` (the
+ * default), or `llvmpipe` from the `renderer` input of a `workflow_dispatch` run.
+ */
+export type CiRenderer = "swiftshader" | "llvmpipe";
+
+/** `CI_RENDERER` (the dispatch input) as a {@link CiRenderer}; empty or unset is `swiftshader`. */
+export function parseCiRenderer(value: string | undefined): CiRenderer {
+  const renderer = (value ?? "").trim();
+  if (renderer === "" || renderer === "swiftshader") return "swiftshader";
+  if (renderer === "llvmpipe") return "llvmpipe";
+  throw new Error(`CI_RENDERER="${value}" must be "swiftshader", "llvmpipe" or empty`);
+}
+
+/**
+ * The matrix entry of a shard. With `renderer` `llvmpipe` every Chromium shard runs on llvmpipe
+ * (M24 §7.4); with the default each keeps its own (SwiftShader, or the llvmpipe trial).
+ */
+export function plannedShard(shard: CiShard, renderer: CiRenderer = "swiftshader"): PlannedShard {
   const browser = shard.browser ?? "chromium";
   return {
     name: shard.name,
@@ -330,15 +349,22 @@ export function plannedShard(shard: CiShard): PlannedShard {
     frameBudget: shard.frameBudget ?? "",
     memoryBrowser: shard.memoryBrowser ?? "",
     dotnet: shard.dotnet ? "1" : "",
-    renderer: browser === "chromium" ? shard.renderer ?? "swiftshader" : "",
+    renderer: browser !== "chromium"
+      ? ""
+      : renderer === "llvmpipe"
+      ? "llvmpipe"
+      : shard.renderer ?? "swiftshader",
   };
 }
 
 /**
  * The shards to run: all when `selection` (comma-separated names) is empty, else exactly the named
- * ones, in table order. Throws on an unknown name.
+ * ones, in table order, each on `renderer` ({@link plannedShard}). Throws on an unknown name.
  */
-export function planShards(selection: string | undefined): PlannedShard[] {
+export function planShards(
+  selection: string | undefined,
+  renderer: CiRenderer = "swiftshader",
+): PlannedShard[] {
   const names = (selection ?? "").split(",").map((name) => name.trim()).filter((n) => n !== "");
   const unknown = names.filter((name) => !CI_SHARDS.some((shard) => shard.name === name));
   if (unknown.length > 0) {
@@ -349,13 +375,14 @@ export function planShards(selection: string | undefined): PlannedShard[] {
     );
   }
   return CI_SHARDS.filter((shard) => names.length === 0 || names.includes(shard.name))
-    .map(plannedShard);
+    .map((shard) => plannedShard(shard, renderer));
 }
 
+// The `E2E plan` job (ci_plan.ts, M24 §8). The plan reads the Shard Path Table, which reads this
+// table: it is loaded without a top-level await, so this module finishes evaluating first.
 if (import.meta.main) {
-  const shards = planShards(Deno.env.get("CI_SHARDS"));
-  const line = `shards=${JSON.stringify(shards)}\n`;
-  const output = Deno.env.get("GITHUB_OUTPUT");
-  if (output) await Deno.writeTextFile(output, line, { append: true });
-  console.log(shards.map((shard) => shard.name).join(", "));
+  import("./ci_plan.ts").then((plan) => plan.runE2ePlan()).catch((error) => {
+    console.error(error);
+    Deno.exit(1);
+  });
 }

@@ -30,7 +30,16 @@ import {
 } from "./level_shard.ts";
 import { LOOK_LEVELS, LOOK_QUALITIES } from "./look_levels.ts";
 import { M21_RENDER_NODES } from "./render_nodes_list.ts";
-import { CI_SHARDS, plannedShard, planShards } from "./ci_shards.ts";
+import {
+  CI_SHARDS,
+  FRAME_BUDGET_SHARD_COUNT,
+  parseCiRenderer,
+  plannedShard,
+  planShards,
+  VISUAL_SHARD_COUNT,
+} from "./ci_shards.ts";
+import { frameBudgetWeightKey } from "./frame_budget_shards.ts";
+import { caseWeight, hasCaseWeight, SHARD_WEIGHTS } from "./shard_weights.ts";
 
 Deno.test("parsePrefixes splits a comma list and treats empty as unset", () => {
   assertEquals(parsePrefixes(undefined), undefined);
@@ -65,7 +74,9 @@ interface CiShardFilter {
  * trial shards left out: they run files that a blocking shard also runs.
  */
 function ciShards(): CiShardFilter[] {
-  return CI_SHARDS.filter((shard) => !shard.advisory).map(plannedShard).map((shard) => ({
+  return CI_SHARDS.filter((shard) => !shard.advisory).map((shard) => plannedShard(shard)).map((
+    shard,
+  ) => ({
     name: shard.name,
     only: parsePrefixes(shard.only),
     skip: parsePrefixes(shard.skip),
@@ -99,9 +110,12 @@ const CROSSBROWSER_SHARDS = ["firefox", "webkit", "webgl2"];
 /** M18 §17: the memory file runs once per browser session (TOYART_E2E_MEMORY_BROWSER). */
 const MEMORY_FILE = "apps/sandbox/e2e/memory.e2e.ts";
 const MEMORY_SHARDS = ["memory-desktop", "memory-mobile"];
-/** M18 §17, M21 §20.2: the frame budget file runs a fifth of its cases per shard (TOYART_E2E_FRAME_BUDGET_SHARD). */
+/** M18 §17, M24 §7.2: the frame budget file runs a share of its cases per shard (TOYART_E2E_FRAME_BUDGET_SHARD). */
 const FRAME_BUDGET_FILE = "apps/sandbox/e2e/frame_budget.e2e.ts";
-const FRAME_BUDGET_SHARDS = [1, 2, 3, 4, 5].map((index) => `frame-budget-${index}`);
+const FRAME_BUDGET_SHARDS = Array.from(
+  { length: FRAME_BUDGET_SHARD_COUNT },
+  (_, index) => `frame-budget-${index + 1}`,
+);
 /**
  * M21 §20.2: the Look Target spec runs one Level (and, for the Glade, some Qualities) per shard
  * (`level_shard.ts`): file → the prefix of its shard names.
@@ -560,8 +574,9 @@ Deno.test("M21 §20.2: the Look Target, render node and grass bend e2e run in th
   assertEquals(runIn("render_nodes.e2e.ts"), ["render-nodes"]);
   assertEquals(runIn("grass_bend.e2e.ts"), ["grass-bend"]);
   const visual = shards.filter((shard) => shard.visual !== null);
-  assertEquals(visual.length, 10, "ten visual shards (balanced by estimate, visual_shards.ts)");
-  for (const shard of visual) assertEquals(shard.visual!.count, 10);
+  // M24 §7.2: twelve visual shards (balanced by measured weight, visual_shards.ts).
+  assertEquals(visual.length, 12, "twelve visual shards");
+  for (const shard of visual) assertEquals(shard.visual!.count, 12);
 });
 
 /** The shards whose `only` takes `file`. */
@@ -624,7 +639,7 @@ Deno.test("ADR 0130: shard names are unique; a dispatch plans exactly the named 
 });
 
 Deno.test("ADR 0130: every Chromium shard checks its renderer; the llvmpipe trial is advisory", async () => {
-  for (const shard of CI_SHARDS.map(plannedShard)) {
+  for (const shard of CI_SHARDS.map((entry) => plannedShard(entry))) {
     const expected = shard.browser !== "chromium"
       ? ""
       : shard.name.startsWith("llvmpipe-")
@@ -649,4 +664,127 @@ Deno.test("ADR 0130: the CI gate needs every other job", async () => {
   const needs = [...gate.slice(0, gate.indexOf("runs-on:")).matchAll(/^ {6}- ([\w-]+)$/gm)]
     .map((match) => match[1]);
   assertEquals(needs.sort(), jobs.sort());
+});
+
+Deno.test("M24 §7.2: twelve visual and six frame-budget shards; every case has a measured weight", async () => {
+  assertEquals(VISUAL_SHARD_COUNT, 12);
+  assertEquals(FRAME_BUDGET_SHARD_COUNT, 6);
+  assertEquals(FRAME_BUDGET_SHARDS.length, 6);
+  const manifest = await readVisualManifest(
+    new URL("../baselines/manifest.json", import.meta.url),
+  );
+  const unweightedVisual = manifest.cases.filter((item) => !hasCaseWeight("visual", item.id));
+  assertEquals(unweightedVisual.map((item) => item.id), [], "add them to shard_weights.json");
+  const unweightedBudget = FRAME_BUDGET_CASES.map(frameBudgetWeightKey)
+    .filter((key) => !hasCaseWeight("frameBudget", key));
+  assertEquals(unweightedBudget, [], "add them to shard_weights.json");
+  for (const key of Object.keys(SHARD_WEIGHTS.frameBudget)) {
+    assert(
+      FRAME_BUDGET_CASES.some((item) => frameBudgetWeightKey(item) === key),
+      `${key} is a case`,
+    );
+  }
+  assertEquals(caseWeight("visual", "no-such-case"), SHARD_WEIGHTS.fallbackSeconds.visual);
+});
+
+Deno.test("M24 §7.2: the frame-budget shards balance the measured weights (target 6.5 minutes)", () => {
+  const seconds = FRAME_BUDGET_SHARDS.map((_, index) =>
+    frameBudgetCases(`${index + 1}/${FRAME_BUDGET_SHARDS.length}`).reduce(
+      (sum, item) => sum + caseWeight("frameBudget", frameBudgetWeightKey(item)),
+      0,
+    )
+  );
+  const heaviest = Math.max(
+    ...FRAME_BUDGET_CASES.map((item) => caseWeight("frameBudget", frameBudgetWeightKey(item))),
+  );
+  const mean = seconds.reduce((sum, value) => sum + value, 0) / seconds.length;
+  for (const value of seconds) {
+    assert(value <= Math.max(mean * 1.25, heaviest), `shard seconds ${seconds.join(", ")}`);
+  }
+  // About 40 s of each job's `deno task e2e` is the build and the browser.
+  assert(Math.max(...seconds) <= 6.5 * 60 - 40, `shard seconds ${seconds.join(", ")}`);
+});
+
+Deno.test("M24 §7.4: the renderer input runs every Chromium shard on llvmpipe with report-only visuals", async () => {
+  assertEquals(parseCiRenderer(undefined), "swiftshader");
+  assertEquals(parseCiRenderer(""), "swiftshader");
+  assertEquals(parseCiRenderer("llvmpipe"), "llvmpipe");
+  assertThrows(() => parseCiRenderer("angle"), Error, "CI_RENDERER");
+  for (const shard of planShards("", "llvmpipe")) {
+    assertEquals(shard.renderer, shard.browser === "chromium" ? "llvmpipe" : "", shard.name);
+  }
+  assertEquals(planShards("visual-1")[0].renderer, "swiftshader");
+  assertEquals(planShards("llvmpipe-look-glade-high")[0].renderer, "llvmpipe", "the trial stays");
+  const workflow = await readCi();
+  assert(
+    /renderer:\s+description: [^\n]+\s+required: false\s+type: choice\s+options:\s+- swiftshader\s+- llvmpipe\s+default: swiftshader/
+      .test(workflow),
+    "a renderer dispatch input, swiftshader by default",
+  );
+  assert(workflow.includes("CI_RENDERER: ${{ inputs.renderer }}"), "the plan reads it");
+  assert(
+    workflow.includes(
+      "TOYART_VISUAL_COMPARE: ${{ inputs.renderer == 'llvmpipe' && 'report' || '' }}",
+    ),
+    "visual comparisons report in llvmpipe mode",
+  );
+  assert(
+    /if: matrix\.shard\.renderer == 'llvmpipe'\s+run: sudo apt-get install[^\n]*libegl-mesa0/.test(
+      workflow,
+    ),
+    "every llvmpipe shard installs Mesa",
+  );
+});
+
+/** The text of one job of ci.yml, from its key to the next job. */
+function jobText(workflow: string, job: string): string {
+  const start = workflow.indexOf(`\n  ${job}:\n`);
+  assert(start >= 0, `a ${job} job`);
+  const rest = workflow.slice(start + 1);
+  const next = rest.slice(1).search(/\n {2}[\w-]+:\n/);
+  return next === -1 ? rest : rest.slice(0, next + 1);
+}
+
+Deno.test("M24 §8: the plan selects shards by changed paths; a skipped e2e job passes the gate", async () => {
+  const workflow = await readCi();
+  const plan = jobText(workflow, "e2e-plan");
+  assert(plan.includes("fetch-depth: 0"), "the plan sees the base commit");
+  assert(plan.includes("any: ${{ steps.plan.outputs.any }}"), "the plan outputs any");
+  assert(plan.includes("shards: ${{ steps.plan.outputs.shards }}"));
+  assert(
+    plan.includes(
+      "CI_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}",
+    ),
+    "a pull request diffs against its base",
+  );
+  assert(plan.includes("--allow-run=deno,git apps/sandbox/e2e/ci_shards.ts"), "deno info and git");
+  const e2e = jobText(workflow, "e2e");
+  assert(e2e.includes("if: needs.e2e-plan.outputs.any == 'true'"), "no shard skips the e2e job");
+  const gate = jobText(workflow, "gate");
+  assert(gate.includes("CI_E2E_ANY: ${{ needs.e2e-plan.outputs.any }}"), "the gate knows why");
+});
+
+Deno.test("M24 §9: the timing-history job runs nightly after e2e and bench, advisory, kept 90 days", async () => {
+  const workflow = await readCi();
+  const history = jobText(workflow, "timing-history");
+  assert(history.includes("if: github.event_name == 'schedule' && !cancelled()"), "schedule only");
+  assert(history.includes("needs: [e2e, bench]"));
+  assert(/permissions:\s+contents: read\s+actions: read/.test(history), "actions: read");
+  assert(history.includes("gh api"), "finds the previous scheduled run");
+  assert(history.includes("-n timing-history -D timing-history-previous"));
+  assert(
+    history.includes(
+      "deno task ci:history --previous timing-history-previous --artifacts ci-artifacts --out timing-history",
+    ),
+  );
+  assert(
+    /name: timing-history\s+path: timing-history\/\s+if-no-files-found: ignore\s+retention-days: 90/
+      .test(history),
+    "uploads timing-history for 90 days",
+  );
+  assert(jobText(workflow, "gate").includes('--advisory "E2E (llvmpipe-,Timing history'));
+  const config = JSON.parse(
+    await Deno.readTextFile(new URL("../../../deno.json", import.meta.url)),
+  );
+  assert(config.tasks["ci:history"].command.endsWith("tools/ci/timing_history.ts"));
 });
