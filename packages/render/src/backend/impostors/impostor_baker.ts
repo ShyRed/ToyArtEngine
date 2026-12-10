@@ -18,6 +18,7 @@
 import { IMPOSTOR_GRID, impostorViewDirection } from "../../impostors/impostor_views.ts";
 import type { Any } from "../grass/grass_material.ts";
 import { atlasCellRect } from "./impostor_atlas.ts";
+import { markRenderKind } from "../passes/render_pass_tags.ts";
 
 /** The key light the views are lit by. */
 export interface ImpostorLight {
@@ -49,6 +50,7 @@ export class ImpostorBaker {
     this.#three = three;
     this.#renderer = renderer;
     this.#scene = new three.Scene();
+    markRenderKind(this.#scene, "bake"); // M24 §4.2: Impostor bakes
     this.#ambient = new three.AmbientLight(0xffffff, 1);
     this.#key = new three.DirectionalLight(0xffffff, 1);
     this.#scene.add(this.#ambient, this.#key, this.#key.target);

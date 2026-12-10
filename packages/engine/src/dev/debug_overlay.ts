@@ -8,7 +8,8 @@
  * guard's rebuild count (TAE2013), M09's network rows (§11.5) while the Game has a realtime
  * client: `net` (status, encoding, Join Code, Players), `rtt` (RTT ± jitter), `bandwidth` (in / out
  * kB/s) and `loss` (the simulated loss), and M18's profile line (§5.2: simulation, render CPU and
- * GPU ms, the resolution scale and the Quality, or "profile off"). It writes the DOM at most 4 times per second. F4 toggles
+ * GPU ms, the resolution scale and the Quality, or "profile off"), and M24's pass row (§4.3: the
+ * render passes and shadow maps with draw calls, largest first). It writes the DOM at most 4 times per second. F4 toggles
  * the physics debug view (`physics.debugView`, also `game.debug.physics`).
  *
  * The frame-time graph and Chunk states arrive with the features they display (owner decision,
@@ -25,6 +26,7 @@ import type { QualityLevel, Renderer } from "@toyart/render";
 import type { StyleState } from "@toyart/style";
 import type { GameRoom } from "../net/game_room.ts";
 import type { GameProfiler } from "../profiling/game_profiler.ts";
+import { renderPassEntries, type RenderPassEntry } from "../profiling/render_pass_entries.ts";
 
 /** The profile line's numbers, or null while profiling is off (a report allocates: 4 per second). */
 function overlayProfile(source: OverlaySource): OverlayProfile | null {
@@ -50,6 +52,8 @@ export interface OverlaySnapshot {
   readonly entities: number;
   readonly drawCalls: number;
   readonly triangles: number;
+  /** Since M24 (§4.3): the passes and shadow maps with draw calls above 0, largest first. */
+  readonly passes: readonly RenderPassEntry[];
   /** Physics counters (`physics.stats`), or null without a physics Resource. */
   readonly physics: {
     readonly bodies: number;
@@ -145,6 +149,7 @@ export function overlayRows(snapshot: OverlaySnapshot): OverlayRow[] {
     { key: "entities", label: "Entities", value: String(snapshot.entities) },
     { key: "draw-calls", label: "Draw calls", value: String(snapshot.drawCalls) },
     { key: "triangles", label: "Triangles", value: String(snapshot.triangles) },
+    { key: "passes", label: "Passes", value: passesLabel(snapshot.passes) },
   ];
   const physics = snapshot.physics;
   if (physics !== null) {
@@ -169,6 +174,12 @@ export function overlayRows(snapshot: OverlaySnapshot): OverlayRow[] {
   if (snapshot.net !== null) rows.push(...netRows(snapshot.net));
   rows.push({ key: "profile", label: "Profile", value: profileLabel(snapshot.profile) });
   return rows;
+}
+
+/** "scene 140 · shadow[0] 61 · outline 12" (draw calls per pass, largest first), or "none". */
+export function passesLabel(passes: readonly RenderPassEntry[]): string {
+  if (passes.length === 0) return "none";
+  return passes.map((pass) => `${pass.name} ${pass.drawCalls}`).join(" · ");
 }
 
 /** "sim 1.2 · render 3.4 · gpu 5.6 ms · res 0.8 · low" while profiling, else "profile off". */
@@ -289,6 +300,7 @@ export function createDebugOverlay(
       entities: source.world.size,
       drawCalls: stats.drawCalls,
       triangles: stats.triangles,
+      passes: renderPassEntries(stats.passes),
       physics: source.physics === undefined ? null : {
         bodies: source.physics.stats.bodies,
         awakeBodies: source.physics.stats.awakeBodies,

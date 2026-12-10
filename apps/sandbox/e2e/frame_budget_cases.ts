@@ -19,8 +19,8 @@ export const FRAME_BUDGET_LEVELS = [
 ] as const;
 
 /**
- * The four Look Target Levels (M21 §18.3): measured after `generation.whenIdle()`; a missing Level
- * file fails the case (`requireLevel` in `look_levels.ts`).
+ * The four Look Target Levels (M21 §18.3): measured like every case once the engine settled (M24
+ * §3.5); a missing Level file fails the case (`requireLevel` in `look_levels.ts`).
  */
 export const FRAME_BUDGET_LOOK_LEVELS: readonly string[] = LOOK_LEVELS.map((level) => level.name);
 
@@ -30,7 +30,7 @@ export type FrameBudgetCase =
     readonly kind: "level";
     readonly level: string;
     readonly quality: "high" | "low";
-    /** M21 Look Targets: wait for generated content before measuring. */
+    /** An M21 Look Target Level (since M24 every case settles before it measures). */
     readonly look?: true;
   }
   | { readonly kind: "remotePlayers" };

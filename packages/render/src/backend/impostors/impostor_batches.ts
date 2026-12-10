@@ -15,6 +15,7 @@
  */
 
 import type { Any } from "../grass/grass_material.ts";
+import { tagRenderPass } from "../passes/render_pass_tags.ts";
 import {
   createImpostorCardMaterial,
   IMPOSTOR_CENTRE_ATTRIBUTE,
@@ -251,6 +252,7 @@ export class ImpostorBatches {
     geometry.setIndex([0, 1, 2, 2, 1, 3]);
     const mesh = new three.Mesh(geometry, species.material);
     mesh.name = "toyart:impostorCards";
+    tagRenderPass(mesh, "impostor"); // M24 §4.2
     mesh.frustumCulled = false;
     mesh.castShadow = false;
     mesh.receiveShadow = false;

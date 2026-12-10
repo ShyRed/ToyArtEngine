@@ -7,6 +7,7 @@
 
 import { assertEquals } from "@std/assert";
 import type { Any } from "../grass/grass_material.ts";
+import { renderPassTagOf } from "../passes/render_pass_tags.ts";
 import {
   IMPOSTOR_BATCH_CELL_M,
   IMPOSTOR_BATCH_IDLE_FRAMES,
@@ -59,6 +60,7 @@ class FakeMesh {
   castShadow = true;
   receiveShadow = true;
   matrixAutoUpdate = true;
+  readonly userData: Record<string, unknown> = {};
   constructor(readonly geometry: FakeGeometry, readonly material: Any) {}
   removeFromParent() {
     this.parent?.children.delete(this);
@@ -104,6 +106,9 @@ Deno.test("ImpostorBatches: one card material per species, shared by every cell'
     [...scene.children].filter((mesh) => mesh.material === materials[0]),
   );
   assertEquals(oakMaterials.size, 5);
+  for (const mesh of scene.children) {
+    assertEquals(renderPassTagOf(mesh), "impostor", "tagged for the pass report (M24 §4.2)");
+  }
   batches.setSpecies("oak#1", { texture: "atlas-oak-rebaked", radius: 3 });
   assertEquals(materials.length, 2, "a re-bake re-points the uniforms, no new material");
 });

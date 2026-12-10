@@ -27,6 +27,7 @@ import { visualFidelityErrors } from "../../visual_fidelity_errors.ts";
 import type { RenderClock } from "../render_time.ts";
 import type { SkyUniforms } from "../sky_node.ts";
 import type { ThreeModule, WebGPURenderer } from "../three_types.ts";
+import { enterRenderKind, leaveRenderKind } from "../passes/render_pass_counter.ts";
 import { EnvironmentCube } from "./env_cube.ts";
 import { EnvironmentPmrem } from "./env_pmrem.ts";
 import { ENVIRONMENT_INPUT_FLOATS, environmentInputs, EnvironmentTrigger } from "./env_trigger.ts";
@@ -156,6 +157,8 @@ export class EnvironmentLight {
 
   #regenerate(): void {
     const start = performance.now();
+    // M24 §4.2: the PMREM filter renders three's own box mesh; its draws are environment draws.
+    enterRenderKind(this.#renderer, "environment");
     try {
       this.#cube.render(this.#renderer);
       const cube = this.#cube.texture;
@@ -169,6 +172,8 @@ export class EnvironmentLight {
         log.warn(visualFidelityErrors.environmentRegenerationFailed({ reason: String(error) }));
       }
       return;
+    } finally {
+      leaveRenderKind(this.#renderer);
     }
     this.stats.lastRegenerationMs = performance.now() - start;
     this.stats.regenerations++;

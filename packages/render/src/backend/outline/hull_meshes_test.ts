@@ -17,6 +17,7 @@ import { StyleUniforms } from "../style_uniforms.ts";
 import { recordingThree } from "../three_stand_in.ts";
 import type { BufferGeometry, Mesh } from "../three_types.ts";
 import { Hulls, type HullTarget } from "./hull_meshes.ts";
+import { renderPassTagOf } from "../passes/render_pass_tags.ts";
 
 /** A fake drawn object that keeps its children. */
 function fakeObject(): Mesh & { children: unknown[] } {
@@ -145,6 +146,7 @@ Deno.test("a hull is a child of its object sharing its geometry, so it inherits 
   const hero = target("player");
   hulls.update(hero);
   const hull = hulls.hullOf(hero)!;
+  assertEquals(renderPassTagOf(hull), "outline", "tagged for the pass report (M24 §4.2)");
   assertEquals(hero.object.children.length, 1);
   assertStrictEquals(hero.object.children[0], hull);
   assertStrictEquals(hull.geometry, hero.object.geometry);

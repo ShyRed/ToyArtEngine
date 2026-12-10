@@ -167,7 +167,7 @@ export abstract class GameHandle implements GameBase {
     this.platform = createPlatformService(
       renderer === undefined ? null : globalThis as unknown as PlatformEnvironment,
     );
-    this.profiler = createGameProfiler(simulation.profiler);
+    this.profiler = createGameProfiler(simulation.profiler, renderer);
     this.work = this.world.resource("workQueues");
     this.targetAssist = new TargetAssistState(() => this.input.device === "touch", this.world);
     (this.commands as ConsoleCommandsInternal).attachGame(this);

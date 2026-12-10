@@ -34,6 +34,7 @@ import type { Material, Mesh, Scene, Texture, ThreeModule } from "../backend/thr
 import { DECAL_LIMITS } from "./decal_component.ts";
 import { decalErrors } from "./decal_errors.ts";
 import type { DecalGeometryBuilder, DecalGeometryData } from "./decal_types.ts";
+import { tagRenderPass } from "../backend/passes/render_pass_tags.ts";
 import { type DecalLife, DecalLifecycle, type DecalLifeSubject } from "./decal_lifecycle.ts";
 import {
   DECAL_RENDER_ORDER,
@@ -307,6 +308,7 @@ export class DecalRenderer {
     );
     const mesh = new three.Mesh(geometryOf(three, data), handle.material);
     mesh.name = `toyart:decal:${slot.entity.id}`;
+    tagRenderPass(mesh, "decal"); // M24 §4.2
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     scene.add(mesh);
