@@ -10,18 +10,32 @@
 
 import type { VNode } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { QUALITY_LEVELS, type QualityLevel } from "@toyart/render";
+import type { QualityLevel } from "@toyart/render";
 import type { SessionInternals } from "../session/editor_state.ts";
 import { SHIPPED_PRESET_IDS } from "../style_panel/style_model.ts";
 import { IconButton } from "../ui/icon_button.tsx";
+import type { IconName } from "../ui/ui_imports.ts";
 import { ActionButton } from "./action_button.tsx";
 import { createViewPreviews } from "./view_previews.ts";
 
 /** TUNED (M22 §8.1): the snapping step multipliers of the step menu. */
 export const SNAP_SCALES: readonly number[] = [0.25, 0.5, 1, 2, 4];
 
+/**
+ * The Qualities of the preview menu, cheapest first. A local list, because the editor imports
+ * `@toyart/render` for types only (M08 E7: a value import would pull the backend and three.js
+ * into the editor's graph); the record keeps it complete when a Quality is added.
+ */
+const QUALITY_CHOICES: Readonly<Record<QualityLevel, true>> = {
+  low: true,
+  medium: true,
+  high: true,
+  ultra: true,
+};
+const QUALITY_LEVELS = Object.keys(QUALITY_CHOICES) as QualityLevel[];
+
 /** Icons of the built-in extension tools (an extension tool without one shows `brush`). */
-const TOOL_ICONS: Readonly<Record<string, string>> = {
+const TOOL_ICONS: Readonly<Record<string, IconName>> = {
   kitBrush: "kit-brush",
   grassBrush: "grass-brush",
   terrainBrush: "terrain-brush",

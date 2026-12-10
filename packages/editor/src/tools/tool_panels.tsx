@@ -13,6 +13,7 @@ import type { VNode } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import type { EditorPanel, PaletteCommand } from "../extensions/define_extension.ts";
 import type { HostToolPanel } from "../host.ts";
+import { asIconName } from "../ui/ui_imports.ts";
 import { type SessionInternals, sessionInternals, showPanel } from "../session/editor_state.ts";
 import { BUILT_IN_WORKSPACE_LAYOUTS } from "../workspace/built_in_layouts.ts";
 import { type DockSide, findPanel } from "../workspace/workspace_layout.ts";
@@ -42,7 +43,7 @@ export function toolEditorPanels(toolPanels: readonly HostToolPanel[]): EditorPa
     name: panel.name,
     title: panel.title,
     dock: TOOL_PANEL_DOCKS[panel.name],
-    icon: panel.icon,
+    icon: asIconName(panel.icon),
     render: () => <ToolPanelBody panel={panel} />,
   }));
 }

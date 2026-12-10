@@ -3,32 +3,21 @@
  * sprite (M22 §5.3, §6): `studioThemeCss()` (Studio primitives, the tokens and the shared `tae-`
  * component classes) and `iconHref(name)` (a `<use href>` into `toy-icons.svg`).
  *
- * Both are read as optional members of the `@toyart/ui` namespace, so the dev tools keep working
- * (unstyled, without icons) in a build whose `@toyart/ui` predates them. Static member access
- * keeps the namespace import tree-shakable.
- *
  * Internal module (dev and automation builds: only the lazy dev panels import it).
  *
  * @module
  */
 
-import * as toyUi from "@toyart/ui";
+import { ICON_NAMES, iconHref, type IconName, studioThemeCss } from "@toyart/ui";
 
-/** The optional `@toyart/ui` members this module reads. */
-interface StudioExports {
-  readonly studioThemeCss?: () => string;
-  readonly iconHref?: (name: never) => string;
-}
-
-/** `studioThemeCss()` of `@toyart/ui`, or "" without it. */
+/** `studioThemeCss()` of `@toyart/ui`. */
 export function studioCss(): string {
-  // Static member access on the namespace (never the namespace as a value) stays tree-shakable.
-  return (toyUi as unknown as StudioExports).studioThemeCss?.() ?? "";
+  return studioThemeCss();
 }
 
-/** The sprite reference of icon `name`, or null without the sprite. */
+/** The sprite reference of icon `name`, or null when the sprite has no such icon. */
 export function iconHrefOf(name: string): string | null {
-  return (toyUi as unknown as StudioExports).iconHref?.(name as never) ?? null;
+  return (ICON_NAMES as readonly string[]).includes(name) ? iconHref(name as IconName) : null;
 }
 
 /** The SVG namespace. */

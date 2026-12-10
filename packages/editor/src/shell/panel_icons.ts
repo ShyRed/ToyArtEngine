@@ -6,9 +6,10 @@
  */
 
 import type { EditorPanel } from "../extensions/define_extension.ts";
+import type { IconName } from "../ui/ui_imports.ts";
 
 /** Icon names of the built-in panels by panel name. */
-export const PANEL_ICONS: Readonly<Record<string, string>> = {
+export const PANEL_ICONS: Readonly<Record<string, IconName>> = {
   hierarchy: "list",
   inspector: "sliders",
   history: "history",
@@ -29,6 +30,6 @@ export const PANEL_ICONS: Readonly<Record<string, string>> = {
 };
 
 /** The icon of a panel's tab, or undefined. */
-export function panelIcon(panel: Pick<EditorPanel, "name" | "icon">): string | undefined {
+export function panelIcon(panel: Pick<EditorPanel, "name" | "icon">): IconName | undefined {
   return panel.icon ?? PANEL_ICONS[panel.name];
 }

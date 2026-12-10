@@ -10,13 +10,14 @@
 import type { VNode } from "preact";
 import type { SessionInternals } from "../session/editor_state.ts";
 import { IconButton } from "../ui/icon_button.tsx";
+import type { IconName } from "../ui/ui_imports.ts";
 
 /** Props of {@link ActionButton}. */
 export interface ActionButtonProps {
   readonly internals: SessionInternals;
   /** Palette command id. */
   readonly id: string;
-  readonly icon: string;
+  readonly icon: IconName;
   readonly pressed?: boolean;
   readonly disabled?: boolean;
   /** Tooltip text in place of the command title ("Undo Move 3 Entities"). */

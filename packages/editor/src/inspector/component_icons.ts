@@ -5,8 +5,10 @@
  * @module
  */
 
+import type { IconName } from "../ui/ui_imports.ts";
+
 /** Icon names by Component name. */
-export const COMPONENT_ICONS: Readonly<Record<string, string>> = {
+export const COMPONENT_ICONS: Readonly<Record<string, IconName>> = {
   transform: "move",
   name: "file-text",
   parent: "link",
@@ -35,6 +37,6 @@ export const COMPONENT_ICONS: Readonly<Record<string, string>> = {
 };
 
 /** The icon of a Component's section. */
-export function componentIcon(component: string): string {
+export function componentIcon(component: string): IconName {
   return COMPONENT_ICONS[component] ?? "box";
 }

@@ -11,6 +11,7 @@
 import type { VNode } from "preact";
 import type { EditorHost } from "../host.ts";
 import type { EditorSession } from "../session/editor_session.ts";
+import type { IconName } from "../ui/ui_imports.ts";
 import type { WorkspaceLayout } from "../workspace/workspace_layout.ts";
 
 /** A named bundle of editor additions. */
@@ -47,8 +48,8 @@ export interface EditorPanel {
   readonly name: string;
   readonly title: string;
   readonly dock: "left" | "right" | "bottom";
-  /** Since M22 (§7): the tab's icon (an `IconName`); absent, the tab shows its title only. */
-  readonly icon?: string;
+  /** Since M22 (§7): the tab's icon; absent, the tab shows its title only. */
+  readonly icon?: IconName;
   /** Since M22 (§7.2): the smallest size in px across its dock the panel stays usable at. */
   readonly minSize?: number;
   render(context: EditorContext): VNode;
