@@ -189,6 +189,9 @@ Figures.
 **Eager growth since M05** (gzip, after the wave 2 merges, contract §2 implementation note): sandbox
 +78.0 kB (402.0 kB total) and demo +75.9 kB (390.1 kB), within the 80 kB cap and at or under the
 78 kB target; `perf:check` passes (sandbox eager +0.6 %, demo +0.8 % over their baselines).
+After the review fixes: sandbox +78.7 kB (402.7 kB) and demo +76.6 kB (390.7 kB), still within the
+80 kB cap, with the sandbox 0.7 kB over the 78 kB target; `perf:check` passes (sandbox eager
++0.7 %, demo +0.9 %).
 
 | Measurement (exit criterion)                               | How                                             | Result      |
 | ---------------------------------------------------------- | ----------------------------------------------- | ----------- |
@@ -210,9 +213,9 @@ Figures.
   editor shell is not attached and approved yet.
 - **Baselines and full CI.** The QA-23 visual cases need accepted baselines, and a dispatched full
   CI run (every shard) has to pass.
-- **Bundle headroom.** The sandbox sits at the 78 kB target with no margin; further splits measured
-  in the contract (dialog Screen, group framing, input recording, open-world runtime, glyph shapes)
-  are the next cuts.
+- **Bundle headroom.** The sandbox is 0.7 kB over the 78 kB target after the review fixes (still
+  under the 80 kB cap); further splits measured in the contract (dialog Screen, group framing,
+  input recording, open-world runtime, glyph shapes) are the next cuts.
 
 ## Demo
 
