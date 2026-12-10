@@ -7,7 +7,8 @@
  */
 
 import { LOOK_LEVELS } from "./look_levels.ts";
-import { parseVisualShard, shardCases } from "./visual_runner.ts";
+import { frameBudgetShardCases } from "./frame_budget_shards.ts";
+import { parseVisualShard } from "./visual_runner.ts";
 
 /** The Levels of the frame budget. */
 export const FRAME_BUDGET_LEVELS = [
@@ -86,10 +87,13 @@ export function drawCallLimit(
   return { drawCalls: exception?.drawCalls ?? budgetDrawCalls, exception };
 }
 
-/** The cases of this run (`TOYART_E2E_FRAME_BUDGET_SHARD`, the `<index>/<count>` syntax of QA-04). */
+/**
+ * The cases of this run (`TOYART_E2E_FRAME_BUDGET_SHARD`, the `<index>/<count>` syntax of QA-04),
+ * balanced by measured weight (`frame_budget_shards.ts`, M24 §7.2).
+ */
 export function frameBudgetCases(shard: string | undefined): typeof FRAME_BUDGET_CASES {
   try {
-    return shardCases(FRAME_BUDGET_CASES, parseVisualShard(shard));
+    return frameBudgetShardCases(FRAME_BUDGET_CASES, parseVisualShard(shard));
   } catch {
     throw new Error(
       `TOYART_E2E_FRAME_BUDGET_SHARD must be <index>/<count> with 1 <= index <= count, got "${shard}"`,

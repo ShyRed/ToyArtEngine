@@ -407,3 +407,36 @@ export async function recordNewCases(
   );
   await Deno.writeTextFile(`${reportDir}/${VISUAL_NEW_FILE}`, lines.join(""), { append: true });
 }
+
+/**
+ * What a failing QA-04 case does (M24 §7.4, ADR 0133): `fail` (the default) fails the run;
+ * `report` records it (report.json, the diff artifacts, a log line) and passes, for a run on
+ * another renderer (the `renderer: llvmpipe` dispatch of `ci.yml`) whose pixels no baseline holds.
+ */
+export type VisualCompareMode = "fail" | "report";
+
+/** `TOYART_VISUAL_COMPARE`: `report`, else (unset, empty or `fail`) `fail`; throws on a typo. */
+export function visualCompareMode(
+  value: string | undefined = Deno.env.get("TOYART_VISUAL_COMPARE"),
+): VisualCompareMode {
+  const mode = (value ?? "").trim();
+  if (mode === "" || mode === "fail") return "fail";
+  if (mode === "report") return "report";
+  throw new Error(`TOYART_VISUAL_COMPARE="${value}" must be "fail", "report" or unset`);
+}
+
+/**
+ * The failed cases that fail the run: all of them in `fail` mode; none in `report` mode, which
+ * logs each one instead (its numbers and images stay in report.json and the artifacts).
+ */
+export function gatingFailures(
+  cases: readonly VisualCaseReport[],
+  mode: VisualCompareMode = visualCompareMode(),
+): VisualCaseReport[] {
+  const failed = cases.filter((item) => item.status === "fail");
+  if (mode === "fail") return failed;
+  for (const item of failed) {
+    console.log(`visual case reported (TOYART_VISUAL_COMPARE=report): ${item.id}: ${item.failure}`);
+  }
+  return [];
+}

@@ -664,6 +664,14 @@ public sealed partial class FixturePlayer
 - `SHARD_LIMIT_MINUTES = 8`. A SwiftShader e2e shard over it is listed on pull requests and pushes,
   and fails the gate on the nightly schedule with TAE9725 (ADR 0130's timing rule).
 - Tests use a stubbed job list.
+- Implementation note (D): `tools/ci/shard_durations.ts` exports `SHARD_LIMIT_MINUTES`,
+  `SHARD_LISTED_MINUTES` (6), `shardDurations`, `shardsFailingLimit`, `shardLimitMessage` and
+  `shardDurationsMarkdown`. `CiJob` gains optional `startedAt`/`completedAt` (the gate's `gh api`
+  query reads `started_at`/`completed_at`). `CiReport` version 2 also carries
+  `shardsFailingLimit: string[]` (the shards that failed the nightly gate with TAE9725, so the
+  summary and annotations need not re-derive advisory prefixes) and `noE2eShards: boolean` (§8).
+  TAE9725 applies to every e2e shard that is not advisory (Firefox, WebKit and the WebGL2 shards
+  share the 8-minute limit); the advisory llvmpipe shards never fail it.
 
 ### 7.2 Rebalancing
 
@@ -673,6 +681,17 @@ public sealed partial class FixturePlayer
   weight instead of by count.
 - Target: every SwiftShader shard's `deno task e2e` ≤ 6.5 minutes (TUNED) on CI.
 - `e2e_shards_test.ts` keeps its coverage checks and adds: every case has a weight.
+- Implementation note (D): `shard_weights.json` is `{ version: 1, source, fallbackSeconds: {
+  visual, frameBudget }, visual: { caseId: seconds }, frameBudget: { "<level>@<quality>" |
+  "remotePlayers": seconds } }`, written from CI run 48519627766 (visual from the `visual timing`
+  log lines, frame budget from the JUnit step times); the fallbacks are 90 s and 60 s (TUNED).
+  `shard_weights.ts` holds the shared splitter (`balanceByWeight`: heaviest unit first into the
+  lightest shard). The visual splitter drops the M21 Level x Quality estimate tables and the
+  cold-open term (the measured weights include the opens); a series stays one unit. The frame
+  budget split lives in `frame_budget_shards.ts`; `frameBudgetCases` (stream B's
+  `frame_budget_cases.ts`) calls it instead of the round robin. Timing Budgets now append to
+  `timing.jsonl` in enforce mode too (before throwing), so the nightly Timing History (§9) sees
+  them.
 
 ### 7.3 One Generation Cache per shard
 
@@ -702,6 +721,11 @@ public sealed partial class FixturePlayer
 - ADR 0133 records the numbers and the decision either way. A switch (flags, Mesa pins, re-accepted
   baselines reviewed as a contact sheet) lands in its own pull request; otherwise the trial shard
   is removed.
+- Implementation note (D): `ci_shards.ts` exports `CiRenderer` and `parseCiRenderer`;
+  `plannedShard(shard, renderer?)` and `planShards(selection, renderer?)` take the run's renderer
+  (`CI_RENDERER` from the dispatch input). The visual runner reads `TOYART_VISUAL_COMPARE`
+  through `visualCompareMode()`; `gatingFailures(cases)` returns no failures in `report` mode and
+  logs each failing case, whose numbers and images stay in `report.json` and the artifacts.
 
 ## 8. Path-selected e2e shards (QA-26)
 
@@ -742,6 +766,16 @@ export function selectShards(
 - Tests: a docs-only list selects none; `packages/render/src/x.ts` selects all; an e2e helper
   selects exactly its importers' shards; every rule names existing shards; a path matching no rule
   and no importer selects all.
+- Implementation note (D): `@std/path` is not in the import map, so `ci_paths.ts` has its own
+  small `globRegExp` (`**`, `*`, `?`). "`**/*.md` outside `apps/*/content/**`" is a rule before it
+  that names every shard for `apps/*/content/**/*.md`. The import graph (`ci_import_graph.ts`) comes
+  from one `deno info --json` over a temporary module importing every e2e file (one call per file
+  took minutes); its keys are only modules under `apps/<app>/e2e/`, so a package file an e2e helper
+  imports still falls through to the table or every shard. `explainShardSelection` (exported)
+  gives each selected shard its first selecting file for the summary; `selectShards` filters by
+  it. The plan itself is `ci_plan.ts` (`CI_SHARDS`, `CI_RENDERER`, `CI_CHANGED_FILES`, else
+  `CI_BASE_SHA`), started by `ci_shards.ts` without a top-level await (the table and the plan
+  import each other). The gate reads the plan's `any` as `CI_E2E_ANY`.
 
 ## 9. Nightly timing history (QA-27)
 
@@ -758,6 +792,12 @@ export function selectShards(
      and a drift flag when the 7-night median exceeds the 30-night median × 1.15 (TUNED) with at
      least 10 Nights in the window; drifting values first.
 - Uploads `timing-history` (90 days) and appends the Markdown to the job summary.
+- Implementation note (D): the job finds the previous run with `gh api
+  .../workflows/ci.yml/runs?event=schedule&status=completed` and `gh run download -n
+  timing-history`. `ci:history` takes the shard durations from the run's jobs (`gh api`, as the
+  gate does) and the benchmarks from `<artifacts>/bench-results/bench.json`; a Timing Budget
+  measured by several shards keeps its largest value. The table's `Nights` column counts the
+  Nights in the 30-night window that measured the value (the drift minimum).
 
 ## 10. Errors
 

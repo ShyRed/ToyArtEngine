@@ -10,7 +10,9 @@
  * not fail the gate (the benchmarks on pull requests, the llvmpipe trial).
  *
  * Needs `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`, `GITHUB_SHA`, `GITHUB_EVENT_NAME`, `CI_REF` (the
- * branch) and a `GH_TOKEN` that may read the run's jobs and logs.
+ * branch) and a `GH_TOKEN` that may read the run's jobs and logs. `CI_E2E_ANY` is the `E2E plan`
+ * job's `any` output (M24 §8): `false` writes "No e2e shard selected for these paths". The job
+ * times give every shard's duration (`shard_durations.ts`, TAE9725 on the nightly schedule).
  *
  * @module
  */
@@ -51,13 +53,18 @@ async function gh(args: string[]): Promise<string> {
 }
 
 /** The latest attempt of every job of the run, the gate itself left out. */
-async function runJobs(repository: string, runId: string, gateName: string): Promise<CiJob[]> {
+export async function runJobs(
+  repository: string,
+  runId: string,
+  gateName: string,
+): Promise<CiJob[]> {
   const text = await gh([
     "api",
     "--paginate",
     `repos/${repository}/actions/runs/${runId}/jobs?filter=latest&per_page=100`,
     "--jq",
-    ".jobs[] | {id, name, conclusion, url: .html_url, " +
+    ".jobs[] | {id, name, conclusion, url: .html_url, startedAt: .started_at, " +
+    "completedAt: .completed_at, " +
     'failedStep: ([.steps[]? | select(.conclusion == "failure") | .name][0])}',
   ]);
   return text.split("\n").filter((line) => line.trim() !== "")
@@ -76,7 +83,7 @@ async function readJsonLines<T>(path: string): Promise<T[]> {
 }
 
 /** Every `e2e-report-<shard>` folder under `dir`. */
-async function shardReports(dir: string): Promise<ShardReport[]> {
+export async function shardReports(dir: string): Promise<ShardReport[]> {
   const reports: ShardReport[] = [];
   try {
     for await (const entry of Deno.readDir(dir)) {
@@ -149,7 +156,9 @@ async function main(args: readonly string[]): Promise<number> {
   const jobs = await runJobs(repository, runId, Deno.env.get("CI_GATE_JOB_NAME") ?? "CI gate");
   const shards = await shardReports(artifacts);
   const logs = await logsOf(repository, jobs, shards);
-  const report = buildCiReport({ run, jobs, shards, logs, advisory });
+  // M24 §8: the plan's `any` output; "false" means the e2e job was skipped on purpose.
+  const noE2eShards = Deno.env.get("CI_E2E_ANY") === "false";
+  const report = buildCiReport({ run, jobs, shards, logs, advisory, noE2eShards });
 
   const markdown = reportMarkdown(report);
   await Deno.mkdir(out, { recursive: true });

@@ -1,20 +1,14 @@
 /**
- * Visual shards (M21 contract §17.2): a partition of the manifest that keeps a series together
- * and balances the estimated CI time instead of the case count.
+ * Visual shards (M21 contract §17.2, M24 §7.2): a partition of the manifest that keeps a series
+ * together and balances the measured CI seconds of `shard_weights.json` instead of the case count.
  *
  * @module
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { readVisualManifest, type VisualCase } from "../../../tools/visual/visual_manifest.ts";
-import {
-  COLD_OPEN_SECONDS,
-  estimatedCaseSeconds,
-  estimatedShardSeconds,
-  MEASURED_CASE_SECONDS,
-  NO_READABILITY_FACTOR,
-  shardVisualCases,
-} from "./visual_shards.ts";
+import { estimatedCaseSeconds, estimatedShardSeconds, shardVisualCases } from "./visual_shards.ts";
+import { balanceByWeight, SHARD_WEIGHTS } from "./shard_weights.ts";
 import { VISUAL_SHARD_COUNT } from "./ci_shards.ts";
 
 const manifest = await readVisualManifest(new URL("../baselines/manifest.json", import.meta.url));
@@ -26,7 +20,7 @@ function find(id: string): VisualCase {
 }
 
 Deno.test("visual shards partition the cases and keep a series in one shard", () => {
-  for (const count of [1, 3, 5, 8]) {
+  for (const count of [1, 3, 5, 8, VISUAL_SHARD_COUNT]) {
     const shards = Array.from(
       { length: count },
       (_, i) => shardVisualCases(manifest.cases, { index: i + 1, count }),
@@ -51,45 +45,43 @@ Deno.test("a shard keeps the manifest order and is the same on every call", () =
   assertEquals(shardVisualCases(manifest.cases, shard).map((item) => item.id), first);
 });
 
-Deno.test("a case without the readability capture is estimated cheaper", () => {
-  const glade = find("look-glade-ultra");
-  // A viewpoint crop without a measured estimate: no readability capture.
-  const crop: VisualCase = { ...glade, id: "look-glade-crop-ultra", viewpoint: "godrays-view" };
-  assertEquals(estimatedCaseSeconds(crop), estimatedCaseSeconds(glade) * NO_READABILITY_FACTOR);
+Deno.test("a case's estimate is its measured weight, else the visual fallback", () => {
+  assertEquals(
+    estimatedCaseSeconds(find("look-glade-ultra")),
+    SHARD_WEIGHTS.visual["look-glade-ultra"],
+  );
+  const unknown: VisualCase = { ...find("look-glade-ultra"), id: "a-case-without-a-weight" };
+  assertEquals(estimatedCaseSeconds(unknown), SHARD_WEIGHTS.fallbackSeconds.visual);
 });
 
-Deno.test("a measured case uses its own estimate, and names a manifest case", () => {
-  assertEquals(estimatedCaseSeconds(find("look-glade-godrays-ultra")), 210);
-  for (const id of Object.keys(MEASURED_CASE_SECONDS)) find(id);
+Deno.test("every weight names a manifest case", () => {
+  for (const id of Object.keys(SHARD_WEIGHTS.visual)) find(id);
 });
 
-/** Test-time limit of one visual job (CI: ~40 s of setup on top, under 8 minutes in all). */
-const SHARD_LIMIT_SECONDS = 7 * 60;
+Deno.test("balanceByWeight puts the heaviest unit first into the emptiest shard", () => {
+  const units = [
+    { items: ["a"], seconds: 10 },
+    { items: ["b"], seconds: 30 },
+    { items: ["c", "d"], seconds: 20 },
+    { items: ["e"], seconds: 10 },
+  ];
+  assertEquals(balanceByWeight(units, 2), [["b", "e"], ["c", "d", "a"]]);
+  assertEquals(balanceByWeight(units, 1), [["b", "c", "d", "a", "e"]]);
+});
 
-/** The shard count CI uses. */
-const SHARD_COUNT = VISUAL_SHARD_COUNT;
+/**
+ * M24 §7.2: every SwiftShader shard's `deno task e2e` at most 6.5 minutes (TUNED); about 40 s of
+ * that is the build and the browser before the first case.
+ */
+const SHARD_LIMIT_SECONDS = 6.5 * 60 - 40;
 
-Deno.test("shards balance the estimate: within a quarter of the mean, or one costly case alone", () => {
-  const seconds = estimatedShardSeconds(manifest.cases, SHARD_COUNT);
+Deno.test("shards balance the weights: within a quarter of the mean, or one costly case alone", () => {
+  const seconds = estimatedShardSeconds(manifest.cases, VISUAL_SHARD_COUNT);
   const mean = seconds.reduce((sum, value) => sum + value, 0) / seconds.length;
   for (let i = 0; i < seconds.length; i++) {
     if (seconds[i] < mean * 1.25) continue;
-    const cases = shardVisualCases(manifest.cases, { index: i + 1, count: SHARD_COUNT });
+    const cases = shardVisualCases(manifest.cases, { index: i + 1, count: VISUAL_SHARD_COUNT });
     assertEquals(cases.length, 1, `shard ${i + 1} over the mean: ${seconds.join(", ")}`);
   }
   assert(Math.max(...seconds) <= SHARD_LIMIT_SECONDS, `estimates ${seconds.join(", ")}`);
-});
-
-Deno.test("cases of one Level share a shard when the balance allows (one cold open)", () => {
-  const shards = Array.from(
-    { length: SHARD_COUNT },
-    (_, i) => shardVisualCases(manifest.cases, { index: i + 1, count: SHARD_COUNT }),
-  );
-  const villageShards = shards.filter((cases) => cases.some((c) => c.level === "lookVillage"));
-  const villageCases = manifest.cases.filter((c) => c.level === "lookVillage").length;
-  assert(COLD_OPEN_SECONDS.lookVillage > 0);
-  assert(
-    villageShards.length < villageCases,
-    `${villageCases} village cases in ${villageShards.length} shards`,
-  );
 });
