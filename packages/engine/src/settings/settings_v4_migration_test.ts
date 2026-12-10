@@ -21,7 +21,6 @@ async function fixture(name: string): Promise<Record<string, unknown>> {
 }
 
 Deno.test("v4 defaults: touch layout, accessibility assists off, dynamic resolution on, cap auto", () => {
-  assertEquals(DEFAULT_SETTINGS.formatVersion, 4);
   assertEquals(DEFAULT_SETTINGS.input.touchLayout, {
     mirrored: false,
     scale: 1,
@@ -44,9 +43,11 @@ Deno.test("the v3 fixture migrates to the v4 fixture, every v3 value kept", asyn
   const v4 = await fixture("settings.v4.settings.json");
   assertEquals(v3.formatVersion, 3);
   assertEquals(v4.formatVersion, 4);
+  const { type: _type, formatVersion: _version, ...v3Body } = v3;
+  const { type: _t, formatVersion: _v, ...v4Body } = v4;
+  assertEquals(settingsV3ToV4(v3Body), v4Body, "the v3 -> v4 step yields the v4 fixture");
   const loaded = load(v3);
-  assertEquals(loaded as unknown, v4);
-  assertEquals(load(v4) as unknown, v4, "the v4 fixture loads unchanged");
+  assertEquals(loaded as unknown, load(v4) as unknown, "both reach the current version alike");
   assertEquals(loaded.graphics.resolutionScale, 0.75);
   assertEquals(loaded.accessibility.reduceMotion, "on");
   assertEquals(loaded.input.hapticsIntensity, 0.8);

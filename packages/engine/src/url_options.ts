@@ -3,7 +3,9 @@
  * plus M03's `?quality` and `?style` (M03 contract §12.2) and M18's `?profile=1|marks|0` (M18
  * contract §5.2; honored in every build, like `?quality`), `?luminanceGuard=1|0` (M18 §13.7) and
  * M21's `?frozen=<seconds>` (M21 §16: the render clock frozen from the start) and `?nocache=1|0`
- * (M21 §11.3: the Generation Cache off for the session; honored in every build, like `?quality`).
+ * (M21 §11.3: the Generation Cache off for the session; honored in every build, like `?quality`),
+ * and M22's `?locale=<locale>` (§19.2: requests a locale at start; every build, except the
+ * Pseudo-locale `qps`, which only dev and automation builds honor).
  *
  * Every value is parsed strictly; an invalid one logs TAE9004 (warn) and is ignored. `?debug`,
  * `?automation`, `?luminanceGuard` and `?frozen` are honored only when `allowDevTools` is true (dev builds and
@@ -58,7 +60,17 @@ export interface UrlOptions {
    * measurements); `0` keeps the cache. Every build.
    */
   readonly nocache?: boolean;
+  /**
+   * Since M22 (§19.2): `?locale=de` requests that locale at start, like a Player's choice
+   * (`ui.localization.setLocale`); `?locale=qps` the Pseudo-locale (dev and automation builds).
+   */
+  readonly locale?: string;
 }
+
+/** `?locale` values: the String Table BCP 47 subset (as `settings.locale`). */
+const URL_LOCALE = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$/;
+/** The Pseudo-locale (M22 §19.2), honored by dev and automation builds only. */
+const PSEUDO_LOCALE = "qps";
 
 const RENDERERS: readonly RendererPreference[] = ["auto", "webgpu", "webgl2"];
 const QUALITIES: readonly ("auto" | QualityLevel)[] = ["auto", ...QUALITY_LEVELS];
@@ -90,6 +102,7 @@ export function parseUrlOptions(
     luminanceGuard?: boolean;
     frozen?: number;
     nocache?: boolean;
+    locale?: string;
   } = {};
 
   const renderer = params.get("renderer");
@@ -190,6 +203,17 @@ export function parseUrlOptions(
   if (nocache !== null) {
     if (nocache === "1" || nocache === "0") result.nocache = nocache === "1";
     else warnInvalid("nocache", nocache, "expected 1 or 0");
+  }
+
+  const locale = params.get("locale");
+  if (locale !== null) {
+    if (!URL_LOCALE.test(locale)) {
+      warnInvalid("locale", locale, 'expected a locale such as "de" or "de-AT"');
+    } else if (locale === PSEUDO_LOCALE && !settings.allowDevTools) {
+      ignoredInThisBuild("locale", locale);
+    } else {
+      result.locale = locale;
+    }
   }
 
   return result;

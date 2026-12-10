@@ -6,11 +6,16 @@
  * change, so a lookup is a walk over a short array. Messages compile on first use and stay cached
  * per table.
  *
+ * With the Pseudo-locale enabled (dev and automation builds, M22 §19.2) `qps` is one of the
+ * locales; while it is resolved, lookups walk the `en` chain and return the Pseudo-locale form of
+ * the message (`pseudoLocalize`, compiled once per table and key).
+ *
  * @module
  */
 
 import { ENGINE_FALLBACK_LOCALE, ENGINE_STRING_TABLES } from "./engine_strings.ts";
 import { type CompiledMessage, compileMessage } from "./message_format.ts";
+import { PSEUDO_LOCALE, PSEUDO_SOURCE_LOCALE, pseudoLocalize } from "./pseudo_locale.ts";
 import { languageOf } from "./resolve_locale.ts";
 import type { StringTableDocument } from "./string_table_format.ts";
 
@@ -28,6 +33,12 @@ export class StringTables {
   /** Engine tables of opt-in entries (kit, default Screens) by id, after the eager engine tables. */
   readonly #engineExtra = new Map<string, StringTableDocument>();
   readonly #compiled = new WeakMap<StringTableDocument, Map<string, CompiledMessage>>();
+  /** Pseudo-locale messages per source table. */
+  readonly #pseudoCompiled = new WeakMap<StringTableDocument, Map<string, CompiledMessage>>();
+  /** The Pseudo-locale is listed (dev and automation builds). */
+  #pseudoEnabled = false;
+  /** The resolved locale is the Pseudo-locale: lookups return generated messages. */
+  #pseudoActive = false;
   #order: readonly StringTableDocument[] = [];
   #locales: readonly string[] = [];
   #chainLocale = "";
@@ -64,6 +75,14 @@ export class StringTables {
     this.setChain(this.#chainLocale);
   }
 
+  /** Lists the Pseudo-locale `qps` among the locales (dev and automation builds, M22 §19.2). */
+  enablePseudoLocale(): void {
+    if (this.#pseudoEnabled) return;
+    this.#pseudoEnabled = true;
+    this.#updateLocales();
+    this.setChain(this.#chainLocale);
+  }
+
   /** Removes a Game table; false when it was not there. */
   removeGame(id: string): boolean {
     if (!this.#game.delete(id)) return false;
@@ -75,8 +94,10 @@ export class StringTables {
   /** Recomputes the search order for the resolved locale. */
   setChain(locale: string): void {
     this.#chainLocale = locale;
+    this.#pseudoActive = this.#pseudoEnabled && locale === PSEUDO_LOCALE;
+    const source = this.#pseudoActive ? PSEUDO_SOURCE_LOCALE : locale;
     const chain: string[] = [];
-    for (const candidate of [locale, languageOf(locale), this.#defaultLocale]) {
+    for (const candidate of [source, languageOf(source), this.#defaultLocale]) {
       if (candidate !== "" && !chain.includes(candidate)) chain.push(candidate);
     }
     const game = [...this.#game.values()].reverse();
@@ -99,11 +120,14 @@ export class StringTables {
     for (let i = 0; i < order.length; i++) {
       const table = order[i];
       if (!Object.hasOwn(table.strings, key)) continue;
-      let compiled = this.#compiled.get(table);
-      if (compiled === undefined) this.#compiled.set(table, compiled = new Map());
+      const pseudo = this.#pseudoActive;
+      const cache = pseudo ? this.#pseudoCompiled : this.#compiled;
+      let compiled = cache.get(table);
+      if (compiled === undefined) cache.set(table, compiled = new Map());
       let message = compiled.get(key);
       if (message === undefined) {
-        message = compileMessage(table.strings[key]);
+        const text = table.strings[key];
+        message = compileMessage(pseudo ? pseudoLocalize(text) : text);
         compiled.set(key, message);
       }
       return { message, locale: table.locale };
@@ -116,6 +140,7 @@ export class StringTables {
     for (const table of ENGINE_STRING_TABLES) locales.add(table.locale);
     for (const table of this.#engineExtra.values()) locales.add(table.locale);
     for (const table of this.#game.values()) locales.add(table.locale);
+    if (this.#pseudoEnabled) locales.add(PSEUDO_LOCALE);
     this.#locales = Object.freeze([...locales].sort());
   }
 }

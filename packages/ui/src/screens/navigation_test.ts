@@ -13,6 +13,7 @@ import type { FakeUiElement } from "../testing/fake_dom.ts";
 import { defineScreen } from "./define_screen.ts";
 import { NAV_REPEAT_DELAY_S, NAV_REPEAT_INTERVAL_S } from "./navigation.ts";
 import { advanceFrames } from "../testing/ui_test_kit.ts";
+import { uiRuntimeInternal } from "../ui_runtime.ts";
 import { buttonList, createScreenTestUi, focusedId, pressFor } from "./screen_test_support.ts";
 
 const single = defineScreen({
@@ -128,6 +129,36 @@ Deno.test("hold-to-repeat: the first repeat after 400 ms, then every 120 ms of r
     test.game.input.release("menuDown");
     advanceFrames(test.game, 6, 0.1);
     assertEquals(focusedId(test.document), "item6", "a released direction stops repeating");
+  } finally {
+    test.game.stop();
+  }
+});
+
+Deno.test("hold-to-repeat follows the menu repeat settings (M22 §13.5)", () => {
+  const test = createScreenTestUi();
+  try {
+    const ids = Array.from({ length: 12 }, (_, i) => `item${i}`);
+    const long = defineScreen({
+      name: "long",
+      doc: "Twelve items.",
+      mount: (host) => void host.focusGroup(buttonList(host, ids)),
+    });
+    uiRuntimeInternal(test.ui).setMenuRepeat(0.25, 0.2);
+    test.ui.screens.push(long);
+    test.game.input.press("menuDown");
+    const indices: number[] = [];
+    for (let frame = 0; frame < 8; frame++) {
+      test.game.advance(0.1);
+      indices.push(ids.indexOf(focusedId(test.document)));
+    }
+    // Frame 1 presses; held 0.1..0.7 s afterwards: repeats at 0.25, 0.45, 0.65.
+    assertEquals(indices, [1, 1, 1, 2, 2, 3, 3, 4]);
+    test.game.input.release("menuDown");
+    test.game.advance(0.1);
+    uiRuntimeInternal(test.ui).setMenuRepeat(Number.NaN, -1);
+    test.game.input.press("menuDown");
+    advanceFrames(test.game, 5, 0.1); // the defaults again: a repeat at 0.4 s
+    assertEquals(focusedId(test.document), "item6");
   } finally {
     test.game.stop();
   }

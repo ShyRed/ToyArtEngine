@@ -90,11 +90,21 @@ interface BrowserView {
   readonly defaultView?: { readonly navigator?: { readonly languages?: readonly string[] } } | null;
 }
 
+/**
+ * True in dev and automation builds (the literal gate of M05 §15.2): the Pseudo-locale `qps` is
+ * listed there only (M22 §19.2). Deno tests count as dev.
+ */
+function pseudoLocaleAvailable(): boolean {
+  // @ts-expect-error: Vite replaces import.meta.env at build time; Deno does not declare it.
+  return import.meta.env?.DEV !== false || import.meta.env?.VITE_TOYART_AUTOMATION === "true";
+}
+
 /** Creates the localization part of one runtime. */
 export function createLocalization(deps: UiPartDeps): UiLocalizationPart {
   const log = getLogger("ui");
   const defaultLocale = deps.options.defaultLocale ?? "en";
   const tables = new StringTables(defaultLocale);
+  if (pseudoLocaleAvailable()) tables.enablePseudoLocale();
   const listeners = new Set<() => void>();
   const warned = new Set<string>();
   const roots = new Set<UiElement>();

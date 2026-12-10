@@ -12,7 +12,7 @@
 
 import type { Selector } from "../bindings/bound.ts";
 import type { UiRuntime } from "../ui_runtime.ts";
-import { ensureControlCss } from "./control_css.ts";
+import { ensureControlCss } from "./controls_css.ts";
 import { type HudWidget, widgetElement } from "./hud/hud_widget.ts";
 
 /** Options of {@link toggleControl}. */

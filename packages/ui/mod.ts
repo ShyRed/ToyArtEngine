@@ -126,12 +126,18 @@ export type { TabStripOptions, TabStripTab } from "./src/widgets/tab_strip.ts";
 export { tabStrip } from "./src/widgets/tab_strip.ts";
 export type { MenuListItem, MenuListOptions } from "./src/widgets/menu_list.ts";
 export { menuList } from "./src/widgets/menu_list.ts";
+// M22 §13 (UI-22): the default Screens v2 rules, added by the engine's default Screens.
+export { ensureScreensCss, PAUSE_BLUR_PX, SCREENS_CSS } from "./src/widgets/screens_css.ts";
 export type { CompiledMessage, MessageArgs } from "./src/localization/message_format.ts";
 export { compileMessage } from "./src/localization/message_format.ts";
 export type { StringTableDocument } from "./src/localization/string_table_format.ts";
 export { stringTableFormat } from "./src/localization/string_table_format.ts";
 export type { Localization, MessageArgSelectors } from "./src/localization/localization.ts";
 export { resolveLocale } from "./src/localization/resolve_locale.ts";
+// M22 §19.2 (QA-23): the Pseudo-locale, listed in dev and automation builds only.
+export { PSEUDO_LOCALE, pseudoLocalize } from "./src/localization/pseudo_locale.ts";
+// M22 §13.4 (UI-22): the device `data-toy-input` on the Overlay root names.
+export type { InputDevice } from "./src/input_device_attribute.ts";
 export type { StringTableReport } from "./src/localization/compare_tables.ts";
 export { compareStringTables } from "./src/localization/compare_tables.ts";
 export type { GlyphDescription, GlyphSetDocument } from "./src/glyphs/glyph_set_format.ts";

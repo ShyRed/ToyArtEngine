@@ -18,6 +18,7 @@ import type { BrowserGame, HeadlessGame } from "../game.ts";
 import { kitErrors } from "../kit/kit_errors.ts";
 import { addOptInStrings } from "../opt_in_strings.ts";
 import { ACCOUNT_SCREEN } from "./account_screen.ts";
+import { installLoadingTips } from "./loading_tips.ts";
 import { MAIN_MENU_SCREEN } from "./main_menu.ts";
 import { PAUSE_SCREEN } from "./pause_menu.ts";
 import { ROOM_BROWSER_SCREEN } from "./room_browser.ts";
@@ -31,6 +32,7 @@ import {
   unregisterScreensContext,
 } from "./screen_context.ts";
 import { SETTINGS_SCREEN, type SettingsTab } from "./settings/settings_screen.ts";
+import type { TitleBackdropMode } from "./title_backdrop.ts";
 import { TOUCH_LAYOUT_SCREEN } from "./touch_layout_screen.ts";
 
 /** The name of each default Screen. */
@@ -50,6 +52,12 @@ export interface DefaultScreensOptions {
     readonly titleKey?: string;
     /** Default: `game.room.quickJoin()` when multiplayer is on and a net client exists, else nothing. */
     readonly onPlay?: () => void | Promise<void>;
+    /**
+     * Since M22 (§13.2): the start Level behind the title. `live` (default) orbits the camera
+     * slowly, `still` shows one settled Frame and holds the frame rate (what `live` becomes at
+     * `low` Quality), `none` a plain backdrop (also every headless Game).
+     */
+    readonly backdrop?: TitleBackdropMode;
   };
   /** Default true: the pause Screen opens on the `pause` Action. */
   readonly pause?: boolean;
@@ -59,6 +67,11 @@ export interface DefaultScreensOptions {
   readonly account?: boolean;
   /** Default all five. */
   readonly settingsTabs?: readonly SettingsTab[];
+  /**
+   * Since M22 (§13.3): String Table keys of the tips the loading screen shows, one at a time
+   * (default the engine's `engine.tip.1` to `engine.tip.5`; `[]` shows none).
+   */
+  readonly loadingTips?: readonly string[];
   /** Game Screens that replace default ones; each must carry the key as its name (TAE9044). */
   // deno-lint-ignore no-explicit-any
   readonly replace?: Partial<Record<DefaultScreenName, ScreenDefinition<any>>>;
@@ -97,7 +110,11 @@ export function installDefaultScreens(
   options: DefaultScreensOptions = {},
 ): DefaultScreens {
   const renderer = game.kind === "browser" ? game.renderer : undefined;
-  return installDefaultScreensWith(hostOfGame({ ...pickGame(game), renderer }), options);
+  const frameRate = game.kind === "browser" ? game.frameRate : undefined;
+  return installDefaultScreensWith(
+    hostOfGame({ ...pickGame(game), renderer, frameRate }),
+    options,
+  );
 }
 
 /** The members of a Game handle the host reads (getters read once, here). */
@@ -146,10 +163,15 @@ export function installDefaultScreensWith(
     host,
     screens,
     settingsTabs: options.settingsTabs ?? ALL_SETTINGS_TABS,
-    mainMenu: { titleKey: menu.titleKey ?? "game.title", onPlay: menu.onPlay ?? defaultPlay(host) },
+    mainMenu: {
+      titleKey: menu.titleKey ?? "game.title",
+      onPlay: menu.onPlay ?? defaultPlay(host),
+      backdrop: menu.backdrop,
+    },
     opened: new Set(),
   };
   registerScreensContext(context);
+  const removeLoadingTips = installLoadingTips(host.ui, options.loadingTips);
 
   const offline = () => host.room.status === "offline";
   // The main menu and pause hold Ticks only offline; a Game's replacement keeps its own setting.
@@ -244,6 +266,7 @@ export function installDefaultScreensWith(
       mainMenus.clear();
       syncMainHold();
       unregisterScreensContext(context);
+      removeLoadingTips();
     },
   };
 }

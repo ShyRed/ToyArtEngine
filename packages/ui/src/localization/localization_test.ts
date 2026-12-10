@@ -186,12 +186,12 @@ Deno.test("version bumps on a locale change and a table load, not on a no-op set
   game.stop();
 });
 
-Deno.test("locales lists engine and Game locales sorted", () => {
+Deno.test("locales lists engine and Game locales sorted (qps in dev builds, M22 §19.2)", () => {
   const { game, ui } = createTestUi({ document: null });
-  assertEquals(ui.localization.locales, ["de", "en"]);
+  assertEquals(ui.localization.locales, ["de", "en", "qps"]);
   ui.localization.addTable(table("de-AT", { a: "b" }));
   ui.localization.addTable(table("fr", { a: "b" }));
-  assertEquals(ui.localization.locales, ["de", "de-AT", "en", "fr"]);
+  assertEquals(ui.localization.locales, ["de", "de-AT", "en", "fr", "qps"]);
   game.stop();
 });
 

@@ -52,6 +52,11 @@ export class ScreenNavigator {
     this.#deps = deps;
   }
 
+  /** Sets the hold-to-repeat delay and interval in seconds (settings v5, M22 §13.5). */
+  setRepeatTiming(delayS: number, intervalS: number): void {
+    this.#repeat.setTiming(delayS, intervalS);
+  }
+
   /** Forgets a held direction (Screen changes). */
   reset(): void {
     this.#repeat.reset();

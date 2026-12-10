@@ -25,7 +25,7 @@ import { screensInternal } from "../screens/screens_internal.ts";
 import { registerValueControl } from "../screens/value_controls.ts";
 import type { UiRuntime } from "../ui_runtime.ts";
 import { controlErrors } from "./control_errors.ts";
-import { ensureControlCss } from "./control_css.ts";
+import { ensureControlCss } from "./controls_css.ts";
 import { type HudWidget, widgetElement } from "./hud/hud_widget.ts";
 
 /** Options of {@link sliderControl}. */

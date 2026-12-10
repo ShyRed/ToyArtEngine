@@ -291,8 +291,16 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     this.#loading.setSource(read);
   }
 
+  setLoadingTips(tips: readonly string[], intervalS: number): void {
+    this.#loading.setTips(tips, intervalS);
+  }
+
   setReduceMotion(on: boolean): void {
     this.#overlay.setReduceMotion(on);
+  }
+
+  setMenuRepeat(delayS: number, intervalS: number): void {
+    this.#screens.setMenuRepeat(delayS, intervalS);
   }
 
   pointerLockLost(cause: "player" | "engine"): void {

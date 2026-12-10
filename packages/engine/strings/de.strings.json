@@ -103,6 +103,9 @@
     "engine.settings.holdToToggle": "Halten per Tastendruck umschalten",
     "engine.settings.jumpAssist": "Sprunghilfe",
     "engine.settings.language": "Sprache",
+    "engine.settings.menuRepeatDelay": "Menü-Wiederholverzögerung",
+    "engine.settings.menuRepeatInterval": "Menü-Wiederholabstand",
+    "engine.settings.milliseconds": "{value, number} ms",
     "engine.settings.mono": "Mono-Audio",
     "engine.settings.off": "Aus",
     "engine.settings.on": "An",
@@ -111,6 +114,11 @@
     "engine.settings.preset.gamepadLeftHalf": "Gamepad, linke Hälfte",
     "engine.settings.preset.keyboardLeftHand": "Tastatur, linke Hand",
     "engine.settings.preset.keyboardRightHand": "Tastatur, rechte Hand",
+    "engine.settings.preview": "Vorschau",
+    "engine.settings.preview.button": "Knopf",
+    "engine.settings.preview.counter": "Zahnräder",
+    "engine.settings.preview.line": "Der Aufziehschlüssel dreht sich, und der kleine Roboter marschiert los.",
+    "engine.settings.preview.show": "Vorschau zeigen",
     "engine.settings.quality": "Qualität",
     "engine.settings.quality.auto": "Automatisch",
     "engine.settings.quality.high": "Hoch",
@@ -144,6 +152,12 @@
     "engine.settings.title": "Einstellungen",
     "engine.settings.touchMirror": "Touch-Steuerung spiegeln",
     "engine.settings.touchOpacity": "Deckkraft der Touch-Steuerung",
-    "engine.settings.touchSize": "Größe der Touch-Steuerung"
+    "engine.settings.touchSize": "Größe der Touch-Steuerung",
+    "engine.tip.1": "Halte in einem Menü eine Richtung, um schnell hindurchzugehen. Wie schnell, stellst du unter Einstellungen, Barrierefreiheit ein.",
+    "engine.tip.2": "Textgröße, hoher Kontrast und eine gut lesbare Schrift findest du unter Einstellungen, Barrierefreiheit.",
+    "engine.tip.3": "Wenn das Spiel ruckelt, senke die Qualität unter Einstellungen, Grafik.",
+    "engine.tip.4": "Jedes Menü lässt sich allein mit Tastatur, Gamepad oder Touch bedienen.",
+    "engine.tip.5": "Jede Steuerung lässt sich unter Einstellungen, Steuerung ändern.",
+    "language.qps": "Pseudo-Locale (qps)"
   }
 }

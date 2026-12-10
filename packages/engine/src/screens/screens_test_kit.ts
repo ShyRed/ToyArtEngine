@@ -18,7 +18,7 @@ import {
   type DefaultScreensOptions,
   installDefaultScreensWith,
 } from "./default_screens.ts";
-import type { DefaultScreensRoom, ScreenTimers } from "./screen_context.ts";
+import type { DefaultScreensHost, DefaultScreensRoom, ScreenTimers } from "./screen_context.ts";
 
 setLogLevel("physics", "error");
 setLogLevel("core", "error");
@@ -150,6 +150,10 @@ export interface ScreensTestOptions extends DefaultScreensOptions {
    * `localPlayers.player`, and `leave` is recorded, then forwarded.
    */
   readonly game?: { readonly game: HeadlessGame; readonly document: FakeUiDocument };
+  /** A fake renderer (M22: the title backdrop's View Override and Quality). */
+  readonly renderer?: DefaultScreensHost["renderer"];
+  /** A fake `game.frameRate` (M22: the still title backdrop). */
+  readonly frameRate?: DefaultScreensHost["frameRate"];
 }
 
 /** The default Screens under test. */
@@ -197,6 +201,8 @@ export function createScreensTest(options: ScreensTestOptions = {}): ScreensTest
       },
     },
     timers,
+    renderer: options.renderer,
+    frameRate: options.frameRate,
   }, options);
   game.step(1);
 

@@ -5,7 +5,8 @@
  * settings of `accessibility` (`subtitles`, `captions`, `subtitleSize`, `subtitleBackground`,
  * `soundCues`) with their defaults. v2 -> v3 (M16 contract §17.4) adds `graphics.resolutionScale`
  * (default 1). v3 -> v4 (M18 contract §3) adds `input.touchLayout`, eight accessibility settings
- * and `graphics.dynamicResolution` / `graphics.frameRateCap`. The defaults are written out here, not read from `DEFAULT_SETTINGS`, so a step never
+ * and `graphics.dynamicResolution` / `graphics.frameRateCap`. v4 -> v5 (M22 contract §13.6) adds
+ * `accessibility.menuRepeatDelayS` and `menuRepeatIntervalS`. The defaults are written out here, not read from `DEFAULT_SETTINGS`, so a step never
  * changes when later versions retune the defaults.
  *
  * @module
@@ -90,6 +91,17 @@ export function settingsV3ToV4(body: Record<string, unknown>): Record<string, un
   return next;
 }
 
+/** The v5 defaults the v4 -> v5 step fills in (M22 §13.6). */
+const V5_ACCESSIBILITY = { menuRepeatDelayS: 0.4, menuRepeatIntervalS: 0.12 } as const;
+
+/**
+ * The v4 -> v5 step: adds the menu repeat delay (0.4 s) and interval (0.12 s) to `accessibility`.
+ * Values already present are kept; a non-object section is left for validation to report. Pure.
+ */
+export function settingsV4ToV5(body: Record<string, unknown>): Record<string, unknown> {
+  return { ...body, accessibility: withDefaults(body.accessibility, V5_ACCESSIBILITY) };
+}
+
 /** The `settings` migrations, in order. */
 export const SETTINGS_MIGRATIONS: readonly DocumentMigration[] = Object.freeze([
   {
@@ -108,5 +120,10 @@ export const SETTINGS_MIGRATIONS: readonly DocumentMigration[] = Object.freeze([
     doc:
       "Adds input.touchLayout, accessibility textScale, colorVision, highContrast, reduceFlashing, holdToToggle, gameSpeed, jumpAssist and aimAssist, and graphics dynamicResolution (true) and frameRateCap (auto).",
     migrate: settingsV3ToV4,
+  },
+  {
+    from: 4,
+    doc: "Adds accessibility menuRepeatDelayS (0.4) and menuRepeatIntervalS (0.12).",
+    migrate: settingsV4ToV5,
   },
 ]);

@@ -290,6 +290,8 @@ export interface ResolvedBrowser {
   readonly frozen: number | null;
   /** False with `?nocache=1` (M21 §11.3): the Generation Cache is off for the session. */
   readonly generationCache?: boolean;
+  /** `?locale=<locale>` (M22 §19.2): the locale requested at start, or null. */
+  readonly locale?: string | null;
 }
 
 /** The build flags option resolution reads. Tests pass their own; Games use {@link viteBuildFlags}. */
@@ -346,6 +348,7 @@ export function resolveBrowserOptions(
     luminanceGuard: url.luminanceGuard ?? true,
     frozen: url.frozen ?? null,
     generationCache: url.nocache !== true,
+    locale: url.locale ?? null,
   };
 }
 
