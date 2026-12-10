@@ -40,7 +40,12 @@ export function createTitleScreen(source: TitleBackdropSource = {}): ScreenDefin
     mount(host) {
       const ui = host.ui;
       const time = host.world.resource("time");
-      const backdrop = startTitleBackdrop(source, ui.schedule, () => time.realDelta);
+      const backdrop = startTitleBackdrop(
+        source,
+        ui.schedule,
+        () => time.realDelta,
+        () => ui.reduceMotion,
+      );
       host.element.classList.add("toy-title", `toy-title--${backdrop.mode}`);
 
       const title = textElement(ui, "h1", "toy-heading demo-title", "title.name");

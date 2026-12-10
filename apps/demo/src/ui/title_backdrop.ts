@@ -50,13 +50,17 @@ export interface TitleBackdrop {
   stop(): void;
 }
 
-/** `live`, except `still` at `low` Quality and `none` without the renderer seams. */
+/**
+ * `live`, except `still` at `low` Quality or under Reduce motion (`ui.reduceMotion`), and `none`
+ * without the renderer seams (the engine's title follows the same rule).
+ */
 export function resolveTitleBackdrop(
   quality: QualityLevel | undefined,
   canRender: boolean,
+  reduceMotion = false,
 ): TitleBackdropMode {
   if (!canRender) return "none";
-  return quality === "low" ? "still" : "live";
+  return quality === "low" || reduceMotion ? "still" : "live";
 }
 
 /** Where the view's ray meets the floor plane y = 0, clamped in distance. */
@@ -105,17 +109,19 @@ export function orbitView(
 /**
  * Starts the backdrop for a title Screen: `schedule` is the ui flush's, `realDelta` the Frame's
  * real seconds (render time stands still while the title holds Ticks; with a frozen render clock
- * the angle follows the frozen time, so captures repeat).
+ * the angle follows the frozen time, so captures repeat). `reduceMotion` is `ui.reduceMotion`: on at
+ * start it holds a still Frame, turned on later it stops the orbit at its current angle.
  */
 export function startTitleBackdrop(
   source: TitleBackdropSource,
   schedule: UiSchedule,
   realDelta: () => number,
+  reduceMotion: () => boolean = () => false,
 ): TitleBackdrop {
   const renderer = source.renderer;
   const canRender = renderer?.currentView !== undefined &&
     renderer.setViewOverride !== undefined && source.frameRate !== undefined;
-  const mode = resolveTitleBackdrop(renderer?.quality, canRender);
+  const mode = resolveTitleBackdrop(renderer?.quality, canRender, reduceMotion());
   let stopped = false;
   let elapsedS = 0;
   let base: BackdropView | null = null;
@@ -130,7 +136,8 @@ export function startTitleBackdrop(
       if (base !== null) pivot = orbitPivot(base);
     } else {
       const clock = renderer!.time;
-      elapsedS = clock?.frozen === true ? clock.nowS : elapsedS + realDelta();
+      if (clock?.frozen === true) elapsedS = clock.nowS;
+      else if (!reduceMotion()) elapsedS += realDelta();
       const angle = (elapsedS * TITLE_ORBIT_DEG_PER_S) % 360;
       renderer!.setViewOverride!(orbitView(base, pivot!, angle));
     }

@@ -111,7 +111,9 @@ its Style Preset ([audio.md](audio.md)). They never carry information that is no
 UI motion animates only position, scale and opacity. With Reduce motion the Screen transitions,
 HUD count-ups, pulses, bumps and shakes become an opacity change of at most 120 ms (counters show
 the new value at once), and dialogue lines appear whole instead of typing; with Reduce flashing
-even that blink is removed. Loading tips change only between loads with Reduce motion.
+even that blink is removed. Loading tips change only between loads with Reduce motion, and the
+title Screen's live backdrop holds a still Frame (turned on while the title shows, the orbit stops
+where it is).
 
 ## Touch controls
 

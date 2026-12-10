@@ -121,3 +121,24 @@ Deno.test("still at low: one settled Frame, then the frame rate holds until stop
   backdrop.stop();
   assertEquals(holds(), 0);
 });
+
+Deno.test("Reduce motion: still from the start, and a live orbit holds its angle once turned on", () => {
+  assertEquals(resolveTitleBackdrop("high", true, true), "still");
+  assertEquals(
+    startTitleBackdrop(fakeSource("high").source, fakeSchedule(), () => 0.5, () => true).mode,
+    "still",
+  );
+  let reduce = false;
+  const { source } = fakeSource("high");
+  const schedule = fakeSchedule();
+  const backdrop = startTitleBackdrop(source, schedule, () => 0.5, () => reduce);
+  assertEquals(backdrop.mode, "live");
+  schedule.flush(); // takes the game camera
+  schedule.flush();
+  assertEquals(backdrop.elapsedS, 0.5);
+  reduce = true;
+  schedule.flush();
+  schedule.flush();
+  assertEquals(backdrop.elapsedS, 0.5, "the orbit stops where it was");
+  backdrop.stop();
+});
