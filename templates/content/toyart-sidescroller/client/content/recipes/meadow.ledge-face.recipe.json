@@ -1,0 +1,21 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.meadow-ledge-face",
+  "doc": "The meadow's ground face: kit.rounded-stone-ledge one metre tall, so a row of it in front of a ground block covers the block's whole front with rounded stone lumps under a rolled grass lip.",
+  "extends": "kit.rounded-stone-ledge",
+  "generator": "kitPiece",
+  "generatorVersion": 2,
+  "name": "meadow.ledge-face",
+  "params": {
+    "height": 1
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "kit",
+    "ledge",
+    "area"
+  ]
+}

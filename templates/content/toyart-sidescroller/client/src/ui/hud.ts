@@ -4,18 +4,22 @@
  * number or the language changed.
  *
  * - Hearts: the `health` of Player 1's Character (the kit's Component; 3 in `content/levels/`).
- * - Coins: `kitItems.count("coin")`, the kit's tally offline and the server's inventory in a Room.
+ * - Coins: `kitItems.count("coin")`, the kit's tally offline and the server's inventory in a Room,
+ *   on a plate with a coin icon (HUD kit v2).
  *
  * @module
  */
 
 import { hudCounter, hudHearts, type UiRuntime, type World } from "@toyart/engine";
+import type { IconName } from "@toyart/ui";
 import { COIN_ITEM } from "../meadows.ts";
 
 /** Element id of the hearts (tests and CSS find it by this id). */
 export const HEARTS_ID = "hearts";
 /** Element id of the coin counter. */
 export const COIN_COUNTER_ID = "coin-counter";
+/** The coin counter's icon, from the engine's icon sprite. */
+export const COIN_ICON: IconName = "coins";
 
 /** The `health` of Player 1's Character, or undefined while it has none. */
 function playerHealth(world: World): { current: number; max: number } | undefined {
@@ -38,7 +42,13 @@ export function mountHud(ui: UiRuntime): () => void {
     label: "game.hearts",
   });
   hearts.element.setAttribute("id", HEARTS_ID);
-  const coins = hudCounter(ui, { key: "hud.coins", count: heldCoins, label: "game.coins" });
+  // HUD kit v2: the coin icon bumps on every pickup and the number counts up to the new total.
+  const coins = hudCounter(ui, {
+    key: "hud.coins",
+    count: heldCoins,
+    label: "game.coins",
+    icon: COIN_ICON,
+  });
   coins.element.setAttribute("id", COIN_COUNTER_ID);
   const unmountHearts = ui.mount("top-left", hearts.element);
   const unmountCoins = ui.mount("top-left", coins.element);

@@ -13,16 +13,28 @@
     "characterController": 1,
     "checkpoint": 1,
     "collider": 1,
+    "grassField": 1,
     "health": 1,
+    "kitGrid": 1,
+    "lean": 1,
     "levelPortal": 1,
     "mesh": 1,
+    "paperCutout": 1,
+    "parallaxLayer": 1,
+    "particleEmitter": 1,
     "playerInput": 2,
+    "readability": 1,
+    "recipe": 1,
     "respawner": 1,
+    "shaftCard": 1,
     "spawnPoint": 1,
     "spawner": 1,
+    "squash": 1,
+    "styleAnchor": 1,
+    "toyFigure": 1,
     "transform": 1
   },
-  "doc": "Meadow 2 (side-scroller, Storybook): two gaps, a stair of wooden ledges, coins on the ledges, a ladybug nest (spawner: two at a time, six in all), a checkpoint and the portal to Meadow 3.",
+  "doc": "Mushroom Meadow 2 (side-scroller): two gaps, a stair of mushroom ledges, coins on the ledges, a ladybug nest (spawner: two at a time, six in all), a checkpoint and the portal to Meadow 3. Look: Mushroom Meadow (storybook in the golden-backlight Lighting Mood): stone-faced ground with a grass lip and Grass Fields, giant mushrooms whose caps are the ledges, props along the path, light shafts, motes and layers of mushrooms and hills behind; the hero is a Toy Figure.",
   "entities": [
     {
       "id": "ground-1",
@@ -116,7 +128,6 @@
     },
     {
       "id": "ledge-1",
-      "$prefab": "prefab.block",
       "collider": {
         "shape": {
           "kind": "box",
@@ -125,14 +136,6 @@
             "y": 0.5,
             "z": 2
           }
-        }
-      },
-      "mesh": {
-        "color": "light-wood",
-        "size": {
-          "x": 2,
-          "y": 0.5,
-          "z": 2
         }
       },
       "transform": {
@@ -145,7 +148,6 @@
     },
     {
       "id": "ledge-2",
-      "$prefab": "prefab.block",
       "collider": {
         "shape": {
           "kind": "box",
@@ -154,14 +156,6 @@
             "y": 0.5,
             "z": 2
           }
-        }
-      },
-      "mesh": {
-        "color": "light-wood",
-        "size": {
-          "x": 2,
-          "y": 0.5,
-          "z": 2
         }
       },
       "transform": {
@@ -306,42 +300,28 @@
     },
     {
       "id": "bush-1",
-      "mesh": {
-        "castShadow": false,
-        "color": "mint",
-        "family": "felt",
-        "shape": "sphere",
-        "size": {
-          "x": 1.9599999999999997,
-          "y": 1.4,
-          "z": 1.4
-        }
+      "recipe": {
+        "recipe": "bush.clump",
+        "seed": 21
       },
       "transform": {
         "position": {
           "x": 3,
-          "y": 0.3,
+          "y": 0,
           "z": -2
         }
       }
     },
     {
       "id": "bush-2",
-      "mesh": {
-        "castShadow": false,
-        "color": "felt-grass",
-        "family": "felt",
-        "shape": "sphere",
-        "size": {
-          "x": 1.68,
-          "y": 1.2,
-          "z": 1.2
-        }
+      "recipe": {
+        "recipe": "mushroom.small-cluster",
+        "seed": 22
       },
       "transform": {
         "position": {
           "x": 27,
-          "y": 0.3,
+          "y": 0,
           "z": -2
         }
       }
@@ -426,17 +406,41 @@
       "health": {
         "max": 3
       },
-      "mesh": {
-        "color": "hero-primary",
-        "shape": "capsule",
-        "size": {
-          "x": 0.6,
-          "y": 1,
-          "z": 0.6
+      "lean": {},
+      "playerInput": {},
+      "readability": {
+        "role": "player"
+      },
+      "respawner": {},
+      "squash": {},
+      "styleAnchor": {},
+      "toyFigure": {
+        "archetype": "humanoid",
+        "seed": 1,
+        "spec": {
+          "archetype": "humanoid",
+          "bodyRoundness": 0.6,
+          "colors": {
+            "accent": "hero-accent",
+            "body": "hero-primary",
+            "face": "ink",
+            "skin": "cream"
+          },
+          "detail": 2,
+          "face": {
+            "eyes": "oval",
+            "mouth": "smile"
+          },
+          "headScale": 0.62,
+          "height": 1,
+          "legLength": 0.42,
+          "limbThickness": 0.55,
+          "parts": {
+            "backpack": "wind-up-key",
+            "hair": "tuft"
+          }
         }
       },
-      "playerInput": {},
-      "respawner": {},
       "transform": {
         "position": {
           "x": 0,
@@ -450,6 +454,1269 @@
       "camera": {
         "follow": "player",
         "rig": "auto"
+      }
+    },
+    {
+      "id": "ground-1-face",
+      "kitGrid": {
+        "cells": [
+          {
+            "x": 0,
+            "z": 0
+          },
+          {
+            "x": 1,
+            "z": 0
+          },
+          {
+            "x": 2,
+            "z": 0
+          },
+          {
+            "x": 3,
+            "z": 0
+          },
+          {
+            "x": 4,
+            "z": 0
+          },
+          {
+            "x": 5,
+            "z": 0
+          },
+          {
+            "x": 6,
+            "z": 0
+          },
+          {
+            "x": 7,
+            "z": 0
+          },
+          {
+            "x": 8,
+            "z": 0
+          },
+          {
+            "x": 9,
+            "z": 0
+          },
+          {
+            "x": 10,
+            "z": 0
+          },
+          {
+            "x": 11,
+            "z": 0
+          },
+          {
+            "x": 12,
+            "z": 0
+          },
+          {
+            "x": 13,
+            "z": 0
+          }
+        ],
+        "kit": "meadow.ledge-face",
+        "seed": 21
+      },
+      "transform": {
+        "position": {
+          "x": -3.5,
+          "y": -1,
+          "z": 2
+        }
+      }
+    },
+    {
+      "id": "ground-1-grass",
+      "grassField": {
+        "height": 0.16,
+        "seed": 21,
+        "size": {
+          "x": 13.8,
+          "y": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 3,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "ground-1-props",
+      "recipe": {
+        "avoid": "none",
+        "recipe": "meadow.props",
+        "seed": 21,
+        "size": {
+          "x": 13,
+          "y": 0.8
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 3,
+          "y": 0,
+          "z": -1
+        }
+      }
+    },
+    {
+      "id": "ground-2-face",
+      "kitGrid": {
+        "cells": [
+          {
+            "x": 0,
+            "z": 0
+          },
+          {
+            "x": 1,
+            "z": 0
+          },
+          {
+            "x": 2,
+            "z": 0
+          },
+          {
+            "x": 3,
+            "z": 0
+          },
+          {
+            "x": 4,
+            "z": 0
+          },
+          {
+            "x": 5,
+            "z": 0
+          },
+          {
+            "x": 6,
+            "z": 0
+          },
+          {
+            "x": 7,
+            "z": 0
+          },
+          {
+            "x": 8,
+            "z": 0
+          },
+          {
+            "x": 9,
+            "z": 0
+          },
+          {
+            "x": 10,
+            "z": 0
+          },
+          {
+            "x": 11,
+            "z": 0
+          },
+          {
+            "x": 12,
+            "z": 0
+          },
+          {
+            "x": 13,
+            "z": 0
+          },
+          {
+            "x": 14,
+            "z": 0
+          },
+          {
+            "x": 15,
+            "z": 0
+          },
+          {
+            "x": 16,
+            "z": 0
+          }
+        ],
+        "kit": "meadow.ledge-face",
+        "seed": 22
+      },
+      "transform": {
+        "position": {
+          "x": 13.25,
+          "y": -1,
+          "z": 2
+        }
+      }
+    },
+    {
+      "id": "ground-2-grass",
+      "grassField": {
+        "height": 0.16,
+        "seed": 22,
+        "size": {
+          "x": 17.3,
+          "y": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 21.25,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "ground-2-props",
+      "recipe": {
+        "avoid": "none",
+        "recipe": "meadow.props",
+        "seed": 22,
+        "size": {
+          "x": 16.5,
+          "y": 0.8
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 21.25,
+          "y": 0,
+          "z": -1
+        }
+      }
+    },
+    {
+      "id": "ground-3-face",
+      "kitGrid": {
+        "cells": [
+          {
+            "x": 0,
+            "z": 0
+          },
+          {
+            "x": 1,
+            "z": 0
+          },
+          {
+            "x": 2,
+            "z": 0
+          },
+          {
+            "x": 3,
+            "z": 0
+          },
+          {
+            "x": 4,
+            "z": 0
+          },
+          {
+            "x": 5,
+            "z": 0
+          },
+          {
+            "x": 6,
+            "z": 0
+          },
+          {
+            "x": 7,
+            "z": 0
+          },
+          {
+            "x": 8,
+            "z": 0
+          },
+          {
+            "x": 9,
+            "z": 0
+          },
+          {
+            "x": 10,
+            "z": 0
+          },
+          {
+            "x": 11,
+            "z": 0
+          },
+          {
+            "x": 12,
+            "z": 0
+          }
+        ],
+        "kit": "meadow.ledge-face",
+        "seed": 23
+      },
+      "transform": {
+        "position": {
+          "x": 33.5,
+          "y": -1,
+          "z": 2
+        }
+      }
+    },
+    {
+      "id": "ground-3-grass",
+      "grassField": {
+        "height": 0.16,
+        "seed": 23,
+        "size": {
+          "x": 12.8,
+          "y": 3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 39.5,
+          "y": 0,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "ground-3-props",
+      "recipe": {
+        "avoid": "none",
+        "recipe": "meadow.props",
+        "seed": 23,
+        "size": {
+          "x": 12,
+          "y": 0.8
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 39.5,
+          "y": 0,
+          "z": -1
+        }
+      }
+    },
+    {
+      "id": "ledge-1-mushroom",
+      "recipe": {
+        "overrides": {
+          "capRadius": {
+            "kind": "number",
+            "value": 1.538
+          },
+          "capSlot": {
+            "kind": "string",
+            "value": "coral"
+          },
+          "height": {
+            "kind": "number",
+            "value": 1.546
+          },
+          "stemBulge": {
+            "kind": "number",
+            "value": 0.1
+          },
+          "stemCurve": {
+            "kind": "number",
+            "value": 0
+          },
+          "stemShare": {
+            "kind": "number",
+            "value": 0.22
+          }
+        },
+        "recipe": "mushroom.giant",
+        "seed": 21
+      },
+      "transform": {
+        "position": {
+          "x": 15,
+          "y": 0,
+          "z": -0.722
+        }
+      }
+    },
+    {
+      "id": "ledge-2-mushroom",
+      "recipe": {
+        "overrides": {
+          "capRadius": {
+            "kind": "number",
+            "value": 1.538
+          },
+          "capSlot": {
+            "kind": "string",
+            "value": "coral"
+          },
+          "height": {
+            "kind": "number",
+            "value": 3.048
+          },
+          "stemBulge": {
+            "kind": "number",
+            "value": 0.1
+          },
+          "stemCurve": {
+            "kind": "number",
+            "value": 0
+          },
+          "stemShare": {
+            "kind": "number",
+            "value": 0.22
+          }
+        },
+        "recipe": "mushroom.giant",
+        "seed": 22
+      },
+      "transform": {
+        "position": {
+          "x": 18,
+          "y": 0,
+          "z": -0.722
+        }
+      }
+    },
+    {
+      "id": "start-gourd",
+      "recipe": {
+        "overrides": {
+          "bodySlot": {
+            "kind": "string",
+            "value": "tomato"
+          },
+          "height": {
+            "kind": "number",
+            "value": 1
+          },
+          "radius": {
+            "kind": "number",
+            "value": 0.34
+          }
+        },
+        "recipe": "gourd.lobed",
+        "seed": 21
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": -0.6
+        }
+      }
+    },
+    {
+      "id": "shaft-1",
+      "shaftCard": {
+        "seed": 1,
+        "size": {
+          "x": 2.5,
+          "y": 14
+        },
+        "strength": 1
+      },
+      "transform": {
+        "position": {
+          "x": 6.2,
+          "y": 0,
+          "z": -1.5
+        }
+      }
+    },
+    {
+      "id": "shaft-2",
+      "shaftCard": {
+        "seed": 2,
+        "size": {
+          "x": 1.6,
+          "y": 12
+        },
+        "strength": 0.8
+      },
+      "transform": {
+        "position": {
+          "x": 21.5,
+          "y": 0,
+          "z": -2
+        }
+      }
+    },
+    {
+      "id": "shaft-3",
+      "shaftCard": {
+        "seed": 3,
+        "size": {
+          "x": 2,
+          "y": 13
+        },
+        "strength": 0.7
+      },
+      "transform": {
+        "position": {
+          "x": 36.8,
+          "y": 0,
+          "z": -2.5
+        }
+      }
+    },
+    {
+      "id": "motes",
+      "particleEmitter": {
+        "preset": "dustMotes",
+        "rate": 6,
+        "seed": 7
+      },
+      "transform": {
+        "position": {
+          "x": 16.4,
+          "y": 3,
+          "z": -1
+        }
+      }
+    },
+    {
+      "id": "backdrop-floor",
+      "mesh": {
+        "castShadow": false,
+        "color": "felt-grass",
+        "family": "felt",
+        "shape": "roundedBox",
+        "size": {
+          "x": 75,
+          "y": 1,
+          "z": 9
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 21.5,
+          "y": -0.5,
+          "z": -7.5
+        }
+      }
+    },
+    {
+      "id": "backdrop-l2-0",
+      "recipe": {
+        "recipe": "mushroom.giant",
+        "seed": 200
+      },
+      "transform": {
+        "position": {
+          "x": -12,
+          "y": 0,
+          "z": -6.5
+        },
+        "rotation": {
+          "w": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.3,
+          "y": 1.3,
+          "z": 1.3
+        }
+      }
+    },
+    {
+      "id": "backdrop-l2-1",
+      "recipe": {
+        "recipe": "mushroom.giant",
+        "seed": 201
+      },
+      "transform": {
+        "position": {
+          "x": -4.556,
+          "y": 0,
+          "z": -8
+        },
+        "rotation": {
+          "w": 0.917,
+          "x": 0,
+          "y": 0.399,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.42,
+          "y": 1.42,
+          "z": 1.42
+        }
+      }
+    },
+    {
+      "id": "backdrop-l2-2",
+      "recipe": {
+        "recipe": "mushroom.small-cluster",
+        "seed": 202
+      },
+      "transform": {
+        "position": {
+          "x": 2.889,
+          "y": 0,
+          "z": -6.5
+        },
+        "rotation": {
+          "w": 0.682,
+          "x": 0,
+          "y": 0.731,
+          "z": 0
+        },
+        "scale": {
+          "x": 4,
+          "y": 4,
+          "z": 4
+        }
+      }
+    },
+    {
+      "id": "backdrop-l2-3",
+      "recipe": {
+        "recipe": "mushroom.giant",
+        "seed": 203
+      },
+      "transform": {
+        "position": {
+          "x": 10.333,
+          "y": 0,
+          "z": -8
+        },
+        "rotation": {
+          "w": 0.334,
+          "x": 0,
+          "y": 0.943,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.66,
+          "y": 1.66,
+          "z": 1.66
+        }
+      }
+    },
+    {
+      "id": "backdrop-l2-4",
+      "recipe": {
+        "recipe": "mushroom.giant",
+        "seed": 204
+      },
+      "transform": {
+        "position": {
+          "x": 17.778,
+          "y": 0,
+          "z": -6.5
+        },
+        "rotation": {
+          "w": -0.07,
+          "x": 0,
+          "y": 0.998,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.3,
+          "y": 1.3,
+          "z": 1.3
+        }
+      }
+    },
+    {
+      "id": "backdrop-l2-5",
+      "recipe": {
+        "recipe": "mushroom.small-cluster",
+        "seed": 205
+      },
+      "transform": {
+        "position": {
+          "x": 25.222,
+          "y": 0,
+          "z": -8
+        },
+        "rotation": {
+          "w": -0.462,
+          "x": 0,
+          "y": 0.887,
+          "z": 0
+        },
+        "scale": {
+          "x": 5,
+          "y": 5,
+          "z": 5
+        }
+      }
+    },
+    {
+      "id": "backdrop-l2-6",
+      "recipe": {
+        "recipe": "mushroom.giant",
+        "seed": 206
+      },
+      "transform": {
+        "position": {
+          "x": 32.667,
+          "y": 0,
+          "z": -6.5
+        },
+        "rotation": {
+          "w": -0.777,
+          "x": 0,
+          "y": 0.629,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.54,
+          "y": 1.54,
+          "z": 1.54
+        }
+      }
+    },
+    {
+      "id": "backdrop-l2-7",
+      "recipe": {
+        "recipe": "mushroom.giant",
+        "seed": 207
+      },
+      "transform": {
+        "position": {
+          "x": 40.111,
+          "y": 0,
+          "z": -8
+        },
+        "rotation": {
+          "w": -0.964,
+          "x": 0,
+          "y": 0.267,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.66,
+          "y": 1.66,
+          "z": 1.66
+        }
+      }
+    },
+    {
+      "id": "backdrop-l2-8",
+      "recipe": {
+        "recipe": "mushroom.small-cluster",
+        "seed": 208
+      },
+      "transform": {
+        "position": {
+          "x": 47.556,
+          "y": 0,
+          "z": -6.5
+        },
+        "rotation": {
+          "w": 0.99,
+          "x": 0,
+          "y": 0.139,
+          "z": 0
+        },
+        "scale": {
+          "x": 4,
+          "y": 4,
+          "z": 4
+        }
+      }
+    },
+    {
+      "id": "backdrop-l2-9",
+      "recipe": {
+        "recipe": "mushroom.giant",
+        "seed": 209
+      },
+      "transform": {
+        "position": {
+          "x": 55,
+          "y": 0,
+          "z": -8
+        },
+        "rotation": {
+          "w": 0.853,
+          "x": 0,
+          "y": 0.522,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.42,
+          "y": 1.42,
+          "z": 1.42
+        }
+      }
+    },
+    {
+      "id": "backdrop-l3-0",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "coral",
+        "outlinePx": 0,
+        "seed": 2300,
+        "shape": "hill",
+        "size": {
+          "x": 16,
+          "y": 7
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": -32,
+          "y": -1,
+          "z": -25
+        }
+      }
+    },
+    {
+      "id": "backdrop-l3-1",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cream",
+        "outlinePx": 0,
+        "seed": 2301,
+        "shape": "hill",
+        "size": {
+          "x": 18,
+          "y": 8
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": -20,
+          "y": -1,
+          "z": -25
+        }
+      }
+    },
+    {
+      "id": "backdrop-l3-2",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "coral",
+        "outlinePx": 0,
+        "seed": 2302,
+        "shape": "hill",
+        "size": {
+          "x": 20,
+          "y": 7
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": -1,
+          "z": -25
+        }
+      }
+    },
+    {
+      "id": "backdrop-l3-3",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cream",
+        "outlinePx": 0,
+        "seed": 2303,
+        "shape": "hill",
+        "size": {
+          "x": 16,
+          "y": 8
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": -1,
+          "z": -25
+        }
+      }
+    },
+    {
+      "id": "backdrop-l3-4",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "coral",
+        "outlinePx": 0,
+        "seed": 2304,
+        "shape": "hill",
+        "size": {
+          "x": 18,
+          "y": 7
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 16,
+          "y": -1,
+          "z": -25
+        }
+      }
+    },
+    {
+      "id": "backdrop-l3-5",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cream",
+        "outlinePx": 0,
+        "seed": 2305,
+        "shape": "hill",
+        "size": {
+          "x": 20,
+          "y": 8
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 28,
+          "y": -1,
+          "z": -25
+        }
+      }
+    },
+    {
+      "id": "backdrop-l3-6",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "coral",
+        "outlinePx": 0,
+        "seed": 2306,
+        "shape": "hill",
+        "size": {
+          "x": 16,
+          "y": 7
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 40,
+          "y": -1,
+          "z": -25
+        }
+      }
+    },
+    {
+      "id": "backdrop-l3-7",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cream",
+        "outlinePx": 0,
+        "seed": 2307,
+        "shape": "hill",
+        "size": {
+          "x": 18,
+          "y": 8
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 52,
+          "y": -1,
+          "z": -25
+        }
+      }
+    },
+    {
+      "id": "backdrop-l3-8",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "coral",
+        "outlinePx": 0,
+        "seed": 2308,
+        "shape": "hill",
+        "size": {
+          "x": 20,
+          "y": 7
+        }
+      },
+      "parallaxLayer": {
+        "layer": 3
+      },
+      "transform": {
+        "position": {
+          "x": 64,
+          "y": -1,
+          "z": -25
+        }
+      }
+    },
+    {
+      "id": "backdrop-l4-0",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "hill-near",
+        "outlinePx": 0,
+        "seed": 2400,
+        "shape": "hill",
+        "size": {
+          "x": 26,
+          "y": 10
+        }
+      },
+      "parallaxLayer": {
+        "layer": 4
+      },
+      "transform": {
+        "position": {
+          "x": -32,
+          "y": -1,
+          "z": -40
+        }
+      }
+    },
+    {
+      "id": "backdrop-l4-1",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "hill-far",
+        "outlinePx": 0,
+        "seed": 2401,
+        "shape": "hill",
+        "size": {
+          "x": 28,
+          "y": 11
+        }
+      },
+      "parallaxLayer": {
+        "layer": 4
+      },
+      "transform": {
+        "position": {
+          "x": -14,
+          "y": -1,
+          "z": -40
+        }
+      }
+    },
+    {
+      "id": "backdrop-l4-2",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "hill-near",
+        "outlinePx": 0,
+        "seed": 2402,
+        "shape": "hill",
+        "size": {
+          "x": 30,
+          "y": 10
+        }
+      },
+      "parallaxLayer": {
+        "layer": 4
+      },
+      "transform": {
+        "position": {
+          "x": 4,
+          "y": -1,
+          "z": -40
+        }
+      }
+    },
+    {
+      "id": "backdrop-l4-3",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "hill-far",
+        "outlinePx": 0,
+        "seed": 2403,
+        "shape": "hill",
+        "size": {
+          "x": 26,
+          "y": 11
+        }
+      },
+      "parallaxLayer": {
+        "layer": 4
+      },
+      "transform": {
+        "position": {
+          "x": 22,
+          "y": -1,
+          "z": -40
+        }
+      }
+    },
+    {
+      "id": "backdrop-l4-4",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "hill-near",
+        "outlinePx": 0,
+        "seed": 2404,
+        "shape": "hill",
+        "size": {
+          "x": 28,
+          "y": 10
+        }
+      },
+      "parallaxLayer": {
+        "layer": 4
+      },
+      "transform": {
+        "position": {
+          "x": 40,
+          "y": -1,
+          "z": -40
+        }
+      }
+    },
+    {
+      "id": "backdrop-l4-5",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "hill-far",
+        "outlinePx": 0,
+        "seed": 2405,
+        "shape": "hill",
+        "size": {
+          "x": 30,
+          "y": 11
+        }
+      },
+      "parallaxLayer": {
+        "layer": 4
+      },
+      "transform": {
+        "position": {
+          "x": 58,
+          "y": -1,
+          "z": -40
+        }
+      }
+    },
+    {
+      "id": "backdrop-l5-0",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cloud",
+        "outlinePx": 0,
+        "seed": 2500,
+        "shape": "cloud",
+        "size": {
+          "x": 14,
+          "y": 5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 5
+      },
+      "transform": {
+        "position": {
+          "x": -32,
+          "y": 9,
+          "z": -60
+        }
+      }
+    },
+    {
+      "id": "backdrop-l5-1",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cloud-shade",
+        "outlinePx": 0,
+        "seed": 2501,
+        "shape": "cloud",
+        "size": {
+          "x": 16,
+          "y": 6
+        }
+      },
+      "parallaxLayer": {
+        "layer": 5
+      },
+      "transform": {
+        "position": {
+          "x": -10,
+          "y": 9,
+          "z": -60
+        }
+      }
+    },
+    {
+      "id": "backdrop-l5-2",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cloud",
+        "outlinePx": 0,
+        "seed": 2502,
+        "shape": "cloud",
+        "size": {
+          "x": 18,
+          "y": 5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 5
+      },
+      "transform": {
+        "position": {
+          "x": 12,
+          "y": 9,
+          "z": -60
+        }
+      }
+    },
+    {
+      "id": "backdrop-l5-3",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cloud-shade",
+        "outlinePx": 0,
+        "seed": 2503,
+        "shape": "cloud",
+        "size": {
+          "x": 14,
+          "y": 6
+        }
+      },
+      "parallaxLayer": {
+        "layer": 5
+      },
+      "transform": {
+        "position": {
+          "x": 34,
+          "y": 9,
+          "z": -60
+        }
+      }
+    },
+    {
+      "id": "backdrop-l5-4",
+      "paperCutout": {
+        "castShadow": false,
+        "color": "cloud",
+        "outlinePx": 0,
+        "seed": 2504,
+        "shape": "cloud",
+        "size": {
+          "x": 16,
+          "y": 5
+        }
+      },
+      "parallaxLayer": {
+        "layer": 5
+      },
+      "transform": {
+        "position": {
+          "x": 56,
+          "y": 9,
+          "z": -60
+        }
       }
     }
   ],
@@ -469,6 +1736,27 @@
     },
     "killPlaneY": -6,
     "perspective": "sideScroller",
-    "style": "storybook"
+    "style": {
+      "blend": {
+        "storybook": 1
+      },
+      "overrides": {
+        "mood": "golden-backlight",
+        "parallax": {
+          "l2": {
+            "tint": 0.25
+          },
+          "l3": {
+            "tint": 0.45
+          },
+          "l4": {
+            "tint": 0.65
+          },
+          "l5": {
+            "tint": 0.8
+          }
+        }
+      }
+    }
   }
 }

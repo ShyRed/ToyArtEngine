@@ -1,0 +1,71 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.meadow-props",
+  "doc": "Props along the meadow's play strip, just behind it: small mushrooms, lobed gourds, flower clusters and ferns, two to four per screen width.",
+  "extends": null,
+  "generator": null,
+  "generatorVersion": null,
+  "name": "meadow.props",
+  "params": {},
+  "seed": 11,
+  "steps": [
+    {
+      "id": "props",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "clumpScale": 8,
+        "clumping": 0.2,
+        "density": 0.8,
+        "margin": 0.3,
+        "minDistance": 2.6
+      },
+      "place": [
+        {
+          "recipe": "mushroom.small-cluster",
+          "variants": 3,
+          "variation": {
+            "yawDegrees": 180
+          },
+          "weight": 3
+        },
+        {
+          "recipe": "flower.cluster",
+          "variants": 3,
+          "variation": {
+            "yawDegrees": 180
+          },
+          "weight": 3
+        },
+        {
+          "recipe": "gourd.lobed",
+          "variants": 3,
+          "variation": {
+            "scale": 0.2,
+            "yawDegrees": 180
+          },
+          "weight": 2
+        },
+        {
+          "recipe": "fern.clump",
+          "variants": 2,
+          "variation": {
+            "yawDegrees": 180
+          },
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    }
+  ],
+  "tags": [
+    "meadow",
+    "decor"
+  ]
+}
