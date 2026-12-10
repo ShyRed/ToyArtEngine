@@ -121,6 +121,11 @@ When it does not settle within `maxTicks` or the timeout, it fails with **TAE905
 queues that were still pending. Settling steps Ticks, so the simulation moves on while it waits:
 settle before the part a test measures, not in the middle of it.
 
+`settle()` steps a Tick only for a quiet Frame. While a queue is pending it awaits that queue's
+`whenIdle()` and steps nothing, so a queue that moves forward only on Ticks (counted down by a
+System) waits for the timeout and fails with "0 Ticks stepped". Step such work with `test.step()`
+before `settle()`, or finish it outside the Tick.
+
 A Plugin with its own asynchronous work (a request to its own service, a worker job) can make
 `settle()` wait for it: create a queue with `createCountedQueue(name)` from `@toyart/engine`, call
 `started()` and `finished()` around the work, and register it in the `workQueues` Resource (or

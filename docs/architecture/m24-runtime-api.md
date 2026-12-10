@@ -354,6 +354,12 @@ interface TestWorld {
 }
 ```
 
+- Implementation note (engine fix): "one Tick at a time" is one Tick per quiet Frame (§3.2 step 4).
+  While a queue is pending, settle awaits its `whenIdle()` and steps no Tick, so a queue that moves
+  forward only on Ticks does not settle under `TestWorld.settle()` (TAE9051, "0 Ticks stepped",
+  after `timeoutMs`); tests step such work with `step()`. Stepping while busy was rejected: an
+  asynchronous queue (a worker job, an Asset load) would burn `maxTicks` in milliseconds.
+
 ## 4. Per-pass draw report (PERF-17)
 
 ### 4.1 Types (render)

@@ -56,6 +56,25 @@ Deno.test("TestWorld.settle fails with TAE9051 naming the pending queue", async 
   }
 });
 
+Deno.test("TestWorld.settle steps no Tick while a queue is pending (Tick-driven work needs step)", async () => {
+  const world = await createTestWorld({ level });
+  try {
+    const queue = createCountedQueue("ticks-down");
+    world.game.work.register(queue);
+    queue.started(); // finished only by a Tick, like a System counting it down
+    const before = world.game.time.tick;
+    const error = await assertRejects(() => world.settle({ timeoutMs: 20 }));
+    assert(isToyArtError(error, "TAE9051"), String(error));
+    assert(error.message.includes("0 Ticks stepped"), error.message);
+    assertEquals(world.game.time.tick, before);
+    world.step(); // the test steps the Tick-driven work itself
+    queue.finished();
+    assertEquals((await world.settle()).settled, true);
+  } finally {
+    await world.dispose();
+  }
+});
+
 Deno.test("TestWorld.settle stops after maxTicks with TAE9051", async () => {
   const world = await createTestWorld({ level });
   try {

@@ -90,6 +90,10 @@ export interface TestWorld {
   /**
    * Steps one Tick at a time until `game.work.settle()` would resolve; at most `maxTicks`
    * (default 600). Fails with TAE9051 when it does not settle (QA-24, M24 §3.6).
+   *
+   * A Tick is stepped for each quiet Frame only: while a queue is pending, settle awaits its
+   * `whenIdle()` and steps nothing. A queue that moves forward only on Ticks (counted down by a
+   * System) does not settle here; step it with `step()` first.
    */
   settle(options?: SettleOptions & { readonly maxTicks?: number }): Promise<SettleReport>;
   /** Stops the Game; later calls do nothing. */
