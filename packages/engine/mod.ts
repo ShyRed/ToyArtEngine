@@ -1036,7 +1036,9 @@ export type {
   SettingsStore,
 } from "./src/settings/settings_store.ts";
 export type { SettingsOptions } from "./src/game_options.ts";
-export type { UiAutomation } from "./src/automation_ui.ts";
+export type { UiAutomation, UiAutomationCall, UiSnapshot } from "./src/automation_ui.ts";
+export type { PageLoadReport } from "./src/automation/page_load_report.ts";
+export type { UiCaseScreen } from "./src/automation/ui_case_states.ts";
 export { settingsFormat } from "./src/settings/settings_format.ts";
 export { localSettingsStorage, memorySettingsStorage } from "./src/settings/settings_store.ts";
 
