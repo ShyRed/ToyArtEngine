@@ -125,6 +125,8 @@ export interface UiRuntimeInternal {
   setProjector(projector: UiProjector | null): void;
   /** The only loading input; ui never reads LevelControl. */
   setLoadingSource(read: () => Readonly<LoadingProgress> | null): void;
+  /** The loading tips (String Table keys) and the seconds between them (M22 §13.3); [] for none. */
+  setLoadingTips(tips: readonly string[], intervalS: number): void;
   setReduceMotion(on: boolean): void;
   /** Menu hold-to-repeat delay and interval in seconds (settings v5, M22 §13.5). */
   setMenuRepeat(delayS: number, intervalS: number): void;

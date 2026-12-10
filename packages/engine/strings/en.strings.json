@@ -9,7 +9,6 @@
     "engine.kit.prompt.interact": "Interact",
     "engine.kit.prompt.pickUp": "Pick up",
     "engine.kit.prompt.talk": "Talk",
-    "engine.loading.tip": "Tip",
     "engine.menu.account": "Account",
     "engine.menu.account.createAccount": "Create account",
     "engine.menu.account.displayName": "Display name",

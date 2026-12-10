@@ -97,6 +97,8 @@ export type { TabStripOptions, TabStripTab } from "./src/widgets/tab_strip.ts";
 export { tabStrip } from "./src/widgets/tab_strip.ts";
 export type { MenuListItem, MenuListOptions } from "./src/widgets/menu_list.ts";
 export { menuList } from "./src/widgets/menu_list.ts";
+// M22 §13 (UI-22): the default Screens v2 rules, added by the engine's default Screens.
+export { ensureScreensCss, PAUSE_BLUR_PX, SCREENS_CSS } from "./src/widgets/screens_css.ts";
 export type { CompiledMessage, MessageArgs } from "./src/localization/message_format.ts";
 export { compileMessage } from "./src/localization/message_format.ts";
 export type { StringTableDocument } from "./src/localization/string_table_format.ts";

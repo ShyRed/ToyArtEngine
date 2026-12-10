@@ -197,6 +197,7 @@
     "engine.loading.baking": "Die Spielzeuge werden bemalt…",
     "engine.loading.done": "Geladen",
     "engine.loading.progress": "{fraction, number, percent}",
+    "engine.loading.tip": "Tipp",
     "engine.loading.title": "Wird geladen",
     "engine.loading.warmingUp": "Gleich geht es los…",
     "engine.net.connecting.title": "Verbinde…",

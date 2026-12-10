@@ -197,6 +197,7 @@
     "engine.loading.baking": "Painting the toys…",
     "engine.loading.done": "Loaded",
     "engine.loading.progress": "{fraction, number, percent}",
+    "engine.loading.tip": "Tip",
     "engine.loading.title": "Loading",
     "engine.loading.warmingUp": "Getting ready…",
     "engine.net.connecting.title": "Connecting…",

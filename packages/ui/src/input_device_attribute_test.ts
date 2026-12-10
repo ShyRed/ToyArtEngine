@@ -68,6 +68,15 @@ Deno.test("the attached Overlay root carries data-toy-input from the Screens par
     assertEquals(root.getAttribute(INPUT_DEVICE_ATTRIBUTE), INITIAL_INPUT_DEVICE);
     root.dispatch("keydown", { key: "Tab" });
     assertEquals(root.getAttribute(INPUT_DEVICE_ATTRIBUTE), "keyboard");
+    const rings = () => root.querySelectorAll("style[data-toyart-focus-ring]");
+    assertEquals(rings().length, 0, "no rules before the first Screen");
+    test.ui.screens.push(menu);
+    test.ui.screens.push(menu);
+    test.game.step(1);
+    assertEquals(rings().length, 1, "the first Screen adds the focus ring rules once");
+    const css = rings()[0].textContent ?? "";
+    assert(css.includes('[data-toy-input="keyboard"] :focus'), "keyboard: every focus rings");
+    assert(css.includes(":focus:not(:focus-visible)"), "pointer: only focus-visible rings");
   } finally {
     test.game.stop();
   }
