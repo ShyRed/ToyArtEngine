@@ -9,7 +9,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { acceptBaselines } from "./accept_baselines.ts";
 import { encodePng } from "./png_encode.ts";
 import { solidImage } from "./rgba_image.ts";
-import { parseVisualManifest } from "./visual_manifest.ts";
+import { caseCaptureSize, parseVisualManifest } from "./visual_manifest.ts";
 import type { VisualReport } from "./visual_report.ts";
 
 const manifest = parseVisualManifest(
@@ -29,9 +29,11 @@ async function makeArtifact(
   unreported: readonly string[] = [],
 ): Promise<string> {
   const dir = await Deno.makeTempDir({ prefix: "toyart_visual_artifact_" });
-  const png = await encodePng(solidImage(640, 360, [200, 180, 160]));
   for (const item of manifest.cases) {
     if (skip.includes(item.id)) continue;
+    // A UI case (M22 §19.1) captures its page viewport; every other case the manifest size.
+    const size = caseCaptureSize(manifest, item);
+    const png = await encodePng(solidImage(size.width, size.height, [200, 180, 160]));
     await Deno.mkdir(`${dir}/${key}/${item.id}`, { recursive: true });
     await Deno.writeFile(`${dir}/${key}/${item.id}/actual.png`, png);
   }

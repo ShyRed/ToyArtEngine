@@ -16,6 +16,9 @@
   },
   "limits": {
     "compileHitchMs": 50,
+    "download": {
+      "firstPlayableGzipBytes": 3145728
+    },
     "fonts": {
       "playerLatinBytes": 80437,
       "preloadBytes": 43041,

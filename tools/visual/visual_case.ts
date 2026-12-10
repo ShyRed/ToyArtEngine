@@ -1,12 +1,13 @@
 /**
- * The cases of the QA-04 visual manifest (M03 contract §13.3, M21 §17.2): the Quality and Level
- * names a case may use, the case type and its readers. `visual_manifest.ts` parses the whole
+ * The cases of the QA-04 visual manifest (M03 contract §13.3, M21 §17.2, M22 §19.1): the Quality
+ * and Level names a case may use, the case type and its readers (the `ui` object: `visual_case_ui.ts`). `visual_manifest.ts` parses the whole
  * manifest with these and re-exports the public names.
  *
  * @module
  */
 
 import { isObject, type Json, Problems } from "./manifest_problems.ts";
+import { readCaseUi, type VisualCaseUi } from "./visual_case_ui.ts";
 
 /**
  * A Quality Preset name: `@toyart/render`'s `QualityLevel`, repeated because tools/visual imports
@@ -88,6 +89,11 @@ export interface VisualCase {
    * `maxMeanDeltaE × 2` of the later case's thresholds (the "no pop" rule, M21 §17.2).
    */
   readonly series?: string;
+  /**
+   * M22 (§19.1): the case captures this UI state as a page screenshot (the query sets `ui=1`);
+   * see `visual_case_ui.ts`. Only `match` cases.
+   */
+  readonly ui?: VisualCaseUi;
 }
 
 const THRESHOLD_KEYS: readonly (keyof DiffThresholds)[] = [
@@ -112,6 +118,7 @@ const CASE_KEYS = [
   "pending",
   "viewpoint",
   "series",
+  "ui",
 ];
 const KEBAB_CASE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -155,6 +162,13 @@ export function readCase(value: unknown, path: string, problems: Problems): Visu
       !KEBAB_CASE.test(object.series))
   ) {
     problems.add(`${path}.series`, "must be a kebab-case string");
+  }
+  if (object.ui !== undefined) {
+    readCaseUi(object.ui, `${path}.ui`, problems);
+    if (object.expect === "differs") problems.add(`${path}.ui`, `is only allowed in "match" cases`);
+    for (const key of ["frozen", "viewpoint", "series", "style"]) {
+      if (object[key] !== undefined) problems.add(`${path}.${key}`, "is not allowed with ui");
+    }
   }
   return object as unknown as VisualCase;
 }

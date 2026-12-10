@@ -102,6 +102,7 @@ Deno.test("stepsForMode: run and aot share pack/install/new; run tests after che
     "codegen",
     "test",
     "browser",
+    "download",
     "deno-missing",
   ]);
   assertEquals(ids("aot"), ["pack", "install", "new", "publish", "server-smoke"]);

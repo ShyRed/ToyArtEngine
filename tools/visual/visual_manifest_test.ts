@@ -13,9 +13,12 @@ import { SWIFTSHADER_FLAGS } from "../../apps/sandbox/e2e/browser_flags.ts";
 import {
   caseThresholds,
   DEFAULT_FROZEN_TIME_S,
+  DEFAULT_UI_VIEWPORT,
   frozenTimeS,
   parseVisualManifest,
   seriesCases,
+  uiCaseQuery,
+  uiCaseViewport,
   VISUAL_QUALITY_LEVELS,
 } from "./visual_manifest.ts";
 
@@ -48,7 +51,7 @@ Deno.test("the manifest's Playwright version equals the root import map's", asyn
 
 Deno.test("the cases cover every reference Level × Quality Preset, the blend and three negative controls", () => {
   const manifest = parseVisualManifest(committed);
-  const m03 = manifest.cases.filter((item) => item.level.startsWith("reference"));
+  const m03 = manifest.cases.filter((item) => item.level.startsWith("reference") && !item.ui);
   const matches = m03.filter((item) => (item.expect ?? "match") === "match");
   const controls = m03.filter((item) => item.expect === "differs");
   assertEquals(matches.length, 7);
@@ -248,5 +251,66 @@ Deno.test("pending, viewpoint and series are checked; thresholds may only loosen
       `missing "${text}" in:
 ${error.message}`,
     );
+  }
+});
+
+Deno.test("M22 §19.1: the UI cases: three per Screen, four editor shells and the mobile HUD", () => {
+  const manifest = parseVisualManifest(committed);
+  const ui = manifest.cases.filter((item) => item.ui !== undefined);
+  const ids = ui.map((item) => item.id);
+  for (const screen of ["title", "pause", "settings", "loading", "hud", "dialogue"]) {
+    for (const variant of ["100", "200", "qps"]) assert(ids.includes(`ui-${screen}-${variant}`));
+    const at200 = ui.find((item) => item.id === `ui-${screen}-200`)!;
+    assertEquals([at200.ui?.screen, at200.ui?.textScale], [screen, 2]);
+    assertEquals(ui.find((item) => item.id === `ui-${screen}-qps`)!.ui?.locale, "qps");
+  }
+  for (const studio of ["dark", "light"] as const) {
+    for (const width of [1280, 1920]) {
+      const item = ui.find((c) => c.id === `ui-editor-${studio}-${width}`)!;
+      assertEquals([item.ui?.screen, item.ui?.studio, item.ui?.viewport?.width], [
+        "editor",
+        studio,
+        width,
+      ]);
+    }
+  }
+  assertEquals(ui.find((item) => item.id === "ui-hud-mobile")?.ui?.mobile, true);
+  assertEquals(ui.length, 23);
+  for (const item of ui) {
+    assertEquals([item.level, item.quality], ["referenceDiorama", "medium"], item.id);
+    assertEquals(item.expect ?? "match", "match", item.id);
+  }
+  assertEquals(uiCaseQuery({ screen: "hud" }), "ui=1");
+  assertEquals(uiCaseQuery({ screen: "hud", locale: "qps" }), "ui=1&locale=qps");
+  assertEquals(uiCaseViewport({ screen: "hud" }), { ...DEFAULT_UI_VIEWPORT });
+});
+
+Deno.test("M22 §19.1: a broken ui object lists every problem", () => {
+  const broken = structuredClone(committed);
+  broken.cases[0].ui = {
+    screen: "credits",
+    textScale: 3,
+    locale: "fr",
+    studio: "dark",
+    viewport: { width: 0 },
+    mobile: "yes",
+    extra: 1,
+  };
+  broken.cases[1].ui = { screen: "hud" };
+  broken.cases[1].frozen = true;
+  const error = assertThrows(() => parseVisualManifest(broken), Error);
+  for (
+    const text of [
+      "cases[0].ui.screen: must be one of",
+      "cases[0].ui.textScale: must be 1 or 2",
+      `cases[0].ui.locale: must be "en" or "qps"`,
+      "cases[0].ui.viewport.width",
+      "cases[0].ui.viewport.height",
+      "cases[0].ui.mobile",
+      "cases[0].ui.extra: unknown key",
+      "cases[1].frozen: is not allowed with ui",
+    ]
+  ) {
+    assert(error.message.includes(text), `missing "${text}" in:\n${error.message}`);
   }
 });

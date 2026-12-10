@@ -230,6 +230,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // M24 §5.1: the automation entry loads alongside the renderer and the first Level.
     const automation = this.#resolved.automation ? this.loadAutomation() : null;
     automation?.catch(() => {}); // awaited (and rethrown) below, before window.__toyart is set
+    // M22 §18: `__toyart.loadReport()` lists every resource fetched before the first playable
+    // Frame; the default Resource Timing buffer keeps only 250 entries (= RESOURCE_TIMING_BUFFER_SIZE
+    // of automation/page_load_report.ts, repeated so eager code does not import it).
+    if (this.#resolved.automation) view.performance?.setResourceTimingBufferSize?.(5000);
 
     const start = this.#renderPlugin.start;
     if (start === undefined) throw new Error("render Plugin in browser mode has no start()");

@@ -174,6 +174,7 @@ export type SmokeStepId =
   | "codegen"
   | "test"
   | "browser"
+  | "download"
   | "deno-missing"
   | "publish"
   | "server-smoke"
@@ -227,6 +228,12 @@ export const SMOKE_STEPS: readonly SmokeStep[] = [
     id: "browser",
     title:
       "dotnet run + Playwright: __toyart.state().ready, Room join, F1 round trip, no console errors",
+    modes: ["run"],
+  },
+  {
+    id: "download",
+    title: "automation build + vite preview: __toyart.loadReport() within the 3 MB download " +
+      "budget (TAE9730, download-report.json)",
     modes: ["run"],
   },
   {
