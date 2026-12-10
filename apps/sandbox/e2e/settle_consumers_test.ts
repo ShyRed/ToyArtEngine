@@ -16,6 +16,7 @@ const CONSUMERS: readonly { readonly path: string; readonly settles: string }[] 
   { path: "apps/sandbox/e2e/visual.e2e.ts", settles: "measureSettled(" },
   { path: "apps/sandbox/e2e/art_sheet_capture.ts", settles: "measureSettled(" },
   { path: "apps/sandbox/e2e/look_checks_page.ts", settles: "measureSettled(" },
+  { path: "apps/sandbox/e2e/frame_budget.e2e.ts", settles: "measureSettled(" },
   { path: "apps/sandbox/e2e/look_page.ts", settles: "settlePage(" },
   { path: "apps/sandbox/perf/fps_probe.ts", settles: ".settle(" },
   { path: "tools/soak/page_readiness.ts", settles: ".settle(" },

@@ -15,11 +15,13 @@
  * to its totals (I3); every case prints its breakdown (`scene 140, shadow[0] 61, …`), a failure
  * names the largest pass, and the shard writes `frame-budget-passes.json` into its report folder.
  *
- * `TOYART_E2E_FRAME_BUDGET_SHARD=<index>/<count>` runs every `count`-th case starting at `index`
- * (the `frame-budget-*` CI shards: each case is a fresh page whose SwiftShader shader compile
- * takes up to about two minutes on a CI runner, so all eleven would not fit one 10-minute job);
- * unset runs them all. The cases live in `frame_budget_cases.ts`, which imports no browser, so
- * `e2e_shards_test.ts` can check the shards under the unit test permissions.
+ * `TOYART_E2E_FRAME_BUDGET_SHARD=<index>/<count>` runs one `frame-budget-*` CI shard: the cases
+ * are balanced over the shards by their measured weights in `shard_weights.json` (M24 §7.2,
+ * `frame_budget_shards.ts`); unset runs them all. The Level cases of a shard open their pages in
+ * the shard's shared Generation Cache context (§7.3), so a later case of the same Level opens
+ * warm; the remote Players case keeps a fresh context. The cases live in `frame_budget_cases.ts`,
+ * which imports no browser, so `e2e_shards_test.ts` can check the shards under the unit test
+ * permissions.
  *
  * @module
  */
@@ -41,6 +43,7 @@ import {
 } from "./frame_budget_passes.ts";
 import { requireLevel } from "./look_levels.ts";
 import { measureSettled } from "./settle_page.ts";
+import { sharedCacheContext } from "./shared_cache_context.ts";
 
 /** The Prefab spawned as stand-ins for Remote Copies. */
 const REMOTE_PREFAB = "prefab.windup-toy";
@@ -114,7 +117,11 @@ Deno.test({
           const opened = await openAutomationPage(
             browser,
             `${SANDBOX_URL}/?level=${level}&quality=${quality}&renderer=webgl2&automation=1&ui=0`,
-            { context: { viewport: { width: 1280, height: 720 } } },
+            {
+              context: { viewport: { width: 1280, height: 720 } },
+              // One Generation Cache per shard (M24 §7.3): later cases of a Level open warm.
+              inContext: await sharedCacheContext(browser),
+            },
           );
           try {
             const label = `${level} ${quality}`;
