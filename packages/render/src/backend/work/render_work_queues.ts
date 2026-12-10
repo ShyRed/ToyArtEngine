@@ -44,7 +44,8 @@ export function renderWorkQueues(owners: RenderWorkOwners): readonly WorkQueue[]
     visual.grass.workQueue,
     {
       name: "scene-compiles",
-      pending: () => (compiles.busy ? 1 : 0),
+      // A capture's own compile is not queue work (scene_compile_lock.ts, M24 §3.4 note (CI)).
+      pending: () => (compiles.queuePending > 0 ? 1 : 0),
       completed: () => compiles.completed,
       whenIdle: () => compiles.idle(),
     },
