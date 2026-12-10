@@ -44,5 +44,12 @@ path that the build writes into the `ToyGame.ContentRoot` `AssemblyMetadata`.
 - `Persistence = true` persists Game Worlds and Player saves in a fresh SQLite database that lives
   as long as the fixture; the default persists nothing.
 - `Configure` changes any engine option after the fixture's defaults.
+- `Join(name, network: new NetworkConditions(LatencyMs: 80, JitterMs: 20, LossPercent: 5))` gives
+  the Player's link a seeded delay line both ways on the fixture clock (a lost message stalls the
+  ones behind it for 200 ms; nothing is dropped or reordered). `player.Received<T>()` lists what
+  arrived so far and `player.ReceivedTick<T>(where)` the server Tick at which the first match
+  arrived; the Player's own moves, RTT reports and Game Actions reach the Room after the delay too.
+  Without `network` every message arrives at once, as before.
 
-The guide is `docs/game-testing.md`; the contract is §19.2 of `docs/architecture/m16-runtime-api.md`.
+The guide is `docs/game-testing.md`; the contracts are §19.2 of `docs/architecture/m16-runtime-api.md`
+and §6.3 of `docs/architecture/m24-runtime-api.md`.

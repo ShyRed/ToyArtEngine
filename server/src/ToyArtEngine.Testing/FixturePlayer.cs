@@ -9,7 +9,7 @@ namespace ToyArtEngine.Testing;
 /// that records what the Room sends it, moves its Player Character with owned updates and reports
 /// its RTT. Created by <see cref="RoomFixture.Join"/>.
 /// </summary>
-public sealed class FixturePlayer
+public sealed partial class FixturePlayer
 {
     /// <summary>The most Ticks one <see cref="MoveTo"/> walks (about 3.6 km at 20 Hz and the default speed check).</summary>
     private const int MaxMoveSteps = 1000;
@@ -46,7 +46,7 @@ public sealed class FixturePlayer
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
             _rttMs = value;
-            RoomManager.PostToRoom(Native, new PingCommand(Native, value));
+            Client.PostInbound(() => RoomManager.PostToRoom(Native, new PingCommand(Native, value)));
         }
     }
 
@@ -83,11 +83,25 @@ public sealed class FixturePlayer
             var target = start is { } origin && step < steps ? Lerp(origin, position, (double)step / steps) : position;
             PostMove(target);
             _fixture.Tick();
-            if (Corrections() > corrections)
-            {
-                var reason = Client.Messages.OfType<Correction>().Last(correction => correction.NetId == CharacterNetId).Reason;
-                throw new InvalidOperationException($"The Room corrected Player {PlayerId}'s move to ({target.X}, {target.Y}, {target.Z}) ({reason}); the Character did not reach ({position.X}, {position.Y}, {position.Z}).");
-            }
+            ThrowIfCorrected(corrections, target, position);
+        }
+
+        // With network conditions the last steps are still on their way (M24 §6.3): tick until the
+        // Room received them, and once more to apply the last.
+        if (Client.InboundPending > 0)
+        {
+            _fixture.TickUntil(() => Client.InboundPending == 0, "receive the moves");
+            _fixture.Tick();
+            ThrowIfCorrected(corrections, position, position);
+        }
+    }
+
+    private void ThrowIfCorrected(int corrections, Vector3d target, Vector3d position)
+    {
+        if (Corrections() > corrections)
+        {
+            var reason = Client.Messages.OfType<Correction>().Last(correction => correction.NetId == CharacterNetId).Reason;
+            throw new InvalidOperationException($"The Room corrected Player {PlayerId}'s move to ({target.X}, {target.Y}, {target.Z}) ({reason}); the Character did not reach ({position.X}, {position.Y}, {position.Z}).");
         }
     }
 
@@ -125,6 +139,7 @@ public sealed class FixturePlayer
             Velocity = new NetVector(),
             Level = _fixture.LevelKey,
         };
-        RoomManager.PostOwnedUpdate(Native, Client, new OwnedUpdate { ClientSeq = ++_clientSeq, PlayerId = PlayerId, Entities = [state] });
+        var update = new OwnedUpdate { ClientSeq = ++_clientSeq, PlayerId = PlayerId, Entities = [state] };
+        Client.PostInbound(() => RoomManager.PostOwnedUpdate(Native, Client, update));
     }
 }
