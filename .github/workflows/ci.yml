@@ -57,7 +57,8 @@
 #   template, template-aot - QA-15 (M07 §10.3, M16 §20.3): pack the engine into a local feed,
 #             generate a Game with `dotnet new <template>` and run `deno task template:smoke
 #             --template <template> --mode run` (builds, deno task check, the Game's own tests,
-#             first Frame in Chromium, Deno-missing build), one job per template (the base and the
+#             first Frame in Chromium, the 3 MB download budget of the First Playable Set (M22
+#             §18), Deno-missing build), one job per template (the base and the
 #             three starters), or `--mode aot` (Native AOT publish of the base template's Game and
 #             the server:smoke checks on its binary)
 #   template-docker - SRV-23 (M17 §14.3): the base template's Dockerfile builds an image of at most
@@ -671,9 +672,23 @@ jobs:
 
       # QA-15: pack, dotnet new <template>, two builds (the second changes no client file),
       # deno task check, the Game's tests (dotnet test, deno task test), dotnet run to the first
-      # Frame (the base template also its yard and Open World), and the Deno-missing build (TAE9701).
+      # Frame (the base template also its yard and Open World), the First Playable Set of an
+      # automation build within the 3 MB download budget (TAE9730, M22 §18), and the Deno-missing
+      # build (TAE9701).
       - name: deno task template:smoke --template ${{ matrix.template }} --mode run
         run: deno task template:smoke --template ${{ matrix.template }} --mode run
+        env:
+          TOYART_TEMPLATE_REPORT_DIR: ${{ runner.temp }}/template-report
+
+      # M22 §18: the measured First Playable Set, also when it is over the budget.
+      - name: Upload the download report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: download-report-${{ matrix.template }}
+          path: ${{ runner.temp }}/template-report/
+          if-no-files-found: ignore
+          retention-days: 14
 
   template-aot:
     name: Game template (Native AOT publish)

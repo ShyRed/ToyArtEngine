@@ -19,7 +19,10 @@
  *    F1 enters Edit Mode
  *    (`[data-toyart-editor]`, M08 §21.3) and F1 again leaves it, with no console errors (the base
  *    template then also checks its generated yard and its Open World); the process tree is
- *    stopped; a build with Deno removed from PATH (stamp deleted) fails with TAE9701 (DEV-21).
+ *    stopped; an automation build served by `vite preview` reports its First Playable Set
+ *    (`__toyart.loadReport()`), checked against the 3 MB download budget (TAE9730, M22 §18,
+ *    `template_smoke_download.ts`); a build with Deno removed from PATH (stamp deleted) fails
+ *    with TAE9701 (DEV-21).
  * 4. `aot`: `dotnet publish -c Release -r <runner rid>` and the `server:smoke` checks
  *    (`tools/server/aot_smoke.ts`) on the Game binary.
  * 5. `docker` (opt-in, M17 §14.3; `all` stays `run` + `aot`): the Game is generated with
@@ -52,6 +55,7 @@ import { checkCriticalYard } from "./template_smoke_critical.ts";
 import { checkOpenWorld } from "./template_smoke_open_world.ts";
 import { toolchainErrors } from "../toolchain/toolchain_errors.ts";
 import { DockerSmoke } from "./template_smoke_docker.ts";
+import { checkTemplateDownload } from "./template_smoke_download.ts";
 import {
   engineVersionProblem,
   FEED_TOKEN_VARIABLE,
@@ -585,6 +589,14 @@ const STEP_RUNNERS: Readonly<Record<SmokeStepId, (context: SmokeContext) => Prom
   "codegen": codegen,
   "test": test,
   "browser": browser,
+  "download": (context) =>
+    checkTemplateDownload({
+      template: context.template,
+      client: context.client,
+      temp: context.temp,
+      deno: context.deno,
+      env: context.env,
+    }).then(() => {}),
   "deno-missing": denoMissing,
   "publish": publish,
   "server-smoke": serverSmoke,
