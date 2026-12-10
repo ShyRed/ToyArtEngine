@@ -63,12 +63,22 @@ runs:
         printf 'Dir::Cache::Archives "%s/";\nAPT::Sandbox::User "root";\n' "$archives" | sudo tee "$config" > /dev/null
         cached=$(find "$archives" -maxdepth 1 -name '*.deb' | wc -l)
         echo "$cached cached .deb files"
-        if [ "$BROWSERS" = "chromium" ]; then
-          deno task e2e:install
-        else
-          # shellcheck disable=SC2086 # one word per browser
-          deno run -A "npm:playwright@$PLAYWRIGHT_VERSION" install --with-deps $BROWSERS
-        fi
+        install_browsers() {
+          if [ "$BROWSERS" = "chromium" ]; then
+            deno task e2e:install
+          else
+            # shellcheck disable=SC2086 # one word per browser
+            deno run -A "npm:playwright@$PLAYWRIGHT_VERSION" install --with-deps $BROWSERS
+          fi
+        }
+        # ADR 0136: a download from the Playwright CDN or the apt mirror sometimes fails ("Failed
+        # to install browsers"); that says nothing about the change under test, so retry twice.
+        for attempt in 1 2 3; do
+          if install_browsers; then break; fi
+          if [ "$attempt" = 3 ]; then echo "::error::playwright install failed 3 times"; exit 1; fi
+          echo "::warning::playwright install failed (attempt $attempt of 3); retrying in 20 s"
+          sleep 20
+        done
         # Drop the files a newer version replaced, hand the folder back to the runner user so the
         # cache can save it, and leave apt's configuration as it was for later steps.
         sudo apt-get autoclean -qq
