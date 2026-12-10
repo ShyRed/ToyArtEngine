@@ -634,6 +634,15 @@ export function createTestRoom(options?: TestRoomOptions): Promise<TestRoom>;
   (`"toyart-net-testing"`, the fakes' `Symbol.toStringTag`, in `check:bundle`'s
   `FORBIDDEN_STRINGS`). Invalid `clients`, `tickRateHz`, `step(ticks)` or client indices throw
   `RangeError` (no TAE code: test-kit misuse).
+- Implementation note (engine fix): the HTTP session captured `Date.now` and `setTimeout`, which a
+  trap on the globals cannot see. `NetClientOptions.clock` (`wallClock`, `timers`) now times the
+  session's Access Token expiry and background refresh, and a headless Game fills it from
+  `net.realtime` (`wallClock`, `timers`), so a Test Room's sessions run on its fake clock. The trap
+  test walks every frame of a read's stack: a read is the network path's when a network-path frame
+  comes before the Tick driver (`packages/core/src/loop/`, `profiling/`, `packages/physics/`), so
+  a read through a helper of another package counts too. `@toyart/engine/testing` carries its own
+  marker, `ENGINE_TESTING_MARKER` (`"toyart-engine-testing"`, every Test World's
+  `Symbol.toStringTag`), in `FORBIDDEN_STRINGS`.
 
 ### 6.3 `RoomFixture` network (C#)
 

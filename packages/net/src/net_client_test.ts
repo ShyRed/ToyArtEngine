@@ -3,6 +3,20 @@ import { captureLogs, isToyArtError } from "@toyart/core";
 import { createNetClient, resolveServerUrl } from "./net_client.ts";
 import type { AccountInfo } from "./net_types.ts";
 import { createFakeServer } from "./testing/fake_server.ts";
+import { createFakeRealtimeClock } from "./testing/fake_realtime_clock.ts";
+
+Deno.test("the clock option times the session: token expiry and refresh on that clock (M24 §6.2)", async () => {
+  const server = createFakeServer();
+  const clock = createFakeRealtimeClock();
+  const client = createNetClient({ serverUrl: server.url, fetch: server.fetch, clock });
+  await client.auth.guest({ displayName: "Tester" });
+  assertEquals(clock.pendingTimers, 1, "the background refresh is on the injected timers");
+  assertEquals(server.requestsTo("/api/auth/refresh").length, 0);
+  await clock.advance(clock.pendingDelays()[0]);
+  assertEquals(server.requestsTo("/api/auth/refresh").length, 1, "refreshed on the clock");
+  client.dispose();
+  assertEquals(clock.pendingTimers, 0, "dispose clears the refresh timer");
+});
 
 Deno.test("resolveServerUrl keeps absolute http(s) origins without a trailing slash", () => {
   assertEquals(resolveServerUrl("http://localhost:5080/"), "http://localhost:5080");

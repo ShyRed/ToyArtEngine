@@ -5,6 +5,7 @@
  */
 
 import type { ProjectAssetsClient } from "./projects/project_assets.ts";
+import type { RealtimeTimers } from "./realtime/realtime_types.ts";
 import type { ProjectDocumentsClient } from "./projects/project_documents.ts";
 
 /** An Account as the server describes it (AccountDto, §9.7). */
@@ -28,6 +29,14 @@ export interface NetClientOptions {
   readonly serverUrl?: string;
   /** Injected fetch (tests, headless). Default: globalThis.fetch. */
   readonly fetch?: typeof fetch;
+  /**
+   * The session's clock (a test seam, M24 §6.2): `wallClock` (Unix ms) times the Access Token's
+   * expiry and `timers` schedule its background refresh. Default: `Date.now` and `setTimeout`.
+   */
+  readonly clock?: {
+    readonly wallClock: () => number;
+    readonly timers: RealtimeTimers;
+  };
 }
 
 /** One HTTP answer of `NetHttp.request`. */
