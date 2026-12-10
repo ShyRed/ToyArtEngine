@@ -87,6 +87,27 @@ Deno.test("the title backdrop is still at low Quality and live above; closing re
   assertEquals(high.overrides.at(-1), null, "the game camera is back");
 });
 
+Deno.test("online the still title holds no frame rate, so the Room's Snapshots drain on Ticks", () => {
+  const low = fakeRenderer("low");
+  using test = createScreensTest({ mainMenu: true, roomStatus: "connected", ...low });
+  frames(test, 4);
+  assert(test.root("engine.menu.main").classList.contains("toy-title--still"));
+  assertEquals(low.holds.taken, 0, "connected: the loop keeps working Frames and Ticks");
+  assertEquals(low.overrides.length, 0, "a non-moving view of the game camera");
+  test.room.setStatus("offline");
+  frames(test, 4);
+  assertEquals(low.holds.taken, 1, "offline again: the still hold comes back");
+  test.room.setStatus("connecting");
+  assertEquals(low.holds.released, 1, "a join that starts over the title releases it at once");
+  frames(test, 4);
+  assertEquals(low.holds.taken, 1);
+});
+
+/** Runs `count` Frames (one flush each; `frame(n)` is one Frame of n Ticks). */
+function frames(test: { frame(): void }, count: number): void {
+  for (let i = 0; i < count; i++) test.frame();
+}
+
 Deno.test("the pause Screen is toy-pause with icon items", () => {
   using test = createScreensTest();
   test.game.input.press("pause", { ticks: 1 });

@@ -178,6 +178,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       editing: () => this.editor.mode === "edit",
       // M22 §13.2: a toast still expires (and a Server Notice shows) on a held-still title.
       uiBusy: () => this.ui.toasts.count > 0,
+      // A connected Game keeps working Ticks even when something holds the loop still.
+      online: () => this.room.status !== "offline",
     });
     // ?profile (M18 §5.2): the first Frames are measured too.
     if (resolved.profile !== false) {

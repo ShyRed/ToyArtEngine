@@ -3,6 +3,10 @@
  * Tabletop keeps rendering with its Ticks held while the camera slowly circles the point the game
  * camera looks at. At `low` Quality one settled Frame is held still instead
  * (`game.frameRate.holdStill()`), and a Game without a renderer (headless) gets a plain backdrop.
+ * Like the engine's title, the still Frame holds the frame rate only while `game.room` is offline:
+ * a connected Game must keep working Ticks so the Room's Snapshots drain, so online the still
+ * backdrop is a non-moving view of the game camera at the normal frame rate, and it follows the
+ * Room status while the title shows.
  *
  * The engine's default main menu has the same backdrop; the demo keeps its own title Screen (its
  * name, ids and steppers are what its tests and e2e read), so it drives the backdrop through the
@@ -39,6 +43,11 @@ export interface TitleBackdropSource {
     readonly time?: { readonly frozen: boolean; readonly nowS: number };
   };
   readonly frameRate?: Pick<FrameRateControl, "holdStill" | "requestFrame">;
+  /** `game.room`: the still Frame holds only while it is offline. Missing: always offline. */
+  readonly room?: {
+    readonly status: string;
+    onChange(listener: () => void): () => void;
+  };
 }
 
 /** A running backdrop. */
@@ -143,18 +152,44 @@ export function startTitleBackdrop(
     }
     schedule.read(live);
   };
+  const room = source.room;
+  const online = () => room !== undefined && room.status !== "offline";
+  let stillQueued = false;
+  const queueStill = () => {
+    if (stillQueued) return;
+    stillQueued = true;
+    schedule.read(still);
+  };
   const still = () => {
-    if (stopped) return;
+    stillQueued = false;
+    if (stopped || online()) return;
     settle -= 1;
     if (settle > 0) {
       source.frameRate!.requestFrame();
-      schedule.read(still);
+      queueStill();
       return;
     }
     releaseStill = source.frameRate!.holdStill();
   };
+  // Online the still Frame holds nothing: a held-still loop works no Ticks, and the Room's
+  // Snapshots would pile up until the connection resumes.
+  const followRoom = () => {
+    if (stopped) return;
+    if (online()) {
+      releaseStill?.();
+      releaseStill = null;
+    } else if (releaseStill === null && !stillQueued) {
+      settle = TITLE_STILL_SETTLE_FRAMES;
+      source.frameRate!.requestFrame();
+      queueStill();
+    }
+  };
+  let stopRoomWatch: (() => void) | undefined;
   if (mode === "live") schedule.read(live);
-  else if (mode === "still") schedule.read(still);
+  else if (mode === "still") {
+    queueStill();
+    stopRoomWatch = room?.onChange(followRoom);
+  }
 
   return {
     mode,
@@ -165,6 +200,7 @@ export function startTitleBackdrop(
       if (stopped) return;
       stopped = true;
       if (mode === "live" && base !== null) renderer!.setViewOverride!(null);
+      stopRoomWatch?.();
       releaseStill?.();
       releaseStill = null;
     },
