@@ -152,7 +152,12 @@ Deno.test("M22: the host carries the engine tool panels, the status source and t
     room: { status: "offline", realtime: null },
     work: { list: () => [] },
   });
-  const panel = { name: "console", title: "Console", icon: "terminal", hotkey: "`" } as const;
+  const panel = {
+    name: "console",
+    title: "Console",
+    icon: "terminal",
+    hotkey: "Backquote",
+  } as const;
   const withPanels = await createEditorHost({
     game: fake.game,
     container: {} as HTMLElement,

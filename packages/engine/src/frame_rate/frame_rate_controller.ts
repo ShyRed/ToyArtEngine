@@ -18,8 +18,10 @@
  * - `idle`: Edit Mode with no activity (input event, `requestFrame()`) for
  *   {@link IDLE_AFTER_MS} renders on activity plus once per {@link IDLE_FRAME_INTERVAL_MS};
  * - `still` (M22 §13.2): while a {@link FrameRateControl.holdStill} hold is taken, the loop works
- *   only on `requestFrame()` (the title Screen's still backdrop at `low`); releasing the last hold
- *   asks for a Frame at once.
+ *   only on activity (`requestFrame()`, an input event, a pad in use, see `gamepad_activity.ts`)
+ *   and at most {@link BACKGROUND_FPS} while the ui is busy ({@link FrameRateHost.uiBusy}: a
+ *   toast shows or waits); the title Screen's still backdrop at `low` takes it. Releasing the last
+ *   hold asks for a Frame at once.
  *
  * @module
  */
@@ -73,6 +75,11 @@ export interface FrameRateHost {
   focused(): boolean;
   /** The editor is in Edit Mode. */
   editing(): boolean;
+  /**
+   * True while the ui has timed work a held-still loop must keep flushing (a toast shows or
+   * waits): it then works at most {@link BACKGROUND_FPS}. Missing: never busy.
+   */
+  uiBusy?(): boolean;
 }
 
 /**
@@ -169,6 +176,11 @@ export class FrameRateController implements FrameRateControl {
     this.noteActivity();
   }
 
+  /** True while a {@link holdStill} hold is taken (the loop then polls the pads, M22 §13.2). */
+  get heldStill(): boolean {
+    return this.#stillHolds > 0;
+  }
+
   holdStill(): () => void {
     this.#stillHolds += 1;
     let released = false;
@@ -198,8 +210,11 @@ export class FrameRateController implements FrameRateControl {
     this.#resolve(idle);
     const last = times[0];
     if (this.#reason === STILL) {
-      // Still: only an explicit request works (the first Frame too, so a still view is drawn).
-      const work = this.#demand || Number.isNaN(last);
+      // Still: only activity works (the first Frame too, so a still view is drawn), plus a
+      // background cadence while the ui has timed work (a toast expires on a flushed Frame).
+      const work = this.#demand || Number.isNaN(last) ||
+        (this.#host.uiBusy?.() === true &&
+          now - last >= 1000 / BACKGROUND_FPS - FRAME_CAP_TOLERANCE_MS);
       if (work) {
         times[0] = now;
         this.#demand = false;

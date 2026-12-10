@@ -29,6 +29,8 @@
 
 import { getLogger, isToyArtError, type Simulation, workQueuesSeams } from "@toyart/core";
 import { attachDevices } from "@toyart/input";
+import { GamepadActivity } from "./frame_rate/gamepad_activity.ts";
+import { waitForUiModules } from "./glue/ui_modules_wait.ts";
 import { registerRenderAssetLoaders, type Renderer, type RenderPlugin } from "@toyart/render";
 import type { ContentHotChannel } from "@toyart/assets";
 import { createDebugHandle, type DebugHandle } from "./dev/debug_handle.ts";
@@ -110,6 +112,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #lastFrameTime: number | null = null;
   /** The display rate from every animation frame (M18 §6). */
   readonly #displayRate = new DisplayRateEstimator();
+  /** Pad activity while the loop is held still (M22 §13.2). */
+  readonly #gamepadActivity = new GamepadActivity();
   /** The target fps last handed to the renderer (M18 §7). */
   #rendererTargetFps = 0;
   #rendererTargetRelaxed = false;
@@ -172,6 +176,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       paused: () => this.time.paused || holdsPause(this.time.holds),
       focused: () => this.#view?.document.hasFocus() ?? true,
       editing: () => this.editor.mode === "edit",
+      // M22 §13.2: a toast still expires (and a Server Notice shows) on a held-still title.
+      uiBusy: () => this.ui.toasts.count > 0,
     });
     // ?profile (M18 §5.2): the first Frames are measured too.
     if (resolved.profile !== false) {
@@ -485,8 +491,9 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     if (this.isStopped) return;
     await this.#fonts?.ready(); // at most FONT_LOAD_WAIT_S, then the fallback shows
     // M22 §2.3: the ui modules loading on demand (the German engine table, area style sheets of
-    // widgets built so far) arrive before Frame 1, so it shows their texts and styles.
-    await uiRuntimeInternal(this.ui).modulesQueue.whenIdle();
+    // widgets built so far) arrive before Frame 1, so it shows their texts and styles; at most
+    // UI_MODULES_WAIT_S, then a late module re-localizes or restyles in place.
+    await waitForUiModules(uiRuntimeInternal(this.ui).modulesQueue);
     if (this.isStopped) return;
     this.#startLoop(view.document);
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
@@ -592,6 +599,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     const frame = (now: number) => {
       this.#frameRequest = null;
       if (this.#displayRate.sample(now)) this.platform.setDisplayHz(this.#displayRate.hz);
+      // M22 §13.2: pads raise no events, so a held-still loop polls them for activity.
+      if (this.frameRate.heldStill && this.#pollGamepads()) {
+        this.frameRate.noteActivity();
+      }
       if (!this.frameRate.shouldWork(now)) {
         this.#frameRequest = requestAnimationFrame(frame);
         return;
@@ -626,6 +637,12 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       this.#frameRequest = requestAnimationFrame(frame);
     };
     this.#frameRequest = requestAnimationFrame(frame);
+  }
+
+  /** True when a pad is in use or changed since the last poll (see `gamepad_activity.ts`). */
+  #pollGamepads(): boolean {
+    const pads = this.#view?.navigator.getGamepads?.();
+    return pads !== undefined && this.#gamepadActivity.poll(pads);
   }
 
   /**

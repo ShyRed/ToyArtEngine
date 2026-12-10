@@ -39,6 +39,31 @@ Deno.test("live by default; still at low Quality; none without a renderer or whe
   assertEquals(resolveTitleBackdrop("live", "high", false), "none", "headless: plain backdrop");
 });
 
+Deno.test("Reduce motion turns a live backdrop still; still and none stay", () => {
+  assertEquals(resolveTitleBackdrop(undefined, "high", true, true), "still");
+  assertEquals(resolveTitleBackdrop("live", "ultra", true, true), "still");
+  assertEquals(resolveTitleBackdrop("none", "high", true, true), "none");
+  assertEquals(resolveTitleBackdrop("live", "high", false, true), "none");
+  assertEquals(resolveTitleBackdrop("live", "high", true, false), "live");
+});
+
+Deno.test("live: Reduce motion turned on over the title holds the orbit angle", () => {
+  const { host, overrides, flush } = backdropHost();
+  let reduceMotion = false;
+  const backdrop = startTitleBackdrop({ ...host, reduceMotion: () => reduceMotion }, "live");
+  flush(0.016);
+  flush(0.5);
+  reduceMotion = true;
+  flush(0.5);
+  flush(0.5);
+  assertAlmostEquals(backdrop.elapsedS, 0.5, 1e-9, "the angle stopped where it was");
+  assertEquals(overrides.at(-1)!.yawDeg, 0.5 * TITLE_ORBIT_DEG_PER_S);
+  reduceMotion = false;
+  flush(0.5);
+  assertAlmostEquals(backdrop.elapsedS, 1, 1e-9, "it turns on again from there");
+  backdrop.stop();
+});
+
 Deno.test("the orbit turns about the looked-at point and keeps looking at it", () => {
   const pivot = orbitPivot(CAMERA);
   assertAlmostEquals(pivot.x, 0, 1e-9);

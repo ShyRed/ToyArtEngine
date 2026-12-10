@@ -95,6 +95,7 @@ function titleBackdrop(context: ScreensContext): TitleBackdrop {
     context.mainMenu.backdrop,
     renderer?.quality,
     view !== undefined && frameRate !== undefined,
+    ui.reduceMotion,
   );
   const time = world.resource("time");
   return startTitleBackdrop({
@@ -102,5 +103,6 @@ function titleBackdrop(context: ScreensContext): TitleBackdrop {
     realDelta: () => time.realDelta,
     view,
     frameRate,
+    reduceMotion: () => ui.reduceMotion,
   }, mode);
 }

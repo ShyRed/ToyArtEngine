@@ -130,3 +130,37 @@ Deno.test("a failed or empty capture is not kept: the next call captures again",
     game.stop();
   }
 });
+
+Deno.test("dispose revokes every portrait URL, a pending one when it resolves", async () => {
+  const game = createGame({ headless: true });
+  try {
+    let finish!: (dataUrl: string) => void;
+    const pending = new Promise<string>((resolve) => (finish = resolve));
+    let calls = 0;
+    const revoked: string[] = [];
+    const figures = createGameFigures(
+      game.world,
+      () => (calls++ === 0 ? Promise.resolve(DATA_URL) : pending),
+      {
+        cache: await createMemoryGenerationCache(),
+        urlOf: () => `blob:portrait-${calls}`,
+        revoke: (url) => void revoked.push(url),
+      },
+    );
+    const done = game.world.spawn({ transform: {}, toyFigure: { seed: 1 } });
+    const rendering = game.world.spawn({ transform: {}, toyFigure: { seed: 2 } });
+    assertEquals(await figures.portrait(done), "blob:portrait-1");
+    const late = figures.portrait(rendering);
+    figures.dispose();
+    figures.dispose(); // idempotent
+    await Promise.resolve();
+    assertEquals(revoked, ["blob:portrait-1"]);
+    finish(DATA_URL);
+    assertEquals(await late, "blob:portrait-2");
+    await Promise.resolve();
+    assertEquals(revoked, ["blob:portrait-1", "blob:portrait-2"]);
+    assertEquals(await figures.portrait(done), "", "a stopped Game hands out no new URL");
+  } finally {
+    game.stop();
+  }
+});

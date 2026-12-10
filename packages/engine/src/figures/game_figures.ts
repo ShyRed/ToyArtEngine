@@ -22,8 +22,14 @@ export interface GameFigures {
   portrait(entity: Entity): Promise<string>;
 }
 
+/** The engine's side of `game.figures`: the Game handle releases the portraits when it stops. */
+export interface GameFiguresInternal extends GameFigures {
+  /** Revokes every portrait URL handed out; a portrait still rendering is revoked when done. */
+  dispose(): void;
+}
+
 /** Loads the portrait code and builds the real `game.figures` (tests pass their own). */
-export type GameFiguresLoader = () => Promise<GameFigures>;
+export type GameFiguresLoader = () => Promise<GameFigures & Partial<GameFiguresInternal>>;
 
 /**
  * The default loader: `figure_portrait.ts` through `import()`, over `renderer`'s capture, which
@@ -47,15 +53,23 @@ function figuresIdle(world: World): Promise<void> {
   return models.whenIdle?.() ?? Promise.resolve();
 }
 
-/** A `game.figures` that loads its implementation once, on the first `portrait` call. */
-export function createLazyGameFigures(load: GameFiguresLoader): GameFigures {
-  let loaded: Promise<GameFigures> | null = null;
+/**
+ * A `game.figures` that loads its implementation once, on the first `portrait` call; `dispose`
+ * releases the loaded one's portraits (also when the load is still in flight).
+ */
+export function createLazyGameFigures(load: GameFiguresLoader): GameFiguresInternal {
+  let loaded: ReturnType<GameFiguresLoader> | null = null;
   return {
     portrait(entity) {
       loaded ??= load();
       // A failed load is retried by the next call.
       loaded.catch(() => (loaded = null));
       return loaded.then((figures) => figures.portrait(entity));
+    },
+    dispose() {
+      const current = loaded;
+      loaded = null;
+      current?.then((figures) => figures.dispose?.(), () => {});
     },
   };
 }

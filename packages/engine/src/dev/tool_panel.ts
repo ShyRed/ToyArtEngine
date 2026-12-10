@@ -39,7 +39,7 @@ export interface HostToolPanel {
   readonly title: string;
   /** An `IconName` of the icon sprite. */
   readonly icon: string;
-  /** Binding string shown in tooltips ("F2"). */
+  /** Shortcut binding (`@toyart/input`: "F2", "Backquote"); tooltips show its `shortcutLabel`. */
   readonly hotkey: string;
   /** Mounts the panel into `element` (Studio-themed DOM); returns its disposer. */
   mount(element: HTMLElement): ToolPanelMount;
