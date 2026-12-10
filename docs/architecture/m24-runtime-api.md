@@ -633,7 +633,8 @@ public sealed partial class FixturePlayer
 | `authority`: ownership request, grant, deny, transfer     | `createTestRoom` + `RoomFixture` tests                        | one grant on the real socket                    |
 
 - `rooms` step 1 replaces `waitForTimeout(1_500)` and the 2,000 ms hold with Tick waits
-  (`waitTicks(page, n)` on the owner page: settle 30 Ticks, hold 40 Ticks); its jitter check stays.
+  (`waitTicks(page, n)` on the owner page: settle 90 Ticks, hold 105 Ticks of its 60 Hz simulation;
+  see the implementation note below); its jitter check stays.
 - No `checkTimingBudget` call remains in `world_edits.e2e.ts`; the resume budget in `rooms` goes.
 - A check's e2e assertion is removed only in the same change that adds its headless test.
 - The stream records the full e2e inventory (file, check, stays or moves, test name) as an
@@ -644,7 +645,7 @@ public sealed partial class FixturePlayer
 
   | File                 | Check                                                             | Stays or moves | Test                                                                                                                    |
   | -------------------- | ----------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
-  | `rooms.e2e.ts`       | 1. two tab guests in one Room; A walks; B's copy jitter check     | stays (smoke)  | Tick waits on A: settle 30, walk 40; the walk thresholds are 2 m for the shorter hold                                   |
+  | `rooms.e2e.ts`       | 1. two tab guests in one Room; A walks; B's copy jitter check     | stays (smoke)  | Tick waits on A: settle 90, walk 105 (60 Hz page Ticks); A and B's copy cover more than 5 m                             |
   | `rooms.e2e.ts`       | 1. interpolation without step-backs under latency and jitter      | moves          | `test_room_rooms_test.ts` "B's Remote Copy of A never steps back under 80 ms ± 20 ms"                                   |
   | `rooms.e2e.ts`       | 2. `toyBadge` replicates as an opaque blob                        | stays          | —                                                                                                                       |
   | `rooms.e2e.ts`       | 3. prediction under 150 ms RTT and 2 % loss                       | moves          | `test_room_rooms_test.ts` "A's own Player Character responds at once under 120 ms and 5 % loss"                         |
@@ -665,6 +666,13 @@ public sealed partial class FixturePlayer
   | `authority.e2e.ts`   | 3. the Owner moves the crate; both Players move and save          | stays          | —                                                                                                                       |
   | `authority.e2e.ts`   | 4. restart with saves                                             | stays          | —                                                                                                                       |
   | `authority.e2e.ts`   | 5. server Level change with the ready check                       | stays          | —                                                                                                                       |
+
+  Implementation note (CI): the page's Ticks (`state().tick`, which `waitTicks` counts) are the
+  sandbox's 60 Hz simulation Ticks, not the server's 20 Hz, so "settle 30, walk 40" held the walk
+  for 0.67 s instead of the 2 s it replaced. On SwiftShader B samples once per Frame (about every
+  5 of its Ticks), and run 48534793040 left B 8 judged Tick steps where `jitterProblems` needs 10.
+  Step 1 now settles 90 Ticks (1.5 s) and walks 105 Ticks (1.75 s, about 12 m from x = -5, short of
+  the course's first gap at x = 10), and A and B's copy must cover more than 5 m.
 
   The interpolation test judges step-backs while A walks and for the 100 ms interpolation delay
   after it, as the e2e jitter check does; when A stops, the copy may settle back by the

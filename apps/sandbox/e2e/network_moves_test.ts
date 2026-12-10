@@ -22,6 +22,9 @@ Deno.test("rooms.e2e.ts: no Timing Budget for the resume, Tick waits in step 1",
   assert(!rooms.includes("waitForTimeout(2_000)"), "the walk is a Tick wait");
   assert(rooms.includes("waitTicks(a.page, SETTLE_TICKS)"));
   assert(rooms.includes("waitTicks(a.page, WALK_TICKS)"));
+  // The page counts its 60 Hz simulation Ticks, not the server's 20 Hz (§6.4 note (CI)).
+  assert(rooms.includes("const SETTLE_TICKS = 1.5 * TICKS_PER_SECOND;"), "settle 1.5 s");
+  assert(rooms.includes("const WALK_TICKS = 1.75 * TICKS_PER_SECOND;"), "walk 1.75 s");
   assert(rooms.includes("dropConnection()"), "one real-socket resume stays");
 });
 

@@ -5,8 +5,9 @@
  *
  * 1. `--clients 2`: two pages of one browser context (shared cookies, like two tabs) open
  *    `/?level=platformerCourse…#tab-guest`; both are separate guests (different `playerId`) in one
- *    Room (same `roomId`). Both pages settle for 30 of A's Ticks, then page A walks right for 40
- *    Ticks (held key); page B samples A's Remote Copy every Frame: x never decreases by more than
+ *    Room (same `roomId`). Both pages settle for 90 of A's Ticks (1.5 s), then page A walks right
+ *    for 105 Ticks (1.75 s, held key; the page's Ticks are the 60 Hz simulation's, not the server's
+ *    20 Hz); page B samples A's Remote Copy every Frame: x never decreases by more than
  *    1 mm (except a correction after a stall of A's page, within the extrapolation limit; logged),
  *    and no Tick step exceeds 3× the median step after the first 300 ms. A smoke test of the real
  *    socket: interpolation under latency and jitter is judged headless (M24 §6.4,
@@ -61,14 +62,25 @@ import {
 import { jitterProblems } from "./rooms_jitter.ts";
 import { describeMainThread, startMainThreadLog } from "./main_thread_log.ts";
 import { checkNetworkPanel } from "./rooms_network_panel.ts";
-import { waitTicks } from "./simulation_waits.ts";
+import { TICKS_PER_SECOND, waitTicks } from "./simulation_waits.ts";
 
 /** How long the resume wait runs before the test fails as hung, ms. */
 const RESUME_HANG_GUARD_MS = 60_000;
-/** Step 1: A's Ticks both pages settle for before the walk (M24 §6.4). */
-const SETTLE_TICKS = 30;
-/** Step 1: A's Ticks the walk right is held for (M24 §6.4). */
-const WALK_TICKS = 40;
+/**
+ * Step 1: A's Ticks both pages settle for before the walk (M24 §6.4, implementation note (CI)):
+ * 1.5 s of A's 60 Hz simulation, the wait the Tick count replaced.
+ */
+const SETTLE_TICKS = 1.5 * TICKS_PER_SECOND;
+/**
+ * Step 1: A's Ticks the walk right is held for (M24 §6.4, implementation note (CI)). 1.75 s of
+ * simulation: about 12 m at the platformer's 7 m/s from x = -5, short of the first gap at x = 10
+ * even with a few late Frames (at most 5 Ticks each), and long enough that B, sampling once per
+ * slow SwiftShader Frame, has the 10 judged Tick steps `jitterProblems` needs. 40 Ticks (0.67 s)
+ * gave B only 8 (run 48534793040).
+ */
+const WALK_TICKS = 1.75 * TICKS_PER_SECOND;
+/** Step 1: least distance A walks and B's copy shows in {@link WALK_TICKS}, m (about 12 m walked). */
+const WALKED_AT_LEAST_M = 5;
 
 /** Steps 1–4 on two tab-scoped guests. */
 async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
@@ -119,7 +131,7 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
     await a.page.keyboard.up("ArrowRight");
     const releasedAt = Date.now();
     const endX = await entityX(a.page, ownA);
-    assert(endX > startX + 2, `A walked right (from ${startX} to ${endX})`);
+    assert(endX > startX + WALKED_AT_LEAST_M, `A walked right (from ${startX} to ${endX})`);
     await b.page.waitForTimeout(500);
     const samples = await stopSampling(b.page);
     const ownerSamples = await stopSampling(a.page);
@@ -141,7 +153,7 @@ ${await describeMainThread(a.page, "A")}
 ${await describeMainThread(b.page, "B")}`,
       );
     }
-    assert(travelled > 2, `B saw A's copy move ${travelled} m`);
+    assert(travelled > WALKED_AT_LEAST_M, `B saw A's copy move ${travelled} m`);
 
     // 2. toyBadge: a Game Component with no C# type replicates as an opaque blob.
     await a.page.evaluate((id) => {
