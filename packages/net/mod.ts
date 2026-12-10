@@ -4,8 +4,10 @@
  * Account's copy of the `settings` document. Since M08: the Project documents and uploads clients
  * (`projectDocuments`, `projectAssets`) the editor saves through. Since M09: the realtime wire
  * protocol (generated codec, MessagePack writer and reader, quantization), the realtime client
- * (`createRealtimeClient`: WebSocket transport, handshake, heartbeat and clock sync, reconnect and
- * resume, Rooms, the network simulator) and replication. Since M10: Game protocol descriptors,
+ * (WebSocket transport, handshake, heartbeat and clock sync, reconnect and resume, Rooms, the
+ * network simulator) and replication. Since M24 the client's implementation,
+ * `createRealtimeClient`, is the sub-export `@toyart/net/realtime`; `createDeferredRealtimeClient`
+ * loads it on first use (§5.2). Since M10: Game protocol descriptors,
  * Game Actions, events and Entity messages, ownership requests, the Room Level flow, and
  * replication of networked Level Entities (binding by Stable ID, holding, many owned Entities,
  * Edit ops).
@@ -119,8 +121,14 @@ export type {
   WelcomeInfo,
 } from "./src/realtime/realtime_types.ts";
 export { type RealtimeConnectionStage, realtimeErrors } from "./src/realtime/realtime_errors.ts";
-export { createRealtimeClient } from "./src/realtime/realtime_client.ts";
-export { DEFAULT_GAME_ACTION_TIMEOUT_MS } from "./src/realtime/realtime_gameplay.ts";
+// M24 §5.2: the implementation, createRealtimeClient, moved to `@toyart/net/realtime`; Games get a
+// client that loads it on first use.
+export {
+  createDeferredRealtimeClient,
+  type DeferredRealtimeClient,
+  type RealtimeImplementation,
+} from "./src/realtime/deferred_realtime_client.ts";
+export { DEFAULT_GAME_ACTION_TIMEOUT_MS } from "./src/realtime/realtime_defaults.ts";
 export { LOSS_RETRANSMIT_MS } from "./src/realtime/network_simulation.ts";
 export { REALTIME_PATH, REALTIME_SUBPROTOCOLS } from "./src/realtime/realtime_url.ts";
 

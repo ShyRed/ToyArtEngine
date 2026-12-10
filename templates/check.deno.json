@@ -38,6 +38,7 @@
     "@toyart/input/local": "../packages/input/local.ts",
     "@toyart/input/touch": "../packages/input/touch.ts",
     "@toyart/net": "../packages/net/mod.ts",
+    "@toyart/net/realtime": "../packages/net/realtime.ts",
     "@toyart/net/testing": "../packages/net/testing.ts",
     "@toyart/physics": "../packages/physics/mod.ts",
     "@toyart/procgen": "../packages/procgen/mod.ts",

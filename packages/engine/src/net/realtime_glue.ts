@@ -1,6 +1,8 @@
 /**
  * Engine wiring of realtime multiplayer (M09 contract §11): one realtime client per Game, the
- * replication Plugin ("net") over it, `game.room` and the connection Screens.
+ * replication Plugin ("net") over it, `game.room` and the connection Screens. The client is a
+ * deferred one (M24 §5.2): its implementation (`@toyart/net/realtime`) loads in `begin()`, or
+ * earlier when a join starts, so it is not part of a Game's eager chunks.
  *
  * `createRealtimeGlue` runs in `createGame` before the Simulation exists (Plugins are fixed then):
  * a Game with `multiplayer.mode` "auto" (the browser default) and a net client gets a realtime
@@ -29,11 +31,11 @@ import {
   type World,
 } from "@toyart/core";
 import {
-  createRealtimeClient,
+  createDeferredRealtimeClient,
   createReplicationPlugin,
   DEFAULT_REPLICATED,
+  type DeferredRealtimeClient,
   type NetClient,
-  type RealtimeClient,
   type WebSocketFactory,
 } from "@toyart/net";
 import { teleport } from "@toyart/physics";
@@ -101,7 +103,8 @@ export interface RealtimeGlueSeams {
 /** One Game's realtime wiring. */
 export class RealtimeGlue {
   readonly options: ResolvedMultiplayer;
-  readonly client: RealtimeClient;
+  /** The realtime client; its implementation loads in begin() or on the first join (M24 §5.2). */
+  readonly client: DeferredRealtimeClient;
   /** Plugin "net" (replication), appended to the Game's Plugins. */
   readonly plugin: Plugin;
   /** `game.room`. */
@@ -131,7 +134,7 @@ export class RealtimeGlue {
     this.#net = net;
     const tracker = accessTokenTrackerOf(net);
     const clock = seams.realtime ?? {};
-    this.client = createRealtimeClient({
+    this.client = createDeferredRealtimeClient({
       serverUrl: net.serverUrl,
       accessToken: tracker === undefined
         ? () => null
@@ -224,7 +227,15 @@ export class RealtimeGlue {
   begin(outcome: Promise<RestoreOutcome>): void {
     if (this.#begun) return;
     this.#begun = true;
-    void this.#loadAuthority().then(() => {
+    // M24 §5.2: the realtime client's implementation loads alongside the M10 wiring.
+    const client = this.client.load().catch((error: unknown) => {
+      getLogger("net").error(
+        `The realtime client did not load: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
+    void Promise.all([this.#loadAuthority(), client]).then(() => {
       if (!this.#disposed) void this.room.begin(this.#net, outcome);
     });
   }

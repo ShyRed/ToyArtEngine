@@ -25,7 +25,8 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { Browser, BrowserContext } from "playwright";
-import { createRealtimeClient, type RealtimeClient } from "@toyart/net";
+import type { RealtimeClient } from "@toyart/net";
+import { createRealtimeClient } from "@toyart/net/realtime";
 import { findFreePort } from "../../../tools/server/smoke_checks.ts";
 import { createSoakAdminApi } from "../../../tools/soak/soak_sampler.ts";
 import { type NetTrace, traceNet, traceSocketCloses } from "./net_trace.ts";

@@ -93,12 +93,19 @@ export function createReplicationPlugin(options: ReplicationOptions): Plugin {
       attachReplicationState(world, state);
       resolved.client.setDeclaredComponents(resolved.replicate);
       const critical = criticalViewOf(world);
-      critical?.attach(resolved.client.critical);
       const summaries = viewOf(world, "chunkSummaries", ChunkSummaryView);
       const editLayers = viewOf(world, "editLayers", EditLayerView);
-      summaries?.attach(resolved.client.chunks.summaries);
-      editLayers?.attach(resolved.client.chunks.editLayers);
+      // M24 §5.2: a deferred client swaps its empty stores for the loaded client's, so the views
+      // follow the client's stores on every status change (attaching the same store is a no-op).
+      const attachViews = () => {
+        const client = resolved.client;
+        critical?.attach(client.critical);
+        summaries?.attach(client.chunks.summaries);
+        editLayers?.attach(client.chunks.editLayers);
+      };
+      attachViews();
       const unsubscribers = [
+        resolved.client.onStatus(attachViews),
         ...subscribeToClient(resolved.client, state),
         world.query({ with: ["netRemote"] }).onEntityAdded(
           (entity) => stripRemoteCopy(world, state, entity),
