@@ -66,6 +66,10 @@ export type { DialogAction, DialogOptions } from "./src/widgets/dialog.ts";
 export type { SpeechHandle, SpeechOptions } from "./src/widgets/speech.ts";
 export type { ToastHandle, ToastOptions, UiToasts } from "./src/widgets/toasts.ts";
 export { TOAST_ICONS } from "./src/widgets/toasts.ts";
+export type { DialogBox, DialogBoxChoice, DialogBoxOptions } from "./src/widgets/dialog_box.ts";
+export { dialogBox } from "./src/widgets/dialog_box.ts";
+export type { TypewriterOptions, TypewriterWidget } from "./src/widgets/typewriter.ts";
+export { typewriter, TYPEWRITER_CPS } from "./src/widgets/typewriter.ts";
 export type {
   SoundCue,
   SoundCuesWidget,

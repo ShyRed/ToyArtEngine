@@ -236,6 +236,24 @@ With one Player that is always slot 0, so nothing changes.
   the rounded position changes.
 - HUD factories return `{ element, dispose }`: `hudCounter`, `hudHearts`, `hudBar`, `hudTimer`,
   `hudObjective`, `hudMinimap`. They take String Table keys and selectors.
+- Since M22 ([contract](../../docs/architecture/m22-runtime-api.md) §14, §15): every HUD widget
+  takes an `icon` (an `IconName`, shown as `<toy-icon class="toy-hud__icon">` first) and sits on a
+  `.toy-hud__plate` (`--toy-hud-plate-bg`/`-fg`). Counters count up over `HUD_COUNT_UP_S` and pulse
+  (`data-toy-motion`), pickups bump the icon, hearts shake on damage, bars write `--toy-hud-fill`
+  on `.toy-bar__fill`; at text scale > 1.5 on a touch device widgets set
+  `data-toy-compact="true"`. Motion animates `transform` and `opacity` only; reduced motion keeps a
+  120 ms blink, reduced flashing (`data-toy-reduce-flashing`) none. The HUD, toast and dialogue
+  rules are mounted once per area (`<style data-toyart-css="hud|toasts|dialogue">`).
+- Toasts v2: a `<toy-icon class="toy-toast__icon">` per kind (`info`, `success`, `warning`,
+  `danger`; `TOAST_ICONS`), a `.toy-toast__progress` line of the time left (paused with
+  `data-toy-paused`) and a `.toy-toast-more` "+n" chip for queued toasts.
+- `dialogBox(ui, container, { speakerKey, textKey, portrait, speakerColor, choices, choose })`:
+  the dialogue box v2 the kit's dialogue Screen builds: `.toy-dialog__portrait` (the speaker's
+  initial under an optional image), the `.toy-dialog__plate` on `--toy-dialog-plate-bg`, the line
+  typed by `typewriter(ui, { text })` at `TYPEWRITER_CPS` (45; the whole line in an `aria-live`
+  region, the typed text `aria-hidden`), then the choices. A confirm while typing shows the line.
+- `ui.sounds.on(listener)`: the UI sound events `move`, `confirm`, `back`, `open`, `close`
+  (`UI_SOUND_EVENTS`) of Screen navigation; the engine plays them as `feel.ui*` on the `ui` Bus.
 - The default **loading screen** appears for Level loads after `start()`: shown after 200 ms, kept for
   at least 300 ms, above every Screen, with input blocked. Replace it with
   `createGame({ ui: { loadingScreen } })` or turn it off with `false`. The start-up load shows none;

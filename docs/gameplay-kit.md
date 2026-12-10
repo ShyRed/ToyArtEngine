@@ -286,6 +286,11 @@ Local Player who talked. `startDialogue(world, ...)` starts one from code. An in
 TAE9039. Online a choice with conditions or effects goes through `ChooseDialogue`; the server
 checks the node, the choice, the conditions and the range, then applies the effects.
 
+Since M22 the Screen is the dialogue box v2: a speaker plate, the line typing at 45 characters per
+second (a confirm or a tap shows the whole line; reduced motion shows it at once), then the
+choices. When the speaker has a `toyFigure`, its portrait (`game.figures.portrait(entity)`) shows
+in a rounded frame on the first speaker's lines, with the speaker's initial while it renders.
+
 ## Build Mode
 
 ```ts
