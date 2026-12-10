@@ -173,3 +173,15 @@ Deno.test("text scale above 1.5 on a touch device switches HUD widgets to compac
     test.game.stop();
   }
 });
+
+Deno.test("setReduceFlashing writes data-toy-reduce-flashing on the Overlay root", () => {
+  const test = start();
+  try {
+    const root = test.ui.layer("hud")!.parentElement!;
+    assertEquals(root.getAttribute("data-toy-reduce-flashing"), "false");
+    uiRuntimeInternal(test.ui).setReduceFlashing(true);
+    assertEquals(root.getAttribute("data-toy-reduce-flashing"), "true");
+  } finally {
+    test.game.stop();
+  }
+});
