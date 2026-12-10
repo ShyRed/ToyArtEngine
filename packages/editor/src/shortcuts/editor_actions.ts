@@ -43,6 +43,22 @@ export const EDITOR_ACTIONS: readonly EditorActionDefinition[] = [
   { action: "editorToggleSnap", command: "editor.toggleSnap", defaults: ["KeyG"] },
   { action: "editorRename", command: "editor.rename", defaults: ["F2"] },
   { action: "editorDeselect", command: "editor.deselect", defaults: ["Escape"] },
+  // M22 §7.2 (TUNED): the built-in Workspace Layouts.
+  {
+    action: "editorWorkspaceLevel",
+    command: "editorWorkspace.level",
+    defaults: ["Control+Digit1"],
+  },
+  {
+    action: "editorWorkspaceTerrain",
+    command: "editorWorkspace.terrain",
+    defaults: ["Control+Digit2"],
+  },
+  {
+    action: "editorWorkspaceDebug",
+    command: "editorWorkspace.debug",
+    defaults: ["Control+Digit3"],
+  },
 ];
 
 /** Keys of the camera views (§8.2); palette shortcuts, not Actions. */

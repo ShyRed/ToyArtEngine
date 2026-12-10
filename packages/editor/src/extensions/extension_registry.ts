@@ -30,6 +30,12 @@ export const BUILT_IN_PANEL_NAMES: readonly string[] = [
   "kitPieces",
   "terrain",
   "worldMap",
+  // M22: the History panel and the engine tool panels (§11, §12).
+  "history",
+  "devTools",
+  "profiler",
+  "network",
+  "console",
 ];
 
 /** Everything the editor shows, by kind. */

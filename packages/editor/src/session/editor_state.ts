@@ -15,6 +15,7 @@ import type { GizmoTool } from "../gizmos/gizmo_drag.ts";
 import type { EditorHost } from "../host.ts";
 import type { EditorSession } from "./editor_session.ts";
 import type { SessionLoader } from "./session_loader.ts";
+import type { WorkspaceController } from "../workspace/workspace_controller.ts";
 
 /** A modal dialog the shell shows (`data-editor-dialog`). */
 export type DialogRequest =
@@ -43,12 +44,14 @@ export interface EditorUiState {
   readonly space: Signal<"world" | "local">;
   /** Snapping by default (Ctrl while dragging inverts it). */
   readonly snap: Signal<boolean>;
+  /** Since M22 (§8.1): multiplies the snapping steps (the viewport toolbar's step menu). */
+  readonly snapScale: Signal<number>;
+  /** Since M22 (§8.1): the editor's Quality preview (null: the Game's Quality). */
+  readonly qualityPreview: Signal<string | null>;
   readonly paletteOpen: Signal<boolean>;
   readonly dialog: Signal<DialogRequest | null>;
-  /** The active tab per dock (panel names); a dock without one shows its first panel. */
-  readonly activePanels: Signal<Readonly<Partial<Record<"left" | "right" | "bottom", string>>>>;
-  /** Panel name -> visible. Missing names are visible. */
-  readonly panels: Signal<Readonly<Record<string, boolean>>>;
+  /** A panel to focus once it is drawn (set when a hotkey or command opens it), or null. */
+  readonly focusPanel: Signal<string | null>;
   /** Written by the Problems panel (B2); read by the toolbar and the test hooks. */
   readonly problemCounts: Signal<{ readonly errors: number; readonly warnings: number }>;
   /** Z of the editing plane in side-scroller Levels (the active layer's depth, §15.3). */
@@ -69,6 +72,8 @@ export interface SessionInternals {
   readonly ui: EditorUiState;
   readonly camera: EditorCamera;
   readonly extensions: ExtensionRegistry;
+  /** The Workspace State and the active Workspace Layout (M22 §7). */
+  readonly workspace: WorkspaceController;
   /** Loading other documents, the base revision and save bookkeeping (B2: save, Levels, Drafts). */
   readonly loader: SessionLoader;
   /** Increments after every command, undo, redo, load and Test Run stop (panels re-read the World). */
@@ -96,10 +101,11 @@ export function createEditorUiState(): EditorUiState {
     boxSelect: signal<{ x: number; y: number; width: number; height: number } | null>(null),
     space: signal<"world" | "local">("world"),
     snap: signal(true),
+    snapScale: signal(1),
+    qualityPreview: signal<string | null>(null),
     paletteOpen: signal(false),
     dialog: signal<DialogRequest | null>(null),
-    activePanels: signal<Readonly<Partial<Record<"left" | "right" | "bottom", string>>>>({}),
-    panels: signal<Readonly<Record<string, boolean>>>({}),
+    focusPanel: signal<string | null>(null),
     problemCounts: signal({ errors: 0, warnings: 0 }),
     layerDepth: signal(0),
     focusField: signal<{ uid: string; component: string; path: string } | null>(null),
@@ -121,11 +127,13 @@ export function sessionInternals(session: EditorSession): SessionInternals {
   return value;
 }
 
-/** Makes panel `name` visible and the active tab of its dock (no-op for an unknown name). */
-export function showPanel(internals: SessionInternals, name: string): void {
+/**
+ * Makes panel `name` visible and the active tab of its group, placing a closed panel in its home
+ * dock (no-op for an unknown name). `focus` also moves keyboard focus into it once drawn.
+ */
+export function showPanel(internals: SessionInternals, name: string, focus = false): void {
   const panel = internals.extensions.panels.find((candidate) => candidate.name === name);
   if (panel === undefined) return;
-  const { ui } = internals;
-  if (ui.panels.peek()[name] !== true) ui.panels.value = { ...ui.panels.peek(), [name]: true };
-  ui.activePanels.value = { ...ui.activePanels.peek(), [panel.dock]: name };
+  internals.workspace.showPanel(name, panel.dock);
+  if (focus) internals.ui.focusPanel.value = name;
 }

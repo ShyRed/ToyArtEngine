@@ -99,6 +99,7 @@ export function installViewportInput(
         ray,
         perspective: internals.perspective(),
         space: ui.space.value,
+        snapScale: ui.snapScale.value,
         layerDepth: ui.layerDepth.value,
         handleLength: layout.handleLength,
       });

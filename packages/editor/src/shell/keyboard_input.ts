@@ -11,13 +11,23 @@
 import { actionBindings, EDITOR_ACTIONS } from "../shortcuts/editor_actions.ts";
 import { findShortcut, isTextField, type ShortcutBinding } from "../shortcuts/shortcut_dispatch.ts";
 import type { SessionInternals } from "../session/editor_state.ts";
+import { toolToggleCommandId } from "../tools/tool_panels.tsx";
 
-/** The command bindings in priority order: Actions, palette shortcuts, extension tools. */
+/**
+ * The command bindings in priority order: engine tool hotkeys (M22 §12.3: F2 opens Dev Tools in
+ * Edit Mode, ahead of the Rename Action's F2), Actions, palette shortcuts, extension tools.
+ */
 export function editorShortcutBindings(internals: SessionInternals): ShortcutBinding[] {
-  const bindings: ShortcutBinding[] = EDITOR_ACTIONS.map((definition) => ({
-    command: definition.command,
-    bindings: actionBindings(internals.host.input.bindings, definition),
+  const bindings: ShortcutBinding[] = (internals.host.toolPanels ?? []).map((panel) => ({
+    command: toolToggleCommandId(panel.name),
+    bindings: [panel.hotkey],
   }));
+  for (const definition of EDITOR_ACTIONS) {
+    bindings.push({
+      command: definition.command,
+      bindings: actionBindings(internals.host.input.bindings, definition),
+    });
+  }
   const taken = new Set(bindings.map((entry) => entry.command));
   for (const command of internals.commands()) {
     if (command.shortcut !== undefined && !taken.has(command.id)) {

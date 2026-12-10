@@ -17,6 +17,14 @@ export async function headlessGame(plugins: readonly Plugin[] = []): Promise<Hea
   return game;
 }
 
+/** A status source with fixed values (M22 §8.2). */
+export const TEST_STATUS: EditorHost["status"] = {
+  fps: () => 60,
+  quality: () => "high",
+  connection: () => ({ state: "offline" }),
+  jobs: () => [],
+};
+
 /** What tests may replace in the host. */
 export type HostOverrides = Partial<Omit<EditorHost, "world" | "registry" | "time">>;
 
@@ -54,6 +62,8 @@ export function testHost(
     extensions: [],
     onHotReplace: () => () => {},
     devBuild: true,
+    toolPanels: [],
+    status: TEST_STATUS,
     ...overrides,
   };
   return Object.assign(host, { syncs, loaded });
