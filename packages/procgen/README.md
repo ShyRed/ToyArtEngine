@@ -192,7 +192,7 @@ points with per-instance variation, and later steps can `avoid` earlier steps' i
   backend)` fills every default, so specs that bake the same pixels share one key;
   `BAKE_RECIPE_VERSIONS` are part of every key. The GPU graphs live in `@toyart/render`.
 - **Generation Cache.** `openGenerationCache(options?)` opens the IndexedDB database
-  `toyart-generation` (version 2: stores `bake`, `impostor`, `figure`, `job` plus an `entries`
+  `toyart-generation` (version 3: stores `bake`, `impostor`, `figure`, `job`, `thumbnail` plus an `entries`
   metadata store for the LRU), capped at `GENERATION_CACHE_MAX_BYTES` (96 MiB); any failure turns it into a no-op for the
   session (`stats.failures`). `createNoopGenerationCache()` and `createMemoryGenerationCache()`
   for tests. `sessionGenerationCacheOf(world)` is the one cache a Game session shares (bakes,
