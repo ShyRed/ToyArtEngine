@@ -7,8 +7,8 @@
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-519490cace53f4a75013660661bad9600a775bef731aff9af368b6763c94a203",
-      "size": 671
+      "hash": "sha256-cf9dc3eff60f3053aafd0a663b170e36b3dcdd9a2887076cd11e524836e53c7c",
+      "size": 751
     },
     "level.openworld": {
       "type": "level",

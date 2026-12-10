@@ -20,7 +20,7 @@ import {
 import { gameProject } from "../toyart.project.ts";
 import { Bump, CollectMarble, DropMarble } from "./generated/game_protocol.g.ts";
 import { heldMarbles } from "./marbles.ts";
-import { connectOnline } from "./online.ts";
+import { linkOnline } from "./online.ts";
 
 /** One recorded Game Action call. */
 interface Call {
@@ -55,7 +55,7 @@ async function startInRoom(answers: Record<string, unknown> = {}) {
     },
     localize: () => "",
   } as unknown as GameActions;
-  connectOnline({ world: game.world, room, actions, log: game.log });
+  linkOnline({ world: game.world, room, actions, log: game.log });
   return { game, calls, ownershipRequests, bumpHandlers };
 }
 

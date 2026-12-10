@@ -10,9 +10,11 @@
     "game.errors.alreadyCollected": "Someone else got that marble first.",
     "game.errors.noMarbles": "You have no marbles to drop.",
     "game.errors.notInReach": "That marble is too far away (reach {reach} m).",
+    "game.title": "Toy Game",
     "hud.marbles": "{count, plural, one {# marble} other {# marbles}} of {max}",
     "items.marble": "Marble",
-    "menu.paused": "Paused",
-    "menu.resume": "Resume"
+    "level.openworld": "Open Meadow",
+    "level.playroom": "Playroom",
+    "level.yard": "Generated Yard"
   }
 }

@@ -2,6 +2,8 @@
  * The link between the Game's Systems and its Room. Systems only receive the World, while the Room
  * (`game.room`) and the Game Actions (`game.actions`) live on the Game, so the page calls
  * {@link connectOnline} once after `createGame` and the Systems read the `online` Resource.
+ * `connectOnline` also installs the Game's menus (`ui/game_screens.ts`): the title over the live
+ * playroom, pause and settings.
  *
  * Offline (no Game server, `multiplayer.mode: "off"`, headless tests) the link stays empty or its
  * Room has no `info`, and every System plays the single-player way.
@@ -10,15 +12,18 @@
  */
 
 import {
+  type BrowserGame,
   defineResource,
   type GameActions,
   type GameRoom,
+  type HeadlessGame,
   isToyArtError,
   type ResourceData,
   type World,
 } from "@toyart/engine";
 import { Bump } from "./generated/game_protocol.g.ts";
 import { applyBump } from "./toy_bumps.ts";
+import { installGameScreens } from "./ui/game_screens.ts";
 
 /** What the `online` Resource holds. */
 export interface OnlineLink {
@@ -51,10 +56,23 @@ export interface OnlineGame {
 }
 
 /**
- * Links the Game's Room and Game Actions to its Systems and handles the Entity messages sent to
- * Entities this client owns (`Bump`). Call it once after `createGame`; returns the unlink function.
+ * Links the Game to its Systems ({@link linkOnline}) and installs the Game's menus. Call it once
+ * after `createGame`; returns the function that undoes both.
  */
-export function connectOnline(game: OnlineGame): () => void {
+export function connectOnline(game: BrowserGame | HeadlessGame): () => void {
+  const unlink = linkOnline(game);
+  const screens = installGameScreens(game);
+  return () => {
+    screens?.dispose();
+    unlink();
+  };
+}
+
+/**
+ * Links the Game's Room and Game Actions to its Systems and handles the Entity messages sent to
+ * Entities this client owns (`Bump`); returns the unlink function.
+ */
+export function linkOnline(game: OnlineGame): () => void {
   const link = game.world.resource("online");
   link.room = game.room;
   link.actions = game.actions;
