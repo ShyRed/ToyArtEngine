@@ -36,17 +36,11 @@ const TOKEN_DEFINITION_FILES = [
 ];
 
 /**
- * Paths that still hold literal colours while M22's streams clean their own areas in parallel;
- * each entry names the stream that removes it. M22 is done when this list is empty. At the start
- * of M22 only these two files held literals; the Screens, kit, local co-op, touch, widget, demo
- * and template folders (streams D1, D2 and wave 2) were already clean and must stay so.
+ * Paths that may still hold literal colours, each with the stream that removes it. M22 wave 1
+ * cleaned the editor (`editor_css.ts`) and the engine dev tools; the list is empty and must stay
+ * so (a later area that needs time adds itself here with its owner).
  */
-export const NOT_YET_CLEAN: readonly string[] = [
-  // B (editor): editor_css.ts moves from --editor-* to the Studio Theme tokens (§6.2).
-  "packages/editor/src/css/editor_css.ts",
-  // C (engine dev): the debug overlay panel is themed with the Studio Theme (§12.4).
-  "packages/engine/src/dev/debug_overlay_panel.ts",
-];
+export const NOT_YET_CLEAN: readonly string[] = [];
 
 /** Folders that must be clean on every branch of M22 (stream A's). */
 const ALWAYS_CLEAN = [
