@@ -139,7 +139,7 @@ class RealtimeClientImpl implements RealtimeClient {
     this.#maxDelay = options.maxReconnectDelayMs ?? DEFAULT_MAX_RECONNECT_DELAY_MS;
     this.#clock = new ClockEstimator({ now: this.#now, wallClock: this.#wallClock });
     this.#stats = new NetStatsRecorder(this.#now);
-    this.#simulator = new NetworkSimulator(options.simulation);
+    this.#simulator = new NetworkSimulator(options.simulation, options.simulationSeed);
     const ids = new RequestCounter();
     const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.#rooms = new RealtimeRooms({

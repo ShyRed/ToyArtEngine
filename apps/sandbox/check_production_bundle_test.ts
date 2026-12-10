@@ -38,6 +38,7 @@ import {
   rapierProblems,
   staticImports,
 } from "./check_production_bundle.ts";
+import { NET_TESTING_MARKER } from "@toyart/net/testing";
 
 const HTML_ENTRY = '<script type="module" crossorigin src="/assets/index-a.js"></script>';
 const PRELOAD = '<link rel="modulepreload" crossorigin href="/assets/rapier-r.js">';
@@ -183,6 +184,12 @@ Deno.test("dev gate: panel markers and the built-in Console Commands are forbidd
   }
   const builtins = 'doc:"Teleports the Player Character to x y z (physics teleport)."';
   assertEquals(forbiddenStringProblems("index-a.js", builtins).length, 1);
+});
+
+Deno.test("M24 §2.3: the net test fakes' marker is forbidden in every chunk", () => {
+  assert(FORBIDDEN_STRINGS.includes(NET_TESTING_MARKER));
+  const fake = `Object.defineProperty(s,Symbol.toStringTag,{value:"${NET_TESTING_MARKER}"})`;
+  assertEquals(forbiddenStringProblems("lazy-l.js", fake).length, 1);
 });
 
 Deno.test("Preact: never in an eager chunk, never in the demo; one signals copy", () => {

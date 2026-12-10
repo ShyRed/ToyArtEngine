@@ -10,7 +10,7 @@ import { assert, assertEquals } from "@std/assert";
 import { formatDocument } from "@toyart/assets";
 import { captureLogs } from "@toyart/core";
 import { createNetClient } from "@toyart/net";
-import { createFakeServer, type FakeServer } from "../../../net/src/testing/fake_server.ts";
+import { createFakeServer, type FakeServer } from "@toyart/net/testing";
 import { createGame } from "../create_game.ts";
 import type { HeadlessGame } from "../game.ts";
 import type { AccountOptions } from "../game_options.ts";

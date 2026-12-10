@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { isToyArtError, type World } from "@toyart/core";
 import { type NetClient, netErrors } from "@toyart/net";
-import { createFakeServer } from "../../../net/src/testing/fake_server.ts";
+import { createFakeServer } from "@toyart/net/testing";
 import { createGame } from "../create_game.ts";
 import type { SettingsStoreInternal } from "../settings/settings_store.ts";
 import { createGameNetClient, installNetGlue } from "./net_glue.ts";

@@ -15,6 +15,7 @@
  */
 
 import { fakeRoutes, type FakeState, problem, type RouteAnswer } from "./fake_routes.ts";
+import { markNetTesting } from "./net_testing_marker.ts";
 import {
   createFakeProjectState,
   isProjectRoute,
@@ -185,5 +186,5 @@ export function createFakeServer(options: FakeServerOptions = {}): FakeServer {
         : { text: stored.text, revision: stored.revision };
     },
   };
-  return server;
+  return markNetTesting(server);
 }

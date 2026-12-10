@@ -1,6 +1,11 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { createFakeRealtimeRig } from "../testing/fake_realtime_rig.ts";
-import { LOSS_RETRANSMIT_MS, NetworkSimulator, type SimulatedDelay } from "./network_simulation.ts";
+import {
+  LOSS_RETRANSMIT_MS,
+  NetworkSimulator,
+  type SimulatedDelay,
+  SIMULATION_SEED,
+} from "./network_simulation.ts";
 
 /** The due times of `count` messages sent at the given times. */
 function dues(simulator: NetworkSimulator, sendTimes: readonly number[]): SimulatedDelay[] {
@@ -52,6 +57,30 @@ Deno.test("the random sequence is seeded: two simulators and reset() repeat it",
   assertEquals(a.enabled, false);
   a.set(settings);
   assertEquals(dues(a, times), first);
+});
+
+Deno.test("M24 §6.1: the seed is SIMULATION_SEED by default and another seed draws otherwise", () => {
+  const settings = { latencyMs: 10, jitterMs: 30, lossPercent: 20 };
+  const times = Array.from({ length: 50 }, (_, i) => i * 7);
+  assertEquals(new NetworkSimulator().seed, SIMULATION_SEED);
+  const fixed = dues(new NetworkSimulator(settings), times);
+  assertEquals(dues(new NetworkSimulator(settings, SIMULATION_SEED), times), fixed);
+  const seeded = new NetworkSimulator(settings, 42);
+  assertEquals(seeded.seed, 42);
+  const other = dues(seeded, times);
+  assertNotEquals(other, fixed);
+  assertEquals(dues(new NetworkSimulator(settings, 42), times), other, "one seed repeats");
+  seeded.reset();
+  seeded.set(settings);
+  assertEquals(dues(seeded, times), other, "reset() restarts the same seed");
+});
+
+Deno.test("M24 §6.1: a realtime client's simulationSeed seeds its simulator", async () => {
+  const rig = createFakeRealtimeRig();
+  const realtime = rig.client({ simulationSeed: 99 });
+  assertEquals((realtime.simulation as NetworkSimulator).seed, 99);
+  assertEquals((rig.client().simulation as NetworkSimulator).seed, SIMULATION_SEED);
+  await rig.clock.advance(0);
 });
 
 Deno.test("settings are clamped; non-finite values count as 0", () => {

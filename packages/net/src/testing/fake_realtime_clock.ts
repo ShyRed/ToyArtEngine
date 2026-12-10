@@ -11,6 +11,7 @@
  */
 
 import type { RealtimeTimers } from "../realtime/realtime_types.ts";
+import { markNetTesting } from "./net_testing_marker.ts";
 
 /** The wall clock of a new fake clock at monotonic 0 (a fixed Unix ms). */
 export const FAKE_WALL_START_MS = 1_800_000_000_000;
@@ -100,5 +101,5 @@ export function createFakeRealtimeClock(): FakeRealtimeClock {
       return true;
     },
   };
-  return clock;
+  return markNetTesting(clock);
 }

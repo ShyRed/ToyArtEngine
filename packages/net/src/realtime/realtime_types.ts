@@ -80,6 +80,11 @@ export interface RealtimeClientOptions {
   /** Default 10000 (Room requests). */
   readonly requestTimeoutMs?: number;
   readonly simulation?: Partial<NetworkSimulationSettings>;
+  /**
+   * Seed of the network simulator's random draws (jitter, loss); default 0x7e7 (`SIMULATION_SEED`,
+   * M24 §6.1). Tests give each simulated link its own seed.
+   */
+  readonly simulationSeed?: number;
 }
 
 /** What the server said in its Welcome. */

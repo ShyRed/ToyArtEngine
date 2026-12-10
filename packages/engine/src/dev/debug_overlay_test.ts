@@ -9,7 +9,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { NetClient } from "@toyart/net";
-import { createFakeRealtimeRig } from "../../../net/src/testing/fake_realtime_rig.ts";
+import { createFakeRealtimeRig } from "@toyart/net/testing";
 import { offlineGameRoom, RealtimeGameRoom } from "../net/game_room.ts";
 import {
   backendLabel,

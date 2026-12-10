@@ -3,7 +3,8 @@
  * passes a delay line: `due = max(previousDue, now + latency + uniform(0, jitter) + (lost ?
  * LOSS_RETRANSMIT_MS : 0))`. A "lost" message is delayed, never dropped, and holds back the ones
  * behind it, as a retransmission on an ordered transport does. Random draws come from a
- * `SeededRandom` (seed `SIMULATION_SEED`), so tests are repeatable.
+ * `SeededRandom` (seed `SIMULATION_SEED` unless the constructor names another, M24 §6.1), so tests
+ * are repeatable.
  *
  * Internal module.
  *
@@ -15,7 +16,7 @@ import type { NetworkSimulation, NetworkSimulationSettings } from "./realtime_ty
 
 /** Extra delay of a message the simulator marks lost (one retransmission). */
 export const LOSS_RETRANSMIT_MS = 200;
-/** Seed of the simulator's random draws. */
+/** Default seed of the simulator's random draws. */
 export const SIMULATION_SEED = 0x7e7;
 
 const NO_SIMULATION: NetworkSimulationSettings = Object.freeze({
@@ -38,10 +39,22 @@ export interface SimulatedDelay {
 /** The NetworkSimulation of a realtime client, plus the delay computation the transport uses. */
 export class NetworkSimulator implements NetworkSimulation {
   #settings: NetworkSimulationSettings = NO_SIMULATION;
-  #random = new SeededRandom(SIMULATION_SEED);
+  readonly #seed: number;
+  #random: SeededRandom;
 
-  constructor(initial?: Partial<NetworkSimulationSettings>) {
+  /**
+   * `initial` settings (default: none) and the `seed` of the random draws (default
+   * {@link SIMULATION_SEED}); two simulators with one seed and one message sequence delay alike.
+   */
+  constructor(initial?: Partial<NetworkSimulationSettings>, seed: number = SIMULATION_SEED) {
+    this.#seed = seed;
+    this.#random = new SeededRandom(seed);
     if (initial !== undefined) this.set(initial);
+  }
+
+  /** The seed of the random draws. */
+  get seed(): number {
+    return this.#seed;
   }
 
   /** The current settings (all zero without simulation). */
@@ -71,10 +84,10 @@ export class NetworkSimulator implements NetworkSimulation {
     this.#settings = Object.freeze(next);
   }
 
-  /** Turns the simulation off and restarts the random sequence. */
+  /** Turns the simulation off and restarts the random sequence (same seed). */
   reset(): void {
     this.#settings = NO_SIMULATION;
-    this.#random = new SeededRandom(SIMULATION_SEED);
+    this.#random = new SeededRandom(this.#seed);
   }
 
   /**
