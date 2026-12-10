@@ -186,36 +186,49 @@ Figures.
 
 ## Measured results
 
-**Eager growth since M05** (gzip, after the wave 2 merges, contract §2 implementation note): sandbox
-+78.0 kB (402.0 kB total) and demo +75.9 kB (390.1 kB), within the 80 kB cap and at or under the
-78 kB target; `perf:check` passes (sandbox eager +0.6 %, demo +0.8 % over their baselines).
-After the review fixes: sandbox +78.7 kB (402.7 kB) and demo +76.6 kB (390.7 kB), still within the
-80 kB cap, with the sandbox 0.7 kB over the 78 kB target; `perf:check` passes (sandbox eager
-+0.7 %, demo +0.9 %).
+**Eager growth since M05** (gzip, `check:bundle` after the last merge): sandbox +76.6 kB (400.5 kB
+total) and demo +74.6 kB (388.7 kB), under the 78 kB target and the 80 kB cap, after the Input
+Recording code moved behind a lazy load; `perf:check` passes (sandbox eager +0.2 %, core +3.2 %).
 
-| Measurement (exit criterion)                               | How                                             | Result      |
-| ---------------------------------------------------------- | ----------------------------------------------- | ----------- |
-| First Playable Set, demo (≤ 3 MB gzip)                     | `download-report.json` of the `demo` e2e shard  | **pending** |
-| First Playable Set, `toyart-game`                          | `download` step of `template:smoke --mode run`  | **pending** |
-| First Playable Set, `toyart-sidescroller`                  | `download` step of `template:smoke --mode run`  | **pending** |
-| First Playable Set, `toyart-topdown`                       | `download` step of `template:smoke --mode run`  | **pending** |
-| First Playable Set, `toyart-openworld`                     | `download` step of `template:smoke --mode run`  | **pending** |
-| PERF-01 at `high`, demo and each starter                   | `deno task probe:fps --url <game url>`          | **pending** |
-| 30 fps at `low` in the mobile proxy, demo and each starter | `deno task probe:fps --mobile --url <game url>` | **pending** |
-| M18 probe row "PERF-01 per Starter Template"               | the `high` runs above, copied into the M18 page | **pending** |
+Measured on 2026-12-10 on the development machine (Edge, WebGPU, the RTX 5090 of the M18 page).
+The starters ran as freshly generated Games (`dotnet run` in Development), probed with `?level=` on
+their start Level; the demo with `--pop-screens` (its title holds Ticks, which caps the loop at
+30 fps).
+
+| Measurement (exit criterion)                 | How                                             | Result                                                                |
+| -------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------- |
+| First Playable Set, demo (≤ 3 MB gzip)       | `download-report.json` of the `demo` e2e shard  | **pending** (first CI run of the shard)                               |
+| First Playable Set, `toyart-game`            | `download` step of `template:smoke --mode run`  | 2 771 213 B gzip, 112 resources (passes)                              |
+| First Playable Set, `toyart-sidescroller`    | `download` step of `template:smoke --mode run`  | 2 872 287 B gzip, 116 resources (passes)                              |
+| First Playable Set, `toyart-topdown`         | `download` step of `template:smoke --mode run`  | 2 873 034 B gzip, 115 resources (passes)                              |
+| First Playable Set, `toyart-openworld`       | `download` step of `template:smoke --mode run`  | 2 876 410 B gzip, 115 resources (passes)                              |
+| PERF-01 at `high`, demo                      | `probe:fps --url <demo> --pop-screens`          | 60.0 fps, p95 16.8 ms, render CPU 3.0 ms, 129 draws (passes)          |
+| PERF-01 at `high`, `toyart-sidescroller`     | `probe:fps --url <game>?level=level.meadow-1`   | 59.6 fps, p95 16.8 ms, render CPU 4.5 ms, 150 draws (passes)          |
+| PERF-01 at `high`, `toyart-topdown`          | `probe:fps --url <game>?level=level.garden`     | 60.0 fps, p95 16.8 ms, render CPU 2.7 ms, 164 draws (passes)          |
+| PERF-01 at `high`, `toyart-openworld`        | `probe:fps --url <game>?level=level.meadow`     | 58.6 fps, render CPU 10.6 ms > 6 ms, 832 draws (**fails**, see below) |
+| 30 fps at `low`, mobile proxy, demo          | `probe:fps --mobile --pop-screens`              | 29.8 fps, p95 33.5 ms (passes)                                        |
+| 30 fps at `low`, mobile proxy, each starter  | `probe:fps --mobile`                            | sidescroller, topdown, openworld 30.0 fps, p95 33.5 ms (pass)         |
+| M18 probe row "PERF-01 per Starter Template" | the `high` runs above, copied into the M18 page | recorded                                                              |
 
 ## Open issues
 
-- **Measurements not recorded yet.** The demo shard and the template `download` step have not run
-  on CI, and no `probe:fps` run of the showcase games exists, so the rows above and the M18
-  pending probe row for the starters stay **pending**.
-- **Art Review.** The `art:sheet` output for the starters, the demo, the default Screens and the
-  editor shell is not attached and approved yet.
+- **Open-world starter over the render CPU budget at `high`.** The Misty Glade dressing draws 832
+  calls and 19 M triangles; render CPU is 10.6 ms against the 6 ms PERF-01 limit while the Frame
+  rate holds 58.6 fps. Bringing draw calls back under the Budget File is M23's first goal, so this
+  is left to M23.
+- **Demo download report.** The demo shard writes its `download-report.json` on its first CI run;
+  the value is recorded then.
+- **Art Review.** The `art:sheet` output (Look Targets, figure crowd, demo, default Screens,
+  dialogue, HUD, editor shell and the three starters) is attached to the pull request; only the
+  owner approves it. The demo's `windowsill` Level is not a sheet subject yet.
 - **Baselines and full CI.** The QA-23 visual cases need accepted baselines, and a dispatched full
   CI run (every shard) has to pass.
-- **Bundle headroom.** The sandbox is 0.7 kB over the 78 kB target after the review fixes (still
-  under the 80 kB cap); further splits measured in the contract (dialog Screen, group framing,
-  input recording, open-world runtime, glyph shapes) are the next cuts.
+- **Settle and late Room content.** A cold load of the topdown starter online saw generation work
+  start about 4 s after `settle()` resolved (content that arrives with the Room's Snapshots); an
+  Art Review capture retried passes. `settle()` does not wait for a Room's first Snapshot yet.
+- **Demo title online.** The demo's own title Screen holds Ticks unconditionally; served by a Game
+  server and connected, it would starve the Snapshots as the starters' still title did (fixed in
+  the engine's title). The demo is served by Vite only today.
 
 ## Demo
 
