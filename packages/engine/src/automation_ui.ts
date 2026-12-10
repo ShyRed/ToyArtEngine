@@ -180,9 +180,7 @@ export function createUiAutomation(
       {
         async openScreen(screen: UiCaseScreen): Promise<void> {
           host.assertUsable("__toyart.ui.openScreen()");
-          const { openUiCaseScreen, UI_CASE_SCREENS } = await import(
-            "./automation/ui_case_states.ts"
-          );
+          const { openUiCaseScreen, UI_CASE_SCREENS } = await loadUiCaseStates();
           if (!(UI_CASE_SCREENS as readonly string[]).includes(screen)) {
             throw new Error(
               `__toyart.ui.openScreen(): unknown screen "${screen}" (${
@@ -251,4 +249,24 @@ export function createUiAutomation(
       return game.commands.run(line).then((result) => ({ ...result }));
     },
   };
+}
+
+/**
+ * Loads `automation/ui_case_states.ts`. The `import()` sits behind a literal condition Vite folds
+ * away (the `editor_loader.ts` pattern): `__toyart` exists only in dev and automation builds, and
+ * the module's import edges into the default Screens and the kit dialogue made the bundler move
+ * about 6 kB of shared ui code into eager chunks of plain production builds (`check:bundle`).
+ */
+function loadUiCaseStates(): Promise<typeof import("./automation/ui_case_states.ts")> {
+  if (
+    // @ts-expect-error: Vite replaces import.meta.env at build time; Deno does not declare it.
+    import.meta.env?.DEV !== false ||
+    // @ts-expect-error: as above.
+    import.meta.env?.VITE_TOYART_AUTOMATION === "true"
+  ) {
+    return import("./automation/ui_case_states.ts");
+  }
+  return Promise.reject(
+    new Error("__toyart.ui.openScreen() needs a dev or automation build (M22 §19.1)"),
+  );
 }
