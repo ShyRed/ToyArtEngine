@@ -19,7 +19,7 @@ Playwright's headless Chromium on SwiftShader) is the only producer of committed
 
 For each case of `manifest.json`, the runner opens
 `/?level=<level>&quality=<quality>&renderer=webgl2&automation=1&paused=1&seed=1` at 640 × 360,
-applies the case's `style` with `__toyart.setStyle`, steps 30 Ticks, captures with
+applies the case's `style` with `__toyart.setStyle`, steps 30 Ticks, settles (M24), captures with
 `capturePixels({ deterministic: true })`, captures again (both must be byte-identical), then compares
 against `<key>/<id>.png` (committed) or `local/<key>/<id>.png`.
 
@@ -40,9 +40,28 @@ against `<key>/<id>.png` (committed) or `local/<key>/<id>.png`.
 
 Results go to `apps/sandbox/e2e/out/visual/<key>/<id>/{expected,actual,diff,compare}.png` and
 `apps/sandbox/e2e/out/visual/report.json`. CI splits the cases over parallel jobs
-(`TOYART_VISUAL_SHARD=<index>/<count>`, balanced by the estimated time of each case in
-`apps/sandbox/e2e/visual_shards.ts`, a series in one shard) and each job uploads that
-folder as a `visual-regression-visual-<index>` artifact on every run (`if: always()`).
+(`TOYART_VISUAL_SHARD=<index>/<count>`) and each job uploads that folder as a
+`visual-regression-visual-<index>` artifact on every run (`if: always()`).
+
+## Shards
+
+Since M24 the 36 cases run in 12 shards, `visual-1` to `visual-12` (`VISUAL_SHARD_COUNT` in
+`apps/sandbox/e2e/ci_shards.ts`). `apps/sandbox/e2e/visual_shards.ts` balances them by each case's
+measured CI seconds in `apps/sandbox/e2e/shard_weights.json` (section `visual`, from the
+`visual timing` log lines of CI run 48519627766; 90 s for a case without a weight), not by count:
+the heaviest case goes first into the lightest shard, and a series (the Impostor fade) stays in
+one shard. The estimates of that split are 194–208 s per shard; `look-glade-ultra` fills a shard
+alone. `visual_shards_test.ts` keeps every shard under 6.5 minutes of `deno task e2e` (less about
+40 s for the build and the browser) and fails on a case without a weight.
+
+Within a shard the cases open their Levels in one shared browser context, so the Generation Cache
+the first open of a Level and Quality fills makes the later opens warm (ADR 0132); each capture
+runs inside `measureSettled`, which fails with TAE9052 when engine work landed during it
+([performance.md](../../../docs/performance.md#settle-and-pending-work)).
+
+A new case gets its weight from the first CI run that captures it: copy its `visual timing`
+seconds into `shard_weights.json`. A pull request that changes no file a visual shard depends on
+runs no visual shard at all ([path-selected shards](../../../docs/performance.md#path-selected-shards)).
 
 ## The comparator and its thresholds
 

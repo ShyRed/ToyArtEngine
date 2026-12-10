@@ -1,8 +1,11 @@
 # Performance
 
 How ToyArtEngine keeps its performance budgets: the budget file, the reference hardware, profiling,
-the probes, the benchmarks, the soak and the manual release checklist. The binding contract is
-[M18 runtime API](architecture/m18-runtime-api.md) §4, §15, §16 and §17.
+the per-pass draw report, the settle signal, the probes, the benchmarks, the soak, CI time and the
+manual release checklist. The binding contracts are
+[M18 runtime API](architecture/m18-runtime-api.md) §4, §15, §16 and §17 and, for the per-pass
+report, the settle signal and CI time, [M24 runtime API](architecture/m24-runtime-api.md) §3, §4,
+§7, §8 and §9.
 
 ## Budgets
 
@@ -68,7 +71,8 @@ sees the growth in the diff.
   `?profile=marks` also writes User Timing marks for the browser's performance panel.
   `game.profiler.enable()` does the same from code.
 - The F3 debug overlay shows one line: simulation, render CPU and GPU ms, the dynamic resolution
-  scale and the Quality level.
+  scale and the Quality level. Its `Passes` row (M24) lists the render passes with draw calls,
+  largest first (see [Per-pass draw report](#per-pass-draw-report)).
 - GPU time comes from WebGPU timestamp queries when the adapter has `timestamp-query`; on WebGL2
   it is absent.
 - In automation builds (`?automation=1`), `__toyart.perf()` returns the profile report, render
@@ -77,6 +81,85 @@ sees the growth in the diff.
   WebGL2 under a software GPU that readback blocks the main thread for 100 to 700 ms, so e2e timing
   checks that are not about flashes turn it off. Production builds ignore it.
 - The server's Room tick phases are in the admin Room detail and the Prometheus metrics.
+
+## Per-pass draw report
+
+`RenderStats.passes` (PERF-17, M24) splits the last worked Frame's draw calls and triangles by
+render pass, so a frame over its budget says where the draws went. The type is a **Render Pass
+Report** (`RenderPassReport` in `@toyart/render`, re-exported by `@toyart/engine`):
+
+- `passes`: `scene`, `outline`, `impostor`, `grass`, `decal`, `environment`, `post`, `debug`,
+  `bake` and `other`, each with `drawCalls`, `triangles` and `materials` (distinct materials drawn
+  in that pass). three exposes no pipeline per draw, so pipelines stay a Frame total
+  (`RenderStats.pipelines`).
+- `shadowMaps`: one entry per shadow-map render in render order (two cascades where the Camera Rig
+  has them), each with the same counts and `tagged`, the draw calls of tagged objects in that map
+  (`{ outline, impostor, grass, decal }`, zeros included).
+
+The renderer counts where three counts: both three backends call `info.update` once per draw, and
+the engine wraps it once per renderer. A draw inside a `Shadow Map` render goes to that shadow
+map; otherwise to its object's tag; otherwise to the kind of the enclosing render call (the main
+scene, the post pipeline, the environment cube, the debug pass, a bake). So the passes and shadow
+maps always sum exactly to `drawCalls` and `triangles`, every Frame, and the counter allocates
+nothing once warm (`deno task test:alloc`). Indirect draws, which three does not count, are in
+neither.
+
+Engine code tags its own draws where it creates them: outline hulls, Impostor cards, Grass Field
+meshes and decal meshes. Plugin code that adds such meshes calls
+`tagRenderPass(object, "outline" | "impostor" | "grass" | "decal")`; an untagged mesh counts to
+the pass of the scene it is drawn in.
+
+Where to read it:
+
+- `__toyart.perf().stats.passes` and `__toyart.renderInfo().passes` (automation builds).
+- `game.profiler.report().renderPasses` (`GameProfileReport`; `null` in a headless Game).
+- The F3 `Passes` row: `scene 140 · shadow[0] 61 · outline 12`, or `none`.
+- `frame_budget.e2e.ts` prints every case's breakdown (`scene 140, shadow[0] 61, …`), checks that
+  the passes sum to the totals, and names the largest pass when a case is over its limit. Each
+  frame-budget shard writes `frame-budget-passes.json` (`{ shard, cases: [{ level, quality,
+  drawCalls, triangles, passes }] }`) into its e2e report folder, uploaded with the shard's
+  `e2e-report-*` artifact. The milestone page's baseline table is built from these files.
+
+## Settle and pending work
+
+Every asynchronous piece of engine work that a test could wait for sits in a named **Work Queue**,
+registered in the Game's **Work Queue Registry** (`game.work`, the Resource `workQueues`; ADR
+0131). A queue reports `pending()` (0 means idle), a monotonic `completed()` and `whenIdle()`. The
+engine registers 13: `open-world-chunks`, `generation-pool`, `generated-content`, `toy-figures`,
+`texture-bakes`, `impostor-bakes`, `grass-heights`, `level-warm-up`, `scene-compiles`,
+`quality-switch`, `generation-cache-writes`, `asset-loads` and `sfx-renders` (once the audio runtime
+has loaded). A headless Game registers only the queues whose owners exist there. `texture-bakes`,
+`impostor-bakes` and `grass-heights` drain eagerly: waiting on them starts their deferred work at
+once.
+
+- `__toyart.settle(options?)` resolves with a **Settle Report** once no selected queue has pending
+  work for two worked Frames in a row: `settled`, `waitedMs`, `rounds`, `waitedFor` (every queue it
+  waited on) and `pending` (what was still busy when it gave up). It never rejects on a timeout
+  (default 60 s); it resolves `settled: false`. Options: `timeoutMs`, `queues` (an unknown name is
+  **TAE1205**) and `quietFrames`.
+- `__toyart.pendingWork()` is a snapshot: `total` and each queue's `pending` and `completed`.
+- `generation.whenIdle()` is the settle of the generation queues (`generation-pool`,
+  `generated-content`, `toy-figures`, `texture-bakes`, `impostor-bakes`) and keeps its old
+  behaviour: it resolves `void` and never times out.
+
+The e2e helpers in `apps/sandbox/e2e/settle_page.ts`:
+
+- `settlePage(page, options?)` settles the page and fails with **TAE9051** (with the pending
+  queues) when it does not settle.
+- `measureSettled(page, label, measure)` settles, snapshots `pendingWork()`, runs the measurement
+  and snapshots again. It fails with **TAE9052**, naming each queue whose `completed` count moved
+  or that was pending, when work landed during the measurement: the measured state was not final.
+
+Visual captures, Art Review sheet cells, frame-budget samples and the Look Target checks run inside
+`measureSettled`; no capture waits a fixed time any more. The soak stops its key holds, settles and
+then takes the heap reference (its readiness is `ready` or `unsettled`; an unsettled page logs its
+pending queues and is measured anyway). `probe:fps` settles before its warm-up delay. Headless
+tests use `TestWorld.settle()` ([game-testing.md](game-testing.md#settle)).
+
+A Plugin with its own asynchronous work registers a queue too, so tests wait for it:
+`createCountedQueue(name)` from `@toyart/engine` gives a queue with `started()` and `finished()`;
+register it with `game.work.register(queue)` (inside a Plugin: the `workQueues` Resource), which
+returns the unregister function. A duplicate name fails with **TAE1201**.
 
 ## Probes
 
@@ -132,8 +215,9 @@ through the Admin API and checks tick time, downstream per client, memory growth
 disconnects (**TAE9720** on a failed check, **TAE9721** on a failed setup).
 
 Memory growth compares live heaps, measured after a full garbage collection at 25 % of the run
-(the browser waits up to half the run for its Open World to settle and its generated content to
-be applied) and at its end: the server's through `POST /api/admin/gc`, the browser's through CDP
+(the browser stops walking and settles for up to half the run, so its Open World is built and its
+generated content, bakes and loads are done; see [Settle](#settle-and-pending-work)) and at its
+end: the server's through `POST /api/admin/gc`, the browser's through CDP
 `HeapProfiler.collectGarbage`. A sampled heap still holds garbage that no collection has freed
 yet, so in a short run it grows without any leak. The end may exceed the 25 % value by 10 % plus
 16 MB; the absolute budgets (tick, downstream, the browser heap maximum) apply to every sample.
@@ -168,6 +252,122 @@ Counts are not Timing Budgets and gate every run: draw calls, triangles, program
 heap, bundle sizes. The calibrated benchmarks (`bench:check`) are advisory on pull requests and
 gate on `main` and in the nightly run. `frame-budget`'s draw-call checks stay blocking.
 
+## CI time
+
+PERF-20 (M24) keeps every SwiftShader e2e shard under 8 minutes without a prewarm job and without
+smaller CI copies of the Look Targets (ADR 0132): the shards are timed, balanced by measured time,
+and reuse one Generation Cache each.
+
+### Shard durations
+
+The CI gate's Failure Report (`tools/ci/shard_durations.ts`, `failures.json` version 2) lists every
+e2e shard that ran in `shards: { name, jobMinutes, e2eSeconds, overLimit }[]`, slowest first:
+`jobMinutes` is the job's wall time from the run's job list, setup included, and `e2eSeconds` the
+shard's `deno task e2e` time from its `e2e-result.json`. The job summary has a "Shard durations"
+table of every shard over 6 minutes.
+
+The limit is 8 minutes (`SHARD_LIMIT_MINUTES`). Like every Timing Budget under ADR 0130, a shard
+over it is listed on pull requests and pushes, and fails the gate only in the nightly scheduled
+run, with **TAE9725** (`shardsFailingLimit` in `failures.json`). It applies to every e2e shard
+that is not advisory (the Firefox, WebKit and WebGL2 shards included); the advisory llvmpipe
+shards never fail it. The fix is to rebalance (below) or split the shard.
+
+### Shard weights and rebalancing
+
+The QA-04 visual cases run in 12 shards (`VISUAL_SHARD_COUNT`) and the frame-budget cases in 6
+(`FRAME_BUDGET_SHARD_COUNT`), both in `apps/sandbox/e2e/ci_shards.ts`. They are split by weight,
+not by count: `apps/sandbox/e2e/shard_weights.json` holds each case's measured CI seconds (visual
+cases by id, from a CI run's `visual timing` log lines; frame-budget cases as `<level>@<quality>`
+or `remotePlayers`, from the JUnit step times), with a fallback (90 s visual, 60 s frame budget)
+for a case without a weight. `balanceByWeight` (`shard_weights.ts`) puts the heaviest unit first
+into the lightest shard; a visual series stays one unit. The target is at most 6.5 minutes of
+`deno task e2e` per shard (about 40 s of it is the build and the browser), checked against the
+weights by `visual_shards_test.ts` and `e2e_shards_test.ts`, which also fail on a case without a
+weight.
+
+To rebalance after cases changed or got slower: take the times of a recent CI run, write them into
+`shard_weights.json` (and its `source` line), and run the two tests. If a single case alone is
+over the target, it needs its own shard or a cheaper case.
+
+### One Generation Cache per shard
+
+E2e pages used to open in fresh browser contexts, so the IndexedDB Generation Cache started empty
+on every page and every Look Target opened cold. Now the files of a shard that open a Look Target
+for a warm check (visual cases, frame-budget cases, `render_nodes`, `look_targets`, `grass_bend`)
+open their pages in one shared context per test process (`sharedCacheContext` in
+`apps/sandbox/e2e/shared_cache_context.ts`, through `openWarmLookPage`): the first open of a Level
+and Quality fills the cache and the later ones are warm. Local Settings never carry over (each
+page starts with an empty `localStorage`). Cold checks keep fresh contexts: `look_load`'s cold
+open, `?nocache=1` and `device_loss`. The reuse is safe because a case captured cold and then warm
+in one context gives identical pixels, which `look_load.e2e.ts` asserts.
+
+### Path-selected shards
+
+On a pull request the `E2E plan` job runs only the shards its changed files need (QA-26, ADR
+0134). It lists `git diff --name-only <base>...HEAD` and, for each file, selects:
+
+1. the shards whose e2e files import it (a static import graph of `apps/sandbox/e2e/*.e2e.ts` from
+   one `deno info --json` call; only modules under `apps/<app>/e2e/` are keys, so an engine file
+   falls through to the next steps);
+2. else the shards of the first matching rule of the **Shard Path Table** (`SHARD_PATH_RULES` in
+   `apps/sandbox/e2e/ci_paths.ts`);
+3. else every shard.
+
+| Paths (first match wins)                              | Shards                                   |
+| ----------------------------------------------------- | ---------------------------------------- |
+| `apps/*/content/**/*.md`                              | every shard (Content Folder Markdown)    |
+| `docs/**`, `**/*.md`, `CONTEXT.md`, `LICENSE`         | none                                     |
+| `server/**`                                           | the shards that start the DevHost        |
+| `templates/**`                                        | none (the template jobs cover them)      |
+| `tools/soak/**`                                       | `memory-*`                               |
+| `tools/perf/**`                                       | `frame-budget-*`, `perf-e2e`, `memory-*` |
+| `packages/editor/**`                                  | `editor`, `editor-server`, `rest`        |
+| anything else (`packages/**`, `protocol/**`, configs) | every shard                              |
+
+The plan outputs `shards` and `any`. When `any` is `"false"` the `e2e` job is skipped, and the CI
+gate treats the skipped job as passed and writes "No e2e shard selected for these paths" into its
+summary. The plan's summary names, for each selected shard, the first changed file that selected
+it. Pushes, the nightly schedule and dispatches without `shards` run every shard; a dispatch with
+`shards` runs the ones it names. The table only narrows the run, and the gate stays the verdict.
+A rule that names a shard that does not exist fails `ci_paths_test.ts` with **TAE9726**.
+
+### Timing History
+
+The nightly scheduled run keeps a **Timing History** (QA-27). Its `timing-history` job (advisory in
+the gate) downloads the `timing-history` artifact of the previous completed scheduled run and runs
+
+```text
+deno task ci:history --previous <dir> --artifacts <dir> --out <dir>
+```
+
+which appends one Night (`{ date, runId, sha, timings, shards, benchmarks }`: every Timing Budget
+from the shards' `timing.jsonl`, the largest when several shards measured it; each shard's job
+minutes; each benchmark's Calibrated Ratio from `bench-results/bench.json`), keeps the last 90
+Nights in `timing-history.jsonl` and writes `timing-history.md`. Timing Budgets are recorded in
+`timing.jsonl` in enforce mode too, so the nightly run measures them. A missing previous artifact
+(expired, or the first night) starts a new history with the warning **TAE9727**.
+
+`timing-history.md`, also on the job summary, lists each value's last value, its 7-night and
+30-night medians, the number of Nights that measured it, and a drift flag when the 7-night median
+is over 1.15 × the 30-night median with at least 10 Nights in the window; drifting values come
+first. The artifact is kept for 90 days and chained from night to night; nothing is written to a
+branch. To read it: `gh run download <nightly run> -n timing-history`.
+
+### llvmpipe (decision pending)
+
+`ci.yml` has a dispatch input `renderer` (`swiftshader`, the default, or `llvmpipe`). With
+`llvmpipe` every Chromium shard installs Mesa and renders on llvmpipe instead of SwiftShader, and
+the visual comparisons are reported, not failed (`TOYART_VISUAL_COMPARE=report`):
+
+```text
+gh workflow run ci.yml --ref <branch> -f renderer=llvmpipe
+```
+
+Whether CI switches is decided by the measured rule of ADR 0133 (Proposed): a faster median e2e
+time by at least 25 %, WebGPU still where it ran before, repeatable captures, and pinnable Mesa
+packages. A switch would land in its own pull request with re-accepted baselines. Until then
+SwiftShader stays, and the advisory llvmpipe trial shard keeps running.
+
 ## Look Targets (M21)
 
 M21 adds four Look Target Levels (`lookMeadow`, `lookGlade`, `lookVillage`, `lookDesert`) and
@@ -184,8 +384,8 @@ budgets for them. The binding contract is [M21 runtime API](architecture/m21-run
   shared toy set (the sandbox's `content/source/` sidecars). A Level that does not exist yet is
   skipped with a note.
 - **Draw calls and triangles**: `frame_budget.e2e.ts` runs each Look Target at `high` and `low`
-  against `limits.frame`, after `generation.whenIdle()`. Its cases are spread over the five
-  `frame-budget-*` shards.
+  against `limits.frame`, sampling inside `measureSettled`. Its cases are spread over the six
+  `frame-budget-*` shards by measured weight ([CI time](#ci-time)).
 - **Cold and warm load** (PERF-03, PERF-14): PERF-03 (`firstPlayableMs`, 5 s) is judged on the
   real-GPU reference run recorded on the milestone page, not in SwiftShader. In CI
   `look_load.e2e.ts` (shard `look-load`) loads each Look Target from the production build at the
@@ -218,9 +418,9 @@ budgets for them. The binding contract is [M21 runtime API](architecture/m21-run
   `look-desert`); locally,
   unset, they run every Level. On SwiftShader Texture Bakes are capped at 128 px, so a Quality
   switch re-bakes nothing there.
-- **Visual cases**: the visual run has ten shards (`visual-1` to `visual-10`), balanced by the
-  estimated CI time of each case (`apps/sandbox/e2e/visual_shards.ts`); the M21 look cases
-  are frozen at render time 12.5 s and wait for generation. A case series (the Impostor fade) stays
+- **Visual cases**: the visual run has twelve shards (`visual-1` to `visual-12`), balanced by the
+  measured CI time of each case (`apps/sandbox/e2e/visual_shards.ts`, [CI time](#ci-time)); the
+  M21 look cases are frozen at render time 12.5 s and captured inside `measureSettled`. A case series (the Impostor fade) stays
   in one shard and its neighbours must differ by less than twice `maxMeanDeltaE`.
 - **Art Review sheet**: `deno task art:sheet` captures every Look Target at each Quality, the Toy
   Figure crowd, the demo's Levels, the default Screens and the editor shell into one labelled

@@ -10,7 +10,7 @@ Status: M04. World, schemas, queries, Resources, events, Plugins and Behaviors, 
 loop, math, easing, seeded random, errors and logging; M03 adds Visual Components and moves the
 easing curves here from `@toyart/animation`; M04 adds Component serialization flags and versions,
 Component migrations with the leaf-path check, Stable IDs (`uid`, `stableIds`), the document codec,
-JSON Schema generation and Tick holds.
+JSON Schema generation and Tick holds; M24 adds the Work Queue Registry and the settle signal.
 
 ## Responsibilities
 
@@ -69,6 +69,19 @@ JSON Schema generation and Tick holds.
   `ProfileReport` (`frameMs`, `simulationMs`, `renderCpuMs`, `gpuMs`, `systems` sorted by mean);
   render reports GPU time through `recordGpuMs`. Contract:
   [m18-runtime-api.md §5.1](../../docs/architecture/m18-runtime-api.md#51-core-toyartcore).
+- **Work Queues (M24, QA-24, ADR 0131).** A `WorkQueue` is a named source of asynchronous work
+  with `pending()` (0 means idle; cheap, never allocates), a monotonic `completed()` and
+  `whenIdle()`. The Resource `workQueues` is the Game's Work Queue Registry (`WorkQueues`, created
+  by `corePlugin`; the engine exposes it as `game.work`): `register(queue)` returns the unregister
+  function (a duplicate name is TAE1201), `list()`, `pendingWork()` (a `PendingWork` snapshot:
+  `total` and each queue's `pending` and `completed`) and `settle(options)`, which resolves with a
+  `SettleReport` once no selected queue is pending for `quietFrames` (default 2) Frames in a row.
+  `settle` never rejects on its timeout (default 60 s, `settled: false`); it rejects with TAE1205
+  for an unknown queue name and with TAE1111 when the World is disposed while it waits.
+  `createCountedQueue(name)` is a ready-made queue for code with only "started" and "finished"
+  events (`started(count)`, `finished(count)`). The Frame source of the settle loop is set by the
+  engine through the internal `workQueuesSeams`. Contract:
+  [m24-runtime-api.md §3](../../docs/architecture/m24-runtime-api.md#3-work-queues-and-the-settle-signal-qa-24).
 - **Game Speed (M18, A11Y-07).** `time.assistScale` (`MIN_ASSIST_SCALE` 0.5 to 1, TAE1116
   outside) multiplies the time scale from the next Frame; the engine sets it from the Game Speed
   setting while offline only.
@@ -92,8 +105,8 @@ JSON Schema generation and Tick holds.
 - Import three.js, Rapier or any npm dependency. (The test-only `@toyart/core/testing` uses the
   `node:v8` built-in; runtime code never imports it.)
 - Touch the DOM, so it runs unchanged in Web Workers, tests and tools.
-- Allocate in hot paths: declared query iteration, event reads, `stableIds.get` and `step(1)`
-  without structural changes (PERF-05, `src/ecs/query_alloc_test.ts`, `src/ecs/stable_ids_alloc_test.ts`,
+- Allocate in hot paths: declared query iteration, event reads, `stableIds.get`, the registry's
+  `pending()` loop and `step(1)` without structural changes (PERF-05, `src/ecs/query_alloc_test.ts`, `src/ecs/stable_ids_alloc_test.ts`,
   run by `deno task test:alloc` through `assertNoAllocation` from `@toyart/core/testing`).
 
 ## Dependencies
