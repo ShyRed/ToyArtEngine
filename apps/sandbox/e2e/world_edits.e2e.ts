@@ -137,7 +137,7 @@ async function kitPieceReachesB(a: Page, b: Page): Promise<void> {
   for (const x of [4, 6, 8]) lags.push(await timeKitPiece(a, b, wallCell(x, 10)));
   console.log(`world edits: A's action to B's op ${lags.join(", ")} ms`);
   // Deterministic in `timeKitPiece`: B received each op and its Chunk's `editSeq` reached it.
-  // M23: "within 2 server Ticks" needs the server Tick on the wire (a Tick stamp on `EditOps`, or
+  // M24 (QA-25): "within 2 server Ticks" needs the server Tick on the wire (a Tick stamp on `EditOps`, or
   // the Snapshot Tick that carries it) to be judged in Ticks instead of wall time.
   checkTimingBudget({
     name: "world edits: A's Kit Piece action to B's op (best of 3)",

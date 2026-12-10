@@ -1,6 +1,6 @@
 # M22 UI and Showcase Polish
 
-**Status:** planned · **Depends on:** [M21](m21-visual-fidelity.md) (showcase track only), [M18](m18-performance-mobile-accessibility.md) · **Features:** 17 · [Roadmap](README.md)
+**Status:** planned · **Depends on:** [M21](m21-visual-fidelity.md) (showcase track only), [M18](m18-performance-mobile-accessibility.md), [M24](m24-ci-measurement-and-bundle.md) · **Features:** 17 · [Roadmap](README.md)
 
 ## Goal
 
