@@ -22,6 +22,7 @@ import {
 import { StyleUniforms } from "../style_uniforms.ts";
 import { CutoutHulls } from "./cutout_hulls.ts";
 import { CutoutMeshes } from "./cutout_meshes.ts";
+import { renderPassTagOf } from "../passes/render_pass_tags.ts";
 
 /** The linear front color every fake front material reports. */
 const FRONT = { r: 0.6, g: 0.3, b: 0.2 };
@@ -42,6 +43,7 @@ Deno.test("cutout hulls: outlinePx > 0 gets one hull child on the card's geometr
   assert(card !== undefined);
   const hull = hulls.hullOf(card);
   assert(hull !== undefined, "default outlinePx 1 draws an outline");
+  assertEquals(renderPassTagOf(hull), "outline", "tagged for the pass report (M24 §4.2)");
   assertStrictEquals((hull as unknown as { parent: unknown }).parent, card);
   assertStrictEquals(hull.geometry, card.geometry as unknown);
   const plainCard = cutouts.objectOf(plain.id);

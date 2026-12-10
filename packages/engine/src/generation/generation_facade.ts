@@ -11,6 +11,11 @@
  * into every key. `whenIdle()` also waits for the Toy Figures being generated (M21 §9.1: "Toy
  * Figures are ready when `generation.whenIdle()` resolves").
  *
+ * Since M24 (§3.3): `whenIdle()` is `game.work.settle({ queues: GENERATION_QUEUES })` over the
+ * registered ones of {@link GENERATION_QUEUES}, repeated until it settles (it never times out).
+ * Texture Bakes and Impostors drain there, so the Level warm-up waits through
+ * {@link GenerationFacadeInternal.whenContentIdle} instead, which leaves cache misses deferred.
+ *
  * @module
  */
 
@@ -85,7 +90,28 @@ export interface GenerationFacade {
   cache: boolean;
 }
 
-/** Rounds `whenIdle()` waits at most: a result applied in one round may queue another job. */
+/** The Work Queues `generation.whenIdle()` settles (M24 §3.3), where registered. */
+export const GENERATION_QUEUES: readonly string[] = [
+  "generation-pool",
+  "generated-content",
+  "toy-figures",
+  "texture-bakes",
+  "impostor-bakes",
+];
+
+/** Timeout of one settle round of `whenIdle()`; it settles again until it is settled, ms. */
+const IDLE_SETTLE_TIMEOUT_MS = 60_000;
+
+/** The engine's view of the facade: the Level warm-up's wait. */
+export interface GenerationFacadeInternal extends GenerationFacade {
+  /**
+   * Resolves when no pool job is pending, no result waits to be applied and no Toy Figure is being
+   * generated (the M21 `whenIdle`): the Level warm-up's step 1, which must not drain bakes.
+   */
+  whenContentIdle(): Promise<void>;
+}
+
+/** Rounds `whenContentIdle()` waits at most: a result applied in one round may queue another job. */
 const MAX_IDLE_ROUNDS = 64;
 
 /** The World's Toy Figure store, or null when no Plugin registered it. */
@@ -97,7 +123,7 @@ function figuresOf(world: World): ToyFigureModels | null {
 }
 
 /** Creates `game.generation` for a World with the procgen Plugin. */
-export function createGenerationFacade(world: World): GenerationFacade {
+export function createGenerationFacade(world: World): GenerationFacadeInternal {
   const recipes = recipesOf(world);
   const handle = generationPoolOf(world);
   const poolPending = () => (handle.started ? handle.get().pending : 0);
@@ -117,6 +143,16 @@ export function createGenerationFacade(world: World): GenerationFacade {
       return code.runGameRecipe(world, recipe, options);
     },
     async whenIdle() {
+      const work = world.resource("workQueues");
+      for (;;) {
+        // Every round: a render queue may be unregistered (Device Loss) or registered meanwhile.
+        const registered = new Set(work.list().map((queue) => queue.name));
+        const queues = GENERATION_QUEUES.filter((name) => registered.has(name));
+        const report = await work.settle({ queues, timeoutMs: IDLE_SETTLE_TIMEOUT_MS });
+        if (report.settled) return;
+      }
+    },
+    async whenContentIdle() {
       for (let round = 0; round < MAX_IDLE_ROUNDS; round++) {
         if (handle.started) await handle.get().whenIdle();
         const content = generatedContentOf(world);

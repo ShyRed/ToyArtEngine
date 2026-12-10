@@ -1,5 +1,9 @@
 {
   "name": "@toyart/net",
   "version": "0.0.0",
-  "exports": "./mod.ts"
+  "exports": {
+    ".": "./mod.ts",
+    "./realtime": "./realtime.ts",
+    "./testing": "./testing.ts"
+  }
 }

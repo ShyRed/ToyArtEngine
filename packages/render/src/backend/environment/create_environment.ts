@@ -21,6 +21,8 @@ export function createBackendEnvironment(context: VisualMemberContext): BackendE
     clock: context.clock,
     sky: parts.sky.uniforms,
     skyParams: parts.frameStyle.sky,
+    // The sky of this Frame, also in held and Level warm-up Frames (M24 §4.3 note (CI)).
+    refreshSky: () => parts.frameStyle.applySky(parts.cameraRig.yawDeg),
   }, context.settings());
   const shafts = new LightShafts({
     three: context.three,

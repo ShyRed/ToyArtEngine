@@ -12,6 +12,7 @@
  */
 
 import { createCardGeometry, createGrassCardMaterial } from "./grass_cards.ts";
+import { tagRenderPass } from "../passes/render_pass_tags.ts";
 import {
   createGrassFieldValues,
   disposeGrassFieldValues,
@@ -89,6 +90,7 @@ export function createGrassDrawMesh(
   values: GrassFieldValues,
 ): Any {
   const mesh = new three.Mesh(geometry, material);
+  tagRenderPass(mesh, "grass"); // M24 §4.2
   mesh.frustumCulled = false;
   mesh.castShadow = false;
   mesh.receiveShadow = true;

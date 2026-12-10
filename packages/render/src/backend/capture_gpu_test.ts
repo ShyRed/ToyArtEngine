@@ -20,6 +20,7 @@ import {
   renderFrame,
 } from "./gpu_test_harness.ts";
 import { createRenderBackend, type MutableRenderStats } from "./render_backend.ts";
+import { emptyRenderPassReport } from "../render_passes.ts";
 
 const hasAdapter = await gpuAdapterAvailable();
 
@@ -55,6 +56,7 @@ async function setup() {
     pipelinesCreated: 0,
     pipelines: 0,
     pipelinesSinceWarmUp: 0,
+    passes: emptyRenderPassReport(),
     materials: 0,
     gpuMs: null,
     scale: 1,

@@ -9,19 +9,20 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { NetClient } from "@toyart/net";
-import { createFakeRealtimeRig } from "../../../net/src/testing/fake_realtime_rig.ts";
+import { createFakeRealtimeRig } from "@toyart/net/testing";
 import { offlineGameRoom, RealtimeGameRoom } from "../net/game_room.ts";
+import { debugKey } from "./debug_overlay.ts";
 import {
   backendLabel,
-  debugKey,
   netRows,
   overlayNet,
   overlayRows,
   type OverlaySnapshot,
+  passesLabel,
   profileLabel,
   qualityLabel,
   styleLabel,
-} from "./debug_overlay.ts";
+} from "./debug_overlay_panel.ts";
 
 const snapshot: OverlaySnapshot = {
   fps: 59.6,
@@ -32,6 +33,11 @@ const snapshot: OverlaySnapshot = {
   entities: 9,
   drawCalls: 14,
   triangles: 10725,
+  passes: [
+    { name: "scene", drawCalls: 9, triangles: 9000, materials: 4 },
+    { name: "shadow[0]", drawCalls: 4, triangles: 1700, materials: 1 },
+    { name: "post", drawCalls: 1, triangles: 25, materials: 1 },
+  ],
   physics: { bodies: 203, awakeBodies: 12, characters: 2, stepMs: 0.4249 },
   heapMb: 10.06,
   quality: { level: "high", auto: true, switching: false },
@@ -52,6 +58,7 @@ Deno.test("the overlay shows the §8.4 values in order", () => {
     { key: "entities", label: "Entities", value: "9" },
     { key: "draw-calls", label: "Draw calls", value: "14" },
     { key: "triangles", label: "Triangles", value: "10725" },
+    { key: "passes", label: "Passes", value: "scene 9 · shadow[0] 4 · post 1" },
     { key: "bodies", label: "Bodies", value: "12 / 203" },
     { key: "characters", label: "Characters", value: "2" },
     { key: "physics-ms", label: "Physics", value: "0.42 ms" },
@@ -170,4 +177,15 @@ Deno.test("M09 §11.5: an offline game.room has no realtime client, so no net ro
   assertEquals(room.realtime, null);
   assertEquals(overlayNet(room), null);
   room.dispose();
+});
+
+Deno.test("M24 §4.3: the pass row lists passes largest first, or none", () => {
+  assertEquals(passesLabel([]), "none");
+  assertEquals(
+    passesLabel([
+      { name: "scene", drawCalls: 140, triangles: 0, materials: 0 },
+      { name: "outline", drawCalls: 12, triangles: 0, materials: 0 },
+    ]),
+    "scene 140 · outline 12",
+  );
 });

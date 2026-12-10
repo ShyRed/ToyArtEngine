@@ -106,13 +106,14 @@ Deno.test("start() registers the Project's Recipes with origin project and skips
   const content = await recipeContent([tallPine([5, 6.5]), BROKEN]);
   const game = createGame({ headless: true, assets: content.assets });
   await game.start();
+  await game.loadAutomation();
   try {
     const recipes = game.generation.recipes;
     assert(recipes.has("tree.tall-pine"));
     assertEquals(recipes.originOf("tree.tall-pine"), "project");
     assertEquals(recipes.originOf("tree.cone-fir"), "engine");
     assertEquals(recipes.has("rock.broken"), false);
-    const codes = game.automation.errors().map((entry) => entry.code);
+    const codes = game.automation!.errors().map((entry) => entry.code);
     assert(codes.includes("TAE7201"), `codes: ${codes.join(", ")}`);
     // No code: it runs like any Generator Preset.
     const output = await game.generation.run("tree.tall-pine", { seed: 3 });
@@ -126,6 +127,7 @@ Deno.test("a changed Recipe is registered again and a removed one unregistered",
   const content = await recipeContent([tallPine([5, 6.5])]);
   const game = createGame({ headless: true, assets: content.assets });
   await game.start();
+  await game.loadAutomation();
   try {
     const recipes = game.generation.recipes;
     const seams = assetRegistrySeams(game.assets);

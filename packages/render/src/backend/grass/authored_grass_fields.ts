@@ -47,6 +47,8 @@ interface AuthoredRecord {
   x: number;
   y: number;
   z: number;
+  /** Height rows the first refresh cycle since the field was (re)built has not cast yet. */
+  rowsLeft: number;
 }
 
 /** The authored Grass Fields of one backend (see the module doc). */
@@ -58,9 +60,39 @@ export class AuthoredGrassFields {
   #refreshField = 0;
   #refreshRow = 0;
   readonly #castOrigin = { x: 0, y: 0, z: 0 };
+  /** The record of each live source (the round-robin refresh walks sources). */
+  readonly #bySource = new Map<GrassFieldSource, AuthoredRecord>();
+  #pendingRows = 0;
+  #completedRows = 0;
 
   constructor(physics?: CameraPhysics) {
     this.#physics = physics;
+  }
+
+  /**
+   * Height rows not filled yet over every field (the `grass-heights` Work Queue, M24 §3.4): a
+   * field added or rebuilt counts every row until the round-robin refresh (or
+   * {@link refreshAllHeights}) has cast each once. 0 without physics (nothing is ever cast).
+   */
+  get pendingRows(): number {
+    return this.#pendingRows;
+  }
+
+  /** Rows of {@link pendingRows} filled since creation; never decreases. */
+  get completedRows(): number {
+    return this.#completedRows;
+  }
+
+  /** Sets the record's rows left, keeping the totals. */
+  #setRowsLeft(record: AuthoredRecord, rows: number, filled: boolean): void {
+    this.#pendingRows += rows - record.rowsLeft;
+    if (filled) this.#completedRows += record.rowsLeft - rows;
+    record.rowsLeft = rows;
+  }
+
+  /** Rows a newly built field waits for. */
+  get #rowsPerField(): number {
+    return this.#physics === undefined ? 0 : GRASS_HEIGHT_SAMPLES;
   }
 
   /** Tracks a new field Entity (built by the next {@link update}). */
@@ -77,7 +109,9 @@ export class AuthoredGrassFields {
       x: 0,
       y: 0,
       z: 0,
+      rowsLeft: 0,
     };
+    this.#setRowsLeft(record, this.#rowsPerField, false);
     this.#byId.set(entity.id, record);
     this.#records.push(record);
   }
@@ -88,6 +122,8 @@ export class AuthoredGrassFields {
     if (record === undefined) return false;
     this.#byId.delete(id);
     this.#records.splice(this.#records.indexOf(record), 1);
+    this.#setRowsLeft(record, 0, false);
+    if (record.source !== null) this.#bySource.delete(record.source);
     return record.source !== null;
   }
 
@@ -127,6 +163,10 @@ export class AuthoredGrassFields {
     let after = 0;
     for (let i = 0; i < GRASS_HEIGHT_SAMPLES; i++) after += heights[start + i] * (i + 1);
     if (after !== before) source.heightsVersion++;
+    const record = this.#bySource.get(source);
+    if (record !== undefined && record.rowsLeft > 0) {
+      this.#setRowsLeft(record, record.rowsLeft - 1, true);
+    }
     this.#refreshRow = (row + 1) % GRASS_HEIGHT_SAMPLES;
     if (this.#refreshRow === 0) this.#refreshField++;
   }
@@ -143,12 +183,16 @@ export class AuthoredGrassFields {
       const source = sources[field];
       for (let row = 0; row < GRASS_HEIGHT_SAMPLES; row++) this.#castRow(source, row);
       source.heightsVersion++;
+      const record = this.#bySource.get(source);
+      if (record !== undefined) this.#setRowsLeft(record, 0, true);
     }
   }
 
   /** Forgets every field. */
   clear(): void {
+    for (const record of this.#records) this.#setRowsLeft(record, 0, false);
     this.#byId.clear();
+    this.#bySource.clear();
     this.#records.length = 0;
   }
 
@@ -183,9 +227,11 @@ export class AuthoredGrassFields {
     record.x = position.x;
     record.y = position.y;
     record.z = position.z;
+    if (record.source !== null) this.#bySource.delete(record.source);
     const decoded = decodeFittedGrassDensity(field);
     if (!decoded.ok) {
       record.source = null;
+      this.#setRowsLeft(record, 0, false); // ignored until it changes: no rows to fill
       log.error(visualFidelityErrors.invalidGrassDensity({
         entity: entity.id,
         expectedBytes: decoded.expectedBytes,
@@ -209,6 +255,8 @@ export class AuthoredGrassFields {
       fillGrassHeights(source.heights, size, (x, z) => this.#groundAt(source, x, z));
     }
     record.source = source;
+    this.#bySource.set(source, record);
+    this.#setRowsLeft(record, this.#rowsPerField, false);
   }
 
   /** The ground below a field-local point, relative to the field's centre height, or null. */

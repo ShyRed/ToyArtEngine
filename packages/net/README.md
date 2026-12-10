@@ -5,7 +5,9 @@ session restore through the refresh cookie), authenticated HTTP to the server's 
 parsing, and the Account's copy of the `settings` Data Document. Since M09: the generated realtime
 protocol and the realtime client (`createRealtimeClient`: WebSocket transport, handshake, heartbeat
 and clock sync, reconnect and resume, Rooms, the network simulator) and replication with
-prediction and interpolation (the `net` Plugin). Binding contracts:
+prediction and interpolation (the `net` Plugin). Since M24 the client's implementation is the
+sub-export `@toyart/net/realtime`, and Games use a deferred client that loads it when realtime
+starts (PERF-21). Binding contracts:
 [docs/architecture/m06-runtime-api.md §13](../../docs/architecture/m06-runtime-api.md#13-the-client-toyartnet-and-engine-wiring-a11y-11-core-18-mirror)
 and [docs/architecture/m09-runtime-api.md §7](../../docs/architecture/m09-runtime-api.md).
 
@@ -31,28 +33,30 @@ net.dispose();
 
 ## API
 
-| Export                                   | Purpose                                                                                                     |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `createNetClient(options?)`              | Creates a `NetClient`. `serverUrl` defaults to the page origin; `fetch` can be injected for tests.          |
-| `NetClient`                              | `serverUrl`, `auth`, `http`, `accountSettings`; `dispose()` stops timers and listeners (does not sign out). |
-| `NetAuth`                                | `account`, `version`, `restore`, `guest`, `register`, `login`, `upgrade`, `logout`, `onChange`.             |
-| `NetAuth.guest({ persistent: false })`   | M09: a tab-scoped guest without a Refresh Token; its session is never refreshed (§12).                      |
-| `createRealtimeClient(options)`          | M09: the realtime client of one Game server (`RealtimeClient`, see below).                                  |
-| `realtimeErrors`                         | M09: the realtime error catalog TAE8101–TAE8111.                                                            |
-| `LOSS_RETRANSMIT_MS`, `REALTIME_PATH`    | M09: the simulator's loss delay (200 ms) and the endpoint path `/ws`; `REALTIME_SUBPROTOCOLS`.              |
-| `NetHttp.request(method, path, options)` | Sends a request with the access token; one refresh and retry on 401 TAE8606; proactive refresh.             |
-| `AccountSettingsApi`                     | `get()` the Account's settings text (null when none), `put(text, { keepalive })`.                           |
-| `AccountInfo`                            | An Account as the server describes it: id, display name, username (null for guests), roles, times.          |
-| `NetResponse<T>`                         | `status`, parsed JSON `body` (null for an empty answer), `headers`, raw `text`; `bytes` with `binary`.      |
-| `NetClient.projectDocuments(projectId)`  | M08: `list(prefix?)`, `get(id)` (text exactly as stored), `put(id, text, revision)`, `delete`, `history`.   |
-| `NetClient.projectAssets(projectId)`     | M08: `list()`, `upload(blob, fileName, assetId?)`, `delete(id)`, `manifest()`, `fetchFile(file)`.           |
-| `netErrors`                              | The error catalog TAE8001–TAE8006.                                                                          |
-| `netInfo`                                | Package info.                                                                                               |
-| generated protocol                       | Types in `protocol.g.ts`; codecs in `protocol_codec.g.ts`, loaded by `import()` on connect (M18 §2.3).      |
+| Export                                   | Purpose                                                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `createNetClient(options?)`              | Creates a `NetClient`. `serverUrl` defaults to the page origin; `fetch` can be injected for tests.            |
+| `NetClient`                              | `serverUrl`, `auth`, `http`, `accountSettings`; `dispose()` stops timers and listeners (does not sign out).   |
+| `NetAuth`                                | `account`, `version`, `restore`, `guest`, `register`, `login`, `upgrade`, `logout`, `onChange`.               |
+| `NetAuth.guest({ persistent: false })`   | M09: a tab-scoped guest without a Refresh Token; its session is never refreshed (§12).                        |
+| `createRealtimeClient(options)`          | M09: the realtime client of one Game server (`RealtimeClient`, see below). From `@toyart/net/realtime`.       |
+| `createDeferredRealtimeClient(options)`  | M24: a `RealtimeClient` that loads `@toyart/net/realtime` on first use; idle with empty stand-ins until then. |
+| `realtimeErrors`                         | M09: the realtime error catalog TAE8101–TAE8111.                                                              |
+| `LOSS_RETRANSMIT_MS`, `REALTIME_PATH`    | M09: the simulator's loss delay (200 ms) and the endpoint path `/ws`; `REALTIME_SUBPROTOCOLS`.                |
+| `NetHttp.request(method, path, options)` | Sends a request with the access token; one refresh and retry on 401 TAE8606; proactive refresh.               |
+| `AccountSettingsApi`                     | `get()` the Account's settings text (null when none), `put(text, { keepalive })`.                             |
+| `AccountInfo`                            | An Account as the server describes it: id, display name, username (null for guests), roles, times.            |
+| `NetResponse<T>`                         | `status`, parsed JSON `body` (null for an empty answer), `headers`, raw `text`; `bytes` with `binary`.        |
+| `NetClient.projectDocuments(projectId)`  | M08: `list(prefix?)`, `get(id)` (text exactly as stored), `put(id, text, revision)`, `delete`, `history`.     |
+| `NetClient.projectAssets(projectId)`     | M08: `list()`, `upload(blob, fileName, assetId?)`, `delete(id)`, `manifest()`, `fetchFile(file)`.             |
+| `netErrors`                              | The error catalog TAE8001–TAE8006.                                                                            |
+| `netInfo`                                | Package info.                                                                                                 |
+| generated protocol                       | Types in `protocol.g.ts`; codecs in `protocol_codec.g.ts`, loaded by `import()` on connect (M18 §2.3).        |
 
-- **`createNetClient({ serverUrl?, fetch? })`**: `serverUrl` must be an absolute http(s) URL; it
-  defaults to `location.origin` and is TAE8006 where there is none (Deno, workers). Nothing is sent
-  until a method is called.
+- **`createNetClient({ serverUrl?, fetch?, clock? })`**: `serverUrl` must be an absolute http(s)
+  URL; it defaults to `location.origin` and is TAE8006 where there is none (Deno, workers). Nothing
+  is sent until a method is called. `clock` (`wallClock`, `timers`) is a test seam for the
+  session's Access Token expiry and background refresh (a Test Room passes its fake clock).
 - **`auth`**: `version` bumps on every sign-in, sign-out and Account change; `restore()` resolves
   null when there is no session (it never throws for that: the server answers 204 when no refresh
   cookie arrives, 401 TAE8608 for an unusable one); `upgrade()` needs a signed-in guest; `logout()`
@@ -79,7 +83,7 @@ net.dispose();
 ## Realtime client (M09)
 
 ```ts
-import { createRealtimeClient } from "@toyart/net";
+import { createRealtimeClient } from "@toyart/net/realtime"; // `@toyart/net` before M24
 
 const realtime = createRealtimeClient({
   serverUrl: "http://localhost:5080", // http(s) origin → ws(s)://host/ws; default: the page origin
@@ -125,7 +129,10 @@ realtime.simulation.set({ latencyMs: 75, lossPercent: 2 }); // development only
 - **Diagnostics**: `stats` counts bytes and messages per type and direction (2 s window, before
   the simulator) and the simulated loss; `simulation` delays messages in both directions
   (`latencyMs`, `jitterMs`, `lossPercent`: a lost message arrives 200 ms late, order is kept,
-  seeded so tests repeat).
+  seeded so tests repeat). Since M24 the seed is chosen per client with
+  `RealtimeClientOptions.simulationSeed` (default `SIMULATION_SEED`, 0x7e7), which the client passes
+  to its internal `NetworkSimulator` (`src/realtime/network_simulation.ts`; `reset()` restarts the
+  same sequence). `simulation.set()` changes the settings and keeps the sequence.
 - Every timer and clock is injectable (`timers`, `now`, `wallClock`), and so is the socket
   (`webSocket`); the global `WebSocket` of Deno makes the client work headless.
 
@@ -285,6 +292,19 @@ and `docs/errors.md`.
   APIs.
 
 ## Testing
+
+Since M24 the fakes below are public through the sub-export **`@toyart/net/testing`**
+(`testing.ts`; QA-25, contract
+[m24-runtime-api.md §6](../../docs/architecture/m24-runtime-api.md#6-headless-network-tests-qa-25)):
+`createFakeServer`, `createFakeRealtimeClock`, `createFakeRealtimeServer`, `createFakeRealtimeRig`,
+the fake WebSocket pair, the small test Game protocol and their types. Import them from there, not
+from `src/testing/`. It is for tests only: no eager module imports it, and `check:bundle` fails a
+production chunk that contains its marker `NET_TESTING_MARKER` (`"toyart-net-testing"`, the fakes'
+`Symbol.toStringTag`). M24 adds `FakeRealtimeServer.drop(playerId)` (closes one Player's socket with
+1006, so the client resumes), `createFakeRealtimeClock({ settle })` (the turn `advance()` waits
+for; a Test Room passes a `MessageChannel` turn, as `setTimeout(0)` costs about 15 ms per turn on
+Windows) and `netTransformAt` (places an Entity on the fake server). `createTestRoom` in
+`@toyart/engine/testing` builds on them ([docs/game-testing.md](../../docs/game-testing.md#test-room)).
 
 `src/testing/fake_server.ts` is an in-memory fake of the §9.7 routes (guest, register, login,
 refresh with rotation and reuse detection, logout, upgrade, the Account and its settings) with

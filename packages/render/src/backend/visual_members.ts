@@ -8,7 +8,7 @@
  * @module
  */
 
-import type { World } from "@toyart/core";
+import type { WorkQueue, World } from "@toyart/core";
 import type { QualitySettings } from "../quality.ts";
 import type { RenderEnvironment } from "../environment.ts";
 import type { TextureBakes } from "../bakes.ts";
@@ -84,6 +84,8 @@ export type BackendBakes = TextureBakes & VisualMemberHooks & {
   startDeferred(): void;
   /** True while `whenIdle()` renders the remaining bakes at once. */
   readonly draining: boolean;
+  /** The `texture-bakes` Work Queue (M24 §3.4); `whenIdle` drains (renders deferred bakes). */
+  readonly workQueue: WorkQueue;
 };
 /** `renderer.grass` with its backend hooks. */
 export type BackendGrass = RenderGrass & VisualMemberHooks & {
@@ -97,6 +99,8 @@ export type BackendGrass = RenderGrass & VisualMemberHooks & {
    * instead of one row per Frame, so repeated captures see the same heights.
    */
   settleHeights(): void;
+  /** The `grass-heights` Work Queue (M24 §3.4); `whenIdle` drains ({@link settleHeights}). */
+  readonly workQueue: WorkQueue;
 };
 /** `renderer.impostors` with its backend hooks. */
 export type BackendImpostors = RenderImpostors & VisualMemberHooks & {
@@ -120,6 +124,11 @@ export type BackendImpostors = RenderImpostors & VisualMemberHooks & {
    * draws its card and its dithered mesh, so the card pipeline compiles before play.
    */
   setWarmUp(warmUp: boolean): void;
+  /**
+   * The `impostor-bakes` Work Queue (M24 §3.4); `whenIdle` drains ({@link settle}, inside the
+   * recompile-guard exemption).
+   */
+  readonly workQueue: WorkQueue;
 };
 
 /** The four members of one backend. */

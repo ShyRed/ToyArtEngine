@@ -32,12 +32,16 @@ import {
   growthReport,
   gzipSize,
   isRapierChunk,
+  LAZY_ENTRY_MARKERS,
+  lazyEntryProblems,
   M05_EAGER_GZIP_BYTES,
   preactProblems,
   problemsIn,
   rapierProblems,
   staticImports,
 } from "./check_production_bundle.ts";
+import { NET_TESTING_MARKER } from "@toyart/net/testing";
+import { ENGINE_TESTING_MARKER } from "@toyart/engine/testing";
 
 const HTML_ENTRY = '<script type="module" crossorigin src="/assets/index-a.js"></script>';
 const PRELOAD = '<link rel="modulepreload" crossorigin href="/assets/rapier-r.js">';
@@ -96,6 +100,26 @@ Deno.test("glTF addons in eager chunks are problems; lazily imported ones are no
   ]);
 });
 
+Deno.test("M24 §5, I5: the automation and realtime entries fail in an eager chunk only", () => {
+  const codeOf = new Map([
+    ["index-a.js", 'const a=()=>import("./load_automation-l.js"),r=()=>import("./realtime-r.js");'],
+    ["load_automation-l.js", 'g("haptics.lastPlay",()=>h.lastPlay);'],
+    [
+      "realtime-r.js",
+      'log.warn("the accessToken callback failed; sending Hello without a token");',
+    ],
+  ]);
+  assertEquals(lazyEntryProblems(codeOf, new Set(["index-a.js"])), []);
+  assertEquals(
+    lazyEntryProblems(codeOf, new Set(["index-a.js", "load_automation-l.js", "realtime-r.js"])),
+    [
+      "load_automation-l.js: the lazy automation entry is in an eager chunk (M24 §5)",
+      "realtime-r.js: the lazy @toyart/net/realtime entry is in an eager chunk (M24 §5)",
+    ],
+  );
+  assertEquals(Object.keys(LAZY_ENTRY_MARKERS).sort(), ["@toyart/net/realtime", "automation"]);
+});
+
 Deno.test("dev content machinery strings are problems in any chunk", () => {
   assertEquals(forbiddenStringProblems("a.js", "const x=1;"), []);
   assertEquals(forbiddenStringProblems("a.js", 'hot.on("toyart:content-changed",f)').length, 1);
@@ -147,13 +171,13 @@ Deno.test("growthReport compares with the M05 builds and flags growth above the 
   assertEquals(growthReport("apps/other", 1_000), "apps/other: 1.0 kB");
 });
 
-Deno.test("growth above the 90 kB cap fails the check; growth up to it does not", () => {
+Deno.test("growth above the 80 kB cap fails the check; growth up to it does not", () => {
   const demo = M05_EAGER_GZIP_BYTES["apps/demo"];
-  assertEquals(ENTRY_GROWTH_CAP_BYTES, 90_000);
+  assertEquals(ENTRY_GROWTH_CAP_BYTES, 80_000, "80 kB again in M24 (§2.3)");
   assertEquals(growthProblem("apps/demo", demo + ENTRY_GROWTH_CAP_BYTES), null);
   const problem = growthProblem("apps/demo", demo + ENTRY_GROWTH_CAP_BYTES + 1);
   assertEquals(
-    problem?.startsWith("apps/demo: eager chunks grew 90.0 kB since M05, over the 90 kB cap"),
+    problem?.startsWith("apps/demo: eager chunks grew 80.0 kB since M05, over the 80 kB cap"),
     true,
     problem ?? "",
   );
@@ -183,6 +207,18 @@ Deno.test("dev gate: panel markers and the built-in Console Commands are forbidd
   }
   const builtins = 'doc:"Teleports the Player Character to x y z (physics teleport)."';
   assertEquals(forbiddenStringProblems("index-a.js", builtins).length, 1);
+});
+
+Deno.test("M24 §2.3: the net test fakes' marker is forbidden in every chunk", () => {
+  assert(FORBIDDEN_STRINGS.includes(NET_TESTING_MARKER));
+  const fake = `Object.defineProperty(s,Symbol.toStringTag,{value:"${NET_TESTING_MARKER}"})`;
+  assertEquals(forbiddenStringProblems("lazy-l.js", fake).length, 1);
+});
+
+Deno.test("M24 §2.3: the Test World's marker is forbidden in every chunk", () => {
+  assert(FORBIDDEN_STRINGS.includes(ENGINE_TESTING_MARKER));
+  const testWorld = `class q{constructor(){this[Symbol.toStringTag]="${ENGINE_TESTING_MARKER}"}}`;
+  assertEquals(forbiddenStringProblems("index-a.js", testWorld).length, 1);
 });
 
 Deno.test("Preact: never in an eager chunk, never in the demo; one signals copy", () => {
@@ -260,14 +296,13 @@ async function plainBuildIn(app: string): Promise<boolean> {
   }
 }
 
-Deno.test("the dev-gate and Preact rules hold on the real plain production build (when built)", async () => {
+Deno.test("the dev-gate, Preact and lazy entry rules hold on the real plain production build (when built)", async () => {
   for (const app of ["apps/sandbox", "apps/demo"]) {
     if (!(await plainBuildIn(app))) continue; // no dist, or the automation build of deno task e2e
     const { problems } = await checkApp(app);
     const devGate = problems.filter((problem) =>
-      /dev panel|data-toyart-dev|Teleports the Player Character|Preact|signals-core|editor/.test(
-        problem,
-      )
+      /dev panel|data-toyart-dev|Teleports the Player Character|Preact|signals-core|editor|lazy/
+        .test(problem)
     );
     assertEquals(devGate, [], `${app}: ${devGate.join("; ")}`);
   }

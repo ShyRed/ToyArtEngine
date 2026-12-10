@@ -15,6 +15,7 @@ import { KIT_GRID_COLLIDER_NAME, sameAsSnapshot, takeSnapshot } from "./kit_grid
 async function startedGame(): Promise<HeadlessGame> {
   const game = createGame({ headless: true, perspective: "full3d" });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
@@ -84,7 +85,7 @@ Deno.test("an unknown or non-kitPiece Kit Set logs and adds no colliders", async
     spawnHedge(game, 2, "tree.round-oak");
     game.step(1);
     assertEquals(colliderChildren(game).length, 0);
-    const codes = game.automation.errors().map((entry) => entry.code);
+    const codes = game.automation!.errors().map((entry) => entry.code);
     assert(codes.includes("TAE7905"), `codes: ${codes.join(", ")}`);
     assert(codes.includes("TAE7913"), `codes: ${codes.join(", ")}`);
   } finally {
@@ -102,7 +103,7 @@ Deno.test("duplicate and unsorted cells log TAE7913 and get one box per cell", a
     });
     game.step(1);
     assertEquals(colliderChildren(game).length, 4, "as the 4-cell hedge, as render draws it");
-    const codes = game.automation.errors().map((entry) => entry.code);
+    const codes = game.automation!.errors().map((entry) => entry.code);
     assert(codes.includes("TAE7913"), `codes: ${codes.join(", ")}`);
   } finally {
     game.stop();

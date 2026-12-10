@@ -299,3 +299,49 @@ Deno.test("draining is true only while whenIdle renders the waiting bakes", asyn
   assertEquals(bakes.draining, false);
   assertEquals(seenWhileRendering, [true, true]);
 });
+
+Deno.test("pending counts lookups, deferred misses and the bake in flight (M24 texture-bakes)", async () => {
+  const { runner: bakes, source } = runner();
+  assertEquals([bakes.pending, bakes.completed], [0, 0]);
+  bakes.acquire(GRAIN, () => {});
+  bakes.acquire(LUMPS, () => {});
+  assertEquals(bakes.pending, 2, "both wait for their cache lookup");
+  await bakes.whenCached();
+  assertEquals([bakes.pending, bakes.completed], [2, 2], "two misses deferred, two lookups done");
+  await bakes.whenIdle(); // drains: renders the deferred misses at once
+  assertEquals([bakes.pending, bakes.completed, source.renders], [0, 4, 2]);
+});
+
+Deno.test("a miss first looked up after its Level's warm-up still renders in play", async () => {
+  // An Open World: the start-up warm-up has no bake to look up; Chunks bring theirs later.
+  const { runner: bakes, source } = runner({ levelName: () => "open-world" });
+  await bakes.whenCached();
+  bakes.startDeferred();
+  bakes.acquire(GRAIN, () => {});
+  await settle(); // the lookup misses and defers the bake
+  bakes.frame();
+  assertEquals(source.renders, 1, "the warm-up of this Level already let its misses go");
+  await settle();
+  assertEquals([bakes.pending, bakes.stats.resident], [0, 1]);
+});
+
+Deno.test("a bake is done when its pixels are shown, not when the cache stored them (M24 §3.4)", async () => {
+  // The cache stores one put at a time; a put queued behind large Impostor atlases must not hold
+  // the Texture Bakes (their drain is `texture-bakes`; the put is `generation-cache-writes`).
+  const cache = memoryCache();
+  let puts = 0;
+  const stalled: GenerationCache = {
+    stats: cache.stats,
+    get: (namespace, key) => cache.get(namespace, key),
+    put() {
+      puts++;
+      return new Promise<void>(() => {}); // never stored
+    },
+  };
+  const { runner: bakes, source } = runner({ cache: Promise.resolve(stalled) });
+  bakes.acquire(GRAIN, () => {});
+  bakes.acquire(LUMPS, () => {});
+  await bakes.whenIdle();
+  assertEquals([bakes.pending, bakes.stats.resident, source.renders], [0, 2, 2]);
+  assertEquals(puts, 2, "both bakes still go to the cache");
+});

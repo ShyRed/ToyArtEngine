@@ -143,6 +143,48 @@ Deno.test("environment: a moved light regenerates at most every 0.5 s of render 
   assertEquals(counts.cubeRenders, 2);
 });
 
+Deno.test("environment: a Frame that never drew renders the map from its own sky (M24 §4.3)", () => {
+  // A Level warm-up Frame: no drawn Frame has filled the sky yet, so the parameters are the
+  // defaults (sun straight up). `refreshSky` fills them from the Frame's style first, so the map
+  // and the trigger's reference are this sky, and the first drawn Frame regenerates nothing.
+  const { three } = environmentThree();
+  const counts = { cubeRenders: 0 };
+  const sky = new SkyNode(three, { backgroundNode: null } as unknown as Scene);
+  const skyParams = createSkyParams();
+  const vector = styleVectorOf("storybook");
+  const clock = new RenderClock();
+  let refreshed = 0;
+  const light = new EnvironmentLight({
+    three: {
+      ...(three as unknown as Record<string, unknown>),
+      CubeCamera: class {
+        update() {
+          counts.cubeRenders++;
+        }
+      },
+    } as unknown as ThreeModule,
+    renderer: {} as WebGPURenderer,
+    clock,
+    sky: sky.uniforms,
+    skyParams,
+    refreshSky() {
+      refreshed++;
+      skyParamsFromVector(vector, 0, skyParams);
+    },
+  }, qualitySettings("low"));
+  light.beforeDraw(vector);
+  assertEquals(refreshed, 1);
+  assertEquals(counts.cubeRenders, 1);
+  assertEquals(
+    skyParams.sunDirection,
+    skyParamsFromVector(vector, 0, createSkyParams()).sunDirection,
+  );
+  clock.advance(5); // well past the 0.5 s interval: only a moved light could regenerate now
+  skyParamsFromVector(vector, 0, skyParams); // the first drawn Frame's `FrameStyle.apply`
+  light.beforeDraw(vector);
+  assertEquals(counts.cubeRenders, 1, "the first drawn Frame's sky is the map's sky");
+});
+
 Deno.test("environment: a capture's view sets the probe and weights but never regenerates (§16)", () => {
   const { three, counts, light, vector, skyParams } = setup();
   light.beforeDraw(vector);

@@ -372,13 +372,16 @@ export function liveReferenceAtS(durationS: number): number {
 
 /**
  * How long the browser's reference waits past {@link liveReferenceAtS} for its page to be ready
- * (its Open World settled, every Chunk built as its Streaming Ring wants, and then its generated
- * content applied; `page_readiness.ts`), s: another quarter of the run, so the reference is taken
- * at half the run at the latest (§16.3). A page still building its rings or applying their meshes
- * gains the memory it will keep; measured then, the steady world would count as growth.
+ * (settled: every Work Queue idle, Chunks built as their Streaming Rings want and their generated
+ * content applied; `page_readiness.ts`, M24 §3.5), s: half the run, so the reference is taken at
+ * three quarters of the run at the latest (M24 §3.5 implementation note (CI), superseding the
+ * §16.3 "half the run"). A page still building its rings or applying their meshes gains the memory
+ * it will keep; measured then, the steady world would count as growth. A desktop page on a
+ * software rasterizer needed more than the old quarter (30 s of a 2-minute run) once it stopped
+ * walking.
  */
 export function liveReferenceSettleS(durationS: number): number {
-  return durationS * 0.25;
+  return durationS * 0.5;
 }
 
 function noSampleAfterWarmup(data: SoakRunData, needed = 1): string {

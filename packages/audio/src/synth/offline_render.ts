@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { Logger } from "@toyart/core";
+import type { CountedQueue, Logger } from "@toyart/core";
 import type { SfxPreset, SfxVariation } from "@toyart/procgen";
 import { sfxLength, validateRenderOptions } from "@toyart/procgen/sfx";
 import { MainThreadRenderer } from "./main_thread_render.ts";
@@ -69,6 +69,8 @@ export interface SfxRendererOptions {
   /** False forces the main-thread render (no warning). */
   readonly useWorklet: boolean;
   readonly environment?: SynthEnvironment;
+  /** Since M24 (§3.4): counts every render until it settles (the runtime's `sfx-renders` queue). */
+  readonly work?: CountedQueue;
 }
 
 /** Renders SFX Variants to `AudioBuffer`s through the offline worklet or the fallback. */
@@ -78,10 +80,12 @@ export class SfxRenderer {
   readonly #fallback: MainThreadRenderer;
   #worklet: boolean;
   #warned = false;
+  readonly #work: CountedQueue | undefined;
 
   /** Picks the worklet path when the environment has it. */
   constructor(options: SfxRendererOptions) {
     this.#log = options.log;
+    this.#work = options.work;
     this.#environment = options.environment ?? defaultSynthEnvironment();
     this.#fallback = new MainThreadRenderer(options.context);
     this.#worklet = options.useWorklet;
@@ -100,8 +104,23 @@ export class SfxRenderer {
     return this.#fallback.pending;
   }
 
-  /** Renders one variant; on the fallback path it resolves on a later {@link pump}. */
+  /**
+   * Renders one variant; on the fallback path it resolves on a later {@link pump}. Since M24
+   * (§3.4) every render counts in `options.work` (the `sfx-renders` Work Queue) until it settles.
+   */
   render(
+    preset: SfxPreset,
+    seed: number,
+    variation: SfxVariation | undefined,
+    sampleRate: number,
+  ): Promise<AudioBuffer> {
+    const work = this.#work;
+    if (work === undefined) return this.#render(preset, seed, variation, sampleRate);
+    work.started();
+    return this.#render(preset, seed, variation, sampleRate).finally(() => work.finished());
+  }
+
+  #render(
     preset: SfxPreset,
     seed: number,
     variation: SfxVariation | undefined,

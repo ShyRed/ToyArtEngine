@@ -5,16 +5,18 @@
  *
  * 1. `--clients 2`: two pages of one browser context (shared cookies, like two tabs) open
  *    `/?level=platformerCourse…#tab-guest`; both are separate guests (different `playerId`) in one
- *    Room (same `roomId`). Page A walks right for 2 s
- *    (held key); page B samples A's Remote Copy every Frame: x never decreases by more than 1 mm
- *    (except a correction after a stall of A's page, within the extrapolation limit; logged), and
- *    no Tick step exceeds 3× the median step after the first 300 ms.
+ *    Room (same `roomId`). Both pages settle for 90 of their own Ticks (1.5 s), then page A walks
+ *    right for 105 Ticks (1.75 s, held key; the page's Ticks are the 60 Hz simulation's, not the
+ *    server's 20 Hz; `rooms_walk.ts`); page B samples A's Remote Copy every Frame: x never
+ *    decreases by more than 1 mm (except a correction after a stall of A's page, within the
+ *    extrapolation limit; logged), and no Tick step exceeds 3× the median step after the first
+ *    300 ms. A smoke test of the real socket: interpolation under latency and jitter is judged
+ *    headless (M24 §6.4, `packages/engine/src/testing/test_room_rooms_test.ts`).
  * 2. The sandbox Component `toyBadge` set on A's Player Character appears on B's copy (an opaque
  *    blob: the server has no C# type for it).
- * 3. With `simulate({ latencyMs: 75, lossPercent: 2 })` on A (150 ms RTT, 2 % loss), A's own
- *    Player Character moves within 2 animation frames of a key press (Prediction).
- * 4. `dropConnection()` on A: the client reconnects and resumes, same `playerId` and Room, within
- *    5 s (a timing budget of `timing_budget.ts`; the resume itself is always asserted). Then the
+ * 3. Prediction under latency and loss moved to `test_room_rooms_test.ts` (M24 §6.4).
+ * 4. `dropConnection()` on A: the client reconnects and resumes over the real socket, same
+ *    `playerId` and Room (no Timing Budget: the resume on the clock is judged headless). Then the
  *    F2 Network panel on A: simulator inputs, JSON toggle, traffic rows, Drop connection
  *    (`rooms_network_panel.ts`).
  * 5. Version mismatch: `routeWebSocket("**\/ws")` answers the Hello with an encoded
@@ -32,7 +34,8 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { Buffer } from "node:buffer";
 import type { Browser } from "playwright";
-import { createRealtimeClient, encodeMessage, PROTOCOL_VERSION } from "@toyart/net";
+import { encodeMessage, PROTOCOL_VERSION } from "@toyart/net";
+import { createRealtimeClient } from "@toyart/net/realtime";
 import { ENGINE_VERSION } from "../../../packages/engine/src/engine_version.g.ts";
 import { findFreePort } from "../../../tools/server/smoke_checks.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";
@@ -60,12 +63,15 @@ import {
 import { jitterProblems } from "./rooms_jitter.ts";
 import { describeMainThread, startMainThreadLog } from "./main_thread_log.ts";
 import { checkNetworkPanel } from "./rooms_network_panel.ts";
-import { checkTimingBudget } from "./timing_budget.ts";
+import { waitTicks } from "./simulation_waits.ts";
+import { ROOMS_MIN_WALK_M, ROOMS_SETTLE_TICKS, ROOMS_WALK_TICKS } from "./rooms_walk.ts";
 
-/** Step 4: a dropped connection resumes within this many ms (a timing budget). */
-const RESUME_BUDGET_MS = 5_000;
 /** How long the resume wait runs before the test fails as hung, ms. */
 const RESUME_HANG_GUARD_MS = 60_000;
+/** Step 1: the Ticks each page settles for before the walk (M24 §6.4, implementation note (CI)). */
+const SETTLE_TICKS = ROOMS_SETTLE_TICKS;
+/** Step 1: A's Ticks the walk right is held for (M24 §6.4, implementation note (CI)). */
+const WALK_TICKS = ROOMS_WALK_TICKS;
 
 /** Steps 1–4 on two tab-scoped guests. */
 async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
@@ -102,8 +108,9 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
     );
     // A materializes B's copy too (a first mesh compiles shaders under SwiftShader); let both
     // pages settle before the walk, so a compile stall does not slow A's simulation mid-walk.
+    // Each page counts its own Ticks: a page stalled on a compile simulates none.
     await remoteCopyOf(a.page, stateB.playerId!);
-    await a.page.waitForTimeout(1_500);
+    await Promise.all([waitTicks(a.page, SETTLE_TICKS), waitTicks(b.page, SETTLE_TICKS)]);
     await startMainThreadLog(a.page);
     await startMainThreadLog(b.page);
     const ownA = await ownPlayerCharacter(a.page);
@@ -112,11 +119,11 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
     await startSampling(b.page, copyOfA);
     const startX = await entityX(a.page, ownA);
     await a.page.keyboard.down("ArrowRight");
-    await a.page.waitForTimeout(2_000);
+    await waitTicks(a.page, WALK_TICKS);
     await a.page.keyboard.up("ArrowRight");
     const releasedAt = Date.now();
     const endX = await entityX(a.page, ownA);
-    assert(endX > startX + 5, `A walked right (from ${startX} to ${endX})`);
+    assert(endX > startX + ROOMS_MIN_WALK_M, `A walked right (from ${startX} to ${endX})`);
     await b.page.waitForTimeout(500);
     const samples = await stopSampling(b.page);
     const ownerSamples = await stopSampling(a.page);
@@ -138,7 +145,7 @@ ${await describeMainThread(a.page, "A")}
 ${await describeMainThread(b.page, "B")}`,
       );
     }
-    assert(travelled > 5, `B saw A's copy move ${travelled} m`);
+    assert(travelled > ROOMS_MIN_WALK_M, `B saw A's copy move ${travelled} m`);
 
     // 2. toyBadge: a Game Component with no C# type replicates as an opaque blob.
     await a.page.evaluate((id) => {
@@ -155,45 +162,9 @@ ${await describeMainThread(b.page, "B")}`,
       { timeout: 10_000 },
     );
 
-    // 3. 150 ms RTT and 2 % loss: the own Player Character still responds on the next Frame.
-    await a.page.evaluate(() => {
-      // deno-lint-ignore no-window
-      window.__toyart!.room.simulate({ latencyMs: 75, lossPercent: 2 });
-    });
-    await a.page.waitForTimeout(500); // A stands still again
-    await a.page.evaluate((id) => {
-      const scope = globalThis as unknown as { __responseFrames: number | null };
-      scope.__responseFrames = null;
-      // deno-lint-ignore no-window
-      const toyart = window.__toyart!;
-      const x0 = (toyart.get(id, "transform") as { position: { x: number } }).position.x;
-      addEventListener("keydown", () => {
-        let frames = 0;
-        const watch = () => {
-          frames += 1;
-          const x = (toyart.get(id, "transform") as { position: { x: number } }).position.x;
-          if (x !== x0) scope.__responseFrames = frames;
-          else if (frames < 30) requestAnimationFrame(watch);
-          else scope.__responseFrames = frames;
-        };
-        requestAnimationFrame(watch);
-      }, { once: true });
-    }, ownA);
-    await a.page.keyboard.down("ArrowLeft");
-    const frames = await (await a.page.waitForFunction(() =>
-      (globalThis as unknown as { __responseFrames: number | null }).__responseFrames ?? false
-    )).jsonValue();
-    await a.page.keyboard.up("ArrowLeft");
-    assert(Number(frames) <= 2, `the own Player Character moved after ${frames} frames`);
-    await a.page.evaluate(() => {
-      // deno-lint-ignore no-window
-      window.__toyart!.room.simulate({ latencyMs: 0, jitterMs: 0, lossPercent: 0 });
-    });
-
-    // 4. A dropped connection reconnects and resumes: same Player, same Room. The resume is
-    // asserted; "within 5 s" is a timing budget, and the wait itself only guards against a hang.
+    // 4. A dropped connection reconnects and resumes over the real socket: same Player, same
+    // Room. The wait only guards against a hang; the resume's timing is judged headless.
     const before = await roomState(a.page);
-    const droppedAt = Date.now();
     await a.page.evaluate(() => {
       // deno-lint-ignore no-window
       window.__toyart!.room.dropConnection();
@@ -208,12 +179,6 @@ ${await describeMainThread(b.page, "B")}`,
       { playerId: before.playerId, roomId: before.roomId },
       { timeout: RESUME_HANG_GUARD_MS },
     );
-    checkTimingBudget({
-      name: "rooms: resume after dropConnection()",
-      measuredMs: Date.now() - droppedAt,
-      limitMs: RESUME_BUDGET_MS,
-      detail: "same playerId and roomId, status connected",
-    });
     await checkNetworkPanel(a.page);
     assertEquals(a.consoleErrors, []);
     assertEquals(b.consoleErrors, []);

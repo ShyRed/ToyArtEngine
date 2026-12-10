@@ -102,6 +102,8 @@ export interface ChunkRecord {
   bundleLayerVersion: number;
   /** The info last given to `onChunk` listeners (to report only changes). */
   reported: OpenWorldChunkInfo | null;
+  /** The built state last counted in {@link OpenWorldRuntime.chunkBuilds}. */
+  countedState: ChunkState;
 }
 
 /** The Open World state of one World. */
@@ -135,6 +137,8 @@ export interface OpenWorldRuntime {
   readonly motionFrom: { known: boolean; x: number; z: number };
   recenters: number;
   stalls: number;
+  /** Built-state changes of every record so far (the `open-world-chunks` queue's `completed`). */
+  chunkBuilds: number;
   holding: boolean;
   /** Tick the current hold began (-1: none); the hint shows after 300 ms. */
   holdSince: number;
@@ -153,6 +157,11 @@ export interface OpenWorldRuntime {
   /** Simulate-ring Chunks frozen bodies belong to. */
   readonly frozen: Map<EntityId, string>;
   readonly waiters: Array<{ resolve: () => void; reject: (error: Error) => void }>;
+  /**
+   * `whenIdle()` waiters of the `open-world-chunks` Work Queue: resolved once
+   * {@link pendingChunkBuilds} is 0 (low-detail Chunks included, unlike `whenSettled`).
+   */
+  readonly idleWaiters: Array<() => void>;
   readonly listeners: Set<(info: OpenWorldChunkInfo) => void>;
   /** The sea Entity (§10.1), or null. */
   sea: Entity | null;
@@ -186,6 +195,7 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       motionFrom: { known: false, x: 0, z: 0 },
       recenters: 0,
       stalls: 0,
+      chunkBuilds: 0,
       holding: false,
       holdSince: -1,
       lastHeldTick: -1,
@@ -193,6 +203,7 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       spawnHeld: new Map(),
       frozen: new Map(),
       waiters: [],
+      idleWaiters: [],
       listeners: new Set(),
       sea: null,
       unknownRecipes: new Set(),
@@ -237,6 +248,7 @@ export function chunkRecordOf(runtime: OpenWorldRuntime, key: ChunkKey): ChunkRe
       bundlePriority: null,
       bundleLayerVersion: -1,
       reported: null,
+      countedState: "unloaded",
     };
     runtime.chunks.set(mapKey, record);
     runtime.order.push(record);
@@ -304,8 +316,50 @@ export function isSettled(runtime: OpenWorldRuntime): boolean {
   return true;
 }
 
-/** Resolves every `whenSettled` waiter once settled (or when the Open World is inactive). */
+/**
+ * Chunks not yet built at their desired state: the `open-world-chunks` Work Queue's `pending()`
+ * (M24 §3.4), plus 1 for a teleport not applied yet. 0 while inactive. Allocation-free.
+ *
+ * Every desired state counts, low detail and unloading included: each of those builds changes
+ * `chunkBuilds` (the queue's `completed()`), so a settled Game builds no ring-6 terrain and tears
+ * nothing down during a measurement. A low-detail Chunk the server refused (outside the Game
+ * World) is not pending: nothing arrives for it until the ring centre moves.
+ */
+export function pendingChunkBuilds(runtime: OpenWorldRuntime): number {
+  if (!runtime.active) return 0;
+  let pending = runtime.teleportTo === null ? 0 : 1;
+  const order = runtime.order;
+  for (let i = 0; i < order.length; i++) {
+    const record = order[i];
+    const desired = record.desired;
+    if (desired === "lowDetail" && record.data === "refused") continue;
+    if (builtStateOf(record) !== desired) pending++;
+  }
+  return pending;
+}
+
+/** Counts every record whose built state changed since the last call. Allocation-free. */
+function countChunkBuilds(runtime: OpenWorldRuntime): void {
+  const order = runtime.order;
+  for (let i = 0; i < order.length; i++) {
+    const record = order[i];
+    const state = builtStateOf(record);
+    if (state === record.countedState) continue;
+    record.countedState = state;
+    runtime.chunkBuilds++;
+  }
+}
+
+/**
+ * Resolves every `whenSettled` waiter once settled (or when the Open World is inactive). Also
+ * counts built-state changes for the `open-world-chunks` Work Queue and resolves its `whenIdle`
+ * waiters once nothing is pending (every streaming Frame).
+ */
 export function resolveSettled(runtime: OpenWorldRuntime): void {
+  countChunkBuilds(runtime);
+  if (runtime.idleWaiters.length > 0 && pendingChunkBuilds(runtime) === 0) {
+    for (const resolve of runtime.idleWaiters.splice(0)) resolve();
+  }
   if (runtime.waiters.length === 0) return;
   if (runtime.active && !isSettled(runtime)) return;
   for (const waiter of runtime.waiters.splice(0)) waiter.resolve();

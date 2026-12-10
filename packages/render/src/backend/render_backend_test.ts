@@ -20,6 +20,7 @@ import {
 import { standIn, standInThree } from "./three_stand_in.ts";
 import type { ThreeModule } from "./three_types.ts";
 import type { PostAddons } from "./three_types_post.ts";
+import { emptyRenderPassReport } from "../render_passes.ts";
 
 function simulation(): Simulation {
   return createSimulation({
@@ -39,6 +40,7 @@ function backendFor(sim: Simulation, three: ThreeModule): Promise<RenderBackend>
     pipelinesCreated: 0,
     pipelines: 0,
     pipelinesSinceWarmUp: 0,
+    passes: emptyRenderPassReport(),
     materials: 0,
     gpuMs: null,
     scale: 1,

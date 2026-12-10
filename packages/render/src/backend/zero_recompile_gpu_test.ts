@@ -27,6 +27,7 @@ import {
   type MutableRenderStats,
   type RenderBackend,
 } from "./render_backend.ts";
+import { emptyRenderPassReport } from "../render_passes.ts";
 
 const hasAdapter = await gpuAdapterAvailable();
 const WIDTH = 320;
@@ -69,6 +70,7 @@ function freshStats(): MutableRenderStats {
     pipelinesCreated: 0,
     pipelines: 0,
     pipelinesSinceWarmUp: 0,
+    passes: emptyRenderPassReport(),
     materials: 0,
     gpuMs: null,
     scale: 1,

@@ -36,7 +36,8 @@ path that the build writes into the `ToyGame.ContentRoot` `AssemblyMetadata`.
   (`IRoomHooks.OnLevelStartedAsync` runs) and places each Character at its new spawn point.
 - `player.MoveTo` sends owned updates the server checks like real ones. It walks in a straight
   line in steps within one Tick's speed allowance (about 3.6 m at 20 Hz), one Tick per step, so a
-  long move lets Tick time pass. When the Room corrects a step (a move beyond
+  long move lets Tick time pass. On a Player with `NetworkConditions` it sends each step only once
+  the Room applied the one before, so jitter and loss never bunch steps. When the Room corrects a step (a move beyond
   `Validation:MaxAltitude`, for one) it throws `InvalidOperationException` instead of leaving the
   Character behind without a word.
 - An Open World Room loads a Chunk off-thread once a Player Character stands near it: tick (or
@@ -44,5 +45,12 @@ path that the build writes into the `ToyGame.ContentRoot` `AssemblyMetadata`.
 - `Persistence = true` persists Game Worlds and Player saves in a fresh SQLite database that lives
   as long as the fixture; the default persists nothing.
 - `Configure` changes any engine option after the fixture's defaults.
+- `Join(name, network: new NetworkConditions(LatencyMs: 80, JitterMs: 20, LossPercent: 5))` gives
+  the Player's link a seeded delay line both ways on the fixture clock (a lost message stalls the
+  ones behind it for 200 ms; nothing is dropped or reordered). `player.Received<T>()` lists what
+  arrived so far and `player.ReceivedTick<T>(where)` the server Tick at which the first match
+  arrived; the Player's own moves, RTT reports and Game Actions reach the Room after the delay too.
+  Without `network` every message arrives at once, as before.
 
-The guide is `docs/game-testing.md`; the contract is §19.2 of `docs/architecture/m16-runtime-api.md`.
+The guide is `docs/game-testing.md`; the contracts are §19.2 of `docs/architecture/m16-runtime-api.md`
+and §6.3 of `docs/architecture/m24-runtime-api.md`.

@@ -16,6 +16,7 @@ import { toolchainErrors } from "../toolchain/toolchain_errors.ts";
 import { type BotPosition } from "./bot_paths.ts";
 import { SoakBot } from "./bot.ts";
 import type { BrowserSession } from "./browser_session.ts";
+import { describeSettle } from "./page_readiness.ts";
 import { compareBotPairs } from "./soak_desync.ts";
 import { parseSoakArgs, type SoakOptions, warmupSecondsOf } from "./soak_args.ts";
 import { SoakClock } from "./soak_clock.ts";
@@ -164,8 +165,8 @@ export async function runSoak(options: SoakOptions): Promise<number> {
       }
     }, SAMPLE_INTERVAL_MS);
     // §16.3: live heaps (each after a full collection) at a quarter of the run and at the end;
-    // the browser's reference waits up to another quarter for its Open World to settle and its
-    // generated content to be applied.
+    // the browser's reference stops the walk and waits up to half the run for the page to settle
+    // (every Work Queue idle, M24 §3.5 and its implementation note (CI)).
     const serverLiveHeap: LiveHeap[] = [];
     const measureLiveHeaps = async (browserReadyWithinMs?: number) => {
       const atS = elapsedS();
@@ -178,19 +179,14 @@ export async function runSoak(options: SoakOptions): Promise<number> {
       try {
         const live = await browser?.collect({ readyWithinMs: browserReadyWithinMs });
         if (live?.readiness === "unsettled") {
+          // Taken anyway, as before M24: the log names the work the reference may leave out.
           console.warn(
-            `The browser's Open World had not settled at ${live.atS.toFixed(0)} s; ` +
-              "its live heap reference leaves out Chunks still being built.",
+            `The browser page had not settled at ${live.atS.toFixed(0)} s; its live heap ` +
+              `reference leaves out pending work (${describeSettle(live)}).`,
           );
         } else if (live !== undefined && browserReadyWithinMs !== undefined) {
-          // The walk keeps generation busy on a slow runner; the deadline then takes the
-          // reference, by which time the settled world's content is applied (§16.3).
           console.log(
-            `  browser heap reference at ${live.atS.toFixed(0)} s (${
-              live.readiness === "ready"
-                ? "generation idle"
-                : "generation still busy at the deadline"
-            })`,
+            `  browser heap reference at ${live.atS.toFixed(0)} s (${describeSettle(live)})`,
           );
         }
       } catch (error) {

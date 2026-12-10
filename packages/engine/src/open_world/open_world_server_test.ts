@@ -10,8 +10,8 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { recipesOf } from "@toyart/procgen";
-import { createFakeServer } from "../../../net/src/testing/fake_server.ts";
-import { createFakeRealtimeServer } from "../../../net/src/testing/fake_realtime_server.ts";
+import { createFakeServer } from "@toyart/net/testing";
+import { createFakeRealtimeServer } from "@toyart/net/testing";
 import { createGame } from "../create_game.ts";
 import { testRecipeDocument } from "../critical/critical_test_kit.ts";
 import { memoryContent } from "../testing/memory_content.ts";

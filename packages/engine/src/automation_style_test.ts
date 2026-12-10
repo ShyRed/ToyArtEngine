@@ -7,7 +7,13 @@
  * @module
  */
 
-import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertNotStrictEquals,
+  assertRejects,
+  assertThrows,
+} from "@std/assert";
 import {
   createGame,
   defineLevel,
@@ -21,6 +27,7 @@ import {
 } from "../mod.ts";
 import { createStyleAutomation } from "./automation_style.ts";
 import { createLogBook } from "./log_book.ts";
+import { emptyRenderPassReport } from "../../render/src/render_passes.ts";
 
 /** A started headless Game with one toy. */
 async function startedGame(): Promise<HeadlessGame> {
@@ -45,7 +52,7 @@ function hasCode(error: unknown, code: string): boolean {
 Deno.test("style() is a JSON snapshot; setStyle sets at once or transitions with durationS > 0", async () => {
   const game = await startedGame();
   try {
-    const automation = game.automation;
+    const automation = await game.loadAutomation();
     const first = automation.style();
     assertEquals(first.base, { blend: { diorama: 1 }, overrides: 0 });
     assertEquals(first.layers, []);
@@ -77,12 +84,13 @@ Deno.test("style() is a JSON snapshot; setStyle sets at once or transitions with
 Deno.test("headless: quality none, renderInfo zeros, setQuality/capturePixels reject and screenRect throws TAE2002", async () => {
   const game = await startedGame();
   try {
-    const automation = game.automation;
+    const automation = await game.loadAutomation();
     assertEquals(automation.quality(), { level: "none", auto: false, switching: false });
     const info = automation.renderInfo();
     assertEquals([info.backend, info.quality, info.adapter], ["none", "none", "unknown"]);
     assertEquals([info.programs, info.nodeBuilds, info.drawCalls], [0, 0, 0]);
     assertEquals(info.effects.hullRoles, []);
+    assertEquals(info.passes, emptyRenderPassReport(), "M24 §4.3: every pass 0 headless");
     assert(hasCode(await assertRejects(() => automation.setQuality("low")), "TAE2002"));
     assert(hasCode(await assertRejects(() => automation.capturePixels()), "TAE2002"));
     assertEquals(automation.frameTimes(), []);
@@ -123,6 +131,7 @@ function fakeRenderer(): { renderer: Renderer; calls: string[] } {
       pipelinesCreated: 40,
       pipelines: 0,
       pipelinesSinceWarmUp: 0,
+      passes: emptyRenderPassReport(),
       materials: 17,
       gpuMs: null,
       scale: 1,
@@ -223,6 +232,8 @@ Deno.test("with a renderer: quality, setQuality, renderInfo (the built graph's e
     assertEquals([info.drawCalls, info.triangles, info.materials], [12, 3400, 17]);
     assertEquals(info.effects.antialias, "fxaa", "the built graph, not the settings table");
     assertEquals(info.effects.hullRoles, ["player", "collectible", "hazard"]);
+    assertEquals(info.passes, renderer.stats.passes, "M24 §4.3: renderer.stats.passes");
+    assertNotStrictEquals(info.passes, renderer.stats.passes, "a copy, not the live report");
     assertEquals(JSON.parse(JSON.stringify(info)), info);
 
     const pixels = await automation.capturePixels({ width: 2, height: 1, deterministic: true });

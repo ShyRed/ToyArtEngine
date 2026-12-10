@@ -11,6 +11,7 @@
  */
 
 import type { RealtimeTimers } from "../realtime/realtime_types.ts";
+import { markNetTesting } from "./net_testing_marker.ts";
 
 /** The wall clock of a new fake clock at monotonic 0 (a fixed Unix ms). */
 export const FAKE_WALL_START_MS = 1_800_000_000_000;
@@ -42,14 +43,28 @@ export async function settle(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
+/** {@link settle} under another name (the clock's default turn). */
+const settleMacrotask = settle;
+
 interface FakeTimer {
   readonly id: number;
   readonly due: number;
   readonly callback: () => void;
 }
 
+/** Options of {@link createFakeRealtimeClock}. */
+export interface FakeRealtimeClockOptions {
+  /**
+   * How `advance()` and `next()` let pending work run; default {@link settle} (one `setTimeout(0)`
+   * macrotask). `createTestRoom` passes a faster turn (a `setTimeout(0)` can take 15 ms on
+   * Windows).
+   */
+  readonly settle?: () => Promise<void>;
+}
+
 /** Creates a fake clock at monotonic 0. */
-export function createFakeRealtimeClock(): FakeRealtimeClock {
+export function createFakeRealtimeClock(options: FakeRealtimeClockOptions = {}): FakeRealtimeClock {
+  const settle = options.settle ?? settleMacrotask;
   let now = 0;
   let nextId = 1;
   const timers = new Map<number, FakeTimer>();
@@ -100,5 +115,5 @@ export function createFakeRealtimeClock(): FakeRealtimeClock {
       return true;
     },
   };
-  return clock;
+  return markNetTesting(clock);
 }

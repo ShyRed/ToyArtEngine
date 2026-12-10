@@ -210,8 +210,10 @@ gentle periodic waves, a sky Fresnel reflection on `high`. Colors and numbers ar
 
 - Headless tests use `createGame({ headless: true })`; `game.openWorld` is inactive without a Room.
 - e2e: `apps/sandbox/e2e/large_coords.e2e.ts` (20 km and 1,000 km), `streaming.e2e.ts` (a 50 m/s
-  flight and a withheld Chunk), `world_edits.e2e.ts` (Kit Pieces between two pages, quota, request
-  limits, restart and resync); each runs the DevHost in its own CI shard.
+  flight and a withheld Chunk), `world_edits.e2e.ts` (a Kit Piece between two pages, restart and
+  resync); each runs the DevHost in its own CI shard. The 2-Tick arrival, the edit quota and the
+  Chunk request limits are `RoomFixture` tests on the server Tick since M24
+  (`RoomFixtureNetworkTests`, `EditQuotaTests`, `ChunkRequestLimitTests`).
 - `deno task probe:streaming` flies 50 m/s for 5 minutes on a real GPU and fails above 2 ms
   activation or 8 ms generation per Chunk; `deno task template:smoke --mode run` settles the
   template's Open World.

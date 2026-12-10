@@ -12,14 +12,24 @@
  *   Level authors them.
  * - `step(n)` runs `n` Ticks, one Frame each (as a browser at the Tick rate draws), and captures
  *   the events of every Tick. A Level switch that holds Ticks (a portal) needs `game.stepAsync`.
+ * - `game.automation` is loaded before the Test World is returned (M24 §5.1), never null.
  *
  * @module
  */
 
 import { httpAssetSource } from "@toyart/assets";
-import type { EntityId, EventTypes, Plugin, World } from "@toyart/core";
+import type {
+  EntityId,
+  EventTypes,
+  Plugin,
+  SettleOptions,
+  SettleReport,
+  World,
+} from "@toyart/core";
 import type { LevelDefinition, LevelSource } from "@toyart/world";
 import { createGame } from "../create_game.ts";
+import { ENGINE_TESTING_MARKER } from "./engine_testing_marker.ts";
+import { settleTestWorld } from "./test_world_settle.ts";
 import type { HeadlessGame } from "../game.ts";
 import type { HeadlessGameOptions } from "../game_options.ts";
 import { kitErrors } from "../kit/kit_errors.ts";
@@ -78,15 +88,37 @@ export interface TestWorld {
   events<K extends keyof EventTypes>(name: K): readonly EventTypes[K][];
   /** Forgets every captured event. */
   clearEvents(): void;
+  /**
+   * Steps one Tick at a time until `game.work.settle()` would resolve; at most `maxTicks`
+   * (default 600). Fails with TAE9051 when it does not settle (QA-24, M24 §3.6).
+   *
+   * A Tick is stepped for each quiet Frame only: while a queue is pending, settle awaits its
+   * `whenIdle()` and steps nothing. A queue that moves forward only on Ticks (counted down by a
+   * System) does not settle here; step it with `step()` first.
+   */
+  settle(options?: SettleOptions & { readonly maxTicks?: number }): Promise<SettleReport>;
   /** Stops the Game; later calls do nothing. */
   dispose(): Promise<void>;
 }
 
 /** A started headless Test World with its Level loaded (see the module doc). */
-export async function createTestWorld(options: TestWorldOptions = {}): Promise<TestWorld> {
-  const game = createGame(gameOptions(options));
+export function createTestWorld(options: TestWorldOptions = {}): Promise<TestWorld> {
+  return startTestWorld(options, {});
+}
+
+/**
+ * {@link createTestWorld} with extra `createGame` options on top (`createTestRoom` adds the
+ * fake servers and clock, M24 §6.2). Internal.
+ */
+export async function startTestWorld(
+  options: TestWorldOptions,
+  extra: Omit<Partial<HeadlessGameOptions>, "headless">,
+): Promise<TestWorld> {
+  const game = createGame({ ...gameOptions(options), ...extra });
   await game.start();
   try {
+    // M24 §5.1: tests read game.automation synchronously, so the lazy entry is loaded here.
+    await game.loadAutomation();
     for (let slot = 1; slot < (options.localPlayers ?? 1); slot++) {
       game.localPlayers.join({ kind: "none" }, slot as 1 | 2 | 3);
     }
@@ -133,6 +165,8 @@ function contentAssets(options: TestWorldOptions): HeadlessGameOptions["assets"]
 
 /** The {@link TestWorld} of a started headless Game. */
 class TestWorldHandle implements TestWorld {
+  /** M24 §2.3: the marker `check:bundle` looks for in production chunks. */
+  readonly [Symbol.toStringTag] = ENGINE_TESTING_MARKER;
   readonly game: HeadlessGame;
   readonly #input: TestInputInjector;
   readonly #capture: EventCapture;
@@ -201,6 +235,10 @@ class TestWorldHandle implements TestWorld {
 
   clearEvents(): void {
     this.#capture.clear();
+  }
+
+  settle(options?: SettleOptions & { readonly maxTicks?: number }): Promise<SettleReport> {
+    return settleTestWorld(this.game.work, () => this.step(1), options);
   }
 
   dispose(): Promise<void> {

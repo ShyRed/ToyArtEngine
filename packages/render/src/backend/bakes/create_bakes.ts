@@ -53,6 +53,12 @@ export function createBackendBakes(context: VisualMemberContext): BackendBakes {
     get draining() {
       return runner.draining;
     },
+    workQueue: {
+      name: "texture-bakes",
+      pending: () => runner.pending,
+      completed: () => runner.completed,
+      whenIdle: () => runner.whenIdle(),
+    },
     whenCached: () => runner.whenCached(),
     startDeferred() {
       runner.startDeferred();

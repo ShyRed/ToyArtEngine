@@ -31,6 +31,15 @@ export function createBackendGrass(context: VisualMemberContext): BackendGrass {
     settleHeights() {
       renderer.settleHeights();
     },
+    workQueue: {
+      name: "grass-heights",
+      pending: () => renderer.pendingHeightRows,
+      completed: () => renderer.completedHeightRows,
+      whenIdle: () => {
+        renderer.settleHeights(); // drains: every row at once (M24 §3.4)
+        return Promise.resolve();
+      },
+    },
     beforeDraw() {
       const camera = context.activeCamera();
       renderer.frame(camera.position, context.clock.nowS);

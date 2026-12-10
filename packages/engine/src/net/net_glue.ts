@@ -17,8 +17,18 @@
  */
 
 import { getLogger, isToyArtError, type World } from "@toyart/core";
-import { type AccountInfo, createNetClient, type NetClient } from "@toyart/net";
-import type { AccountOptions, GameOptionsBase, HeadlessGameOptions } from "../game_options.ts";
+import {
+  type AccountInfo,
+  createNetClient,
+  type NetClient,
+  type NetClientOptions,
+} from "@toyart/net";
+import type {
+  AccountOptions,
+  GameOptionsBase,
+  HeadlessGameOptions,
+  RealtimeClientSeams,
+} from "../game_options.ts";
 import { type AccessTokenTracker, createAccessTokenTracker } from "./realtime_token.ts";
 import type { SettingsStoreInternal } from "../settings/settings_store.ts";
 import {
@@ -77,17 +87,33 @@ export function createGameNetClient(
 ): NetClient | null {
   const enabled = options.account?.enabled ?? kind === "browser";
   if (!enabled) return null;
-  const fetch = kind === "headless" ? (options as HeadlessGameOptions).net?.fetch : undefined;
+  const net = kind === "headless" ? (options as HeadlessGameOptions).net : undefined;
   const explicit = options.account?.enabled === true || options.serverUrl !== undefined;
   try {
-    const tracker = createAccessTokenTracker(fetch);
-    const client = createNetClient({ serverUrl: options.serverUrl, fetch: tracker.fetch });
+    const tracker = createAccessTokenTracker(net?.fetch);
+    const client = createNetClient({
+      serverUrl: options.serverUrl,
+      fetch: tracker.fetch,
+      ...sessionClockOf(net?.realtime),
+    });
     trackers.set(client, tracker);
     return client;
   } catch (error) {
     if (!explicit && isToyArtError(error, "TAE8006")) return null;
     throw error;
   }
+}
+
+/**
+ * The HTTP session's clock from the realtime seams (M24 §6.2): a Test Room's fake wall clock and
+ * timers time the Access Token too, so nothing on the network path reads the wall clock.
+ */
+function sessionClockOf(
+  realtime: RealtimeClientSeams | undefined,
+): Pick<NetClientOptions, "clock"> {
+  const wallClock = realtime?.wallClock;
+  const timers = realtime?.timers;
+  return wallClock === undefined || timers === undefined ? {} : { clock: { wallClock, timers } };
 }
 
 const glues = new WeakMap<World, NetGlue>();

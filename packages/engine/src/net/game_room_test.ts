@@ -11,9 +11,9 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { captureLogs, isToyArtError } from "@toyart/core";
 import type { ToastOptions } from "@toyart/ui";
 import { defineLevel } from "@toyart/world";
-import { createFakeServer } from "../../../net/src/testing/fake_server.ts";
-import { createFakeRealtimeServer } from "../../../net/src/testing/fake_realtime_server.ts";
-import { createFakeRealtimeRig } from "../../../net/src/testing/fake_realtime_rig.ts";
+import { createFakeServer } from "@toyart/net/testing";
+import { createFakeRealtimeServer } from "@toyart/net/testing";
+import { createFakeRealtimeRig } from "@toyart/net/testing";
 import { createGame } from "../create_game.ts";
 import { platformerPlayer } from "../testing/test_levels.ts";
 import { offlineGameRoom, RealtimeGameRoom, type ServerNotice } from "./game_room.ts";
@@ -93,13 +93,14 @@ Deno.test("a headless Game with multiplayer auto signs in a guest, connects and 
     assertEquals(game.room.status, "idle");
     assert(game.registry.plugins().some((plugin) => plugin.name === "net"), "replication Plugin");
     await game.start();
+    await game.loadAutomation();
     await until(() => game.room.info !== null);
     assertEquals(game.room.status, "connected");
     assertEquals(game.room.info?.level, "room-test");
     assertEquals(game.room.playerId, game.room.realtime?.room?.playerId);
     assert(game.net?.auth.account?.guest, "the engine signed in a guest");
     assertEquals(realtime.rooms.length, 1);
-    const state = game.automation.state().room;
+    const state = game.automation!.state().room;
     assertEquals(state.status, "connected");
     assertEquals(state.roomId, game.room.info?.roomId);
     // The own Player Character is registered and sent (owned update with the Level key).
@@ -126,12 +127,13 @@ Deno.test("no Game server: the room is offline and its methods reject with TAE81
   });
   try {
     await game.start();
+    await game.loadAutomation();
     await until(() => game.room.status === "offline");
     assertEquals(game.room.info, null);
     assertEquals(game.room.realtime, null, "no realtime client offline");
     const error = await assertRejects(() => game.room.quickJoin());
     assert(isToyArtError(error, "TAE8111"));
-    assertEquals(game.automation.state().room.status, "offline");
+    assertEquals(game.automation!.state().room.status, "offline");
   } finally {
     game.stop();
   }
@@ -160,6 +162,7 @@ Deno.test("a server that answers the restore with 204 but /healthz with HTML is 
   });
   try {
     await game.start();
+    await game.loadAutomation();
     await until(() => game.room.status === "offline");
     assertEquals(requests.includes("POST /api/auth/guest"), false, "no guest sign-in");
     assertEquals(requests.includes("GET /healthz"), true);
@@ -173,6 +176,7 @@ Deno.test("multiplayer off (the headless default): no net Plugin, room offline",
   const game = createGame({ headless: true, level: ROOM_TEST });
   try {
     await game.start();
+    await game.loadAutomation();
     assertEquals(game.room.status, "offline");
     assertEquals(game.room.realtime, null);
     assertEquals(game.registry.plugins().some((plugin) => plugin.name === "net"), false);
@@ -340,6 +344,7 @@ Deno.test("a first Hello refused with serverFull keeps reconnecting; a later Wel
   });
   try {
     await game.start();
+    await game.loadAutomation();
     await until(() => game.room.status === "reconnecting");
     await new Promise((resolve) => setTimeout(resolve, 20)); // the rejected connect() settles
     assertEquals(game.room.status, "reconnecting", "a refusal after open is not offline");
@@ -371,6 +376,7 @@ Deno.test("a first socket that never opens (a server without /ws) makes the room
   });
   try {
     await game.start();
+    await game.loadAutomation();
     await until(() => game.room.status === "offline");
     assertEquals(game.room.realtime, null);
   } finally {

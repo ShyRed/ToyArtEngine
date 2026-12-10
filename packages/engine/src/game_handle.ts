@@ -22,6 +22,7 @@ import {
   type SeededRandom,
   type Simulation,
   type TimeControl,
+  type WorkQueues,
   type World,
 } from "@toyart/core";
 import { attachSlot0Gamepads, type GameInput, getGameInput, type Haptics } from "@toyart/input";
@@ -30,7 +31,7 @@ import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
 import type { GeneratorRegistry } from "@toyart/procgen";
 import type { StyleState } from "@toyart/style";
-import { type AutomationHost, createAutomation, type ToyArtAutomation } from "./automation.ts";
+import type { AutomationHost, ToyArtAutomation } from "./automation.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState, HeadlessGame } from "./game.ts";
 import type { LocalCoopDevices } from "./local_coop/local_coop_types.ts";
@@ -58,7 +59,10 @@ import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { type UploadsManifestWatch, watchUploadsManifest } from "./net/uploads_manifest.ts";
 import { registerStyleDocuments } from "./glue/style_documents.ts";
 import { registerProjectRecipesOf } from "./generation/generation_wiring.ts";
-import { createGenerationFacade, type GenerationFacade } from "./generation/generation_facade.ts";
+import {
+  createGenerationFacade,
+  type GenerationFacadeInternal,
+} from "./generation/generation_facade.ts";
 import type { GenerationLoadReport } from "./generation/load_report.ts";
 import { createCriticalFacade, type GameCriticalFacade } from "./critical/critical_facade.ts";
 import { createOpenWorldFacade } from "./open_world/open_world_facade.ts";
@@ -85,12 +89,11 @@ export abstract class GameHandle implements GameBase {
   readonly events: EventBus;
   readonly random: SeededRandom;
   readonly log: Logger = getLogger("game");
-  readonly automation: ToyArtAutomation;
   readonly physics: PhysicsWorld;
   readonly haptics: Haptics;
   readonly localPlayers: LocalPlayersApi;
   readonly generators: GeneratorRegistry;
-  readonly generation: GenerationFacade;
+  readonly generation: GenerationFacadeInternal;
   readonly critical: GameCriticalFacade;
   readonly openWorld: GameOpenWorldFacade;
   readonly assets: AssetRegistry & GameAssetBundles;
@@ -104,6 +107,7 @@ export abstract class GameHandle implements GameBase {
   readonly tables: GameTables;
   readonly platform: PlatformServiceState;
   readonly profiler: GameProfiler;
+  readonly work: WorkQueues;
   readonly targetAssist: TargetAssistState;
 
   protected readonly simulation: Simulation;
@@ -120,6 +124,10 @@ export abstract class GameHandle implements GameBase {
   readonly #projectId: string | null;
   /** The uploads manifest watcher (M08 §14.2), from start() while a Game server is present. */
   #uploads: UploadsManifestWatch | null = null;
+  /** What the automation object reads; it is created from the lazy entry (M24 §5.1). */
+  readonly #automationHost: AutomationHost;
+  #automation: ToyArtAutomation | null = null;
+  #automationLoad: Promise<ToyArtAutomation> | null = null;
 
   constructor(
     simulation: Simulation,
@@ -162,10 +170,11 @@ export abstract class GameHandle implements GameBase {
     this.platform = createPlatformService(
       renderer === undefined ? null : globalThis as unknown as PlatformEnvironment,
     );
-    this.profiler = createGameProfiler(simulation.profiler);
+    this.profiler = createGameProfiler(simulation.profiler, renderer);
+    this.work = this.world.resource("workQueues");
     this.targetAssist = new TargetAssistState(() => this.input.device === "touch", this.world);
     (this.commands as ConsoleCommandsInternal).attachGame(this);
-    const host: AutomationHost = {
+    this.#automationHost = {
       game: this,
       renderer,
       levels,
@@ -177,7 +186,26 @@ export abstract class GameHandle implements GameBase {
       activity: () => this.automationActivity(),
       generationLoadReport: () => this.generationLoadReport(),
     };
-    this.automation = createAutomation(host);
+  }
+
+  /** The automation object once {@link loadAutomation} finished, else null (M24 §5.1). */
+  get automation(): ToyArtAutomation | null {
+    return this.#automation;
+  }
+
+  /** Loads the lazy automation entry once; a failed load (a lost chunk) may be retried. */
+  loadAutomation(): Promise<ToyArtAutomation> {
+    this.#automationLoad ??= import("./automation/load_automation.ts").then(
+      (entry) => {
+        this.#automation ??= entry.createAutomation(this.#automationHost);
+        return this.#automation;
+      },
+      (error: unknown) => {
+        this.#automationLoad = null;
+        throw error;
+      },
+    );
+    return this.#automationLoad;
   }
 
   get state(): GameState {

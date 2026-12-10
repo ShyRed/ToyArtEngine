@@ -19,8 +19,11 @@ export const PINNED_SWIFTSHADER_FLAGS: readonly string[] = [
   "--force-device-scale-factor=1",
 ];
 
-/** The software renderers an e2e run can ask for with `TOYART_E2E_RENDERER` (ADR 0130). */
-export const E2E_RENDERERS = ["swiftshader", "llvmpipe"] as const;
+/**
+ * The software renderers an e2e run can ask for with `TOYART_E2E_RENDERER` (ADR 0130): only
+ * SwiftShader since ADR 0133 removed the llvmpipe trial.
+ */
+export const E2E_RENDERERS = ["swiftshader"] as const;
 
 /** One of {@link E2E_RENDERERS}. */
 export type E2eRenderer = typeof E2E_RENDERERS[number];
@@ -34,24 +37,5 @@ export function e2eRenderer(value: string | undefined): E2eRenderer {
   return name as E2eRenderer;
 }
 
-/**
- * The llvmpipe trial (ADR 0130): ANGLE on Mesa's EGL, whose software rasterizer llvmpipe runs on
- * every core, instead of SwiftShader. Same colour profile and scale as the pinned flags; the pixels
- * differ, so the trial shard runs no QA-04 cases.
- */
-export const LLVMPIPE_FLAGS: readonly string[] = [
-  "--use-angle=gl-egl",
-  "--ignore-gpu-blocklist",
-  "--force-color-profile=srgb",
-  "--force-device-scale-factor=1",
-];
-
-/**
- * The Chromium flags every SwiftShader e2e test launches with: {@link PINNED_SWIFTSHADER_FLAGS},
- * or {@link LLVMPIPE_FLAGS} in the llvmpipe trial shard (`TOYART_E2E_RENDERER=llvmpipe`). The
- * name stays until the trial decides between them (M24).
- */
-export const SWIFTSHADER_FLAGS: readonly string[] =
-  e2eRenderer(Deno.env.get("TOYART_E2E_RENDERER")) === "llvmpipe"
-    ? LLVMPIPE_FLAGS
-    : PINNED_SWIFTSHADER_FLAGS;
+/** The Chromium flags every SwiftShader e2e test launches with: {@link PINNED_SWIFTSHADER_FLAGS}. */
+export const SWIFTSHADER_FLAGS: readonly string[] = PINNED_SWIFTSHADER_FLAGS;

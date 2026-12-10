@@ -87,6 +87,47 @@ Deno.test("idle() resolves once nothing runs or waits", async () => {
   assert(idle);
 });
 
+Deno.test("completed counts finished compiles, failed ones too (M24 scene-compiles)", async () => {
+  const lock = new SceneCompileLock();
+  const compile = controlledCompile([], "ok");
+  const run = lock.run(compile.compile);
+  const failed = lock.run(() => Promise.reject(new Error("shader error")));
+  assertEquals([lock.busy, lock.completed], [true, 0]);
+  compile.finish();
+  await run;
+  await assertRejects(() => failed);
+  await lock.idle();
+  assertEquals([lock.busy, lock.completed], [false, 2]);
+});
+
+Deno.test("a compile its caller awaits (queueWork: false) serializes and holds the draw, but is no queue work", async () => {
+  const lock = new SceneCompileLock();
+  const log: string[] = [];
+  const background = controlledCompile(log, "quality switch");
+  const capture = controlledCompile(log, "capture");
+  const backgroundRun = lock.run(background.compile);
+  const captureRun = lock.run(capture.compile, { queueWork: false });
+  assertEquals([lock.busy, lock.queuePending, lock.completed], [true, 1, 0]);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  background.finish();
+  await backgroundRun;
+  // The background compile counted; the capture's compile still holds the draw while it runs.
+  assertEquals([lock.busy, lock.queuePending, lock.completed], [true, 0, 1]);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assertEquals(log, ["quality switch start", "quality switch end", "capture start"]);
+  capture.finish();
+  await captureRun;
+  assertEquals([lock.busy, lock.queuePending, lock.completed], [false, 0, 1]);
+});
+
+Deno.test("a failed compile with queueWork: false leaves the queue counts alone", async () => {
+  const lock = new SceneCompileLock();
+  await assertRejects(() =>
+    lock.run(() => Promise.reject(new Error("shader error")), { queueWork: false })
+  );
+  assertEquals([lock.busy, lock.queuePending, lock.completed], [false, 0, 0]);
+});
+
 Deno.test("sceneCompileLock keeps one lock per renderer", () => {
   const a = {};
   const b = {};

@@ -6,7 +6,8 @@
  *
  * 1. The manifest's Chromium flags and Playwright version must equal `SWIFTSHADER_FLAGS` and the
  *    installed Playwright, else "browser setup changed: regenerate baselines".
- * 2. One Chromium and one browser context per run (shard), one page per case, device scale 1. The
+ * 2. One Chromium and one browser context per run (shard; `sharedCacheContext`, M24 §7.3), one page
+ *    per case, device scale 1. The
  *    shared context keeps the IndexedDB Generation Cache warm, so only the first case of a Level
  *    and Quality pays a cold open (M21: a cold Look Target open at `high` takes minutes in
  *    SwiftShader); a case that waits for generation gets the Look Target ready limit. The page's canvas is tiny (160 × 90): captures
@@ -15,8 +16,10 @@
  * 3. `/?level=&quality=&renderer=webgl2&automation=1&paused=1&seed=1&ui=0` (no sandbox UI, M05 §16.6),
  *    wait until ready.
  * 4. The case's `style` through `__toyart.setStyle` (instant).
- * 5. `step(30)`, then `capturePixels({ deterministic: true })` twice: byte-identical (U6, U12);
- *    then, when the case checks a readability probe, one capture at the art-style reference size
+ * 5. `step(30)`, settle (`settlePage`, M24 §3.5), then inside `measureUnchanged` (work pending
+ *    or landing during the captures fails the case with TAE9052; no second settle, §3.5 note
+ *    (CI)) `capturePixels({ deterministic: true })` twice: byte-identical (U6, U12); then, when
+ *    the case checks a readability probe, one capture at the art-style reference size
  *    (1920×1080) for them.
  * 6. Baseline from `baselines/<key>/<id>.png` or `baselines/local/<key>/<id>.png`; a missing one
  *    fails only when `TOYART_VISUAL_REQUIRE` lists the key (CI), else it is reported and skipped;
@@ -34,8 +37,8 @@
  * 9. Artifacts in `apps/sandbox/e2e/out/visual/<key>/<id>/` and `report.json`.
  *
  * M21 (§17.2): a `frozen` case opens the page with `?frozen=<capture.frozenTimeS>`; `waitFor:
- * "generation"` waits for `__toyart.generation.whenIdle()` before stepping and again after it
- * (the paused page's first Ticks request the Toy Figures); a `viewpoint` moves the
+ * "generation"` settles before stepping with the Look Target ready limit (step 5 settles after it:
+ * the paused page's first Ticks request the Toy Figures); a `viewpoint` moves the
  * hero to that marker Entity first; a `pending` case (its Level does not exist yet) is skipped with
  * a message; the gear probe applies to the reference Levels only (`visual_cases.ts`); and the cases
  * of a `series` are compared pairwise after the run (the "no pop" rule fails the later case). A
@@ -50,7 +53,7 @@
  * @module
  */
 
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import type { Page } from "playwright";
 import { DETAIL_RECIPE_VERSIONS } from "@toyart/render";
 import { readVisualManifest, type VisualCase } from "../../../tools/visual/visual_manifest.ts";
@@ -71,7 +74,10 @@ import {
   seriesPopFailure,
   seriesPops,
 } from "./visual_cases.ts";
-import { shardVisualCases } from "./visual_shards.ts";
+import { runsFakeQueueTest, shardVisualCases } from "./visual_shards.ts";
+import { measureSettled, measureUnchanged, settlePage } from "./settle_page.ts";
+import { sharedCacheContext } from "./shared_cache_context.ts";
+import { registerFakeWorkQueue } from "./fake_work_queue.ts";
 import {
   backendKey,
   BROWSER_SETUP_CHANGED,
@@ -102,11 +108,10 @@ async function threeVersion(): Promise<string> {
   return String(root.imports.three).replace(/^npm:three@/, "");
 }
 
-/** M21 §17.2: wait for generated content, then move the hero to the case's viewpoint marker. */
+/** M21 §17.2: settle (M24 §3.5), then move the hero to the case's viewpoint marker. */
 async function prepareCase(page: Page, visualCase: VisualCase): Promise<void> {
   if (visualCase.waitFor === "generation") {
-    // deno-lint-ignore no-window
-    await page.evaluate(() => window.__toyart!.generation.whenIdle());
+    await settlePage(page, { timeoutMs: caseReadyTimeoutMs(visualCase) });
   }
   if (visualCase.viewpoint === undefined) return;
   const moved = await page.evaluate((name) => {
@@ -135,22 +140,29 @@ async function captureCase(page: Page, visualCase: VisualCase) {
   }
   // deno-lint-ignore no-window
   await page.evaluate((n) => window.__toyart!.step(n), ticks);
-  // The paused page's first Ticks request the Toy Figures (system `engine.toyFigures`): wait for
-  // them too, or a slow runner captures before and after a figure lands (U12).
-  if (visualCase.waitFor === "generation") {
-    // deno-lint-ignore no-window
-    await page.evaluate(() => window.__toyart!.generation.whenIdle());
-  }
+  // The paused page's first Ticks request the Toy Figures (system `engine.toyFigures`): settle
+  // again, or a slow runner captures before and after a figure lands (U12).
+  await settlePage(page, { timeoutMs: caseReadyTimeoutMs(visualCase) });
   const options = { width, height, deterministic: true };
   const stepped = performance.now();
-  const first = await capturePixels(page, options);
-  const second = await capturePixels(page, options);
-  // deno-lint-ignore no-window
-  const render = await page.evaluate(() => window.__toyart!.renderInfo());
-  const captured = performance.now();
-  const readability = needsReadabilityCapture(visualCase)
-    ? await capturePixels(page, { ...READABILITY_CAPTURE, deterministic: true })
-    : null;
+  let captured = stepped;
+  // The page just settled: the captures run between two pendingWork() snapshots, and work
+  // pending or landing during them fails the case (TAE9052).
+  const { first, second, render, readability } = await measureUnchanged(
+    page,
+    `visual ${visualCase.id}`,
+    async () => {
+      const first = await capturePixels(page, options);
+      const second = await capturePixels(page, options);
+      // deno-lint-ignore no-window
+      const render = await page.evaluate(() => window.__toyart!.renderInfo());
+      captured = performance.now();
+      const readability = needsReadabilityCapture(visualCase)
+        ? await capturePixels(page, { ...READABILITY_CAPTURE, deterministic: true })
+        : null;
+      return { first, second, render, readability };
+    },
+  );
   const timings = {
     stepMs: Math.round(stepped - started),
     capturesMs: Math.round(captured - stepped),
@@ -197,10 +209,8 @@ Deno.test({
       );
     }
     const browser = await launchSwiftShader();
-    const context = await browser.newContext({ viewport: PAGE_VIEWPORT, deviceScaleFactor: 1 });
-    // Pages share IndexedDB (the Generation Cache) but never Local Settings left by an earlier case.
-    // deno-lint-ignore no-window
-    await context.addInitScript(() => window.localStorage.clear());
+    // Pages share IndexedDB (the Generation Cache) but never Local Settings (M24 §7.3).
+    const context = await sharedCacheContext(browser);
     const cases: VisualCaseReport[] = [];
     const measuredKeys = new Set<string>();
     const seriesCaptures = new Map<string, RgbaImage>();
@@ -292,6 +302,57 @@ Deno.test({
         false,
         `gearReadable without the gear outline: ${gearProbe?.detail}`,
       );
+    }
+  },
+});
+
+/** The error code and message of a rejection (a ToyArtError from `settle_page.ts`). */
+function codeAndMessage(error: unknown): { code: string | undefined; message: string } {
+  return {
+    code: (error as { code?: string }).code,
+    message: error instanceof Error ? error.message : String(error),
+  };
+}
+
+Deno.test({
+  name: "QA-24: a fake Work Queue fails settle and a capture by name (M24 §11.1)",
+  // Run once: unsharded, or by the last visual shard only (the first holds the slowest case).
+  ignore: !runsFakeQueueTest(parseVisualShard(Deno.env.get("TOYART_VISUAL_SHARD"))),
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn() {
+    const reference = manifest.cases.find((c) =>
+      c.pending === undefined && c.waitFor === undefined
+    );
+    assert(reference !== undefined, "a reference case without generation waits");
+    const browser = await launchSwiftShader();
+    try {
+      const { page } = await openSandbox(browser, caseQuery(manifest, reference), PAGE_VIEWPORT);
+      const fake = await registerFakeWorkQueue(page, "e2e-fake");
+      await fake.start();
+      const stuck = codeAndMessage(
+        await assertRejects(() => settlePage(page, { timeoutMs: 1_000 })),
+      );
+      assertEquals(stuck.code, "TAE9051", stuck.message);
+      assert(stuck.message.includes("e2e-fake 1"), stuck.message);
+      await fake.finish();
+      await settlePage(page);
+      const capture = { width: 64, height: 36, deterministic: true };
+      const landed = codeAndMessage(
+        await assertRejects(() =>
+          measureUnchanged(page, "fake capture", async () => {
+            await fake.start();
+            await fake.finish();
+            return await capturePixels(page, capture);
+          })
+        ),
+      );
+      assertEquals(landed.code, "TAE9052", landed.message);
+      assert(landed.message.includes("e2e-fake"), landed.message);
+      await fake.unregister();
+      await measureSettled(page, "clean capture", () => capturePixels(page, capture));
+    } finally {
+      await browser.close();
     }
   },
 });

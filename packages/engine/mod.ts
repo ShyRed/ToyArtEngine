@@ -42,7 +42,11 @@
 // engine
 export { createGame } from "./src/create_game.ts";
 export type { BrowserGame, Game, GameState, HeadlessGame } from "./src/game.ts";
-export type { BrowserGameOptions, HeadlessGameOptions } from "./src/game_options.ts";
+export type {
+  BrowserGameOptions,
+  HeadlessGameOptions,
+  RealtimeClientSeams,
+} from "./src/game_options.ts";
 export type { AutomationState, CaptureResult, ToyArtAutomation } from "./src/automation.ts";
 export { engineInfo } from "./src/package_info.ts";
 export { ENGINE_VERSION } from "./src/engine_version.g.ts";
@@ -1043,7 +1047,7 @@ export type { FrameRateCap } from "./src/frame_rate/frame_rate_cap.ts";
 export { FRAME_RATE_CAPS } from "./src/frame_rate/frame_rate_cap.ts";
 export type { FrameRateControl, FrameRateState } from "./src/frame_rate/frame_rate_controller.ts";
 export type { ProfileReport, ProfileStat, SystemTiming } from "@toyart/core";
-export type { GameProfiler } from "./src/profiling/game_profiler.ts";
+export type { GameProfiler, GameProfileReport } from "./src/profiling/game_profiler.ts";
 export type { TargetAssist, TargetAssistOptions } from "./src/touch/target_assist.ts";
 export { AssistTarget } from "./src/touch/assist_target_component.ts";
 export { TouchTapped } from "./src/touch/touch_tapped_event.ts";
@@ -1125,3 +1129,17 @@ export {
 } from "@toyart/animation";
 export { ToyFigure } from "./src/figures/toy_figure_component.ts";
 export type { GenerationLoadReport } from "./src/generation/load_report.ts";
+
+// M24 additions (§2.2): Work Queues and the settle signal (QA-24), the per-pass draw report
+// (PERF-17).
+export type {
+  CountedQueue,
+  PendingWork,
+  SettleOptions,
+  SettleReport,
+  WorkQueue,
+  WorkQueues,
+} from "@toyart/core";
+export { createCountedQueue } from "@toyart/core";
+export type { RenderPassName, RenderPassReport, RenderPassStats } from "@toyart/render";
+export { tagRenderPass } from "@toyart/render";

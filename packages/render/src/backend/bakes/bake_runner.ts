@@ -101,6 +101,10 @@ export class BakeRunner {
   #rest = 0;
   /** {@link whenIdle} calls in progress. */
   #draining = 0;
+  /** Slots in their cache lookup (or upload) now (0 or 1). */
+  #lookingUp = 0;
+  /** Lookups and GPU bakes finished (M24 §3.4). */
+  #completed = 0;
   #level = "";
   #budgetWarned = false;
   #disposed = false;
@@ -162,8 +166,13 @@ export class BakeRunner {
     if (this.#deferred.length > 0) this.#options.source?.warm();
   }
 
-  /** The Level warm-up is done: deferred bakes render from the next drawn Frame on. */
+  /**
+   * The Level warm-up is done: deferred bakes render from the next drawn Frame on. Records the
+   * warmed-up Level, so a miss first looked up later in the same Level (an Open World's Chunks
+   * bring their bakes after the start-up warm-up) does not hold the deferred bakes again.
+   */
   startDeferred(): void {
+    this.#startLevel();
     this.#open = true;
   }
 
@@ -203,6 +212,20 @@ export class BakeRunner {
    */
   get draining(): boolean {
     return this.#draining > 0;
+  }
+
+  /**
+   * Bakes not resident yet (M24 §3.4 `texture-bakes`): slots waiting for or in their cache lookup,
+   * deferred misses and the bake rendering now. Allocation-free.
+   */
+  get pending(): number {
+    return this.#queue.length + this.#lookingUp + this.#deferred.length +
+      (this.#inFlight === null ? 0 : 1);
+  }
+
+  /** Cache lookups and GPU bakes finished since creation (M24 §3.4); never decreases. */
+  get completed(): number {
+    return this.#completed;
   }
 
   /** A Quality switch: every slot moves to the new size (re-baked, from cache when it can). */
@@ -257,7 +280,13 @@ export class BakeRunner {
       slot.queued = false;
       if (this.#stale(slot)) continue;
       const started = this.#options.now();
-      await this.#lookUp(slot);
+      this.#lookingUp++;
+      try {
+        await this.#lookUp(slot);
+      } finally {
+        this.#lookingUp--;
+        this.#completed++;
+      }
       this.#stats.totalMs += this.#options.now() - started;
     }
   }
@@ -303,7 +332,10 @@ export class BakeRunner {
     const slot = this.#deferred.shift()!;
     slot.deferred = false;
     if (this.#stale(slot) || slot.failed) return;
-    this.#inFlight = this.#render(slot, paced).finally(() => this.#inFlight = null);
+    this.#inFlight = this.#render(slot, paced).finally(() => {
+      this.#inFlight = null;
+      this.#completed++;
+    });
   }
 
   /** Renders the slot on the GPU at its size, stores the pixels and shows them. */
@@ -319,8 +351,12 @@ export class BakeRunner {
       this.#stats.rendered++;
       this.#place(slot, pixels, sizePx);
       const key = bakeCacheKey(slot.spec, sizePx, this.#options.backend);
-      // Best effort (I4): the pixels are shown whether or not the cache stores them.
-      await this.#options.cache.then((cache) => cache.put("bake", key, pixels)).catch(() => {});
+      // Best effort (I4): the pixels are shown whether or not the cache stores them. Not awaited:
+      // the cache stores one put at a time, so a bake waiting for its own put also waited for
+      // every Impostor atlas, figure and job queued before it, and a drain of a cold Level at
+      // `high` outlasted the settle limit (M24 §3.4 note (CI)). `generation-cache-writes` counts
+      // the put until it is stored.
+      void this.#options.cache.then((cache) => cache.put("bake", key, pixels)).catch(() => {});
     } catch (error) {
       this.#fail(slot, error);
     } finally {

@@ -2,7 +2,8 @@
  * Error catalog of the tooling range TAE97xx (M07 §8): prerequisites, Client Sync, the Game
  * build, `deno task dev --clients` (TAE9708, M09 §12) and the release and Docker tools
  * (TAE9711-TAE9716, M17 §16), the performance budget, benchmark and soak tools (TAE9717-TAE9722,
- * M18 §18), and the visual manifest and Art Review sheet (TAE9723-TAE9724, M21 §19). The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707
+ * M18 §18), the visual manifest and Art Review sheet (TAE9723-TAE9724, M21 §19), and the CI
+ * shard time limit, Shard Path Table and timing history (TAE9725-TAE9727, M24 §10). The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707
  * themselves (with the same titles); the Deno tools raise the rest through the factories below.
  *
  * Shipped in the `ToyArtEngine.Client` package under `tools/` and copied into the template's
@@ -23,8 +24,8 @@ export interface ToolchainErrorTemplate<P> {
   /** `TAE97nn`. */
   readonly code: `TAE${number}`;
   readonly title: string;
-  /** Tooling errors always stop the tool. */
-  readonly level: "error";
+  /** Errors stop the tool; warnings (TAE9727) are printed and the tool goes on. */
+  readonly level: "error" | "warn";
   what(params: P): string;
   why(params: P): string;
   fix(params: P): string;
@@ -331,6 +332,39 @@ export const toolchainErrorTemplates = {
       "Every Art Review sheet cell must render without page errors; a failed subject would hide a broken look.",
     fix: () =>
       "Open the subject's page with the same URL, fix the errors it logs, and run art:sheet again.",
+  }),
+  /** The CI gate: a SwiftShader e2e shard ran over `SHARD_LIMIT_MINUTES` (M24 §7.1). */
+  shardOverLimit: entry<{ shard: string; minutes: number; limitMinutes: number }>({
+    code: "TAE9725",
+    title: "Shard over its time limit",
+    level: "error",
+    what: (p) =>
+      `The e2e shard "${p.shard}" ran ${p.minutes.toFixed(1)} minutes (limit ${p.limitMinutes}).`,
+    why: () =>
+      "Every e2e shard stays under its time limit so a run finishes in time; pull requests and pushes report it, the nightly run fails (ADR 0130).",
+    fix: () =>
+      "Rebalance the shard (apps/sandbox/e2e/shard_weights.json) or split it into more shards.",
+  }),
+  /** `ci_paths.ts`: a Shard Path Table rule names a shard the plan does not have (M24 §8). */
+  unknownShardInPathTable: entry<{ shards: readonly string[] }>({
+    code: "TAE9726",
+    title: "Shard Path Table names a shard that does not exist",
+    level: "error",
+    what: (p) => `The Shard Path Table names unknown shards: ${p.shards.join(", ")}.`,
+    why: () =>
+      "Every rule of SHARD_PATH_RULES selects shards of the CI plan by name; an unknown name would silently select nothing.",
+    fix: () =>
+      "Fix the rule in apps/sandbox/e2e/ci_paths.ts to name existing shards (apps/sandbox/e2e/ci_shards.ts).",
+  }),
+  /** `deno task ci:history`: no previous timing history artifact (M24 §9); a warning. */
+  noPreviousTimingHistory: entry<{ reason: string }>({
+    code: "TAE9727",
+    title: "No previous timing history",
+    level: "warn",
+    what: (p) => `No previous timing history: ${p.reason}. A new history starts.`,
+    why: () =>
+      "The Timing History is chained from one nightly run's artifact to the next; it expires after 90 days, and the first run has none.",
+    fix: () => "None needed; the next nightly runs extend the new history.",
   }),
 };
 

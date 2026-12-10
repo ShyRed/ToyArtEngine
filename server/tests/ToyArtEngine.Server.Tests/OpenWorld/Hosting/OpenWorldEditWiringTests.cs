@@ -75,6 +75,47 @@ public sealed class OpenWorldEditWiringTests
         Assert.NotNull(Assert.Single(edits.Ops).Terrain);
     }
 
+    /// <summary>
+    /// M24 §6.4: the <c>world_edits</c> "op reaches B within 2 server Ticks" check on the Open World
+    /// path the e2e timed (<c>EditKitPiece</c>, <c>IOpenWorldChunks.Broadcast</c> to the Chunk's
+    /// subscribers), judged in Ticks.
+    /// </summary>
+    [Fact]
+    public async Task AKitPieceReachesAnotherSubscriberOfTheChunkWithinTwoServerTicks()
+    {
+        await using var kit = new OpenWorldKit(configure: WithoutBuildRange);
+        var builder = kit.Authority.Join(OpenWorldKit.World);
+        var watcher = kit.Authority.Join(OpenWorldKit.World);
+        var elsewhere = kit.Authority.Join(OpenWorldKit.World);
+        var room = builder.Room;
+        foreach (var member in new[] { builder, watcher })
+        {
+            OpenWorldKit.Request(member.Player, member.Client, OpenWorldKit.Want(Edited.X, Edited.Z));
+            await kit.Authority.TickUntilAsync(room, () => member.Client.Messages.OfType<ChunkEdits>().Any());
+        }
+
+        watcher.Client.Clear();
+        elsewhere.Client.Clear();
+        var actionTick = room.ServerTick;
+        Call(builder.Player, builder.Client, EngineActions.EditKitPiece, new EditKitPieceRequest { ChunkX = Edited.X, ChunkZ = Edited.Z, Edit = Edits.KitPieceEditTests.Edit() }, 1);
+        uint? arrived = null;
+        for (var tick = 0; tick < 4 && arrived is null; tick++)
+        {
+            kit.Authority.Tick(room);
+            if (watcher.Client.Messages.OfType<EditOps>().Any(message => !message.Full && message.Ops.Length > 0))
+            {
+                arrived = room.ServerTick;
+            }
+        }
+
+        var answer = ResultOf(builder.Client, 1)!;
+        Assert.True(answer.Ok, $"{answer.Error?.Code} {answer.Error?.Key}");
+        Assert.NotNull(arrived);
+        Assert.InRange(arrived.Value, actionTick, actionTick + 2);
+        Assert.Equal(EditOpKind.KitPiece, Assert.Single(watcher.Client.Single<EditOps>().Ops).Kind);
+        Assert.Empty(elsewhere.Client.Messages.OfType<EditOps>());
+    }
+
     [Fact]
     public async Task AJoiningMemberGetsNoWholeWorldEditOps()
     {

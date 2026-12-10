@@ -146,7 +146,9 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   program count with the number of TAE2013 rebuilds, as HTML in the Overlay. F4 toggles the physics
   debug view.
 - **Automation** (DEV-17): `game.automation` in every Game and `window.__toyart` in browser Games
-  with automation on. JSON in and out: state, pause/resume/step, find/get/entity/set, input
+  with automation on. Since M24 it loads from a lazy entry: `game.automation` is `null` until
+  `await game.loadAutomation()`; browser Games with automation on and `createTestWorld()` load it
+  for you ([upgrade page](../../docs/upgrading/m24-automation.md)). JSON in and out: state, pause/resume/step, find/get/entity/set, input
   injection, recording and replay, `stateHash`, `raycast`, `physicsDebug`, `haptics.lastPlay`,
   capture with pixel stats, the System table, registry snapshot, logs and errors. M03 adds
   `style()` / `setStyle(spec, options?)`, `quality()` / `setQuality(level)`, `renderInfo()` (backend,
@@ -477,7 +479,9 @@ await test.dispose();
 ```
 
 `player(slot)` and `entity(stableId)` fail with TAE9042 when nothing matches. `step(n)` runs one
-Frame per Tick. Guide: [docs/game-testing.md](../../docs/game-testing.md).
+Frame per Tick. Since M24, `await test.settle()` steps Ticks until no Work Queue has pending work
+and `createTestRoom()` puts several Test Worlds in one Room ([below](#work-queues-pass-report-and-test-rooms-m24)).
+Guide: [docs/game-testing.md](../../docs/game-testing.md).
 
 ## Performance, platform, touch and accessibility (M18)
 
@@ -558,6 +562,44 @@ guide [docs/procedural-art.md](../../docs/procedural-art.md).
 - **Automation.** `__toyart.perf()` adds `pipelines` and `pipelinesSinceWarmUp`;
   `__toyart.generation.loadReport()` answers the `GenerationLoadReport` of the last Level load
   (not recorded yet: it answers `null`).
+
+## Work Queues, pass report and Test Rooms (M24)
+
+Contract: [docs/architecture/m24-runtime-api.md](../../docs/architecture/m24-runtime-api.md) §3,
+§4 and §6; guides [docs/performance.md](../../docs/performance.md#settle-and-pending-work) and
+[docs/game-testing.md](../../docs/game-testing.md#test-room).
+
+- **`game.work`** (`WorkQueues`, the core Resource `workQueues`): the Game's Work Queue Registry
+  (QA-24, ADR 0131). `src/work/engine_work_queues.ts` registers the engine's own queues
+  (`open-world-chunks`, `toy-figures`, `level-warm-up`); the other packages register theirs
+  (`generation-pool`, `generation-cache-writes`, `asset-loads`, `sfx-renders` and the render
+  queues). A browser Game's settle counts its loop's worked Frames (`src/work/work_frames.ts`; on a
+  hidden page one Frame per second). A Game's Plugins can register their own queues
+  (`createCountedQueue`, re-exported with the Work Queue types).
+- **Automation.** `__toyart.settle(options)` is `game.work.settle(options)` and
+  `__toyart.pendingWork()` is `game.work.pendingWork()`. `__toyart.generation.whenIdle()` settles
+  the generation queues (`GENERATION_QUEUES`) and still resolves `void` without a timeout.
+  `__toyart.perf().stats.passes` and `__toyart.renderInfo().passes` are the Render Pass Report.
+- **Settle errors.** TAE9051 (did not settle: `TestWorld.settle()`, the e2e `settlePage`) and
+  TAE9052 (work landed during a measurement: the e2e `measureSettled`), from
+  `src/work/settle_errors.ts`.
+- **Per-pass report (PERF-17).** `game.profiler.report()` returns a `GameProfileReport`: the
+  `ProfileReport` plus `renderPasses` (a copy of the last worked Frame's `RenderPassReport`, `null`
+  headless). The F3 overlay has a `Passes` row after `Triangles` (`scene 140 · shadow[0] 61 ·
+  outline 12`, or `none`). Re-exports `RenderPassName`, `RenderPassStats`, `RenderPassReport` and
+  `tagRenderPass`.
+- **`TestWorld.settle(options)`** (`@toyart/engine/testing`) steps one Tick per quiet Frame until
+  the Game settles, at most `maxTicks` (600); TAE9051 when it does not.
+- **`createTestRoom(options)`** (`@toyart/engine/testing`, QA-25): 1–8 headless client Games
+  (`clients`, default 2) signed in as guests on a fake Game server, joined to one Room of the fake
+  realtime server of `@toyart/net/testing`, all on one fake clock, each with seeded
+  `NetworkConditions` (`latencyMs`, `jitterMs`, `lossPercent` as a head-of-line stall, `seed`).
+  `TestRoom`: `clients`, `server`, `step(ticks)` (server Ticks; the clients step their own Ticks
+  within each), `setNetwork(client, conditions)`, `dropConnection(client)` (resume) and
+  `dispose()`. The seam is `HeadlessGameOptions.net.realtime` (`RealtimeClientSeams`: `now`,
+  `wallClock`, `timers`, `simulation`, `simulationSeed`), exported for tests that wire a client
+  themselves. `@toyart/engine/testing` never ships: `check:bundle` fails a production chunk that
+  contains it.
 
 ## Must NOT
 

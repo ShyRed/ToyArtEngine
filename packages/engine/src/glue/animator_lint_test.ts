@@ -41,12 +41,13 @@ async function lintGame(): Promise<HeadlessGame> {
   };
   const game = createGame({ headless: true, assets: { manifest: manifest as never } });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
 /** TAE5010 records logged so far. */
 function lintWarnings(game: HeadlessGame) {
-  return game.automation.errors().filter((error) => error.code === "TAE5010");
+  return game.automation!.errors().filter((error) => error.code === "TAE5010");
 }
 
 Deno.test("TAE5010 once per Entity for an animator without a skinned model", async () => {

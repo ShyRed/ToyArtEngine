@@ -61,6 +61,7 @@ import { installAnimatorLint } from "./glue/animator_lint.ts";
 import { installDefaultGrassBenders } from "./grass/default_grass_benders.ts";
 import { installLevelWiring } from "./level_wiring.ts";
 import { createLevelPrewarm, type LevelPrewarm } from "./level_prewarm.ts";
+import { registerEngineWorkQueues } from "./work/engine_work_queues.ts";
 import { PlayerInput } from "./player_input.ts";
 import {
   createSettingsStore,
@@ -272,7 +273,10 @@ export function createEnginePlugin(
       // M14 §4.4, §14.4: the audio Asset loader and the caption route.
       const uninstallAudio = wiring.audio.install(world);
       const detachLocalCoop = wiring.localCoop.attach(world);
+      // M24 §3.4: the Level warm-up, Toy Figure and Open World Chunk Work Queues.
+      const unregisterWork = registerEngineWorkQueues(world, wiring.prewarm);
       return () => {
+        unregisterWork();
         detachLocalCoop();
         uninstallAudio();
         unwatchStyles();

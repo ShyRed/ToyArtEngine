@@ -42,7 +42,16 @@ export function createNetClient(options: NetClientOptions = {}): NetClient {
   const serverUrl = resolveServerUrl(options.serverUrl);
   const fetchFn = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const send = createSender(serverUrl, fetchFn);
-  const session = createSession(send, serverUrl);
+  const clock = options.clock;
+  const session = clock === undefined ? createSession(send, serverUrl) : createSession(
+    send,
+    serverUrl,
+    clock.wallClock,
+    {
+      set: (callback, delayMs) => clock.timers.setTimeout(callback, delayMs),
+      clear: (handle) => clock.timers.clearTimeout(handle as number),
+    },
+  );
   const http = createHttpClient(send, session);
   return {
     serverUrl,

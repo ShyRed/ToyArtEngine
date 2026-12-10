@@ -45,6 +45,9 @@ export function createAssetsPlugin(options: AssetOptions = {}): Plugin {
       const formats = world.resource("assets").formats;
       formats.register(assetManifestFormat);
       formats.register(assetSidecarFormat);
+      // M24 §3.4: loads in flight are the `asset-loads` Work Queue.
+      const loads = assetRegistrySeams(world.resource("assets")).loads;
+      return world.resource("workQueues").register(loads);
     },
     load: async (world) => {
       await world.resource("assets").ready;

@@ -11,7 +11,13 @@
  * @module
  */
 
-import { definePlugin, defineResource, type Plugin, type World } from "@toyart/core";
+import {
+  definePlugin,
+  defineResource,
+  type Plugin,
+  type WorkQueue,
+  type World,
+} from "@toyart/core";
 import type { Generator } from "./generator.ts";
 import { createGeneratorRegistry, type GeneratorRegistry } from "./generator_registry.ts";
 import {
@@ -133,11 +139,33 @@ export function createProcgenPlugin(options: ProcgenPluginOptions = {}): Plugin 
     resources: [generators, recipes, generationPool],
     setup(world) {
       const handle = world.resource("generationPool");
-      return () => poolStates.get(handle)?.dispose();
+      // M24 §3.4: the pool's jobs and the session Generation Cache's writes are Work Queues.
+      const work = world.resource("workQueues");
+      const unregisterPool = work.register(generationPoolQueue(handle));
+      const unregisterWrites = work.register(sessionGenerationCacheOf(world).writes);
+      return () => {
+        unregisterWrites();
+        unregisterPool();
+        poolStates.get(handle)?.dispose();
+      };
     },
     // The generation code arrives through import(); Simulation.load() (start()) awaits it.
     load: (world) => loadGenerators(world),
   });
+}
+
+/**
+ * The `generation-pool` Work Queue (M24 §3.4): the pool's queued and running jobs and cache
+ * lookups (`queue.length + running + lookingUp.size`). Reading it never starts the pool: before
+ * `get()` created it the queue is idle.
+ */
+export function generationPoolQueue(handle: GenerationPoolHandle): WorkQueue {
+  return {
+    name: "generation-pool",
+    pending: () => (handle.started ? handle.get().pending : 0),
+    completed: () => (handle.started ? handle.get().completed : 0),
+    whenIdle: () => (handle.started ? handle.get().whenIdle() : Promise.resolve()),
+  };
 }
 
 /** The World's Generation Pool handle (Resource `generationPool`). */

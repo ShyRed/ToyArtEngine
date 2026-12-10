@@ -55,6 +55,9 @@ const NO_FLASHES: FlashStats = {
   outputOnsetsMaxPerSecond: 0,
 };
 
+/** One pass with nothing drawn. */
+const NO_DRAWS = { drawCalls: 0, triangles: 0, materials: 0 } as const;
+
 /** The stats of a Game without a renderer. */
 const NO_STATS: RenderStats = {
   fps: 0,
@@ -70,6 +73,21 @@ const NO_STATS: RenderStats = {
   scale: 1,
   pipelines: 0,
   pipelinesSinceWarmUp: 0,
+  passes: {
+    passes: {
+      scene: NO_DRAWS,
+      outline: NO_DRAWS,
+      impostor: NO_DRAWS,
+      grass: NO_DRAWS,
+      decal: NO_DRAWS,
+      environment: NO_DRAWS,
+      post: NO_DRAWS,
+      debug: NO_DRAWS,
+      bake: NO_DRAWS,
+      other: NO_DRAWS,
+    },
+    shadowMaps: [],
+  },
   generated: {
     batches: 0,
     instances: 0,

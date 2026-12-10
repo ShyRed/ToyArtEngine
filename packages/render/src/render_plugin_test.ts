@@ -17,6 +17,7 @@ import {
   type RenderBackend,
 } from "./backend/render_backend.ts";
 import { standIn, standInThree } from "./backend/three_stand_in.ts";
+import { emptyRenderPassReport } from "./render_passes.ts";
 
 Deno.test("render plugin: RenderPluginOptions has no perspective option (M02 §8.4)", () => {
   // @ts-expect-error: the Perspective comes from the core `perspective` Resource since M02.
@@ -68,6 +69,7 @@ async function backendWithCamera(options: { shakeScale: number }) {
     pipelinesCreated: 0,
     pipelines: 0,
     pipelinesSinceWarmUp: 0,
+    passes: emptyRenderPassReport(),
     materials: 0,
     gpuMs: null,
     scale: 1,

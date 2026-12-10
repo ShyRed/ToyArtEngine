@@ -31,11 +31,12 @@ const level = defineLevel({
 async function startedGame(): Promise<HeadlessGame> {
   const game = createGame({ headless: true, level });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
 function named(game: HeadlessGame, name: string) {
-  const [id] = game.automation.find({ name });
+  const [id] = game.automation!.find({ name });
   return game.world.get(id as never)!;
 }
 

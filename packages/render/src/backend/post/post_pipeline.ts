@@ -39,7 +39,8 @@ import { buildSmaaStage } from "./smaa_stage.ts";
 import { buildGradeStage, buildToneMapAndEncode } from "./grade_stage.ts";
 import type { PostUniforms } from "./post_uniforms.ts";
 import { LuminanceProbe } from "../flash/luminance_probe.ts";
-import { sceneCompileLock } from "./scene_compile_lock.ts";
+import { sceneCompileLock, type SceneCompileOptions } from "./scene_compile_lock.ts";
+import { enterRenderKind, leaveRenderKind } from "../passes/render_pass_counter.ts";
 
 /** Stage 2 (edge ink, §7.2, stream B): mixes ink into `color` where the MRT normal/depth break. */
 export type EdgeInkStage = (input: {
@@ -253,7 +254,7 @@ export class PostPipeline implements PostPipelineApi {
   render(): void {
     this.applyUniforms();
     this.#renderer.setRenderTarget(null);
-    this.#pipeline.render();
+    this.#renderPipeline();
   }
 
   /** Renders the graph into `target` (captures and warm-ups; the caller sizes the canvas target). */
@@ -261,11 +262,24 @@ export class PostPipeline implements PostPipelineApi {
     this.applyUniforms();
     this.#renderer.setRenderTarget(target);
     try {
-      this.#pipeline.render();
+      this.#renderPipeline();
     } finally {
       this.#renderer.setRenderTarget(null);
     }
     this.probe?.warmUp(); // compiled with the graph (M18 §13.7)
+  }
+
+  /**
+   * The graph's quad renders count as `post`; the scene passes inside them keep their own kind
+   * (M24 §4.2).
+   */
+  #renderPipeline(): void {
+    enterRenderKind(this.#renderer, "post");
+    try {
+      this.#pipeline.render();
+    } finally {
+      leaveRenderKind(this.#renderer);
+    }
   }
 
   /** Resizes the drawing buffer (pass nodes follow it at their next render). */
@@ -276,11 +290,12 @@ export class PostPipeline implements PostPipelineApi {
 
   /**
    * Compiles every visible render object in the scene pass's render context (§8.5 step 4), one
-   * compile per renderer at a time ({@link sceneCompileLock}, M21 §9.1).
+   * compile per renderer at a time ({@link sceneCompileLock}, M21 §9.1). `options.queueWork`
+   * false marks a compile its caller awaits as its own step (a capture; M24 §3.4 note (CI)).
    */
-  compile(): Promise<void> {
+  compile(options?: SceneCompileOptions): Promise<void> {
     const renderer = this.#renderer;
-    return sceneCompileLock(renderer).run(() => this.scenePass.compileAsync(renderer));
+    return sceneCompileLock(renderer).run(() => this.scenePass.compileAsync(renderer), options);
   }
 
   dispose(): void {

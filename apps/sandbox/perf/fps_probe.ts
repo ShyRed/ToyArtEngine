@@ -11,15 +11,15 @@
  * 3. Open `/?level=referenceDiorama&quality=high&renderer=webgpu&automation=1&profile=1` (not
  *    paused: idle motion, cutout wobble and dust motes run).
  * 4. Fail unless `renderInfo().backend` is `webgpu` (the criterion is about the WebGPU path).
- * 5. Warm up 3 s, measure 10 s, read `__toyart.frameTimes()` (the last 600 Frame durations) and
+ * 5. Settle (`__toyart.settle()`, M24 §3.5), warm up 3 s, measure 10 s, read `__toyart.frameTimes()` (the last 600 Frame durations) and
  *    `__toyart.perf()`; only the Frames of the 10 s window count (`windowFrames`: at 30 fps the
  *    600 Frames reach back past the warm-up into the Level's load).
  * 6. Pass: mean fps ≥ 58 and p95 Frame time ≤ 18.5 ms. Print and write
  *    `apps/sandbox/perf/out/fps-<yyyy-mm-dd>.json` (git-ignored).
  *
  * Since M11 the probe has cases (`probe_cases.ts`): `--case procgen-grass` opens
- * `level.procgen-grass` (10,000 instanced grass tufts, M11 exit criterion 4), waits for
- * `__toyart.generation.whenIdle()` before the warm-up and also records the generated instances;
+ * `level.procgen-grass` (10,000 instanced grass tufts, M11 exit criterion 4) and also records the
+ * generated instances;
  * `--case all` runs every case. Other cases write `fps-<case>-<yyyy-mm-dd>.json`.
  *
  * Since M18 (contract §4.4, arguments in `probe_args.ts`):
@@ -82,7 +82,8 @@ interface ProbeTarget {
   /** Output name (`reference-diorama`, `procgen-grass`, `url`). */
   readonly name: string;
   readonly pageUrl: string;
-  readonly waitForGeneration: boolean;
+  /** Record `generatedInstances` (cases with generated content). */
+  readonly recordGeneratedInstances: boolean;
   /** Fail unless the backend is WebGPU (the sandbox desktop criterion). */
   readonly requireWebgpu: boolean;
 }
@@ -119,9 +120,12 @@ async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecor
     const consoleErrors: string[] = [];
     await page.goto(target.pageUrl);
     await waitUntilReady(page, consoleErrors);
-    if (target.waitForGeneration) {
-      // deno-lint-ignore no-window
-      await page.evaluate(() => window.__toyart!.generation.whenIdle());
+    // M24 §3.5: settle (every Work Queue idle), then the warm-up delay. A Game that does not settle
+    // (Soak Bots keep streaming Chunks) is measured anyway, with the pending queues logged.
+    // deno-lint-ignore no-window
+    const settled = await page.evaluate(() => window.__toyart!.settle());
+    if (!settled.settled) {
+      console.warn(`${target.name}: not settled, pending ${JSON.stringify(settled.pending)}`);
     }
     // deno-lint-ignore no-window
     const backend = await page.evaluate(() => window.__toyart!.renderInfo().backend);
@@ -169,7 +173,7 @@ async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecor
       ultra: args.ultra,
       bots: args.bots,
       seconds: args.seconds,
-      ...(target.waitForGeneration ? { generatedInstances: result.generatedInstances } : {}),
+      ...(target.recordGeneratedInstances ? { generatedInstances: result.generatedInstances } : {}),
     };
   } finally {
     await browser.close();
@@ -229,7 +233,7 @@ function caseTarget(origin: string, probe: ProbeCase, args: ProbeArgs): ProbeTar
   return {
     name: probe.name,
     pageUrl: `${origin}/?${caseQuery(probe.query, mobile, args.ultra)}`,
-    waitForGeneration: probe.waitForGeneration,
+    recordGeneratedInstances: probe.recordGeneratedInstances,
     requireWebgpu: !mobile,
   };
 }
@@ -249,7 +253,7 @@ async function probeGame(url: string, args: ProbeArgs): Promise<number> {
   const target: ProbeTarget = {
     name: "url",
     pageUrl: probeUrl(url, args.mobile, args.ultra),
-    waitForGeneration: false,
+    recordGeneratedInstances: false,
     requireWebgpu: false,
   };
   const bots = args.bots > 0 ? startBots(url, args.bots, args.seconds) : undefined;

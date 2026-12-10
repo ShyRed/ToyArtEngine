@@ -51,7 +51,7 @@ How ToyArtEngine gets from an empty scaffold to 1.0. The roadmap groups the feat
 | [M21](m21-visual-fidelity.md)                  | Visual Fidelity                       | Environment light, haze, Texture Bakes, Grass Field, Toy Figures, `ultra`, four Look Targets         | M18           | 19       | done    |
 | [M22](m22-ui-and-showcase-polish.md)           | UI and Showcase Polish                | Design tokens, fonts, icons, a professional editor workspace, Screens v2, showcase starters and demo | M21           | 17       | planned |
 | [M23](m23-performance-hardening.md)            | Performance Hardening                 | Draw calls, mobile Frames, load, generation back in the M18 budgets on the showcase games            | M22, M24      | 5        | planned |
-| [M24](m24-ci-measurement-and-bundle.md)        | CI, Measurement and Bundle            | Engine settle signal, e2e shards under 8 min, fewer browser tests, per-pass draws, 80 kB eager cap   | M21           | 7        | planned |
+| [M24](m24-ci-measurement-and-bundle.md)        | CI, Measurement and Bundle            | Engine settle signal, e2e shards under 8 min, fewer browser tests, per-pass draws, 80 kB eager cap   | M21           | 7        | done    |
 
 Total: 456 features (321 Must + 135 Should).
 

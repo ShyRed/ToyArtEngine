@@ -8,7 +8,9 @@
  *    node sizes itself to the capture; set the camera aspect.
  * 6. Deterministic: open the guard exemption, compile through the scene pass and render the
  *    warm-up (skipped when the previous deterministic capture rendered this pipeline at this size
- *    and nothing was built since), close the exemption.
+ *    and nothing was built since), close the exemption. The compile is the capture's own step, not
+ *    `scene-compiles` Work Queue work (`queueWork: false`, M24 §3.4 note (CI)): a measurement that
+ *    captures awaits it itself, so it never counts as work landing during the measurement.
  * 2–4. Prepare the Frame state: deterministic uses alpha 1 and snaps every rig spring and the DoF
  *    focus (the backend saves the rig state and restores it in step 9); otherwise the current
  *    Frame's state is used. (Run after the asynchronous step 6, so no Frame can interleave.)
@@ -34,6 +36,7 @@ import type { CapturedPixels } from "../renderer.ts";
 import { renderErrors } from "../render_errors.ts";
 import type { CaptureTargets } from "./capture_target.ts";
 import { advanceNodeFrame } from "./frame_advance.ts";
+import type { SceneCompileOptions } from "./post/scene_compile_lock.ts";
 import { warmUpRender } from "./quality/warm_up.ts";
 import type { RenderCountersApi } from "./seams.ts";
 import type { RenderTarget, ThreeModule, WebGPURenderer } from "./three_types.ts";
@@ -41,9 +44,13 @@ import type { RenderTarget, ThreeModule, WebGPURenderer } from "./three_types.ts
 /** Largest capture side in pixels (a typical GPU texture limit). */
 const MAX_CAPTURE_SIDE = 8192;
 
+/** Step 6's compile is the capture's own step, not Work Queue work (see the module doc). */
+const CAPTURE_COMPILE: SceneCompileOptions = Object.freeze({ queueWork: false });
+
 /** The pipeline as a capture uses it. */
 export interface CapturePipeline {
-  compile(): Promise<void>;
+  /** Step 6's compile; the capture passes `queueWork: false` (see the module doc). */
+  compile(options?: SceneCompileOptions): Promise<void>;
   renderTo(target: RenderTarget, width: number, height: number): void;
 }
 
@@ -191,7 +198,7 @@ async function warmUp(
 ): Promise<void> {
   context.counters.beginQualitySwitch();
   try {
-    await pipeline.compile();
+    await pipeline.compile(CAPTURE_COMPILE);
     if (!context.targets.isWarm(pipeline, width, height, buildCount(context))) {
       warmUpRender(context.three, context.renderer, pipeline);
     }

@@ -57,6 +57,7 @@ async function startReference(name: string, extra = burstRecorder([])): Promise<
     level: sandboxLevels[name],
   });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
@@ -77,7 +78,7 @@ for (const name of REFERENCE_LEVELS) {
     try {
       const game = await startReference(name);
       game.step(30);
-      assertEquals(game.automation.errors(), []);
+      assertEquals(game.automation!.errors(), []);
       assertEquals(game.world.findByName("hero")?.readability?.role, "player");
       assertEquals(game.world.findByName("gear")?.readability?.role, "collectible");
       assertEquals(game.world.entities.some((e) => e.playerInput !== undefined), false);
@@ -156,7 +157,7 @@ for (const name of REFERENCE_LEVELS) {
       const components = [
         ...new Set(game.world.entities.flatMap((e) => Object.keys(e).filter((k) => k !== "id"))),
       ].sort();
-      const hash = game.automation.stateHash(components);
+      const hash = game.automation!.stateHash(components);
       game.stop();
       return { hash, components };
     };

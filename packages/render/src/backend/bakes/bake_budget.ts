@@ -12,8 +12,9 @@ import { bakeGpuBytes } from "./bake_textures.ts";
 export const MIN_BAKE_SIZE_PX = 64;
 
 /**
- * Largest Texture Bake on a software rasterizer (`renderer.adapter` `"swiftshader"`, the CI and
- * headless-browser GPU), px. Such a GPU renders every bake texel on the CPU, and the bake's
+ * Largest Texture Bake on a software rasterizer (`renderer.adapter` `"swiftshader"`: SwiftShader,
+ * the CI and headless-browser GPU, or one of Mesa's CPU rasterizers), px. Such a GPU renders
+ * every bake texel on the CPU, and the bake's
  * readback waits behind the Frames queued in front of it: a 512 px bake took about 9 s there
  * (minutes on a CI runner), and a Quality switch re-bakes every slot at its new size. Capped,
  * every Quality from `low` up bakes at this size, so a switch re-bakes nothing. Real GPUs keep

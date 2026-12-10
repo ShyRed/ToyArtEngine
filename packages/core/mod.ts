@@ -15,7 +15,8 @@
  * §2.1 (visual Components, easing curves) and the M04 additions in
  * docs/architecture/m04-runtime-api.md §4 (serialization flags, versions and migrations, Stable IDs,
  * the document codec, Tick holds) and the M12 additions in docs/architecture/m12-runtime-api.md
- * §11.1 (decoded Critical Data types and accessors).
+ * §11.1 (decoded Critical Data types and accessors) and the M24 Work Queues in
+ * docs/architecture/m24-runtime-api.md §3.1 (`WorkQueue`, `WorkQueues`, `createCountedQueue`).
  *
  * @module
  */
@@ -138,6 +139,19 @@ export type {
 } from "./src/loop/simulation.ts";
 export { createSimulation } from "./src/loop/simulation.ts";
 export { corePlugin } from "./src/core_plugin.ts";
+// Work Queues and the settle signal (QA-24, M24 §3.1, ADR 0131).
+export type {
+  CountedQueue,
+  PendingWork,
+  SettleOptions,
+  SettleReport,
+  WorkQueue,
+  WorkQueues,
+} from "./src/work/work_queue.ts";
+export { createCountedQueue } from "./src/work/counted_queue.ts";
+/** Internal seams of the Work Queue Registry for engine wiring (Frame source, disposal). */
+export type { NextFrame, WorkQueuesSeams } from "./src/work/work_queues.ts";
+export { workQueuesSeams } from "./src/work/work_queues.ts";
 export { applyHierarchy } from "./src/ecs/hierarchy_system.ts";
 export { syncHierarchy } from "./src/ecs/sync_hierarchy.ts";
 export type { HotReplaceReport } from "./src/schedule/hot_replace.ts";

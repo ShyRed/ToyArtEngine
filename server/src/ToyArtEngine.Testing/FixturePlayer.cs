@@ -9,7 +9,7 @@ namespace ToyArtEngine.Testing;
 /// that records what the Room sends it, moves its Player Character with owned updates and reports
 /// its RTT. Created by <see cref="RoomFixture.Join"/>.
 /// </summary>
-public sealed class FixturePlayer
+public sealed partial class FixturePlayer
 {
     /// <summary>The most Ticks one <see cref="MoveTo"/> walks (about 3.6 km at 20 Hz and the default speed check).</summary>
     private const int MaxMoveSteps = 1000;
@@ -46,7 +46,7 @@ public sealed class FixturePlayer
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
             _rttMs = value;
-            RoomManager.PostToRoom(Native, new PingCommand(Native, value));
+            Client.PostInbound(() => RoomManager.PostToRoom(Native, new PingCommand(Native, value)));
         }
     }
 
@@ -66,7 +66,9 @@ public sealed class FixturePlayer
     /// <summary>
     /// Walks the Player Character to a World Position with owned updates the Room accepts: a straight
     /// line in steps the speed check allows, one Tick per step (one Tick for a short move or an
-    /// unplaced Character), so a long move lets Tick time pass.
+    /// unplaced Character), so a long move lets Tick time pass. Under <see cref="NetworkConditions"/>
+    /// each step is sent only once the Room applied the one before, so the Room never receives two
+    /// steps in one Tick.
     /// </summary>
     /// <param name="position">The World Position in metres.</param>
     /// <exception cref="InvalidOperationException">The Room corrected a step (for example a move beyond <c>Validation:MaxAltitude</c>); the Character stays where the Room put it.</exception>
@@ -82,12 +84,27 @@ public sealed class FixturePlayer
         {
             var target = start is { } origin && step < steps ? Lerp(origin, position, (double)step / steps) : position;
             PostMove(target);
-            _fixture.Tick();
-            if (Corrections() > corrections)
+
+            // With network conditions the step is still on its way (M24 §6.3): tick until the Room
+            // received it, then once more to apply it, before the next step is sent. Jitter or a
+            // lost message would otherwise bunch several steps into one Tick, and the speed check
+            // measures them all against one Tick's allowance.
+            if (Client.InboundPending > 0)
             {
-                var reason = Client.Messages.OfType<Correction>().Last(correction => correction.NetId == CharacterNetId).Reason;
-                throw new InvalidOperationException($"The Room corrected Player {PlayerId}'s move to ({target.X}, {target.Y}, {target.Z}) ({reason}); the Character did not reach ({position.X}, {position.Y}, {position.Z}).");
+                _fixture.TickUntil(() => Client.InboundPending == 0, "receive the move");
             }
+
+            _fixture.Tick();
+            ThrowIfCorrected(corrections, target, position);
+        }
+    }
+
+    private void ThrowIfCorrected(int corrections, Vector3d target, Vector3d position)
+    {
+        if (Corrections() > corrections)
+        {
+            var reason = Client.Messages.OfType<Correction>().Last(correction => correction.NetId == CharacterNetId).Reason;
+            throw new InvalidOperationException($"The Room corrected Player {PlayerId}'s move to ({target.X}, {target.Y}, {target.Z}) ({reason}); the Character did not reach ({position.X}, {position.Y}, {position.Z}).");
         }
     }
 
@@ -125,6 +142,7 @@ public sealed class FixturePlayer
             Velocity = new NetVector(),
             Level = _fixture.LevelKey,
         };
-        RoomManager.PostOwnedUpdate(Native, Client, new OwnedUpdate { ClientSeq = ++_clientSeq, PlayerId = PlayerId, Entities = [state] });
+        var update = new OwnedUpdate { ClientSeq = ++_clientSeq, PlayerId = PlayerId, Entities = [state] };
+        Client.PostInbound(() => RoomManager.PostOwnedUpdate(Native, Client, update));
     }
 }

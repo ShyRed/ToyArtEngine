@@ -24,6 +24,11 @@
  * file fails the test. Runs in the `look-load` CI
  * shard.
  *
+ * M24 §7.3 (ADR 0132): the warm checks of a shard share one Generation Cache context
+ * (`shared_cache_context.ts`). The cold-then-warm identical-pixels test that was planned here was
+ * removed (§7.3 implementation note (CI)): the visual baselines already compare warm shared-context
+ * captures with accepted images.
+ *
  * @module
  */
 

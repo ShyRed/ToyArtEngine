@@ -20,12 +20,9 @@ import {
   SaveNow,
 } from "@toyart/net";
 import { defineLevel } from "@toyart/world";
-import { createFakeServer } from "../../../net/src/testing/fake_server.ts";
-import {
-  createFakeRealtimeServer,
-  type FakeRealtimeServer,
-} from "../../../net/src/testing/fake_realtime_server.ts";
-import { TestBump } from "../../../net/src/testing/fake_game_protocol.ts";
+import { createFakeServer } from "@toyart/net/testing";
+import { createFakeRealtimeServer, type FakeRealtimeServer } from "@toyart/net/testing";
+import { TestBump } from "@toyart/net/testing";
 import { createGame } from "../create_game.ts";
 import type { HeadlessGame } from "../game.ts";
 import { platformerPlayer } from "../testing/test_levels.ts";
@@ -75,6 +72,7 @@ async function joinedGame(): Promise<{ game: HeadlessGame; realtime: FakeRealtim
     level: FIRST,
   });
   await game.start();
+  await game.loadAutomation();
   await until(() => game.room.info !== null);
   return { game, realtime };
 }
@@ -136,7 +134,7 @@ Deno.test("game.room.inventory follows InventoryChanged and empties on leaving",
     });
     await until(() => game.room.inventory.revision === 3);
     assertEquals(game.room.inventory.count("marble"), 7);
-    assertEquals(game.automation.room.inventory()[0], { itemId: "marble", count: 2 });
+    assertEquals(game.automation!.room.inventory()[0], { itemId: "marble", count: 2 });
     await game.room.leave();
     assertEquals(game.room.inventory.slots.length, 0);
     assertEquals(revisions, [3, 0]);
@@ -162,7 +160,7 @@ Deno.test("a server Level change loads the Level, answers LevelReady and ends at
     assertEquals(realtime.receivedOf("LevelReady"), [{ changeId, level: "authority-second" }]);
     await until(() => game.room.levelFlow.phase === "idle");
     assertEquals(game.room.info?.level, "authority-second");
-    assertEquals(game.automation.room.levelFlow(), { phase: "idle", changeId: 0 });
+    assertEquals(game.automation!.room.levelFlow(), { phase: "idle", changeId: 0 });
   } finally {
     game.stop();
   }
@@ -202,6 +200,7 @@ Deno.test("game.room.onEntityMessage registered before start() runs for a delive
   });
   try {
     await game.start();
+    await game.loadAutomation();
     await until(() => game.room.info !== null);
     const playerNetId = game.room.realtime!.room!.playerNetId;
     realtime.send(game.room.playerId!, {

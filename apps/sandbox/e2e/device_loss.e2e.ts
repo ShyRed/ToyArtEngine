@@ -30,7 +30,7 @@ import { meanDeltaE } from "./image_metrics.ts";
 import { explainedByMainThread, startMainThreadLog } from "./main_thread_log.ts";
 import { automationState, openAutomationPage, perf, SANDBOX_URL, waitFrames } from "./perf_page.ts";
 import { requireLevel } from "./look_levels.ts";
-import { launchLookBrowser, openLookPage, whenGenerated } from "./look_page.ts";
+import { launchLookBrowser, openLookPage, settleLookPage } from "./look_page.ts";
 
 /** Most mean OKLab ΔE between the captures before and after the restore (§17). */
 const MAX_MEAN_DELTA_E = 0.02;
@@ -236,7 +236,7 @@ Deno.test({
           assertEquals(loss.restored, true, `loseDevice: ${JSON.stringify(loss)}`);
         });
         await waitFrames(page, 10);
-        await whenGenerated(page);
+        await settleLookPage(page);
         await waitFrames(page, 5);
         const after = await m21Resources(page);
         console.log(

@@ -18,6 +18,7 @@ import type { RenderEnvironment } from "./environment.ts";
 import type { TextureBakes } from "./bakes.ts";
 import type { RenderGrass } from "./grass/grass_types.ts";
 import type { RenderImpostors } from "./impostors/impostor_types.ts";
+import type { RenderPassReport } from "./render_passes.ts";
 
 export type { GeneratedContentStats } from "./backend/generated/generated_types.ts";
 
@@ -55,6 +56,8 @@ export interface RenderStats {
   readonly pipelines: number;
   /** Since M21 (§9.2): pipelines created after the last warm-up; > 0 in play means a compile hitch risk. */
   readonly pipelinesSinceWarmUp: number;
+  /** Since M24 (§4.1): the last worked Frame's per-pass breakdown (PERF-17). */
+  readonly passes: RenderPassReport;
 }
 /** Size and mode of a capture. */
 export interface CaptureOptions {
@@ -201,8 +204,9 @@ export interface Renderer {
   /**
    * Adapter class, the source of the baseline key (§13.3): "swiftshader" when the WebGL2
    * UNMASKED_RENDERER_WEBGL string (WEBGL_debug_renderer_info) or the WebGPU adapter info
-   * (vendor, architecture, description) contains "SwiftShader" (case-insensitive), "gpu" when it is
-   * reported and does not, "unknown" when nothing is reported. Fixed after start().
+   * (vendor, architecture, description) names a software rasterizer: "SwiftShader", or Mesa's
+   * "llvmpipe", "lavapipe" or "softpipe" (case-insensitive); "gpu" when it is reported
+   * and does not, "unknown" when nothing is reported. Fixed after start().
    */
   readonly adapter: "swiftshader" | "gpu" | "unknown";
   /** The last <= 600 Frame durations in ms, oldest first (a copy; allocates; not for per-Frame use). */

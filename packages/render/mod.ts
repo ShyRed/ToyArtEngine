@@ -15,7 +15,8 @@
  * docs/architecture/m08-runtime-api.md §6, §8.1, §14.3 and §15.3, and the M20 Group Camera in
  * docs/architecture/m20-runtime-api.md §8, and the M21 visual fidelity members (`ultra`, Render
  * Time, the environment light, Texture Bakes, Grass Fields, Impostors, Shaft Cards and contact
- * shadows) in docs/architecture/m21-runtime-api.md.
+ * shadows) in docs/architecture/m21-runtime-api.md, and the M24 per-pass draw report
+ * (`RenderStats.passes`, `tagRenderPass`) in docs/architecture/m24-runtime-api.md §4.
  *
  * @module
  */
@@ -186,3 +187,6 @@ export {
   TOY_FIGURE_MESH_ASSET,
   TOY_FIGURE_MODELS_RESOURCE,
 } from "./src/figures/toy_figure_models.ts";
+// Since M24 (§2.2, §4.1): the per-pass draw report (PERF-17).
+export type { RenderPassName, RenderPassReport, RenderPassStats } from "./src/render_passes.ts";
+export { tagRenderPass } from "./src/backend/passes/render_pass_tags.ts";

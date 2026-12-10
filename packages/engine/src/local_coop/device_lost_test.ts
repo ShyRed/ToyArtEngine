@@ -36,6 +36,7 @@ async function twoPlayers(deviceLost: DeviceLostPolicy) {
     devices: { getGamepads: () => pads },
   });
   await game.start();
+  await game.loadAutomation();
   pads[0].stick(0.9, 0);
   game.step(1);
   pads[0].stick(0, 0);
@@ -48,7 +49,7 @@ async function twoPlayers(deviceLost: DeviceLostPolicy) {
 Deno.test("pausePlayer: a lost pad gives neutral intent and the HUD reconnect prompt", async () => {
   const { game, pads, document } = await twoPlayers("pausePlayer");
   try {
-    const [p2] = game.automation.find({ name: "p2" });
+    const [p2] = game.automation!.find({ name: "p2" });
     pads[1].stick(1, 0);
     game.step(2);
     assertEquals(game.world.get(p2 as never)!.characterIntent!.move.x, 1);

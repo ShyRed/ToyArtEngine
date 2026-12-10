@@ -1,6 +1,8 @@
 /**
  * Engine wiring of realtime multiplayer (M09 contract §11): one realtime client per Game, the
- * replication Plugin ("net") over it, `game.room` and the connection Screens.
+ * replication Plugin ("net") over it, `game.room` and the connection Screens. The client is a
+ * deferred one (M24 §5.2): its implementation (`@toyart/net/realtime`) loads in `begin()`, or
+ * earlier when a join starts, so it is not part of a Game's eager chunks.
  *
  * `createRealtimeGlue` runs in `createGame` before the Simulation exists (Plugins are fixed then):
  * a Game with `multiplayer.mode` "auto" (the browser default) and a net client gets a realtime
@@ -29,15 +31,15 @@ import {
   type World,
 } from "@toyart/core";
 import {
-  createRealtimeClient,
+  createDeferredRealtimeClient,
   createReplicationPlugin,
   DEFAULT_REPLICATED,
+  type DeferredRealtimeClient,
   type NetClient,
-  type RealtimeClient,
   type WebSocketFactory,
 } from "@toyart/net";
 import { teleport } from "@toyart/physics";
-import type { GameOptionsBase } from "../game_options.ts";
+import type { GameOptionsBase, RealtimeClientSeams } from "../game_options.ts";
 import { engineInfo } from "../package_info.ts";
 import { localPlayerCharacter } from "../local_coop/local_player_characters.ts";
 import type { LevelDefinition } from "@toyart/world";
@@ -88,6 +90,8 @@ export interface RealtimeGlueSeams {
   readonly fragment?: NetFragment;
   /** Headless Games: `HeadlessGameOptions.net.webSocket`. */
   readonly webSocket?: WebSocketFactory;
+  /** Headless Games: `HeadlessGameOptions.net.realtime` (M24 §6.2, a test seam). */
+  readonly realtime?: RealtimeClientSeams;
   /** The code Levels of `createGame({ levels })` a Room Level key may name (M10 §11.2). */
   readonly levels?: Readonly<Record<string, LevelDefinition>>;
   /** The page's origin and path for invite links (browser Games; M10 §11.3). */
@@ -99,7 +103,8 @@ export interface RealtimeGlueSeams {
 /** One Game's realtime wiring. */
 export class RealtimeGlue {
   readonly options: ResolvedMultiplayer;
-  readonly client: RealtimeClient;
+  /** The realtime client; its implementation loads in begin() or on the first join (M24 §5.2). */
+  readonly client: DeferredRealtimeClient;
   /** Plugin "net" (replication), appended to the Game's Plugins. */
   readonly plugin: Plugin;
   /** `game.room`. */
@@ -128,12 +133,16 @@ export class RealtimeGlue {
     this.options = options;
     this.#net = net;
     const tracker = accessTokenTrackerOf(net);
-    this.client = createRealtimeClient({
+    const clock = seams.realtime ?? {};
+    this.client = createDeferredRealtimeClient({
       serverUrl: net.serverUrl,
-      accessToken: tracker === undefined ? () => null : realtimeAccessToken(net, tracker),
+      accessToken: tracker === undefined
+        ? () => null
+        : realtimeAccessToken(net, tracker, clock.now),
       encoding: options.encoding,
       webSocket: seams.webSocket,
       engineVersion: engineInfo.version,
+      ...clock,
     });
     const currentLevel = createCurrentLevelKey();
     this.plugin = createReplicationPlugin({
@@ -218,7 +227,15 @@ export class RealtimeGlue {
   begin(outcome: Promise<RestoreOutcome>): void {
     if (this.#begun) return;
     this.#begun = true;
-    void this.#loadAuthority().then(() => {
+    // M24 §5.2: the realtime client's implementation loads alongside the M10 wiring.
+    const client = this.client.load().catch((error: unknown) => {
+      getLogger("net").error(
+        `The realtime client did not load: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
+    void Promise.all([this.#loadAuthority(), client]).then(() => {
       if (!this.#disposed) void this.room.begin(this.#net, outcome);
     });
   }

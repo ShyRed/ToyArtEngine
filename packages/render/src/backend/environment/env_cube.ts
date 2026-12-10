@@ -11,6 +11,7 @@
  * @module
  */
 
+import { markRenderKind } from "../passes/render_pass_tags.ts";
 import { buildSkyNode, type SkyUniforms } from "../sky_node.ts";
 import type { Scene, ThreeModule, WebGPURenderer } from "../three_types.ts";
 import type { PostTsl, PostUniform } from "../three_types_post.ts";
@@ -59,6 +60,7 @@ export class EnvironmentCube {
     this.#zero = this.#tsl.uniform(0).setName("toyart_env_zero");
     this.scene = new three.Scene();
     this.scene.name = "toyart:environmentSky";
+    markRenderKind(this.scene, "environment"); // M24 §4.2
   }
 
   /** The cube texture of the last {@link render} (null before the first Quality). */

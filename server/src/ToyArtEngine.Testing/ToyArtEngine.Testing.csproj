@@ -23,4 +23,9 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The engine's own tests post Room commands through a FixturePlayer's delay line (M24 §6.3). -->
+    <InternalsVisibleTo Include="ToyArtEngine.Server.Tests" />
+  </ItemGroup>
+
 </Project>

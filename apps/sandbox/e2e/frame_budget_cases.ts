@@ -7,7 +7,8 @@
  */
 
 import { LOOK_LEVELS } from "./look_levels.ts";
-import { parseVisualShard, shardCases } from "./visual_runner.ts";
+import { frameBudgetShardCases } from "./frame_budget_shards.ts";
+import { parseVisualShard } from "./visual_runner.ts";
 
 /** The Levels of the frame budget. */
 export const FRAME_BUDGET_LEVELS = [
@@ -19,8 +20,8 @@ export const FRAME_BUDGET_LEVELS = [
 ] as const;
 
 /**
- * The four Look Target Levels (M21 §18.3): measured after `generation.whenIdle()`; a missing Level
- * file fails the case (`requireLevel` in `look_levels.ts`).
+ * The four Look Target Levels (M21 §18.3): measured like every case once the engine settled (M24
+ * §3.5); a missing Level file fails the case (`requireLevel` in `look_levels.ts`).
  */
 export const FRAME_BUDGET_LOOK_LEVELS: readonly string[] = LOOK_LEVELS.map((level) => level.name);
 
@@ -30,7 +31,7 @@ export type FrameBudgetCase =
     readonly kind: "level";
     readonly level: string;
     readonly quality: "high" | "low";
-    /** M21 Look Targets: wait for generated content before measuring. */
+    /** An M21 Look Target Level (since M24 every case settles before it measures). */
     readonly look?: true;
   }
   | { readonly kind: "remotePlayers" };
@@ -86,10 +87,13 @@ export function drawCallLimit(
   return { drawCalls: exception?.drawCalls ?? budgetDrawCalls, exception };
 }
 
-/** The cases of this run (`TOYART_E2E_FRAME_BUDGET_SHARD`, the `<index>/<count>` syntax of QA-04). */
+/**
+ * The cases of this run (`TOYART_E2E_FRAME_BUDGET_SHARD`, the `<index>/<count>` syntax of QA-04),
+ * balanced by measured weight (`frame_budget_shards.ts`, M24 §7.2).
+ */
 export function frameBudgetCases(shard: string | undefined): typeof FRAME_BUDGET_CASES {
   try {
-    return shardCases(FRAME_BUDGET_CASES, parseVisualShard(shard));
+    return frameBudgetShardCases(FRAME_BUDGET_CASES, parseVisualShard(shard));
   } catch {
     throw new Error(
       `TOYART_E2E_FRAME_BUDGET_SHARD must be <index>/<count> with 1 <= index <= count, got "${shard}"`,

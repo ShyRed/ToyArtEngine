@@ -21,6 +21,7 @@ export class ToyFigureModels implements ToyFigureModelSource {
   /** What each Entity's figure was last requested with (detail and `toyFigure` data). */
   readonly requested = new Map<EntityId, ToyFigureRequest>();
   #pending = 0;
+  #completed = 0;
   #idle: (() => void)[] = [];
   #version = 0;
   readonly #now: () => number;
@@ -54,6 +55,11 @@ export class ToyFigureModels implements ToyFigureModelSource {
     return this.#pending;
   }
 
+  /** Generations finished since the store was created (the `toy-figures` Work Queue, M24 §3.4). */
+  get completed(): number {
+    return this.#completed;
+  }
+
   /** Counts a generation in; call {@link finished} when it settles. */
   started(): void {
     if (this.#pending++ === 0) this.#busySince = this.#now();
@@ -68,6 +74,7 @@ export class ToyFigureModels implements ToyFigureModelSource {
   finished(): void {
     if (this.#pending === 0) return;
     this.#pending--;
+    this.#completed++;
     if (this.#pending > 0) return;
     this.#busyMs += this.#now() - this.#busySince;
     const waiters = this.#idle;

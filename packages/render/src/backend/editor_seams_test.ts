@@ -19,6 +19,7 @@ import {
 } from "./render_backend.ts";
 import { standIn, standInThree } from "./three_stand_in.ts";
 import type { PostAddons } from "./three_types_post.ts";
+import { emptyRenderPassReport } from "../render_passes.ts";
 
 /** A Simulation with an active camera (no TAE2004 per Frame). */
 function simulation(): Simulation {
@@ -41,6 +42,7 @@ function backendFor(sim: Simulation): Promise<RenderBackend> {
     pipelinesCreated: 0,
     pipelines: 0,
     pipelinesSinceWarmUp: 0,
+    passes: emptyRenderPassReport(),
     materials: 0,
     gpuMs: null,
     scale: 1,
@@ -172,6 +174,7 @@ Deno.test("setViewOverride projects through the new view before the next Frame (
     pipelinesCreated: 0,
     pipelines: 0,
     pipelinesSinceWarmUp: 0,
+    passes: emptyRenderPassReport(),
     materials: 0,
     gpuMs: null,
     scale: 1,

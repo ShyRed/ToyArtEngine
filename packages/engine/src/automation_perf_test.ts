@@ -19,21 +19,22 @@ const level = defineLevel({ name: "automationPerfTest" });
 Deno.test("perf() reports the profiler's window; systems() gains meanMs while profiling", async () => {
   const game = createGame({ headless: true, level });
   await game.start();
+  await game.loadAutomation();
   try {
-    const plain = game.automation.systems();
+    const plain = game.automation!.systems();
     assert(!plain.includes("meanMs"));
-    assertEquals(game.automation.perf().report.frames, 0, "the first call enables profiling");
+    assertEquals(game.automation!.perf().report.frames, 0, "the first call enables profiling");
     game.step(3);
-    const perf = game.automation.perf();
+    const perf = game.automation!.perf();
     assertEquals(perf.report.frames, 1, "one step() call is one Frame");
     assert(perf.report.systems.length > 0);
     assertEquals(perf.textureMb, 0);
-    const timed = game.automation.systems();
+    const timed = game.automation!.systems();
     const lines = timed.trimEnd().split("\n");
     assert(lines[0].endsWith("meanMs"), lines[0]);
     assert(lines.slice(1).every((line) => /\d+\.\d{3}$/.test(line)), timed);
     game.profiler.disable();
-    assertEquals(game.automation.systems(), plain);
+    assertEquals(game.automation!.systems(), plain);
   } finally {
     game.stop();
   }

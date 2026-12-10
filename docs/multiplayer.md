@@ -506,7 +506,8 @@ In a generated Game, run `dotnet run --project Server` and open `http://localhos
 in several tabs (the `--clients` option is engine-repository only for now). Two plain tabs share the
 browser's session cookie and so one Account: the second tab replaces the first.
 
-Headless tests and bots use `createRealtimeClient` from `@toyart/net` directly; it runs in Deno with
+Headless tests and bots use `createRealtimeClient` from `@toyart/net/realtime` (M24; `@toyart/net`
+before M24) directly; it runs in Deno with
 the global `WebSocket`:
 
 ```ts

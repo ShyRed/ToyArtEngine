@@ -59,6 +59,7 @@ async function startWith(bursts: Burst[]): Promise<HeadlessGame> {
     }),
   });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
@@ -92,10 +93,10 @@ Deno.test("scheduledBurst is a visual Component (outside the default State Hash)
   const game = await startWith([]);
   game.step(1);
   const entity = game.world.entities.find((e) => e.scheduledBurst !== undefined)!;
-  const before = game.automation.stateHash();
-  const listed = game.automation.stateHash(["scheduledBurst", "transform"]);
+  const before = game.automation!.stateHash();
+  const listed = game.automation!.stateHash(["scheduledBurst", "transform"]);
   entity.scheduledBurst!.seed = 99;
-  assertEquals(game.automation.stateHash(), before);
-  assertNotEquals(game.automation.stateHash(["scheduledBurst", "transform"]), listed);
+  assertEquals(game.automation!.stateHash(), before);
+  assertNotEquals(game.automation!.stateHash(["scheduledBurst", "transform"]), listed);
   game.stop();
 });

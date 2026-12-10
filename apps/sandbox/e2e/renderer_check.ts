@@ -1,9 +1,8 @@
 /**
  * The renderer guard of an e2e run (ADR 0130): when `TOYART_E2E_RENDERER` names a software
  * renderer (CI sets it on every Chromium shard), `serve_and_test.ts` first opens a blank page with
- * the shard's flags and checks that WebGL2's unmasked renderer string names it. Chromium silently
- * falls back to SwiftShader when the llvmpipe path is missing, and a trial that measured the wrong
- * renderer would mislead; a SwiftShader shard that got another renderer would render other pixels.
+ * the shard's flags and checks that WebGL2's unmasked renderer string names it: a SwiftShader shard
+ * that got another renderer would render other pixels.
  *
  * @module
  */
@@ -14,7 +13,6 @@ import { type E2eRenderer, e2eRenderer, SWIFTSHADER_FLAGS } from "./browser_flag
 /** The text the unmasked renderer string contains for each renderer (case-insensitive). */
 export const RENDERER_MARKERS: Readonly<Record<E2eRenderer, string>> = {
   swiftshader: "swiftshader",
-  llvmpipe: "llvmpipe",
 };
 
 /** Null when `renderer` (the unmasked WebGL renderer string) is the expected one, else the problem. */

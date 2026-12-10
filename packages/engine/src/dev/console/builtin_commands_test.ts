@@ -27,6 +27,7 @@ async function builtinGame(): Promise<{ game: HeadlessGame; unregister: () => vo
   const content = await memoryContent([testLevel("start", 3), GEAR_PREFAB]);
   const game = createGame({ headless: true, assets: content.assets, level: "level.start" });
   await game.start();
+  await game.loadAutomation();
   // createGame may already have registered them behind the dev gate (true under Deno).
   const registered = game.commands.list().some((entry) => entry.name === "teleport");
   const unregister = registered ? () => {} : registerBuiltinCommands(game.commands);
@@ -35,7 +36,7 @@ async function builtinGame(): Promise<{ game: HeadlessGame; unregister: () => vo
 
 /** The Player Character's position. */
 function playerPosition(game: HeadlessGame) {
-  const id = game.automation.query("playerInput")[0];
+  const id = game.automation!.query("playerInput")[0];
   return game.world.get(id as never)!.transform!.position;
 }
 
@@ -43,11 +44,11 @@ Deno.test("spawn preloads a Prefab the Level did not preload and places it in fr
   const { game } = await builtinGame();
   try {
     assertEquals(game.assets.loadedDocument("prefab.gear"), undefined);
-    const before = game.automation.query("prefabInstance").length;
+    const before = game.automation!.query("prefabInstance").length;
     const result = await game.commands.run("spawn prefab.gear");
     assert(result.ok, result.output);
-    assertEquals(game.automation.query("prefabInstance").length, before + 1);
-    const spawned = game.automation.query("prefabInstance").at(-1)!;
+    assertEquals(game.automation!.query("prefabInstance").length, before + 1);
+    const spawned = game.automation!.query("prefabInstance").at(-1)!;
     const at = game.world.get(spawned as never)!.transform!.position;
     const player = playerPosition(game);
     assertAlmostEquals(Math.hypot(at.x - player.x, at.z - player.z), 2, 1e-6);
@@ -55,7 +56,7 @@ Deno.test("spawn preloads a Prefab the Level did not preload and places it in fr
 
     const placed = await game.commands.run("spawn prefab.gear 1 2 -3");
     assert(placed.ok, placed.output);
-    const last = game.automation.query("prefabInstance").at(-1)!;
+    const last = game.automation!.query("prefabInstance").at(-1)!;
     assertEquals(game.world.get(last as never)!.transform!.position, { x: 1, y: 2, z: -3 });
 
     const partial = await game.commands.run("spawn prefab.gear 1 2");

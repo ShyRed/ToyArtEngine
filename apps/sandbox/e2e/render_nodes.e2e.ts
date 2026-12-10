@@ -23,7 +23,7 @@
 import { assertEquals } from "@std/assert";
 import type { Browser } from "playwright";
 import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
-import { checkViewport, launchLookBrowser, openLookPage } from "./look_page.ts";
+import { checkViewport, launchLookBrowser, openWarmLookPage } from "./look_page.ts";
 import { nodeProblems } from "./look_checks_page.ts";
 import type { AutomationPage } from "./perf_page.ts";
 import { M21_RENDER_NODES, type RenderNodeCase } from "./render_nodes_list.ts";
@@ -43,7 +43,7 @@ async function pageFor(
 ): Promise<OpenLevel> {
   if (current?.level === node.level) return current;
   await current?.opened.close();
-  const opened = await openLookPage(browser, node.level, node.quality, {}, checkViewport());
+  const opened = await openWarmLookPage(browser, node.level, node.quality, {}, checkViewport());
   return { level: node.level, opened };
 }
 

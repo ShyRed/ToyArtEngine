@@ -140,6 +140,18 @@ readability, Style Zones, Paper Cutouts, particles. Gameplay Tick Systems never 
 default State Hash leaves it out, so presentation changes never change replays.
 _Avoid_: Render component, cosmetic component, view data
 
+**Work Queue**:
+A named source of asynchronous engine work (Texture Bakes, Generation Pool jobs, Asset loads, ...)
+with `pending`, `completed` and `whenIdle`, registered in the Game's **Work Queue Registry**
+(`game.work`, Resource `workQueues`). Every such piece of work belongs to exactly one queue.
+_Avoid_: job list, task queue, background work
+
+**Settle**:
+Waiting until no Work Queue has pending work for two quiet Frames in a row (`game.work.settle()`,
+`__toyart.settle()`); the result is a **Settle Report** naming the queues it waited for and any
+still pending. Tests and tools settle before they capture or measure.
+_Avoid_: idle wait, sleep, waitForTimeout
+
 ## Content and places
 
 **Game World**:
@@ -1296,7 +1308,7 @@ _Avoid_: Failing test, inverse test
 **Automation API**:
 The JSON-only control surface of a Game (`game.automation`, and `window.__toyart` in dev and
 automation builds) that tests, Playwright and AI agents use to step Ticks, read and set Components,
-inject input and capture images.
+inject input and capture images. It loads from a lazy entry (`game.loadAutomation()`, M24).
 _Avoid_: Debug API, test hooks, backdoor
 
 **Edit Mode**:
@@ -1732,6 +1744,11 @@ _Avoid_: load test, stress test
 A headless client of a Soak that joins a Room and walks a path like a Player.
 _Avoid_: fake player, dummy client
 
+**Render Pass Report**:
+Draw calls, triangles and materials per render pass (scene, outline, Impostor, grass, decal, ...)
+and per shadow map in one Frame (`renderer.stats.passes`); the passes sum to the Frame's totals.
+_Avoid_: draw breakdown, pass stats
+
 ## Continuous integration
 
 **CI gate**:
@@ -1767,6 +1784,16 @@ A QA-04 case with no Visual Baseline on the required backend key that captured t
 passed its probes and budgets. It passes the run, and the Accept visual baselines workflow
 commits its capture.
 _Avoid_: missing baseline (a local, unrequired key)
+
+**Shard Path Table**:
+The rules in `apps/sandbox/e2e/ci_paths.ts` that map the paths a pull request changes to the e2e
+shards it runs; a path no rule and no e2e import covers runs every shard.
+_Avoid_: path filter, changed-files map
+
+**Timing History**:
+The nightly record of Timing Budgets, shard durations and benchmark ratios, kept for 90 nights in
+the `timing-history` artifact with medians and drift flags.
+_Avoid_: perf history, trend log
 
 ## Flagged ambiguities (resolved)
 

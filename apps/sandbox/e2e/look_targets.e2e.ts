@@ -32,7 +32,7 @@
 import { assertEquals } from "@std/assert";
 import { readBudgets } from "../../../tools/perf/budgets.ts";
 import { LOOK_LEVELS, LOOK_QUALITIES, requireLevel } from "./look_levels.ts";
-import { checkViewport, launchLookBrowser, openLookPage } from "./look_page.ts";
+import { checkViewport, launchLookBrowser, openWarmLookPage } from "./look_page.ts";
 import {
   nodeProblems,
   qualityProblems,
@@ -60,7 +60,7 @@ Deno.test({
         }
         await requireLevel(level.name);
         const opening = performance.now();
-        const opened = await openLookPage(
+        const opened = await openWarmLookPage(
           browser,
           level.name,
           plan.qualities[0],

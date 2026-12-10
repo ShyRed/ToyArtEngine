@@ -52,6 +52,7 @@ import {
   DETACHED_IMPOSTORS,
 } from "./renderer_visual_defaults.ts";
 import { renderErrors } from "./render_errors.ts";
+import { emptyRenderPassReport } from "./render_passes.ts";
 import type {
   CapturedPixels,
   CaptureOptions,
@@ -93,6 +94,7 @@ function emptyStats(): MutableRenderStats {
     scale: 1,
     pipelines: 0,
     pipelinesSinceWarmUp: 0,
+    passes: emptyRenderPassReport(),
     generated: {
       batches: 0,
       instances: 0,

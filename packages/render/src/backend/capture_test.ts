@@ -11,6 +11,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { isToyArtError } from "@toyart/core";
 import { type CaptureContext, type CapturePipeline, capturePipelinePixels } from "./capture.ts";
 import { CaptureTargets } from "./capture_target.ts";
+import { SceneCompileLock } from "./post/scene_compile_lock.ts";
 import type { RenderTarget, ThreeModule } from "./three_types.ts";
 
 class FakeCanvasTarget {
@@ -228,6 +229,23 @@ Deno.test("capture: deterministic mode compiles and warms up inside the exemptio
   assertEquals(events[14], "render 640x360 passes@640x360 frame=4");
   assertEquals(events.includes("restoreFrame"), true);
   assertEquals(exemptions(), 0);
+});
+
+Deno.test("capture: the deterministic compile is the capture's own step, not scene-compiles work (M24 §3.4)", async () => {
+  const { context } = harness();
+  const lock = new SceneCompileLock();
+  const pipeline = context.pipeline();
+  const locked: CapturePipeline = {
+    compile: (options) => lock.run(() => pipeline.compile(options), options),
+    renderTo: (target, width, height) => pipeline.renderTo(target, width, height),
+  };
+  const before = lock.completed;
+  await capturePipelinePixels(
+    { ...context, pipeline: () => locked },
+    { width: 640, height: 360, debug: false, deterministic: true },
+  );
+  // A measurement around the capture (`measureSettled`) sees no scene compile land.
+  assertEquals([lock.completed - before, lock.queuePending, lock.busy], [0, 0, false]);
 });
 
 Deno.test("capture: WebGL2 rows are flipped to top-row-first", async () => {

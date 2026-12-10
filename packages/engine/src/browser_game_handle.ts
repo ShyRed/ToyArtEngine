@@ -27,7 +27,7 @@
  * @module
  */
 
-import { getLogger, isToyArtError, type Simulation } from "@toyart/core";
+import { getLogger, isToyArtError, type Simulation, workQueuesSeams } from "@toyart/core";
 import { attachDevices } from "@toyart/input";
 import { registerRenderAssetLoaders, type Renderer, type RenderPlugin } from "@toyart/render";
 import type { ContentHotChannel } from "@toyart/assets";
@@ -60,6 +60,7 @@ import { FrameRateController, holdsPause } from "./frame_rate/frame_rate_control
 import { DisplayRateEstimator } from "./frame_rate/display_rate_estimator.ts";
 import { installTouchGlue, type TouchGlue } from "./touch/touch_lazy.ts";
 import { attachRenderEngineSeams } from "./glue/render_engine_seams.ts";
+import { WorkFrames } from "./work/work_frames.ts";
 
 const engineLog = getLogger("engine");
 
@@ -122,6 +123,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #connectionScreens: ConnectionScreens | null = null;
   /** Stops showing Server Notices as toasts (M17 §5.3). */
   #stopNoticeToasts: (() => void) | null = null;
+  /** The quiet Frames of `game.work.settle()`: this loop's worked Frames (M24 §3.2). */
+  readonly #workFrames = new WorkFrames();
 
   constructor(
     simulation: Simulation,
@@ -150,6 +153,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#overlayRef = overlayRef;
     this.#prewarm = prewarm;
     this.#hotScripts = hotScripts;
+    workQueuesSeams(this.work).setNextFrame(this.#workFrames.next);
     // M18 §6, §7: the options were checked by createGame (TAE9047).
     this.platform.autoPause = options.platform?.autoPause ?? true;
     this.platform.orientationOption = options.platform?.orientation ?? "any";
@@ -210,6 +214,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     if (view.getComputedStyle(container).position === "static") {
       container.style.position = "relative"; // the Overlay root is positioned over the canvas
     }
+
+    // M24 §5.1: the automation entry loads alongside the renderer and the first Level.
+    const automation = this.#resolved.automation ? this.loadAutomation() : null;
+    automation?.catch(() => {}); // awaited (and rethrown) below, before window.__toyart is set
 
     const start = this.#renderPlugin.start;
     if (start === undefined) throw new Error("render Plugin in browser mode has no start()");
@@ -387,7 +395,11 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // M08 §3.3: F1 toggles the editor through a DOM listener (Ticks may be held in Edit Mode).
     this.#editor.attach({ keyboard: view, container, editorLayer: () => ui.layer("editor") });
 
-    if (this.#resolved.automation) installToyartGlobals(view, this.automation);
+    if (automation !== null) {
+      const loaded = await automation;
+      if (this.isStopped) return;
+      installToyartGlobals(view, loaded);
+    }
     this.#detachPlatform = page.installBrowserPlatform({
       view,
       container,
@@ -420,7 +432,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#prewarm.attach(
       createLevelWarmUpRun(
         {
-          generationIdle: () => generation.whenIdle(),
+          // M24 §3.3: not generation.whenIdle(), which drains Texture Bakes and Impostors.
+          generationIdle: () => generation.whenContentIdle(),
           figuresIdle: () => figures.whenIdle(),
           // Cache hits only: misses render after the first playable Frame (M21 §11.2).
           bakesIdle: () => renderer.bakes.whenCached(),
@@ -495,7 +508,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#connectionScreens = null;
     this.#stopNoticeToasts?.();
     this.#stopNoticeToasts = null;
-    if (this.#view !== null) removeToyartGlobals(this.#view, this.automation);
+    const automation = this.automation;
+    if (this.#view !== null && automation !== null) removeToyartGlobals(this.#view, automation);
     void this.debug.overlay; // remember an F3 toggle before the overlay goes away
     this.#overlayRef.current?.dispose();
     this.#overlayRef.current = null;
@@ -515,6 +529,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
    */
   #startLoop(pageDocument: Document): void {
     const onVisibilityChange = () => {
+      this.#workFrames.visibilityChanged(); // M24 §3.2: the hidden-page fallback of settle
       if (pageDocument.visibilityState !== "visible") return;
       this.#lastFrameTime = null;
       this.#displayRate.reset();
@@ -541,6 +556,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         this.assetSeams.endFrame(); // AST-10: after render.draw
         this.#fade?.update();
         this.#hot?.applyPending(); // M08 §18: at a Frame boundary, never inside a Tick
+        this.#workFrames.worked(); // M24 §3.2: a quiet Frame of game.work.settle()
         if (this.#awaitingFirstPlayable) {
           this.#awaitingFirstPlayable = false;
           this.#firstPlayableMs = performance.now();

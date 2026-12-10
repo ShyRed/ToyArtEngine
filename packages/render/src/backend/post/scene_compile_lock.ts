@@ -21,24 +21,63 @@
  * queued compile starts in a new task, so the synchronous warm-up render that follows the previous
  * compile in its caller (`await compile(); warmUpRender(...)`) runs first.
  *
+ * Since M24 (§3.4 `scene-compiles`, implementation note (CI)): a compile is work of the
+ * `scene-compiles` Work Queue unless its caller awaits it as part of its own result
+ * ({@link SceneCompileOptions.queueWork} false: a deterministic capture's warm-up). Such a compile
+ * still waits its turn and holds the draw ({@link SceneCompileLock.busy}), but neither
+ * {@link SceneCompileLock.queuePending} nor {@link SceneCompileLock.completed} counts it, so a
+ * measurement that captures sees no work land (TAE9052). Background compiles (a Quality switch, the
+ * Level warm-up, the prewarm after a Level load) keep counting.
+ *
  * @module
  */
+
+/** Options of {@link SceneCompileLock.run}. */
+export interface SceneCompileOptions {
+  /**
+   * Whether the compile is `scene-compiles` Work Queue work (default true). False for a compile
+   * its caller awaits as part of its own result (a deterministic capture's warm-up): it is the
+   * caller's step, not work that lands while the caller measures.
+   */
+  readonly queueWork?: boolean;
+}
 
 /** Serializes the scene pass compiles of one renderer (see the module doc). */
 export class SceneCompileLock {
   #tail: Promise<void> = Promise.resolve();
   #queued = 0;
+  #queuePending = 0;
+  #completed = 0;
 
   /** True while a compile runs or waits; `render.draw` keeps the last Frame then. */
   get busy(): boolean {
     return this.#queued > 0;
   }
 
+  /** Work Queue compiles running or waiting (M24 §3.4 `scene-compiles`; see the module doc). */
+  get queuePending(): number {
+    return this.#queuePending;
+  }
+
+  /**
+   * Work Queue compiles finished (failed ones included) since creation (M24 §3.4
+   * `scene-compiles`); a compile run with `queueWork: false` is not counted.
+   */
+  get completed(): number {
+    return this.#completed;
+  }
+
   /** Runs `compile` after every earlier one has settled, starting in a new task. */
-  run(compile: () => Promise<void>): Promise<void> {
+  run(compile: () => Promise<void>, options: SceneCompileOptions = {}): Promise<void> {
+    const queueWork = options.queueWork ?? true;
     this.#queued++;
+    if (queueWork) this.#queuePending++;
     const result = this.#tail.then(nextTask).then(compile).finally(() => {
       this.#queued--;
+      if (queueWork) {
+        this.#queuePending--;
+        this.#completed++;
+      }
     });
     this.#tail = result.catch(() => {}); // a failed compile never blocks the next
     return result;

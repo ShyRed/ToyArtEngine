@@ -29,7 +29,7 @@
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
- * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 90 kB since M21) fails the check (M06 contract §16.4).
+ * cap ({@link ENTRY_GROWTH_CAP_BYTES}, 80 kB again since M24) fails the check (M06 contract §16.4).
  *
  * Run it right after `deno task build`; `deno task e2e` rebuilds both `dist` folders with
  * automation on, so running this after the e2e build fails on purpose.
@@ -62,7 +62,10 @@ export const ADDON_MARKERS: Readonly<Record<string, string>> = {
 /**
  * Strings no production chunk may contain: the dev content channel, the console install and the
  * importer (D15); the dev console, dev tools panel and M09 Network panel markers and the `teleport`
- * built-in's doc, which stands for the built-in Console Commands module (M05 §19.5, I13).
+ * built-in's doc, which stands for the built-in Console Commands module (M05 §19.5, I13); the
+ * markers of the test kits (M24 §2.3): `NET_TESTING_MARKER` of `@toyart/net/testing` (the net
+ * fakes) and `ENGINE_TESTING_MARKER` of `@toyart/engine/testing` (every Test World; a bundle with
+ * `createTestWorld` alone never reaches the net fakes).
  */
 export const FORBIDDEN_STRINGS: readonly string[] = [
   "toyart:content-changed",
@@ -74,6 +77,8 @@ export const FORBIDDEN_STRINGS: readonly string[] = [
   "data-toyart-dev-tools",
   "data-toyart-dev-panel",
   "Teleports the Player Character",
+  "toyart-net-testing",
+  "toyart-engine-testing",
 ];
 
 /** Module names of the lazily imported dev panels; no plain production chunk is named after one. */
@@ -188,6 +193,34 @@ export function addonProblems(
     const code = codeOf.get(chunk) ?? "";
     for (const [addon, marker] of Object.entries(ADDON_MARKERS)) {
       if (code.includes(marker)) problems.push(`${chunk}: ${addon} is in an eager chunk`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * M24 §5, I5 (PERF-21, ADR 0135): one string per lazy startup entry that survives minification and
+ * appears only in that entry's code: `haptics.lastPlay` (an automation guard name, so the
+ * automation members of `automation/load_automation.ts`) and the realtime client's warning about
+ * a failed `accessToken` callback (`@toyart/net/realtime`).
+ */
+export const LAZY_ENTRY_MARKERS: Readonly<Record<string, string>> = {
+  automation: "haptics.lastPlay",
+  "@toyart/net/realtime": "the accessToken callback failed",
+};
+
+/** Lazy startup entries whose marker appears in an eager chunk (M24 §5, I5). */
+export function lazyEntryProblems(
+  codeOf: ReadonlyMap<string, string>,
+  eager: ReadonlySet<string>,
+): string[] {
+  const problems: string[] = [];
+  for (const chunk of eager) {
+    const code = codeOf.get(chunk) ?? "";
+    for (const [entry, marker] of Object.entries(LAZY_ENTRY_MARKERS)) {
+      if (code.includes(marker)) {
+        problems.push(`${chunk}: the lazy ${entry} entry is in an eager chunk (M24 §5)`);
+      }
     }
   }
   return problems;
@@ -359,8 +392,14 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * the Loading Phase source and the session Generation Cache with its engine-version seam, plus
  * the import lists of the new lazy chunks. After the M21 review fixes the growth was 87.9 kB
  * (sandbox) and 85.3 kB (demo), 0.1 kB under 88 kB, so the cap is 90 kB: 2 kB of headroom.
+ * 80 kB again in M24 (M24 contract §2.3, §5, ADR 0135): with waves 0–1 integrated and the F3
+ * overlay rows lazy the growth was 89.5 kB (sandbox) and 86.9 kB (demo); the automation members
+ * moved behind `automation/load_automation.ts` (82.1 kB and 79.5 kB) and the realtime client's
+ * implementation behind `@toyart/net/realtime`, loaded by a deferred client in `@toyart/net`
+ * (75.7 kB and 73.0 kB), under the 76 kB target, so Style resolution stayed eager. M24 also checks
+ * that both lazy entries stay out of the eager chunks ({@link LAZY_ENTRY_MARKERS}).
  */
-export const ENTRY_GROWTH_CAP_BYTES = 90_000;
+export const ENTRY_GROWTH_CAP_BYTES = 80_000;
 
 /** A problem when the eager chunks of `app` grew more than the cap since M05; null otherwise. */
 export function growthProblem(app: string, eagerGzip: number): string | null {
@@ -524,6 +563,7 @@ export async function checkApp(
   const eager = eagerChunks(html, (chunk) => staticImports(codeOf.get(chunk) ?? ""));
   problems.push(...rapierProblems(rapier, eager).map((problem) => `${app}: ${problem}`));
   problems.push(...addonProblems(codeOf, eager).map((problem) => `${app}: ${problem}`));
+  problems.push(...lazyEntryProblems(codeOf, eager).map((problem) => `${app}: ${problem}`));
   problems.push(...devPanelChunkProblems(fileNames.sort()).map((problem) => `${app}: ${problem}`));
   problems.push(...editorProblems(codeOf, fileNames).map((problem) => `${app}: ${problem}`));
   problems.push(
@@ -556,7 +596,7 @@ async function main(): Promise<number> {
   }
   console.log(
     `Production bundle check passed: no dev tools (no dev panel chunk, no built-in Console Commands), no editor, ` +
-      `no automation, Preact never eager, Rapier in its own lazily loaded ` +
+      `no automation, automation and realtime entries lazy, Preact never eager, Rapier in its own lazily loaded ` +
       `chunk (${found.join("; ")}); glTF addons lazy; content files match their manifest. ` +
       `Eager chunks (gzip): ${sizes.join("; ")}.`,
   );

@@ -228,6 +228,7 @@ export async function exerciseFixture(): Promise<void> {
     },
   });
   await game.start();
+  await game.loadAutomation();
 
   const mover = spawnMover(game.world);
   const speed: number = mover.fixtureMover.speed;
@@ -244,7 +245,7 @@ export async function exerciseFixture(): Promise<void> {
   game.input.setAxis("move", { x: 1, y: 0 });
   game.step(60);
   const count: number = game.world.resource("fixtureBoard").count;
-  const ids: number[] = game.automation.find({ with: ["fixtureMover"] });
+  const ids: number[] = game.automation!.find({ with: ["fixtureMover"] });
   void [tags, found, count, ids];
 
   // @ts-expect-error headless Games have no renderer

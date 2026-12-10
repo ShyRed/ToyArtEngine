@@ -1,11 +1,11 @@
 /**
- * The cases of `deno task probe:fps`: which sandbox Level each case opens and what it waits for
- * before measuring. `reference-diorama` is the M03 exit criterion 5 (the default); `procgen-grass`
+ * The cases of `deno task probe:fps`: which sandbox Level each case opens and what it records
+ * besides Frame times. `reference-diorama` is the M03 exit criterion 5 (the default); `procgen-grass`
  * is M11 exit criterion 4 (10,000 grass instances at 60 fps on desktop `high`), which waits until
- * the grass Recipe's generated content is applied (`__toyart.generation.whenIdle()`).
+ * the grass Recipe's generated content is applied (every probe settles first: `__toyart.settle()`).
  *
  * Since M21 (§18.3, PERF-01) the four Look Target Levels are cases too (`look-meadow`,
- * `look-glade`, `look-village`, `look-desert`, all `high` on WebGPU, waiting for generation); a case
+ * `look-glade`, `look-village`, `look-desert`, all `high` on WebGPU, recording generation); a case
  * whose Level does not exist yet (`lookLevel`, checked by the probe) is skipped with a note.
  *
  * Select with `deno task probe:fps --case <name>` (`--case all` runs every case in order).
@@ -21,8 +21,8 @@ export interface ProbeCase {
   readonly name: string;
   /** The page query (the probe adds nothing: quality, renderer and automation are part of it). */
   readonly query: string;
-  /** Wait for `__toyart.generation.whenIdle()` before the warm-up. */
-  readonly waitForGeneration: boolean;
+  /** Record the generated instances (`renderInfo().generated`) of the case. */
+  readonly recordGeneratedInstances: boolean;
   /** The `?level=` name when the Level may not exist yet (Look Targets, M21 §17.1). */
   readonly lookLevel?: LookLevelName;
 }
@@ -32,7 +32,7 @@ function lookCase(level: LookLevel): ProbeCase {
   return {
     name: `look-${level.slug}`,
     query: `level=${level.name}&quality=high&renderer=webgpu&automation=1`,
-    waitForGeneration: true,
+    recordGeneratedInstances: true,
     lookLevel: level.name,
   };
 }
@@ -42,12 +42,12 @@ export const PROBE_CASES: readonly ProbeCase[] = [
   {
     name: "reference-diorama",
     query: "level=referenceDiorama&quality=high&renderer=webgpu&automation=1",
-    waitForGeneration: false,
+    recordGeneratedInstances: false,
   },
   {
     name: "procgen-grass",
     query: "level=level.procgen-grass&quality=high&renderer=webgpu&automation=1",
-    waitForGeneration: true,
+    recordGeneratedInstances: true,
   },
   ...LOOK_LEVELS.map(lookCase),
 ];

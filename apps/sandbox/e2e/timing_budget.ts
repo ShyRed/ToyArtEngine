@@ -5,8 +5,9 @@
  * enforces them:
  *
  * - `TOYART_E2E_TIMING`: `enforce` (also unset or empty) throws when a budget is exceeded, like
- *   the assert each call replaced; `report` never throws, appends one JSON line per budget to
- *   `timing.jsonl` in the report folder and warns when it is over.
+ *   the assert each call replaced; `report` never throws and warns when it is over. Both append
+ *   one JSON line per budget to `timing.jsonl` in the report folder (enforce mode since M24 §9:
+ *   the nightly Timing History reads it).
  * - `TOYART_E2E_REPORT_DIR` (default `apps/sandbox/e2e/out/report/`): the report folder, shared
  *   with the e2e run report. The CI failure report (`tools/ci/`) reads `timing.jsonl` from it.
  * - `TOYART_E2E_SHARD`: the CI shard, written into every line (`null` when unset).
@@ -34,7 +35,7 @@ export interface TimingBudget {
   readonly detail?: string;
 }
 
-/** One line of `timing.jsonl` (report mode), in this key order. */
+/** One line of `timing.jsonl` (both modes), in this key order. */
 export interface TimingRecord {
   readonly name: string;
   readonly measuredMs: number;
@@ -89,18 +90,14 @@ function overMessage(budget: TimingBudget): string {
 }
 
 /**
- * Checks one wall-clock budget. Enforce mode throws an Error naming the budget, the measured time
- * and the limit when `measuredMs > limitMs`. Report mode never throws: it appends a
- * {@link TimingRecord} line to `timing.jsonl` in the report folder (creating the folder) and
- * logs a `console.warn` when the budget is over.
+ * Checks one wall-clock budget. Both modes append a {@link TimingRecord} line to `timing.jsonl`
+ * in the report folder (creating the folder). Enforce mode then throws an Error naming the
+ * budget, the measured time and the limit when `measuredMs > limitMs`; report mode never throws
+ * and logs a `console.warn` when the budget is over.
  */
 export function checkTimingBudget(budget: TimingBudget, options: TimingBudgetOptions = {}): void {
   const over = isOver(budget);
   const mode = options.mode ?? timingMode();
-  if (mode === "enforce") {
-    if (over) throw new Error(overMessage(budget));
-    return;
-  }
   const record: TimingRecord = {
     name: budget.name,
     measuredMs: budget.measuredMs,
@@ -114,5 +111,9 @@ export function checkTimingBudget(budget: TimingBudget, options: TimingBudgetOpt
   Deno.writeTextFileSync(`${dir}/${TIMING_REPORT_FILE}`, `${JSON.stringify(record)}\n`, {
     append: true,
   });
+  if (mode === "enforce") {
+    if (over) throw new Error(overMessage(budget));
+    return;
+  }
   if (over) console.warn(`timing budget over (reported, not enforced): ${overMessage(budget)}`);
 }

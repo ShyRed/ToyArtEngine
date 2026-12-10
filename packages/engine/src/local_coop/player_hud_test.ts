@@ -33,6 +33,7 @@ Deno.test("HUD panels mount in the corner slots while two Players are joined", a
     devices: { getGamepads: () => pads },
   });
   await game.start();
+  await game.loadAutomation();
   try {
     const first = game.localPlayers.hud(0) as unknown as { parentElement: unknown };
     const second = game.localPlayers.hud(1);
@@ -64,6 +65,7 @@ Deno.test("HUD panels mount in the corner slots while two Players are joined", a
 Deno.test("hud() throws a RangeError for a bad slot and a TypeError without a document", async () => {
   const game = createGame({ headless: true, level, localPlayers: { max: 2 } });
   await game.start();
+  await game.loadAutomation();
   try {
     assertThrows(() => game.localPlayers.hud(4), RangeError);
     assertThrows(() => game.localPlayers.hud(0), TypeError);
@@ -82,12 +84,13 @@ Deno.test("hud, character, leave and haptics take playerInput.slot as it is (a n
     devices: { getGamepads: () => pads },
   });
   await game.start();
+  await game.loadAutomation();
   try {
     pads[0].stick(0.9, 0);
     game.step(1);
     pads[0].stick(0, 0);
     tap(game, pads[1], SOUTH);
-    const [p2] = game.automation.find({ name: "p2" });
+    const [p2] = game.automation!.find({ name: "p2" });
     const slot: number = game.world.get(p2 as never)!.playerInput!.slot; // no cast needed below
     assertEquals(game.localPlayers.hud(slot).getAttribute("data-player"), "2");
     assertEquals(game.localPlayers.character(slot), p2);

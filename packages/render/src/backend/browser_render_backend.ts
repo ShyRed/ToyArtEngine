@@ -41,12 +41,18 @@ import { scaledPixelRatio } from "./resolution_scale.ts";
 import { drawDebugPass } from "./debug_pass.ts";
 import { advanceNodeFrame } from "./frame_advance.ts";
 import { FrameStats } from "./frame_stats.ts";
+import {
+  installRenderPassCounter,
+  type PassCountedRenderer,
+  type RenderPassCounter,
+} from "./passes/render_pass_counter.ts";
 import { FrameWork } from "./frame_work.ts";
 import { createToyFloorOutput, createToyNormalOutput } from "./materials/material_class.ts";
 import { toyThree } from "./materials/toy_three.ts";
 import { createEdgeInkStage } from "./outline/edge_pass.ts";
 import { PostPipeline } from "./post/post_pipeline.ts";
 import { sceneCompileLock } from "./post/scene_compile_lock.ts";
+import { registerRenderWorkQueues } from "./work/render_work_queues.ts";
 import { watchVisibility } from "./quality/page_visibility.ts";
 import { QualityController } from "./quality/quality_controller.ts";
 import { createQualityTargets } from "./quality/quality_targets.ts";
@@ -115,6 +121,8 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly #work: FrameWork;
   readonly #quality: QualityController<PostPipeline>;
   readonly #stats: FrameStats;
+  /** The per-pass draw counter (PERF-17, M24 §4.2). */
+  readonly #passes: RenderPassCounter;
   readonly #settle: SettleWindow;
   readonly #debugPreset: () => Readonly<StylePreset>;
   readonly #stopWatching: (() => void)[];
@@ -138,6 +146,8 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly #clock: RenderClock;
   /** Since M21: environment, bakes, grass and Impostors (`visual_members.ts`). */
   readonly #visual: VisualMembers;
+  /** Unregisters the render Work Queues (M24 §3.4). */
+  readonly #unregisterWork: () => void;
   /** Since M21 (§8.1): the key light's shadow mode (start, Quality switch, Level warm-up). */
   readonly #shadows: ShadowModeControl;
   /** Since M21 (§9.1): the Level warm-up's steps on this backend. */
@@ -212,6 +222,8 @@ export class BrowserRenderBackend implements RenderBackend {
     // render.draw resets the render counts itself, so stats.drawCalls is exactly one Frame (all
     // passes of the pipeline) whatever order three's own animation loop runs in.
     renderer.info.autoReset = false;
+    // M24 §4.2: draws attributed to passes, installed before the renderer's first render.
+    this.#passes = installRenderPassCounter(renderer as unknown as PassCountedRenderer);
     const parts = createBackendParts(three, renderer, {
       world,
       settings: this.settings,
@@ -237,7 +249,7 @@ export class BrowserRenderBackend implements RenderBackend {
       activeCamera: () => this.editor.activeCamera(),
       cameraPhysics: options.cameraPhysics,
     });
-    this.#stats = new FrameStats(options.stats);
+    this.#stats = new FrameStats(options.stats, this.#passes);
     this.#shadows = new ShadowModeControl({
       three,
       world,
@@ -370,6 +382,14 @@ export class BrowserRenderBackend implements RenderBackend {
       watchVisibility((visible) => this.#quality.pageVisible = visible),
     ];
     options.stats.scale = this.#effectiveScale();
+    // M24 §3.4: this backend's generated content, bakes, Impostors, grass heights, scene
+    // compiles and Quality switches are Work Queues until it is disposed.
+    this.#unregisterWork = registerRenderWorkQueues(world, {
+      generated: parts.generated,
+      visual: this.#visual,
+      compiles: sceneCompileLock(renderer),
+      quality: this.#quality,
+    });
   }
 
   get environment(): VisualMembers["environment"] {
@@ -722,6 +742,7 @@ export class BrowserRenderBackend implements RenderBackend {
   }
 
   dispose(): void {
+    this.#unregisterWork();
     for (const stop of this.#stopWatching) stop();
     this.#gpu.dispose();
     this.editor.dispose();

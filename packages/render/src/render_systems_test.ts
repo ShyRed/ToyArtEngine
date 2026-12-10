@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects, assertStrictEquals } from "@std/assert";
 import { createSimulation, isToyArtError } from "@toyart/core";
 import { createRenderPlugin } from "./render_plugin.ts";
+import { emptyRenderPassReport } from "./render_passes.ts";
 
 /** The M03 §11.1 render rows: System, phase and declared ordering. */
 const RENDER_SYSTEMS = [
@@ -142,6 +143,7 @@ Deno.test("renderer: exists from creation, with no backend and no canvas before 
     pipelinesCreated: 0,
     pipelines: 0,
     pipelinesSinceWarmUp: 0,
+    passes: emptyRenderPassReport(),
     materials: 0,
     gpuMs: null,
     scale: 1,

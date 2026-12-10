@@ -70,6 +70,19 @@ export class GrassFieldSources {
     this.#authored.refreshAllHeights(this.list, this.#authoredSources);
   }
 
+  /**
+   * Ground height rows not filled yet (M24 §3.4 `grass-heights`): authored fields only, since Open
+   * World fields take their heights from the Chunk's terrain when built.
+   */
+  get pendingHeightRows(): number {
+    return this.#authored.pendingRows;
+  }
+
+  /** Rows of {@link pendingHeightRows} filled since creation. */
+  get completedHeightRows(): number {
+    return this.#authored.completedRows;
+  }
+
   /** Stops listening and forgets every source. */
   dispose(): void {
     for (const unsubscribe of this.#unsubscribe) unsubscribe();
