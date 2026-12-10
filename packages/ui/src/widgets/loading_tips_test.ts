@@ -11,6 +11,7 @@ import type { LoadingProgress } from "./loading_screen.ts";
 import type { FakeUiElement } from "../testing/fake_dom.ts";
 import { uiRuntimeInternal } from "../ui_runtime.ts";
 import { createScreenTestUi } from "../screens/screen_test_support.ts";
+import { uiModulesLoaded } from "../testing/ui_test_kit.ts";
 import { LoadingTipCycle } from "./loading_tip_cycle.ts";
 
 const STEP_S = 0.05;
@@ -20,13 +21,14 @@ function loading(): Readonly<LoadingProgress> {
   return { loadedItems: 1, totalItems: 4, loadedBytes: 1, totalBytes: 4, fraction: 0.25 };
 }
 
-/** A loading screen with three tips every second. */
-function tipsTest() {
+/** A loading screen with three tips every second (the default view loaded, M22 §2.3). */
+async function tipsTest() {
   const test = createScreenTestUi();
   const source: { progress: Readonly<LoadingProgress> | null } = { progress: null };
   const internal = uiRuntimeInternal(test.ui);
   internal.setLoadingSource(() => source.progress);
   internal.setLoadingTips(TIPS, 1);
+  await uiModulesLoaded(test.ui);
   const panel = () =>
     (test.ui.slot("modal") as FakeUiElement).querySelector("[data-toy-loading]") as
       | FakeUiElement
@@ -42,8 +44,8 @@ function tipsTest() {
   return { ...test, internal, source, panel, tipKey, advance };
 }
 
-Deno.test("a tip shows with the loading screen and changes every interval", () => {
-  const test = tipsTest();
+Deno.test("a tip shows with the loading screen and changes every interval", async () => {
+  const test = await tipsTest();
   try {
     test.source.progress = loading();
     test.advance(0.3);
@@ -64,8 +66,8 @@ Deno.test("a tip shows with the loading screen and changes every interval", () =
   }
 });
 
-Deno.test("with reduced motion the tip stays until the next load", () => {
-  const test = tipsTest();
+Deno.test("with reduced motion the tip stays until the next load", async () => {
+  const test = await tipsTest();
   try {
     test.internal.setReduceMotion(true);
     test.source.progress = loading();
@@ -78,8 +80,8 @@ Deno.test("with reduced motion the tip stays until the next load", () => {
   }
 });
 
-Deno.test("no tips hide the tip row; the Level's display name shows when given", () => {
-  const test = tipsTest();
+Deno.test("no tips hide the tip row; the Level's display name shows when given", async () => {
+  const test = await tipsTest();
   try {
     test.internal.setLoadingTips([], 1);
     test.source.progress = { ...loading(), levelNameKey: "level.meadow" };

@@ -26,7 +26,7 @@ import type {
 import type { ResolvedLocalPlayersOptions } from "./local_players_options.ts";
 
 /** The view of a headless Game (and of a browser Game before its renderer reports one). */
-const HEADLESS_VIEW: LocalCoopView = Object.freeze({
+const HEADLESS_VIEW: LocalCoopView = /* @__PURE__ */ Object.freeze({
   aspect: () => 16 / 9,
   projector: null,
   viewportWidth: () => 0,

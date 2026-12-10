@@ -172,7 +172,7 @@ export const SETTINGS_LOCALE: RegExp = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|
 const THEME_NAME = /^[A-Za-z][A-Za-z0-9._/-]*$/;
 
 /** The defaults (no `locale`, no `quality`). */
-export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = Object.freeze(
+export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = /* @__PURE__ */ Object.freeze(
   {
     type: "settings",
     formatVersion: 5,

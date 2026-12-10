@@ -29,7 +29,10 @@ import { type BuildModeImpl, buildModesOf } from "./build_mode.ts";
 /** Distance of the default aim in front of the Character (m, TUNED). */
 export const BUILD_AIM_AHEAD_M = 2;
 /** Ghost colours (palette-independent hex: they mark validity, not style). */
-export const BUILD_GHOST_COLORS = Object.freeze({ valid: "#7BC47F", invalid: "#E07A6A" });
+export const BUILD_GHOST_COLORS = /* @__PURE__ */ Object.freeze({
+  valid: "#7BC47F",
+  invalid: "#E07A6A",
+});
 
 /** What the System keeps per Build Mode. */
 interface ModeRuntime {

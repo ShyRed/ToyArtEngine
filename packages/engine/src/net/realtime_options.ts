@@ -21,14 +21,15 @@ export type ConnectionScreenKind =
   | "waitingForPlayers";
 
 /** Every connection Screen kind, in the order of §11.4. */
-export const CONNECTION_SCREEN_KINDS: readonly ConnectionScreenKind[] = Object.freeze([
-  "connecting",
-  "reconnecting",
-  "roomFull",
-  "versionMismatch",
-  "kicked",
-  "waitingForPlayers",
-]);
+export const CONNECTION_SCREEN_KINDS: readonly ConnectionScreenKind[] = /* @__PURE__ */ Object
+  .freeze([
+    "connecting",
+    "reconnecting",
+    "roomFull",
+    "versionMismatch",
+    "kicked",
+    "waitingForPlayers",
+  ]);
 
 /** What a connection Screen (the engine's or a Game's replacement) receives as props. */
 export interface ConnectionScreenProps {

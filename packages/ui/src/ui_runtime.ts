@@ -53,8 +53,10 @@ import {
   type UiLoadingPart,
 } from "./widgets/loading_screen.ts";
 import type { SpeechHandle, SpeechOptions } from "./widgets/speech.ts";
-import { createToasts, type UiToasts, type UiToastsPart } from "./widgets/toasts.ts";
+import { createLazyToasts } from "./widgets/lazy_toasts.ts";
+import type { UiToasts, UiToastsPart } from "./widgets/toast_types.ts";
 import { createUiSounds, listenForUiConfirm, type UiSounds } from "./ui_sounds.ts";
+import { createUiModuleLoads, registerModuleLoads, type UiModuleLoads } from "./ui_modules.ts";
 
 export type {
   UiCoreDeps,
@@ -83,6 +85,8 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
   readonly document: UiDocument | null;
   /** `ui.sounds` (a field initializer, so it exists before the parts that emit on it). */
   readonly #sounds = createUiSounds();
+  /** On-demand module loads (M22 §2.3), counted by the Work Queue `ui-modules`. */
+  readonly #modules: UiModuleLoads = createUiModuleLoads();
   #removeConfirmListener: (() => void) | null = null;
   #reduceFlashing = false;
   readonly #world: World;
@@ -107,9 +111,15 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
 
   constructor(context: UiRuntimeContext) {
     this.#world = context.world;
+    registerModuleLoads(this, this.#modules);
     this.document = context.document;
     this.schedule = createUiSchedule();
-    const core: UiCoreDeps = { ...context, schedule: this.schedule, ui: this };
+    const core: UiCoreDeps = {
+      ...context,
+      schedule: this.schedule,
+      ui: this,
+      modules: this.#modules,
+    };
     this.#overlay = createOverlay(core);
     const deps: UiPartDeps = { ...core, overlay: this.#overlay };
     this.#bindings = createBindings(deps);
@@ -119,7 +129,7 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     this.#anchors = createAnchors(deps);
     this.#glyphs = createGlyphs(deps);
     this.#screens = createScreens(deps);
-    this.#toasts = createToasts(deps);
+    this.#toasts = createLazyToasts(deps); // M22 §2.3: the toast code loads with the first toast
     this.#dialogs = createDialogs(deps);
     this.#loading = createLoadingScreen(deps);
     this.#captions = createCaptionWidgets(deps);
@@ -365,6 +375,10 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
 
   get fontsQueue(): WorkQueue {
     return this.#fonts.queue;
+  }
+
+  get modulesQueue(): WorkQueue {
+    return this.#modules.queue;
   }
 
   dispose(): void {

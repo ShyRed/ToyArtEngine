@@ -38,7 +38,7 @@ export interface BakeSurface {
 }
 
 /** The neutral bake term: no contribution. */
-export const NEUTRAL_BAKE_TERM: BakeTerm = Object.freeze({
+export const NEUTRAL_BAKE_TERM: BakeTerm = /* @__PURE__ */ Object.freeze({
   albedoL: null,
   normal: null,
   roughness: null,

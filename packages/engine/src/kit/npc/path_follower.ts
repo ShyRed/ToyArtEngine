@@ -23,7 +23,7 @@ export interface PathFollowerParams {
 }
 
 /** `pathFollower` defaults (§9). */
-export const PATH_FOLLOWER_DEFAULTS: PathFollowerParams = Object.freeze({
+export const PATH_FOLLOWER_DEFAULTS: PathFollowerParams = /* @__PURE__ */ Object.freeze({
   repathS: 1,
   arriveRadiusM: 0.4,
   maxSearchNodes: 4096,

@@ -25,12 +25,14 @@ import type { BudgetView, StreamerView } from "./open_world_sources.ts";
 import type { OpenWorldChunkData, OpenWorldChunkInfo } from "./open_world_types.ts";
 
 /** The order of Chunk states, lowest first. */
-export const CHUNK_STATE_RANK: Readonly<Record<ChunkState, number>> = Object.freeze({
-  unloaded: 0,
-  lowDetail: 1,
-  render: 2,
-  simulate: 3,
-});
+export const CHUNK_STATE_RANK: Readonly<Record<ChunkState, number>> = /* @__PURE__ */ Object.freeze(
+  {
+    unloaded: 0,
+    lowDetail: 1,
+    render: 2,
+    simulate: 3,
+  },
+);
 
 /** What one Chunk's built Entities are (the build target of `critical_build.ts`). */
 export interface ChunkEntities {

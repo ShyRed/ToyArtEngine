@@ -45,7 +45,7 @@ import type { RenderTarget, ThreeModule, WebGPURenderer } from "./three_types.ts
 const MAX_CAPTURE_SIDE = 8192;
 
 /** Step 6's compile is the capture's own step, not Work Queue work (see the module doc). */
-const CAPTURE_COMPILE: SceneCompileOptions = Object.freeze({ queueWork: false });
+const CAPTURE_COMPILE: SceneCompileOptions = /* @__PURE__ */ Object.freeze({ queueWork: false });
 
 /** The pipeline as a capture uses it. */
 export interface CapturePipeline {

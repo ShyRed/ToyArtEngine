@@ -479,6 +479,9 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     await this.awaitAccountRestore();
     if (this.isStopped) return;
     await this.#fonts?.ready(); // at most FONT_LOAD_WAIT_S, then the fallback shows
+    // M22 §2.3: the ui modules loading on demand (the German engine table, area style sheets of
+    // widgets built so far) arrive before Frame 1, so it shows their texts and styles.
+    await uiRuntimeInternal(this.ui).modulesQueue.whenIdle();
     if (this.isStopped) return;
     this.#startLoop(view.document);
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).

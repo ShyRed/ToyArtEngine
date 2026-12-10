@@ -51,7 +51,7 @@ export interface EnvironmentTerm {
 }
 
 /** The neutral environment term: no contribution. */
-export const NEUTRAL_ENVIRONMENT_TERM: EnvironmentTerm = Object.freeze({
+export const NEUTRAL_ENVIRONMENT_TERM: EnvironmentTerm = /* @__PURE__ */ Object.freeze({
   diffuse: null,
   reflection: null,
 });

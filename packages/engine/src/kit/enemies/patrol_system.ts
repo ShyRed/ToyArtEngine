@@ -37,7 +37,7 @@ type Player = EntityWith<"transform">;
 
 const origin: Vec3 = scratchVec3();
 const direction: Vec3 = scratchVec3();
-const DOWN: Vec3 = Object.freeze({ x: 0, y: -1, z: 0 });
+const DOWN: Vec3 = /* @__PURE__ */ Object.freeze({ x: 0, y: -1, z: 0 });
 /** Raycast options, reused (the excluded Entity changes per call). */
 const wallOptions: { layers: readonly CollisionLayer[]; exclude: EntityId } = {
   layers: ["world"],

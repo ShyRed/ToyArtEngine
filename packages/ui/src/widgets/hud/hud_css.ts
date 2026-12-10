@@ -1,6 +1,6 @@
 /**
  * The HUD kit v2 style sheet (UI-23, M22 contract §14, §2.3), mounted once by the first HUD widget
- * (`<style data-toyart-css="hud">`):
+ * (`<style data-toyart-css="hud">`); this module loads on demand (`hud_sheet.ts`):
  *
  * - Plates: `.toy-hud__plate` puts HUD text on `--toy-hud-plate-bg` / `--toy-hud-plate-fg`, so it
  *   meets 4.5:1 over any 3D view (`--toy-color-plate` / `--toy-color-on-plate` as fallbacks).
@@ -17,8 +17,6 @@
  * @module
  */
 
-import type { UiRuntime } from "../../ui_runtime.ts";
-import { mountAreaCss } from "../area_css.ts";
 import { HUD_BLINK_MS, HUD_PULSE_MS } from "./hud_motion.ts";
 
 /** The overlay prefix every rule starts with (as in `BASE_CSS`). */
@@ -107,8 +105,3 @@ ${O}[data-toy-reduce-motion="true"][data-toy-reduce-flashing="true"] [data-toy-m
 
 /** The HUD kit v2 rules (class names are API, documented in `packages/ui/README.md`). */
 export const HUD_CSS: string = PLATES + BARS + HEARTS + MOTION;
-
-/** Mounts {@link HUD_CSS} once per Overlay root (after the attach when called before it). */
-export function ensureHudCss(ui: UiRuntime): void {
-  mountAreaCss(ui, "hud", HUD_CSS);
-}

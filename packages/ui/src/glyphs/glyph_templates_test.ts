@@ -1,6 +1,6 @@
 import { assertEquals, assertNotEquals } from "@std/assert";
 import { FakeUiDocument, type FakeUiElement } from "../testing/fake_dom.ts";
-import { createTestUi } from "../testing/ui_test_kit.ts";
+import { createTestUi, uiModulesLoaded } from "../testing/ui_test_kit.ts";
 import { SEMANTIC_DEFINITIONS } from "../theme/tokens_css.ts";
 import { createGlyphTemplateCache, glyphNodeOf, instantiateGlyph } from "./glyph_templates.ts";
 
@@ -44,7 +44,7 @@ Deno.test("labels are text content, never markup", () => {
   assertEquals(text.children.length, 0);
 });
 
-Deno.test("ui.glyphs.render follows the style, the locale and the set version", () => {
+Deno.test("ui.glyphs.render follows the style, the locale and the set version", async () => {
   const { game, ui, document } = createTestUi();
   const doc = document!;
   const south = () =>
@@ -63,6 +63,7 @@ Deno.test("ui.glyphs.render follows the style, the locale and the set version", 
     (ui.glyphs.render("Space", doc) as FakeUiElement).querySelector("text")!.textContent;
   assertEquals(space(), "Space");
   ui.localization.setLocale("de");
+  await uiModulesLoaded(ui); // the German engine table loads on demand (M22 §2.3)
   assertEquals(space(), "Leertaste");
   game.stop();
 });

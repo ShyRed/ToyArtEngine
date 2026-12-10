@@ -18,7 +18,7 @@ import type { LocalPlayerSlot } from "@toyart/input";
 import { localPlayerColorVariable, type OverlaySlotName, type UiElement } from "@toyart/ui";
 
 /** The corner Overlay Slot of each slot. */
-export const HUD_CORNERS: readonly OverlaySlotName[] = Object.freeze([
+export const HUD_CORNERS: readonly OverlaySlotName[] = /* @__PURE__ */ Object.freeze([
   "top-left",
   "top-right",
   "bottom-left",

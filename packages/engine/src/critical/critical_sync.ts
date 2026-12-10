@@ -48,7 +48,8 @@ export interface CriticalFrameInputs {
   readonly tick: number;
 }
 
-const NO_OVERRIDES: Readonly<Record<string, number | string | boolean>> = Object.freeze({});
+const NO_OVERRIDES: Readonly<Record<string, number | string | boolean>> = /* @__PURE__ */ Object
+  .freeze({});
 
 /** Applies one Frame's changes to `runtime`. */
 export function syncCriticalContent(

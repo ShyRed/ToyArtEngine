@@ -36,7 +36,7 @@ export interface BindingConflict {
 }
 
 /** No conflicts (frozen, shared). */
-export const NO_CONFLICTS: readonly BindingConflict[] = Object.freeze([]);
+export const NO_CONFLICTS: readonly BindingConflict[] = /* @__PURE__ */ Object.freeze([]);
 
 /** What a conflict scan reads: a (possibly hypothetical) set of Bindings and the context model. */
 export interface ConflictModel {

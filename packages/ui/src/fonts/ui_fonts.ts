@@ -22,7 +22,6 @@
 
 import { getLogger, type WorkQueue } from "@toyart/core";
 import type { UiFramePart } from "../bindings/flush.ts";
-import { uiAssetErrors } from "../ui_asset_errors.ts";
 import { FONT_FAMILIES } from "./font_families.ts";
 import type { FontFaceFile, FontRole } from "./font_types.ts";
 
@@ -133,16 +132,23 @@ export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
     }
   };
 
-  const markFailed = (
+  /** Lists the family's preload files as failed and logs TAE2026 (its catalog loads on demand). */
+  const markFailed = async (
     family: string,
     role: FontRole,
     files: readonly FontFaceFile[],
     reason: string,
   ) => {
-    for (const file of files) {
-      if (file.family !== family || !file.preload || reported.has(file.url)) continue;
+    const fresh = files.filter((file) =>
+      file.family === family && file.preload && !reported.has(file.url)
+    );
+    if (fresh.length === 0) return;
+    for (const file of fresh) {
       reported.add(file.url);
       failed.push(file.url);
+    }
+    const { uiAssetErrors } = await import("../ui_asset_errors.ts");
+    for (const file of fresh) {
       getLogger("ui").warn(uiAssetErrors.fontFileFailed({ file: file.url, role, reason }));
     }
   };
@@ -160,10 +166,11 @@ export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
       try {
         const faces = await set.load(`16px "${family}"`, LATIN_SAMPLE);
         if (faces.some((face) => face.status === "error")) {
-          markFailed(family, role, files, "the font face reported an error");
+          await markFailed(family, role, files, "the font face reported an error");
         }
       } catch (error) {
-        markFailed(family, role, files, error instanceof Error ? error.message : String(error));
+        const reason = error instanceof Error ? error.message : String(error);
+        await markFailed(family, role, files, reason);
       }
     })().catch((error) => {
       getLogger("ui").warn(`fonts: ${family} could not load: ${String(error)}`);

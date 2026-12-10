@@ -93,8 +93,8 @@ export {
 export type { FocusGroup, FocusGroupOptions } from "./src/screens/focus_group.ts";
 export type { DialogAction, DialogOptions } from "./src/widgets/dialog.ts";
 export type { SpeechHandle, SpeechOptions } from "./src/widgets/speech.ts";
-export type { ToastHandle, ToastOptions, UiToasts } from "./src/widgets/toasts.ts";
-export { TOAST_ICONS } from "./src/widgets/toasts.ts";
+export type { ToastHandle, ToastOptions, UiToasts } from "./src/widgets/toast_types.ts";
+export { TOAST_ICONS } from "./src/widgets/toast_types.ts";
 export type { DialogBox, DialogBoxChoice, DialogBoxOptions } from "./src/widgets/dialog_box.ts";
 export { dialogBox } from "./src/widgets/dialog_box.ts";
 export type { TypewriterOptions, TypewriterWidget } from "./src/widgets/typewriter.ts";
@@ -138,6 +138,8 @@ export type { StringTableDocument } from "./src/localization/string_table_format
 export { stringTableFormat } from "./src/localization/string_table_format.ts";
 export type { Localization, MessageArgSelectors } from "./src/localization/localization.ts";
 export { resolveLocale } from "./src/localization/resolve_locale.ts";
+// M22 §2.3: the engine `en` texts, so engine code reads them instead of a second copy.
+export { ENGINE_ENGLISH_STRINGS } from "./src/localization/engine_strings.ts";
 // M22 §19.2 (QA-23): the Pseudo-locale, listed in dev and automation builds only.
 export { PSEUDO_LOCALE, pseudoLocalize } from "./src/localization/pseudo_locale.ts";
 // M22 §13.4 (UI-22): the device `data-toy-input` on the Overlay root names.

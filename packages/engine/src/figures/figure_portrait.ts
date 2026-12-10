@@ -12,27 +12,19 @@
  * - The same key resolves to the same object URL for the Game's lifetime; concurrent calls share
  *   one capture.
  *
+ * Loaded on the first `game.figures.portrait` call (`game_figures.ts`), never eagerly.
+ *
  * @module
  */
 
 import type { Entity, World } from "@toyart/core";
 import { type GenerationCache, sessionGenerationCacheOf } from "@toyart/procgen";
 import { figureErrors } from "./figure_errors.ts";
+import { type GameFigures, PORTRAIT_SIZE_PX } from "./game_figures.ts";
 
-/** TUNED (M22 §15.2): the portrait size in px (square). */
-export const PORTRAIT_SIZE_PX = 256;
+export { type GameFigures, PORTRAIT_SIZE_PX } from "./game_figures.ts";
 /** The Generator-like version of the portrait framing; bump it when portraits look different. */
 export const PORTRAIT_VERSION = 1;
-
-/** `game.figures` (M21 Toy Figures; M22 §15.2 adds portraits). */
-export interface GameFigures {
-  /**
-   * A head-and-shoulders PNG object URL of the Entity's Toy Figure, {@link PORTRAIT_SIZE_PX} px,
-   * rendered once per figure spec and cached in the Generation Cache (kind `portrait`). Rejects
-   * with TAE9053 when the Entity has no `toyFigure`; resolves to `""` headless.
-   */
-  portrait(entity: Entity): Promise<string>;
-}
 
 /**
  * The render seam a portrait is captured through: a PNG data URL of the Entity's figure, framed on

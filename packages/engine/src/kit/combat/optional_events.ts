@@ -46,7 +46,7 @@ export class OptionalEventReader<N extends EventName> {
   }
 }
 
-const NONE: readonly never[] = Object.freeze([]);
+const NONE: readonly never[] = /* @__PURE__ */ Object.freeze([]);
 
 /**
  * True when `name` is a registered event. A plain loop outside the class: a closure over `this` in

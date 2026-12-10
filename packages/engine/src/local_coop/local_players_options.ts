@@ -47,7 +47,7 @@ export interface ResolvedLocalPlayersOptions {
 }
 
 /** The options of a Game without local co-op. */
-export const LOCAL_CO_OP_OFF: ResolvedLocalPlayersOptions = Object.freeze({
+export const LOCAL_CO_OP_OFF: ResolvedLocalPlayersOptions = /* @__PURE__ */ Object.freeze({
   max: 1,
   joining: false,
   keyboardSplit: true,

@@ -38,7 +38,7 @@ import { SlotRuntime, suppressButton } from "./slot_runtime.ts";
 import { StreamRecorder } from "./stream_recorder.ts";
 import { StreamReplayer, type StreamReplayHost } from "./stream_replayer.ts";
 
-const NO_PADS: readonly (GamepadLike | null)[] = Object.freeze([]);
+const NO_PADS: readonly (GamepadLike | null)[] = /* @__PURE__ */ Object.freeze([]);
 
 /** The driver `installLocalPlayerDriver` installs (internal: use the `localPlayers` Resource). */
 export class LocalPlayerDriverRuntime

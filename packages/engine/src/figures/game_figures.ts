@@ -1,0 +1,47 @@
+/**
+ * The eager part of `game.figures` (M22 contract §15.2, §2.3): the {@link GameFigures} type, the
+ * portrait size and a facade whose first `portrait` call loads the portrait code
+ * (`figure_portrait.ts`, its cache and its TAE9053 catalog) through `import()`, so a Game that never
+ * asks for a portrait does not download it.
+ *
+ * @module
+ */
+
+import type { Entity, World } from "@toyart/core";
+
+/** TUNED (M22 §15.2): the portrait size in px (square). */
+export const PORTRAIT_SIZE_PX = 256;
+
+/** `game.figures` (M21 Toy Figures; M22 §15.2 adds portraits). */
+export interface GameFigures {
+  /**
+   * A head-and-shoulders PNG object URL of the Entity's Toy Figure, {@link PORTRAIT_SIZE_PX} px,
+   * rendered once per figure spec and cached in the Generation Cache (kind `portrait`). Rejects
+   * with TAE9053 when the Entity has no `toyFigure`; resolves to `""` headless.
+   */
+  portrait(entity: Entity): Promise<string>;
+}
+
+/** Loads the portrait code and builds the real `game.figures` (tests pass their own). */
+export type GameFiguresLoader = () => Promise<GameFigures>;
+
+/** The default loader: `figure_portrait.ts` through `import()`, over `renderer`'s capture. */
+export function defaultGameFiguresLoader(world: World, renderer: unknown): GameFiguresLoader {
+  return () =>
+    import("./figure_portrait.ts").then((module) =>
+      module.createGameFigures(world, module.portraitCaptureOf(renderer))
+    );
+}
+
+/** A `game.figures` that loads its implementation once, on the first `portrait` call. */
+export function createLazyGameFigures(load: GameFiguresLoader): GameFigures {
+  let loaded: Promise<GameFigures> | null = null;
+  return {
+    portrait(entity) {
+      loaded ??= load();
+      // A failed load is retried by the next call.
+      loaded.catch(() => (loaded = null));
+      return loaded.then((figures) => figures.portrait(entity));
+    },
+  };
+}

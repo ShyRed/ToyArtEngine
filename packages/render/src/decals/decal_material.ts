@@ -35,10 +35,11 @@ import type { MaterialKeyParts } from "../materials/material_key.ts";
 /** Texture alpha below which a decal texel is cut (alpha-tested edges). */
 export const DECAL_ALPHA_CUTOFF = 0.5;
 /** `polygonOffsetFactor` and `polygonOffsetUnits` of every decal (toward the camera). */
-export const DECAL_POLYGON_OFFSET: Readonly<{ factor: -1; units: -4 }> = Object.freeze({
-  factor: -1,
-  units: -4,
-});
+export const DECAL_POLYGON_OFFSET: Readonly<{ factor: -1; units: -4 }> = /* @__PURE__ */ Object
+  .freeze({
+    factor: -1,
+    units: -4,
+  });
 /** `renderOrder` of a decal with `order` 0; `order` adds to it (overlapping decals). */
 export const DECAL_RENDER_ORDER = 10;
 

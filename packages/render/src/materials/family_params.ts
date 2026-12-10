@@ -67,17 +67,18 @@ const FIELD_PATHS: Readonly<Record<keyof FamilyParams, string>> = {
 };
 
 /** Every value name, in a fixed order. */
-export const FAMILY_PARAM_NAMES: readonly (keyof FamilyParams)[] = Object.freeze(
+export const FAMILY_PARAM_NAMES: readonly (keyof FamilyParams)[] = /* @__PURE__ */ Object.freeze(
   Object.keys(FIELD_PATHS) as (keyof FamilyParams)[],
 );
 
 /** Index of each value in {@link FAMILY_PARAM_NAMES} and in {@link familyChannelOffsets}. */
-export const FAMILY_PARAM_INDEX: Readonly<Record<keyof FamilyParams, number>> = Object.freeze(
-  Object.fromEntries(FAMILY_PARAM_NAMES.map((name, index) => [name, index])) as Record<
-    keyof FamilyParams,
-    number
-  >,
-);
+export const FAMILY_PARAM_INDEX: Readonly<Record<keyof FamilyParams, number>> =
+  /* @__PURE__ */ Object.freeze(
+    Object.fromEntries(FAMILY_PARAM_NAMES.map((name, index) => [name, index])) as Record<
+      keyof FamilyParams,
+      number
+    >,
+  );
 
 /** Style Vector offsets of one family, aligned with {@link FAMILY_PARAM_NAMES}. */
 const offsetCache = new Map<MaterialFamilyId, Int32Array>();

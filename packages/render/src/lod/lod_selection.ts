@@ -17,7 +17,10 @@
  */
 
 /** Screen-height fractions below which LOD1 and LOD2 are drawn (TUNED). */
-export const LOD_SCREEN_FRACTIONS: readonly [number, number] = Object.freeze([0.25, 0.1]) as never;
+export const LOD_SCREEN_FRACTIONS: readonly [number, number] = /* @__PURE__ */ Object.freeze([
+  0.25,
+  0.1,
+]) as never;
 
 /** Hysteresis around each fraction: ±10 % (TUNED). */
 export const LOD_HYSTERESIS = 0.1;

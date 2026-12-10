@@ -19,7 +19,7 @@ import type { UiBaseElement } from "./dom/ui_dom.ts";
 export type UiSoundEvent = "move" | "confirm" | "back" | "open" | "close";
 
 /** Every UI sound event, in contract order. */
-export const UI_SOUND_EVENTS: readonly UiSoundEvent[] = Object.freeze([
+export const UI_SOUND_EVENTS: readonly UiSoundEvent[] = /* @__PURE__ */ Object.freeze([
   "move",
   "confirm",
   "back",

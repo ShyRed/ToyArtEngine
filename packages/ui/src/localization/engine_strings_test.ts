@@ -16,10 +16,14 @@ import {
   isKeyControl,
 } from "../glyphs/control_shapes.ts";
 import { compareStringTables } from "./compare_tables.ts";
-import { ENGINE_STRING_TABLES } from "./engine_strings.ts";
+import { ENGINE_LAZY_STRING_TABLES, ENGINE_STRING_TABLES } from "./engine_strings.ts";
+import { ENGINE_STRINGS_DE } from "./engine_strings_de.ts";
 import { stringTableFormat } from "./string_table_format.ts";
 
-const [EN, DE] = ENGINE_STRING_TABLES;
+const [EN] = ENGINE_STRING_TABLES;
+const DE = ENGINE_STRINGS_DE;
+/** Every engine table: the eager English one and the German one loaded on demand (M22 §2.3). */
+const ALL_TABLES = [EN, DE];
 const REPO = new URL("../../../../", import.meta.url);
 
 /** Every key that must exist in both engine tables for the Glyphs (§9.3). */
@@ -70,16 +74,22 @@ async function engineKeysUsedIn(directory: string): Promise<Map<string, string>>
 }
 
 Deno.test("the engine tables are valid String Tables of en and de", () => {
-  for (const table of ENGINE_STRING_TABLES) {
+  for (const table of ALL_TABLES) {
     loadDocument(stringTableFormat, table, { registry: null });
   }
   assertEquals(EN.locale, "en");
   assertEquals(DE.locale, "de");
 });
 
+Deno.test("only English is eager; German loads on demand (M22 §2.3)", async () => {
+  assertEquals(ENGINE_STRING_TABLES.map((table) => table.locale), ["en"]);
+  assertEquals(ENGINE_LAZY_STRING_TABLES.map((table) => table.locale), ["de"]);
+  assertEquals(await ENGINE_LAZY_STRING_TABLES[0].load(), DE);
+});
+
 Deno.test("en and de have the same keys, arguments and complete plurals", () => {
   assertEquals(Object.keys(EN.strings).sort(), Object.keys(DE.strings).sort());
-  assertEquals(compareStringTables(ENGINE_STRING_TABLES, "en"), {
+  assertEquals(compareStringTables(ALL_TABLES, "en"), {
     missing: [],
     incompletePlurals: [],
     mismatched: [],
@@ -109,7 +119,7 @@ Deno.test("every engine Action and Axis has an engine.action name", () => {
 });
 
 Deno.test("language names are endonyms in every engine table", () => {
-  for (const table of ENGINE_STRING_TABLES) {
+  for (const table of ALL_TABLES) {
     assertEquals(table.strings["language.en"], "English");
     assertEquals(table.strings["language.de"], "Deutsch");
   }

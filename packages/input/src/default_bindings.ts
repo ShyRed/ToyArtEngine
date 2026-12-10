@@ -112,9 +112,10 @@ export const EDITOR_DEFAULT_BINDINGS: {
 };
 
 /** The editor Action names, in the order of {@link EDITOR_DEFAULT_BINDINGS} (context "editor"). */
-export const EDITOR_ACTIONS: readonly (keyof typeof EDITOR_DEFAULT_BINDINGS)[] = Object.freeze(
-  Object.keys(EDITOR_DEFAULT_BINDINGS) as (keyof typeof EDITOR_DEFAULT_BINDINGS)[],
-);
+export const EDITOR_ACTIONS: readonly (keyof typeof EDITOR_DEFAULT_BINDINGS)[] =
+  /* @__PURE__ */ Object.freeze(
+    Object.keys(EDITOR_DEFAULT_BINDINGS) as (keyof typeof EDITOR_DEFAULT_BINDINGS)[],
+  );
 
 /** The built-in Binding Contexts (M05 §8.2); a Game's `contexts` merge over them per name. */
 export const DEFAULT_BINDING_CONTEXTS: Readonly<Record<string, BindingContextDefinition>> = {

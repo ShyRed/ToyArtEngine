@@ -40,7 +40,7 @@ export const OUTLINE_TARGET_OF_ROLE: Readonly<Record<ReadabilityRole, OutlineTar
   });
 
 /** Roles that get hulls when `qualitySettings().outlineRoles` is "all" (every gameplay role). */
-export const HULL_ROLES_ALL: readonly ReadabilityRole[] = Object.freeze([
+export const HULL_ROLES_ALL: readonly ReadabilityRole[] = /* @__PURE__ */ Object.freeze([
   "character",
   "player",
   "interactive",
@@ -48,7 +48,7 @@ export const HULL_ROLES_ALL: readonly ReadabilityRole[] = Object.freeze([
   "hazard",
 ]);
 /** Roles that get hulls on `low` (`outlineRoles: "limited"`). */
-export const HULL_ROLES_LIMITED: readonly ReadabilityRole[] = Object.freeze([
+export const HULL_ROLES_LIMITED: readonly ReadabilityRole[] = /* @__PURE__ */ Object.freeze([
   "player",
   "collectible",
   "hazard",
@@ -144,7 +144,10 @@ export function isGameplayOutlineRole(role: ReadabilityRole): boolean {
 }
 
 /** Range of `renderer.accessibility.outlineScale` (M18 §13.1; high contrast 2). */
-export const OUTLINE_SCALE_RANGE: readonly [number, number] = Object.freeze([1, 3]) as never;
+export const OUTLINE_SCALE_RANGE: readonly [number, number] = /* @__PURE__ */ Object.freeze([
+  1,
+  3,
+]) as never;
 
 /**
  * The gameplay outline knobs as hulls apply them (M18 §13.5): `outlineScale` clamped to 1..3 and
