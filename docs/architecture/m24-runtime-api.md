@@ -703,6 +703,18 @@ public sealed partial class FixturePlayer
   after it, as the e2e jitter check does; when A stops, the copy may settle back by the
   extrapolated distance and must then end within 0.1 m of A. The server tests that already covered
   ownership stay as they were (`OwnershipTransferTests`, `OwnershipRealtimeTests`).
+- Implementation note (server fix): the `world_edits` 2-Tick check is judged on both broadcast
+  paths. `RoomFixtureNetworkTests.WorldEditsAnEditOpReachesTheOtherPlayerWithinTwoServerTicks`
+  covers the Level Room (every synced member, with a delayed link); the e2e timed an Open World Kit
+  Piece, so `OpenWorldEditWiringTests.AKitPieceReachesAnotherSubscriberOfTheChunkWithinTwoServerTicks`
+  runs `EditKitPiece` in a real Open World Room and checks that the Chunk's other subscriber gets
+  the op within 2 Ticks and a member without the Chunk gets none (`RoomFixture` has no Chunk
+  requests, so it uses the `OpenWorldKit` of the Open World tests).
+- Implementation note (server fix): `MoveTo` under `NetworkConditions` sends each step only after
+  the Room received the one before and ticks once more to apply it. Sending one step per Tick let
+  jitter or a lost message bunch several steps into one Tick, which the speed check measured
+  against one Tick's allowance (a false `Speed` or `Teleport` Correction), and a last step that
+  arrived after its Tick was never applied.
 
 ## 7. CI time (PERF-20)
 
