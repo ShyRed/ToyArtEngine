@@ -1,0 +1,734 @@
+# M24 runtime API contract
+
+- Status: accepted for implementation; **binding for M24** (milestone [M24 CI, Measurement and Bundle](../roadmap/m24-ci-measurement-and-bundle.md)). Where it disagrees with the M01–M21 contracts, this document wins.
+- Date: 2026-12-10
+- Toolchain: Deno 2.9.5, .NET SDK 11.0.100, three.js 0.187.0 (pinned; no bump), Playwright
+  1.63.0. No new npm or NuGet package.
+
+Several engineers implement M24 against this document **in parallel**. It fixes every new type,
+member, option, task, CI job, artifact, error code and test location of M24. The earlier contracts
+stay binding for everything this document does not change. Terms follow
+[CONTEXT.md](../../CONTEXT.md) exactly; the terms M24 adds are listed in §11.5.
+
+Approach in one paragraph: **a test asks the engine whether it is done, never guesses.** Every
+piece of asynchronous engine work sits in a named **Work Queue** registered in one **Work Queue
+Registry** per Game; `__toyart.settle()` waits until all of them are empty for two quiet Frames,
+and every measurement checks that no queue completed work while it measured (ADR 0131). Draw calls
+are attributed to render passes where three counts them (`Info.update`), so the per-pass report
+always sums to the frame total. Startup code that only dev tools or a joined Room need moves behind
+lazy entries, which turns three synchronous APIs asynchronous (ADR 0135). Network logic is tested
+headless on a stepped clock against seeded network conditions, in TS and in C#. CI times every
+shard, rebalances the slow ones, reuses one Generation Cache per shard for warm opens (ADR 0132),
+picks e2e shards from the changed paths (ADR 0134) and keeps a nightly timing history.
+
+How to read the signatures (same rules as M06–M21):
+
+- Code blocks are the **public contract**. Implementations may add private helpers but must not
+  add, rename or change public members, options, tasks or CI outputs without updating this
+  document.
+- MUST, MUST NOT and "fails with TAEnnnn" are binding, and each one has a test (§11.1).
+- Numbers marked **TUNED** are starting values; each lives in one named constant, and a tuned value
+  is written back here in the same change. **VERIFIED** numbers are measured and recorded on the
+  milestone page.
+
+## Contents
+
+0. Decisions at a glance
+1. Invariants
+2. File layout, exports and bundle
+3. Work Queues and the settle signal (QA-24)
+4. Per-pass draw report (PERF-17)
+5. Lazy startup code (PERF-21)
+6. Headless network tests (QA-25)
+7. CI time: shard durations, rebalancing, a Generation Cache per shard, llvmpipe (PERF-20)
+8. Path-selected e2e shards (QA-26)
+9. Nightly timing history (QA-27)
+10. Errors
+11. Tests, CI, streams, ADRs, terms and doc updates
+12. Deferred
+
+## 0. Decisions at a glance
+
+| Question                                  | Decision                                                                                                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| How does a test know the engine is done?  | `__toyart.settle()` over the Work Queue Registry: no queue pending for 2 consecutive worked Frames (ADR 0131)                                    |
+| How does a measurement notice late work?  | Every Work Queue has a monotonic `completed()` count; `pendingWork()` before and after; a changed count fails with TAE9052                       |
+| Who lists the queues?                     | The queues themselves, through `game.work.register()`; Plugins of a Game can register their own                                                  |
+| Per-pass attribution point                | `renderer.info.update(object, …)`, which both three backends call once per draw; the pass is the object's tag, else the enclosing render call    |
+| Pipelines per pass?                       | No: three exposes no per-draw pipeline. A pass reports distinct **materials**; pipelines stay a Frame total (`RenderStats.pipelines`)            |
+| What moves out of the eager bundle?       | In order, until growth ≤ 76 kB (TUNED) for sandbox and demo: automation, post-join net code, Style resolution; Component registration last       |
+| `game.automation`                         | `ToyArtAutomation \| null`, set by `game.loadAutomation()`; browser `start()` loads it when automation is on                                     |
+| Fake transport: reordering?               | No. A WebSocket is ordered; loss is a retransmit stall that holds every later message (head-of-line), as the M09 `NetworkSimulator` already does |
+| `world_edits` "within 2 Ticks"            | A `RoomFixture` test on the server's Tick, not a wire stamp: no protocol change in M24                                                           |
+| CI prewarm job or small CI Levels?        | Neither: shards are rebalanced by measured time, and warm opens reuse one Generation Cache per shard (ADR 0132)                                  |
+| Shard over 8 minutes                      | Reported on pull requests and pushes, fails the nightly run (TAE9725), like every Timing Budget under ADR 0130                                   |
+| llvmpipe                                  | Decided by a measured rule (§7.4); a switch lands in its own pull request with re-accepted baselines (ADR 0133)                                  |
+| Which e2e shards does a pull request run? | The union over changed files of: shards whose e2e files import the file, else the Shard Path Table's rule, else every shard (ADR 0134)           |
+| Timing history storage                    | A `timing-history` artifact chained from one nightly run to the next (90 days), no branch writes                                                 |
+
+### 0.1 Checks the design rests on
+
+- Both three 0.187 backends call `info.update(object, count, instanceCount)` once per draw:
+  `webgpu/WebGPUBackend.js` (three call sites) and `webgl-fallback/WebGLBufferRenderer.js` (three
+  call sites). CI's frame-budget cases force WebGL2, so both paths are exercised.
+- Shadow maps are drawn by `ShadowNode.renderShadow`, which calls `renderer.render()` on a scene
+  named `Shadow Map [ … ]`; CSM cascades are one such call each.
+- The first `main` run after M21 (run 48413845687) failed PERF-02 twice: the soak's browser heap
+  reference was taken at 321 MB while Texture Bakes and Impostors were still pending
+  ("generation still busy at the deadline") and the run ended at 408 MB. Impostors, Grass heights
+  and Generation Cache writes have no idle signal today; `generation.whenIdle()` cannot see them.
+- In runs 48410008396 and 48413845687, `deno task e2e` was 93–95 % of every slow job; setup took
+  25–45 s. Over 8 minutes: `frame-budget-2` (8.3), `visual-7` (8.1, 8.3). The llvmpipe trial ran
+  `look-glade-high` in 100–159 s against 189–240 s on SwiftShader.
+- E2e pages are fresh in-memory contexts, so IndexedDB (the Generation Cache) starts empty for every
+  page today. Cache keys include backend and engine major.minor (M21 §11.3).
+
+### 0.2 Considered and not adopted
+
+- **A prewarm job before the e2e matrix.** It puts a 4–5 minute serial job on every run's critical
+  path and couples every shard to it.
+- **Small CI copies of the Look Targets.** The visual baselines and frame budgets exist to test the
+  real Levels; copies would test something else.
+- **A server Tick on `EditOps`.** It needs a protocol bump for one test; the server-side Tick check
+  in `RoomFixture` judges the same thing without the wire.
+- **A Proxy for `game.automation`.** Synchronous members (`state()`, `find()`) cannot forward to code
+  that is not loaded yet.
+
+## 1. Invariants
+
+- **I1 One registry.** Every asynchronous unit of engine work that a test could wait for belongs to
+  exactly one registered Work Queue. Adding such work without a queue is a defect.
+- **I2 Settle never forces work it does not own.** `settle()` only awaits `whenIdle()`; a queue
+  whose `whenIdle()` drains eagerly (Texture Bakes, Impostors, Grass heights) documents it.
+- **I3 Sums.** For every worked Frame, the per-pass draw calls and triangles sum exactly to
+  `RenderStats.drawCalls` and `RenderStats.triangles`.
+- **I4 No steady-state allocation.** The per-pass report and the Work Queue counters allocate
+  nothing per Frame once warm (`deno task test:alloc`).
+- **I5 Lazy means unreachable.** A lazy entry's modules are never reachable from an eager module by
+  a static import (`check:bundle`).
+- **I6 The gate stays the verdict.** Path selection, shard durations and the timing history never
+  bypass the `CI gate` job of ADR 0130.
+
+## 2. File layout, exports and bundle
+
+### 2.1 New and changed files
+
+| File                                                        | Stream | What                                                                 |
+| ----------------------------------------------------------- | ------ | -------------------------------------------------------------------- |
+| `packages/core/src/work/work_queue.ts`                      | Seed   | `WorkQueue`, `PendingWork`, `SettleOptions`, `SettleReport` types    |
+| `packages/core/src/work/work_queues.ts`                     | A      | `createWorkQueues()`, the registry and the settle loop               |
+| `packages/core/src/work/counted_queue.ts`                   | A      | `createCountedQueue()`: a ready-made queue for code with a counter   |
+| `packages/engine/src/automation_work.ts`                    | A      | `settle`, `pendingWork` members of `__toyart`                        |
+| `packages/engine/src/work/engine_work_queues.ts`            | A      | Registers the engine's queues (§3.4)                                 |
+| `apps/sandbox/e2e/settle_page.ts`                           | A      | `settlePage()`, `measureSettled()` helpers                           |
+| `apps/sandbox/e2e/shared_cache_context.ts`                  | A      | One browser context per shard for warm opens (§7.3)                  |
+| `packages/render/src/backend/passes/render_pass_counter.ts` | B      | `Info.update` hook, pass stack, per-pass stats                       |
+| `packages/render/src/backend/passes/render_pass_tags.ts`    | B      | `tagRenderPass(object, tag)` used by outline, Impostor, grass, decal |
+| `packages/engine/src/automation/load_automation.ts`         | C      | The lazy automation entry                                            |
+| `packages/net/realtime.ts`                                  | C      | New sub-export `@toyart/net/realtime`                                |
+| `packages/style/resolve.ts`                                 | C      | New sub-export `@toyart/style/resolve` (only if §5.3 is reached)     |
+| `packages/net/src/testing/` → `packages/net/testing.ts`     | E      | New sub-export `@toyart/net/testing` (fake realtime server, clock)   |
+| `packages/engine/src/testing/create_test_room.ts`           | E      | `createTestRoom()`                                                   |
+| `server/src/ToyArtEngine.Testing/FixtureNetwork.cs`         | E      | `NetworkConditions` and the per-player delay line                    |
+| `apps/sandbox/e2e/ci_paths.ts`                              | D      | The Shard Path Table and `selectShards()`                            |
+| `tools/ci/shard_durations.ts`                               | D      | Shard durations for the CI Failure Report                            |
+| `tools/ci/timing_history.ts`                                | D      | `deno task ci:history`                                               |
+| `.github/workflows/ci.yml`                                  | D      | Plan with changed paths, `renderer` input, `timing-history` job      |
+
+### 2.2 Exports
+
+- `@toyart/core`: `WorkQueue`, `WorkQueues`, `PendingWork`, `SettleOptions`, `SettleReport`,
+  `createCountedQueue`, `CountedQueue`. Re-exported by `@toyart/engine`.
+- `@toyart/render`: `RenderPassName`, `RenderPassStats`, `RenderPassReport`, `tagRenderPass`.
+  Re-exported by `@toyart/engine`.
+- `@toyart/engine/testing`: `createTestRoom`, `TestRoom`, `TestRoomOptions`, `NetworkConditions`.
+- `@toyart/net/testing` (new sub-export, tests only, never imported by an eager module):
+  `createFakeRealtimeServer`, `createFakeRealtimeClock`, `createFakeRealtimeRig` and their types,
+  moved from `packages/net/src/testing/` without behaviour changes except §6.1.
+- `@toyart/net/realtime` (new sub-export): `createRealtimeClient` and the replication Plugin
+  implementation (§5.2). `@toyart/net` keeps the protocol types, `createNetClient` and the shell.
+- `ToyArtEngine.Testing`: `NetworkConditions`, `FixturePlayer.Received<T>()`,
+  `FixturePlayer.ReceivedTick<T>()`.
+
+### 2.3 Bundle
+
+- `ENTRY_GROWTH_CAP_BYTES` returns to `80_000` in `apps/sandbox/check_production_bundle.ts`, with
+  the cap history comment extended by "80 kB again in M24".
+- Target growth: ≤ **76 kB** (TUNED) for sandbox and demo, so M22 starts with room.
+- The eager sizes in `tools/perf/budgets.json` are re-accepted with `perf:accept` in their own
+  commit.
+- `@toyart/net/testing` and `@toyart/engine/testing` MUST stay out of every production chunk
+  (`check:bundle` asserts a marker string of each).
+
+## 3. Work Queues and the settle signal (QA-24)
+
+### 3.1 Types (core)
+
+```ts
+/** One named source of asynchronous engine work a test can wait for (ADR 0131). */
+export interface WorkQueue {
+  /** Kebab-case, unique per Game, e.g. "texture-bakes". */
+  readonly name: string;
+  /** Items not finished yet; 0 means idle. Cheap, synchronous, never allocates. */
+  pending(): number;
+  /** Items finished since the queue was created; never decreases. */
+  completed(): number;
+  /** Resolves once `pending()` is 0. May drain eagerly; such queues say so in their doc comment. */
+  whenIdle(): Promise<void>;
+}
+
+/** A snapshot of every queue, for before-and-after checks. */
+export interface PendingWork {
+  /** Sum of `pending()` over the queues. */
+  readonly total: number;
+  /** Per queue, in registration order. */
+  readonly queues: Readonly<
+    Record<string, { readonly pending: number; readonly completed: number }>
+  >;
+}
+
+export interface SettleOptions {
+  /** Default 60_000 (TUNED: the slowest Look Target cold open on SwiftShader at `high` is ~350 s,
+   * but settle starts after `state().ready`, which already covers the Level warm-up). */
+  readonly timeoutMs?: number;
+  /** Only these queues; default every registered queue. Unknown names fail with TAE1205. */
+  readonly queues?: readonly string[];
+  /** Worked Frames in a row with nothing pending before settle resolves; default 2, min 1. */
+  readonly quietFrames?: number;
+}
+
+export interface SettleReport {
+  /** False when the timeout came first. */
+  readonly settled: boolean;
+  readonly waitedMs: number;
+  /** Rounds of waiting on at least one queue. */
+  readonly rounds: number;
+  /** Queue names that had pending work at any round, in first-seen order. */
+  readonly waitedFor: readonly string[];
+  /** Queues still pending at the end (empty when settled). */
+  readonly pending: Readonly<Record<string, number>>;
+}
+
+/** The Work Queue Registry of one Game: `game.work`, Resource `workQueues`. */
+export interface WorkQueues {
+  /** Registers a queue; returns its unregister function. A duplicate name fails with TAE1201. */
+  register(queue: WorkQueue): () => void;
+  list(): readonly WorkQueue[];
+  pendingWork(): PendingWork;
+  settle(options?: SettleOptions): Promise<SettleReport>;
+}
+
+/** A queue for code that only has "started" and "finished" events. */
+export interface CountedQueue extends WorkQueue {
+  started(count?: number): void;
+  finished(count?: number): void;
+}
+export function createCountedQueue(name: string): CountedQueue;
+```
+
+- `settle()` never rejects on a timeout; it resolves with `settled: false`. It rejects only with
+  TAE1205 (unknown queue name) or TAE1111 (Game disposed while waiting).
+- `pendingWork()` allocates one result object; it is not called per Frame by the engine.
+
+### 3.2 The settle loop (binding)
+
+1. Every round: collect the selected queues with `pending() > 0`. Add their names to `waitedFor`.
+2. If none is pending: wait for the next worked Frame and count it quiet; if a queue is pending
+   after it, reset the count. Settled after `quietFrames` quiet Frames in a row.
+3. If some are pending: await `Promise.race([Promise.all(whenIdle of those queues), timeout])`,
+   then go to 1 (`rounds++`).
+4. The Frame source is the Game's loop: a browser Game resolves on its next worked Frame
+   (`state().frame` advanced); a headless Game has no running loop, so `TestWorld.settle()` (§3.6)
+   steps one Tick per quiet Frame instead. A hidden page keeps working Frames through the existing
+   hidden-page fallback of `generatedContent` (M21 §11.2).
+
+### 3.3 `game.work` and `__toyart`
+
+```ts
+interface GameHandle {
+  /** The Work Queue Registry (QA-24). */
+  readonly work: WorkQueues;
+}
+interface ToyArtAutomation {
+  /** `game.work.settle(options)` (QA-24). */
+  settle(options?: SettleOptions): Promise<SettleReport>;
+  /** `game.work.pendingWork()`. */
+  pendingWork(): PendingWork;
+}
+```
+
+`generation.whenIdle()` stays and becomes `settle({ queues: GENERATION_QUEUES })` with
+`GENERATION_QUEUES = ["generation-pool", "generated-content", "toy-figures", "texture-bakes",
+"impostor-bakes"]`; it keeps resolving `void` and never times out (as today).
+
+### 3.4 The engine's queues
+
+Each is registered by the code that owns the work, when that code is created, and unregistered when
+it is disposed. "drains" marks a `whenIdle()` that starts deferred work at once.
+
+| Name                      | Owner (package)                | `pending()`                                                      | Notes                                                    |
+| ------------------------- | ------------------------------ | ---------------------------------------------------------------- | -------------------------------------------------------- |
+| `open-world-chunks`       | engine `open_world_runtime.ts` | records whose built state is not their desired state, + teleport | `whenIdle` = the runtime's settled waiters               |
+| `generation-pool`         | procgen `generation_pool.ts`   | `queue.length + running + lookingUp.size`                        | new `completed` counter                                  |
+| `generated-content`       | render `generated_content.ts`  | `ApplyQueue.pending + (staticBatches.busy ? 1 : 0)`              | existing `whenIdle`                                      |
+| `toy-figures`             | engine `toy_figure_models.ts`  | `#pending`                                                       | existing `whenIdle`                                      |
+| `texture-bakes`           | render `bake_runner.ts`        | `#queue.length + #deferred.length + #inFlight`                   | drains (renders deferred bakes at once)                  |
+| `impostor-bakes`          | render `impostor_renderer.ts`  | cache loads in flight + species `pending`/`missed` not yet baked | new; drains (`settle()`)                                 |
+| `grass-heights`           | render `grass_renderer.ts`     | height rows not yet filled, over every Grass Field               | new; drains (`settleHeights()`)                          |
+| `level-warm-up`           | engine `level_prewarm.ts`      | `busy ? 1 : 0`                                                   | `idle()`                                                 |
+| `scene-compiles`          | render `scene_compile_lock.ts` | `busy ? 1 : 0`                                                   | `idle()`                                                 |
+| `quality-switch`          | render `quality_controller.ts` | `busy ? 1 : 0`                                                   | new idle promise                                         |
+| `generation-cache-writes` | procgen `generation_cache.ts`  | `put` calls not settled                                          | new; every put (pool, bakes, Impostors, figures) counted |
+| `asset-loads`             | assets registry                | loads in flight                                                  | new counter                                              |
+| `sfx-renders`             | audio `main_thread_render.ts`  | `#queue.length` + SFX Variant renders in flight                  | registered when the audio runtime loads                  |
+
+Headless Games register only the queues whose owners exist there.
+
+### 3.5 Consumers (binding)
+
+- `apps/sandbox/e2e/settle_page.ts`:
+
+  ```ts
+  /** `__toyart.settle()`; fails with TAE9051 and the report when not settled. */
+  export function settlePage(page: Page, options?: SettleOptions): Promise<SettleReport>;
+  /** Settles, snapshots `pendingWork()`, runs `measure`, snapshots again; fails with TAE9052
+   * naming every queue whose `completed` changed or whose `pending` is not 0. */
+  export function measureSettled<T>(
+    page: Page,
+    label: string,
+    measure: () => Promise<T>,
+  ): Promise<T>;
+  ```
+
+- `visual.e2e.ts` captures, `art_sheet_capture.ts` cells, `frame_budget.e2e.ts` samples and
+  `look_checks_page.ts` checks run inside `measureSettled`. Their `generation.whenIdle()` calls and
+  `waitForTimeout(500)` / `PLAIN_PAGE_SETTLE_MS` waits are replaced by it. `capturePixels`' own
+  `settleScene` stays (it is the drain of the frozen capture, M21 §16).
+- The soak (`tools/soak/page_readiness.ts`, `browser_session.ts`) stops its key holds, calls
+  `settle({ timeoutMs })` and takes the heap reference after it. When not settled it logs the
+  report's `pending` and takes the reference anyway, as today. This supersedes the M18 §16.3
+  `whenSettled` + `whenIdle` sequence. The readiness result becomes `"ready" | "unsettled"`.
+- `probe:fps` replaces `whenIdle()` + `WARM_UP_MS` with `settle()` + the warm-up delay.
+
+### 3.6 `TestWorld.settle`
+
+```ts
+interface TestWorld {
+  /** Steps one Tick at a time until `game.work.settle()` would resolve; at most `maxTicks`
+   * (default 600). Fails with TAE9051 when it does not settle. */
+  settle(options?: SettleOptions & { readonly maxTicks?: number }): Promise<SettleReport>;
+}
+```
+
+## 4. Per-pass draw report (PERF-17)
+
+### 4.1 Types (render)
+
+```ts
+export type RenderPassName =
+  | "scene"
+  | "outline"
+  | "impostor"
+  | "grass"
+  | "decal"
+  | "environment"
+  | "post"
+  | "debug"
+  | "bake"
+  | "other";
+
+export interface RenderPassStats {
+  readonly drawCalls: number;
+  readonly triangles: number;
+  /** Distinct materials drawn in this pass this Frame. */
+  readonly materials: number;
+}
+
+export interface RenderPassReport {
+  /** Draws outside shadow maps, by pass. */
+  readonly passes: Readonly<Record<RenderPassName, RenderPassStats>>;
+  /** One entry per shadow-map render this Frame, in render order (two CSM cascades today). */
+  readonly shadowMaps: readonly (RenderPassStats & {
+    /** Draw calls in this shadow map whose object carries a tag, e.g. `{ outline: 12 }`. */
+    readonly tagged: Readonly<Partial<Record<"outline" | "impostor" | "grass" | "decal", number>>>;
+  })[];
+}
+
+/** Marks an object's draws as belonging to a pass (outline hulls, Impostor cards, grass, decals). */
+export function tagRenderPass(
+  object: Object3D,
+  pass: "outline" | "impostor" | "grass" | "decal",
+): void;
+
+interface RenderStats {
+  // existing fields unchanged
+  /** The last worked Frame's per-pass breakdown (PERF-17). */
+  readonly passes: RenderPassReport;
+}
+```
+
+### 4.2 Attribution (binding)
+
+- The renderer's `info.update` is wrapped once per renderer instance. Each call adds `count`-derived
+  triangles exactly as three does and attributes the draw:
+  1. Inside a shadow-map render (the enclosing `renderer.render` call's scene name starts with
+     `Shadow Map`): to that shadow map; if the object carries a tag, also to `tagged[tag]`.
+  2. Else the object's tag (`tagRenderPass`), if any.
+  3. Else the enclosing render call's kind: `post` for the post pipeline's quad renders,
+     `environment` for the environment cube render, `debug` for the debug pass, `bake` for Texture
+     Bake, Impostor and figure bake renders, `scene` for the main scene, `other` otherwise.
+- The enclosing render call is tracked by wrapping the instance's `render` (a stack, so nested
+  shadow renders inside the scene render are attributed correctly). Scene kinds are set by name or
+  by a `userData.toyRenderKind` on the scene at the call sites that own them.
+- The report window is the same as `drawCalls`: from `info.reset()` before the pipeline render to
+  `FrameStats.update()`. I3 holds by construction and has a unit test with a fake `Info`.
+- Hulls, Impostor cards, Grass Field meshes and decal meshes are tagged where they are created.
+
+### 4.3 Surfaces
+
+- `__toyart.perf().stats.passes` and `__toyart.renderInfo().passes`.
+- `game.profiler.report()` returns `GameProfileReport = ProfileReport & { readonly renderPasses:
+  RenderPassReport | null }` (null headless).
+- The F3 overlay lists the passes with draw calls above 0, largest first.
+- `frame_budget.e2e.ts` prints every case's breakdown (`scene 140, shadow[0] 61, …`) and, when a
+  case fails, names its largest pass in the assertion message.
+- The milestone page records the baseline table (Look Targets, the three starters' Levels, the demo
+  Levels at `low` and `high`) from a CI artifact `frame-budget-passes.json` that each frame-budget
+  shard writes into its report directory.
+
+## 5. Lazy startup code (PERF-21)
+
+Moves happen in this order and stop when both apps are at or under the target (§2.3); each move
+that is not needed is recorded as an Implementation note here, with the measured growth.
+
+### 5.1 Automation
+
+```ts
+interface GameHandle {
+  /** The automation object once loaded, else null. Was `ToyArtAutomation` (M04–M21). */
+  readonly automation: ToyArtAutomation | null;
+  /** Loads the automation code (a lazy entry) once and returns the object. */
+  loadAutomation(): Promise<ToyArtAutomation>;
+}
+```
+
+- `createAutomation` and every `automation_*.ts` module are reachable only through
+  `packages/engine/src/automation/load_automation.ts`.
+- A browser Game with automation on loads it during `start()`, in parallel with the first Level, and
+  installs `__toyart` before `start()` resolves; `state().ready` semantics are unchanged.
+- A headless Game loads it on the first `loadAutomation()`; `createTestWorld` awaits it.
+- `builtin_commands.ts`, `apps/sandbox/main.ts` and the type-map fixtures use `loadAutomation()`.
+- Upgrade page `docs/upgrading/m24-automation.md`.
+
+### 5.2 Net code used only after a Room join
+
+- The `net` Plugin registered by `createRealtimeGlue` stays eager as a shell: its Components,
+  Resources and System slots exist from `createGame`, and its Systems do nothing until a Room is
+  joined.
+- The realtime client, transport, clock sync, replication send/receive, owned updates, corrections,
+  interpolation and Snapshot apply load from `@toyart/net/realtime` when the first `join`,
+  `quickJoin`, `create` or auto-join starts; the shell installs them before the join's first
+  message.
+- `createRealtimeClient` moves from `@toyart/net` to `@toyart/net/realtime` (upgrade page).
+- `game.room` members keep their signatures; state getters report `idle` until the code is loaded.
+
+### 5.3 Style resolution
+
+Only if §5.1 and §5.2 leave either app above the target:
+
+- `resolveStyleSpec`, `completeStylePreset`, `resolveStyle` and `expandMood` move to
+  `@toyart/style/resolve`, loaded by the style Plugin during `start()` before the first Level loads.
+- Calling one through `@toyart/engine` before it is loaded fails with TAE4017.
+- Upgrade page `docs/upgrading/m24-style-resolve.md`.
+
+### 5.4 Component registration
+
+Only if the target is still missed: record the growth and stop; the owner decides (milestone page
+risk "Synchronous APIs become asynchronous"). The cap is not raised.
+
+## 6. Headless network tests (QA-25)
+
+### 6.1 Network conditions (TS)
+
+```ts
+/** Seeded conditions on one client's link, applied both ways. */
+export interface NetworkConditions {
+  readonly latencyMs?: number; // one way, default 0
+  readonly jitterMs?: number; // default 0
+  /** Percent of messages that stall for a retransmit (`LOSS_RETRANSMIT_MS` = 200); every later
+   * message waits behind it, as on a WebSocket. Never dropped, never reordered. */
+  readonly lossPercent?: number;
+  /** Default 0x7e7 (`SIMULATION_SEED`). */
+  readonly seed?: number;
+}
+```
+
+- `NetworkSimulator` takes `seed` (it was fixed); its delay line and loss model are unchanged.
+- The roadmap's "reordering" is out: a WebSocket delivers in order (§0).
+
+### 6.2 `createTestRoom` (TS)
+
+```ts
+export interface TestRoomOptions {
+  /** Number of headless client Games, 1–8; default 2. */
+  readonly clients?: number;
+  /** Options for every client's `createTestWorld`. */
+  readonly world?: TestWorldOptions;
+  /** Per client or one for all. */
+  readonly network?: NetworkConditions | readonly NetworkConditions[];
+  /** Server Tick rate; default 20 Hz. */
+  readonly tickRateHz?: number;
+}
+
+export interface TestRoom {
+  readonly clients: readonly TestWorld[];
+  /** The fake realtime server of `@toyart/net/testing`. */
+  readonly server: FakeRealtimeServer;
+  /** Advances the shared clock by one server Tick and steps every client by the Ticks that fit. */
+  step(ticks?: number): Promise<void>;
+  /** Changes one client's conditions from the next message on. */
+  setNetwork(client: number, conditions: NetworkConditions): void;
+  /** Drops the client's socket; it resumes on the next steps (M09 resume). */
+  dropConnection(client: number): void;
+  dispose(): Promise<void>;
+}
+export function createTestRoom(options?: TestRoomOptions): Promise<TestRoom>;
+```
+
+- One fake clock drives the server, every transport and every client's `now`/`wallClock`; nothing
+  reads `performance.now()` or `Date.now()` inside a `TestRoom` (test with a trap on both).
+- Clients join one Room during `createTestRoom`, so `clients[i].game.room` is joined when it
+  resolves.
+
+### 6.3 `RoomFixture` network (C#)
+
+```csharp
+public sealed record NetworkConditions(int LatencyMs = 0, int JitterMs = 0, double LossPercent = 0, int Seed = 0x7e7);
+
+public FixturePlayer Join(string? displayName = null, int rttMs = 50, NetworkConditions? network = null);
+
+public sealed partial class FixturePlayer
+{
+    /** Messages delivered to this player so far, in order, after its conditions' delay. */
+    public IReadOnlyList<T> Received<T>() where T : IProtocolMessage;
+    /** The server Tick at which the first delivered message of T matching `where` arrived. */
+    public uint? ReceivedTick<T>(Func<T, bool>? where = null) where T : IProtocolMessage;
+}
+```
+
+- `FixtureClient` holds a delay line on the fixture clock (`NowMs`): a message sent by the Room is
+  delivered at `now + latency + jitter·r (+ 200 ms when lost)`, never before an earlier one.
+- Inbound calls (`CallAsync`, `MoveTo`) are applied at the Room Tick their delay reaches.
+- `Find<T>` keeps reading every sent message (no delay) for existing tests.
+
+### 6.4 What moves
+
+| E2e check                                                 | Moves to                                                      | Stays in the browser                            |
+| --------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------- |
+| `rooms`: Remote Copy interpolation without step-backs     | `createTestRoom` test with 80 ms ± 20 ms                      | step 1 smoke: two pages see each other move     |
+| `rooms`: prediction under latency and loss                | `createTestRoom` test with 120 ms and 5 % loss                | —                                               |
+| `rooms`: resume after a drop                              | `createTestRoom` test with `dropConnection`                   | one real-socket resume, no Timing Budget        |
+| `world_edits`: op reaches B within 2 server Ticks         | `RoomFixture` test: `ReceivedTick<EditOps>` ≤ action Tick + 2 | B receives the op and its `editSeq` (no budget) |
+| `world_edits`: quota (TAE8952) and Chunk limits (TAE8962) | `RoomFixture` tests (or existing ones, named in the note)     | —                                               |
+| `authority`: ownership request, grant, deny, transfer     | `createTestRoom` + `RoomFixture` tests                        | one grant on the real socket                    |
+
+- `rooms` step 1 replaces `waitForTimeout(1_500)` and the 2,000 ms hold with Tick waits
+  (`waitTicks(page, n)` on the owner page: settle 30 Ticks, hold 40 Ticks); its jitter check stays.
+- No `checkTimingBudget` call remains in `world_edits.e2e.ts`; the resume budget in `rooms` goes.
+- A check's e2e assertion is removed only in the same change that adds its headless test.
+- The stream records the full e2e inventory (file, check, stays or moves, test name) as an
+  Implementation note in this section.
+
+## 7. CI time (PERF-20)
+
+### 7.1 Shard durations
+
+- `tools/ci/shard_durations.ts` reads each e2e job's `startedAt`/`completedAt` (already fetched by
+  `failure_report.ts`) and each shard's `e2e-result.json` `elapsedMs`.
+- `failures.json` gains `shards: { name, jobMinutes, e2eSeconds, overLimit }[]` sorted by
+  `jobMinutes` descending; `CiReport.version` becomes 2. The summary gets a "Shard durations"
+  table of every shard over 6 minutes and every shard over the limit.
+- `SHARD_LIMIT_MINUTES = 8`. A SwiftShader e2e shard over it is listed on pull requests and pushes,
+  and fails the gate on the nightly schedule with TAE9725 (ADR 0130's timing rule).
+- Tests use a stubbed job list.
+
+### 7.2 Rebalancing
+
+- Visual cases spread over 12 shards (was 10) and frame-budget cases over 6 (was 5), each split by
+  the measured case durations recorded in `apps/sandbox/e2e/shard_weights.json` (case → seconds,
+  written by hand from a CI run's `e2e-result.json`/JUnit times, TUNED). The splitter balances by
+  weight instead of by count.
+- Target: every SwiftShader shard's `deno task e2e` ≤ 6.5 minutes (TUNED) on CI.
+- `e2e_shards_test.ts` keeps its coverage checks and adds: every case has a weight.
+
+### 7.3 One Generation Cache per shard
+
+- `shared_cache_context.ts` exports `sharedCacheContext(browser): Promise<BrowserContext>`: one
+  context per test process, reused across the files of a shard that open a Look Target for a warm
+  check (visual cases, frame-budget cases, `render_nodes`, `look_targets`, `grass_bend`).
+- Cold checks (`look_load`'s cold open, `?nocache=1`) keep fresh contexts.
+- A visual case captured cold and then warm in one context MUST produce identical pixels (new test
+  in `look_load.e2e.ts`); this is what makes the reuse safe (ADR 0132).
+
+### 7.4 llvmpipe decision (ADR 0133)
+
+- `ci.yml` gains the dispatch input `renderer` (`swiftshader` default, `llvmpipe`): with `llvmpipe`
+  every Chromium shard installs Mesa and runs with `LLVMPIPE_FLAGS`; visual comparisons report but
+  do not fail (`TOYART_VISUAL_COMPARE=report`) in that mode.
+- The decision is made from one such dispatch on the M24 branch against the same commit's
+  SwiftShader run. Switch only if all hold:
+  1. the median `deno task e2e` time over the look, frame-budget and visual shards drops by ≥ 25 %;
+  2. every shard that runs WebGPU on SwiftShader still runs WebGPU (renderer check), or the shard is
+     WebGL2-only;
+  3. a QA-04 case captured twice in one run, and in two runs, is identical;
+  4. the Mesa packages can be pinned to exact versions in `ci.yml`.
+- ADR 0133 records the numbers and the decision either way. A switch (flags, Mesa pins, re-accepted
+  baselines reviewed as a contact sheet) lands in its own pull request; otherwise the trial shard
+  is removed.
+
+## 8. Path-selected e2e shards (QA-26)
+
+```ts
+// apps/sandbox/e2e/ci_paths.ts
+export interface ShardPathRule {
+  /** Glob patterns relative to the repository root (`@std/path` globToRegExp, `**` allowed). */
+  readonly paths: readonly string[];
+  /** Shard names, or "none". */
+  readonly shards: readonly string[] | "none";
+  /** Why, for reviewers. */
+  readonly reason: string;
+}
+export const SHARD_PATH_RULES: readonly ShardPathRule[];
+
+/** The shards a change needs: for each file, the shards whose e2e files import it (static graph of
+ * `apps/sandbox/e2e/*.e2e.ts`), else the first matching rule, else every shard. */
+export function selectShards(
+  changedFiles: readonly string[],
+  shards: readonly PlannedShard[],
+  importGraph: ReadonlyMap<string, ReadonlySet<string>>,
+): readonly PlannedShard[];
+```
+
+- Initial rules (first match wins): `docs/**`, `**/*.md` outside `apps/*/content/**`, `CONTEXT.md`,
+  `LICENSE` → none; `server/**` → the shards with `dotnet: true`; `templates/**` → none (template
+  jobs cover it); `tools/soak/**` → `memory-*`; `tools/perf/**` → `frame-budget-*`, `perf-e2e`,
+  `memory-*`; `packages/editor/**` → `editor`, `editor-server`, `rest`. Everything else
+  (`packages/**`, `apps/**` outside e2e, `protocol/**`, `schemas/**`, `deno.json`, `deno.lock`,
+  `.github/**`, Vite configs) matches no rule and runs every shard.
+- `E2E plan` on `pull_request`: checks out with `fetch-depth: 0`, lists
+  `git diff --name-only <base sha>...HEAD`, builds the import graph with `deno info --json` over the
+  e2e files, and outputs `shards` and `any` (`"true"`/`"false"`). Pushes, the schedule and
+  dispatches without `shards` run every shard; dispatches with `shards` keep naming them.
+- The `e2e` job has `if: needs.e2e-plan.outputs.any == 'true'`. The gate treats a skipped `e2e`
+  job as passed and writes "No e2e shard selected for these paths" into the summary.
+- The plan's summary lists each selected shard with the first changed file that selected it.
+- Tests: a docs-only list selects none; `packages/render/src/x.ts` selects all; an e2e helper
+  selects exactly its importers' shards; every rule names existing shards; a path matching no rule
+  and no importer selects all.
+
+## 9. Nightly timing history (QA-27)
+
+- New job `timing-history` in `ci.yml`, `if: github.event_name == 'schedule' && !cancelled()`,
+  `needs: [e2e, bench]`, permissions `actions: read`, advisory in the gate.
+- `deno task ci:history --previous <dir> --artifacts <dir> --out <dir>`:
+  1. downloads the `timing-history` artifact of the latest completed scheduled `ci.yml` run before
+     this one (missing → starts a new history, TAE9727 as a warning);
+  2. appends one Night: `{ date, runId, sha, timings: { name: measuredMs }, shards: { name:
+     jobMinutes }, benchmarks: { id: ratio } }` from this run's `timing.jsonl`, shard durations and
+     `bench-results/bench.json`;
+  3. keeps the last 90 Nights in `timing-history.jsonl`;
+  4. writes `timing-history.md`: per value the last value, the 7-night median, the 30-night median
+     and a drift flag when the 7-night median exceeds the 30-night median × 1.15 (TUNED) with at
+     least 10 Nights in the window; drifting values first.
+- Uploads `timing-history` (90 days) and appends the Markdown to the job summary.
+
+## 10. Errors
+
+| Code    | Title                                              | Where                         | Why / fix                                                                       |
+| ------- | -------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
+| TAE1205 | Unknown Work Queue                                 | core `settle({ queues })`     | A queue name that is not registered; list `game.work.list()`                    |
+| TAE4017 | Style resolution not loaded                        | style (only with §5.3)        | Called before `game.start()` loaded `@toyart/style/resolve`; await `start()`    |
+| TAE9051 | Engine did not settle                              | e2e `settlePage`, `TestWorld` | Lists the pending queues; raise the timeout only for a known slow cold path     |
+| TAE9052 | Work landed during a measurement                   | e2e `measureSettled`          | Names the queues whose `completed` changed; the measured state was not final    |
+| TAE9725 | Shard over its time limit                          | `tools/ci` gate, nightly      | Rebalance (`shard_weights.json`) or split the shard                             |
+| TAE9726 | Shard Path Table names a shard that does not exist | `ci_paths.ts` test            | Fix the rule                                                                    |
+| TAE9727 | No previous timing history                         | `ci:history` (warning)        | The previous nightly artifact expired or the chain is new; a new history starts |
+
+Each gets its `## TAEnnnn` entry in `docs/errors.md` and its catalog line (`errors_catalog_test`).
+The Seed checks that the codes are free before adding them.
+
+## 11. Tests, CI, streams, ADRs, terms and doc updates
+
+### 11.1 Exit criteria → tests
+
+| Exit criterion (milestone page)                                     | Test                                                                                          |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Settle covers every queue; a fake queue fails a capture by name     | `work_queues_test.ts`; `settle_page` e2e case registering a fake queue (`visual.e2e.ts`)      |
+| Captures, art sheet, soak reference, frame-budget call settle       | grep test in `e2e_shards_test.ts` (no `generation.whenIdle` / `waitForTimeout` left there)    |
+| `memory-desktop` passes on three consecutive `main` runs            | CI record on the milestone page                                                               |
+| Shards under 8 minutes on three consecutive `main` runs             | `shard_durations_test.ts` (stubbed) + CI record                                               |
+| Fake transport latency and loss in TS and C#                        | `network_simulation_test.ts` (seed), `create_test_room_test.ts`, `RoomFixtureNetworkTests.cs` |
+| Moved checks have headless tests; no wall-clock budget in two files | the §6.4 table's tests; `e2e_shards_test.ts` asserts no `checkTimingBudget` in `world_edits`  |
+| Docs-only PR runs no e2e and the gate is green                      | `ci_paths_test.ts`; the M24 docs commit's CI run, recorded                                    |
+| `packages/render` change runs render, visual, frame-budget shards   | `ci_paths_test.ts`                                                                            |
+| Nightly history has three nights and renders                        | `timing_history_test.ts`; CI record                                                           |
+| Per-pass draws sum to the total                                     | `render_pass_counter_test.ts`; `frame_budget.e2e.ts` asserts the sum per case                 |
+| Eager growth under 80 kB, re-accepted bundle baselines              | `check:bundle`, `perf:check`                                                                  |
+| No steady-state allocation                                          | `test:alloc` case for the pass counter and the registry's `pending()` loop                    |
+
+### 11.2 CI changes
+
+- `E2E plan` with changed paths and `any` (§8); `e2e` conditional; gate treats skipped e2e as passed.
+- `renderer` dispatch input (§7.4).
+- `timing-history` job (§9).
+- Visual 12 and frame-budget 6 shards (§7.2).
+- `e2e_shards_test.ts` keeps every existing assertion; the 10-minute job timeout stays.
+
+### 11.3 Streams
+
+| Stream | Scope (disjoint files)                                                                                                                                                  | Wave |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| Seed   | core types (§3.1), error codes and `errors.md` entries, CONTEXT.md terms, ADRs 0131–0135 stubs → full text                                                              | 0    |
+| A      | Work Queues: core registry, every queue registration (§3.4), automation members, `TestWorld.settle`, e2e/soak/probe/art consumers (§3.5), shared cache context (§7.3)   | 1    |
+| B      | Per-pass report: render counter and tags, `RenderStats.passes`, profiler, F3, `frame_budget.e2e.ts` and `frame_budget_cases.ts`                                         | 1    |
+| D      | CI: `ci.yml`, `ci_shards.ts`, `ci_paths.ts`, `shard_weights.json`, visual/frame-budget splitters, `tools/ci/**`, `e2e_shards_test.ts`                                   | 1    |
+| E      | Headless network: `@toyart/net/testing`, `NetworkSimulator` seed, `createTestRoom`, `ToyArtEngine.Testing` network, moved checks, `rooms`/`world_edits`/`authority` e2e | 1    |
+| C      | Lazy startup code (§5) after waves 0–1 are integrated, measured on the integrated tree                                                                                  | 2    |
+| F      | Docs: guides, package READMEs, upgrading pages, features.md status, milestone page                                                                                      | 2    |
+
+Overlaps resolved at integration: A and B both touch `frame_budget.e2e.ts` → B owns the file and
+calls A's `measureSettled` by the §3.5 signature. A and C both touch `automation.ts` → C runs after
+A is integrated.
+
+### 11.4 ADRs
+
+- 0131 Work Queues and one settle signal for tests and tools.
+- 0132 Warm opens reuse one Generation Cache per shard; no prewarm job, no CI copies of Levels.
+- 0133 The llvmpipe decision (written with the measured numbers).
+- 0134 E2e shards selected by changed paths inside the plan job.
+- 0135 Dev-only and post-join startup code behind lazy entries.
+
+### 11.5 Terms (`CONTEXT.md`)
+
+- **Work Queue**: a named source of asynchronous engine work with `pending`, `completed` and
+  `whenIdle`, registered in the Game's **Work Queue Registry** (`game.work`).
+- **Settle**: waiting until no Work Queue has pending work for two quiet Frames
+  (`__toyart.settle()`); the result is a **Settle Report**.
+- **Render Pass Report**: draw calls, triangles and materials per render pass and shadow map.
+- **Shard Path Table**: the rules that map changed paths to e2e shards (`ci_paths.ts`).
+- **Timing History**: the nightly record of Timing Budgets, shard durations and benchmark ratios.
+
+### 11.6 Doc updates
+
+`docs/performance.md` (passes, shard durations, timing history, settle), `docs/game-testing.md`
+(`createTestRoom`, `NetworkConditions`, `TestWorld.settle`, `RoomFixture` network),
+`packages/core/README.md`, `packages/render/README.md`, `packages/net/README.md`,
+`packages/engine/README.md`, `docs/upgrading/` pages (§5), `docs/features.md` (PERF-17 says
+materials per pass), the M24 milestone page, `AGENTS.md`, `README.md`.
+
+## 12. Deferred
+
+- Per-pass GPU time (timestamp queries per pass): M23 may add it for PERF-18 attribution.
+- A Tick stamp on `EditOps` (§0.2).
+- Moving M21 Component registration behind a lazy entry, unless §5.4 is reached.
+- Selecting non-e2e jobs (dotnet, templates) by changed paths.
