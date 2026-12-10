@@ -10,9 +10,10 @@
  * - `--url` pages: page screenshots after the page is ready and settled (or, without automation,
  *   once its network is idle).
  *
- * Every cell of a page with automation is captured inside `measureSettled` (M24 §3.5): the page
- * settles first (`__toyart.settle()`, every Work Queue idle) and work landing during the capture
- * fails the subject with TAE9052.
+ * Every cell of a page with automation is captured on a settled page (M24 §3.5): a Level cell
+ * right after its Quality switch settled (`__toyart.settle()`, every Work Queue idle), inside
+ * `measureUnchanged`; a screenshot cell inside `measureSettled`, which settles first. Work pending
+ * or landing during the capture fails the subject with TAE9052.
  *
  * Console errors and page errors fail the subject with TAE9724 naming it. Not a test file.
  *
@@ -28,7 +29,7 @@ import type { ArtSubject } from "../../../tools/art/art_sheet_subjects.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { openEditor } from "./editor_page.ts";
 import { LOOK_FROZEN_TIME_S, LOOK_READY_TIMEOUT_MS } from "./look_checks.ts";
-import { measureSettled, settlePage } from "./settle_page.ts";
+import { measureSettled, measureUnchanged, settlePage } from "./settle_page.ts";
 
 /** Size of every cell capture and of every page, px (§17.3). */
 export const SHEET_CAPTURE = { width: 960, height: 540 } as const;
@@ -131,10 +132,13 @@ async function openAutomation(page: Page, url: string): Promise<void> {
   await settleSheetPage(page);
 }
 
-/** The page's capture at the sheet size, with its render info and load report. */
+/**
+ * The page's capture at the sheet size, with its render info and load report. The page settled
+ * after its last change ({@link switchQuality}), so the capture does not settle again.
+ */
 async function captureCanvas(page: Page, subject: string, quality: string): Promise<CapturedCell> {
   const label = `art sheet ${subject} ${quality}`;
-  const raw = await measureSettled(page, label, () =>
+  const raw = await measureUnchanged(page, label, () =>
     page.evaluate(async (size) => {
       // deno-lint-ignore no-window
       const t = window.__toyart!;

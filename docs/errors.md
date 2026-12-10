@@ -4061,9 +4061,9 @@ and text.
 
 - Level: error (thrown)
 - Factory: `settleErrors.workDuringMeasurement` (`packages/engine/src/work/settle_errors.ts`)
-- Raised by: the e2e helper `measureSettled()` when a Work Queue's `completed` count changed, or its
-  `pending` count was not 0, between the snapshots before and after a measurement (QA-24, M24
-  §3.5); the message names those queues
+- Raised by: the e2e helpers `measureUnchanged()` and `measureSettled()` when a Work Queue's
+  `completed` count changed, or its `pending` count was not 0, between the snapshots before and
+  after a measurement (QA-24, M24 §3.5); the message names those queues
 - Fix: find what started the work during the measurement and make it finish before settle
   resolves; the measured state was not final.
 

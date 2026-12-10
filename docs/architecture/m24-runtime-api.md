@@ -413,6 +413,20 @@ Headless Games register only the queues whose owners exist there.
   `BakeRunner` closed its gate for the whole Level when an Open World's Chunks looked up their
   first bake after the start-up warm-up; `startDeferred()` now records the warmed-up Level.
   The wider window is headroom while the logged times confirm the fix.
+- Implementation note (CI): one settle per state change. `settle_page.ts` also exports
+  `measureUnchanged(page, label, measure)`: the two `pendingWork()` snapshots and TAE9052 of
+  `measureSettled` without its settle. `measureSettled` is now `settlePage` followed by
+  `measureUnchanged`. A settle costs at least two worked Frames, seconds each at `ultra` on
+  SwiftShader, so a capture or sample that directly follows a settle measures with
+  `measureUnchanged`. Visual cases settle after `step(30)` and capture with `measureUnchanged`; the
+  Look Target checks and art sheet Level cells settle after each Quality switch; every frame-budget
+  case settles once after its page opens (the Look Target limit for Look Targets, the default for
+  the others; `remotePlayers` after its spawns). A queue still pending at the first snapshot fails
+  the measurement, so the guarantee is the same: nothing pending or completing while measuring.
+  `settlePage` logs the Settle Report of a wait of 5 s or more, and each frame-budget case logs
+  `frame budget timing <case>: {openMs, settleMs, samplesMs}`, so the next weights (§7.2) can tell
+  opens, settles and samples apart. `settle_consumers_test.ts` asserts that the files that settle
+  before every measurement call no `measureSettled`.
 
 ### 3.6 `TestWorld.settle`
 
@@ -880,6 +894,14 @@ public sealed partial class FixturePlayer
   its two captures took 215 s and its readability capture 211 s, against 62 s and 84 s), which no
   weight can split, and the other shards stayed under the limit (at most 426 s of `deno task
   e2e`). Its shard stays over the 8-minute limit until that case gets faster again.
+- Implementation note (CI): run 48562073151 repeated it (`look-glade-ultra` 526 s: captures
+  238 s, readability 213 s; `look-glade-godrays-ultra` captures 165 s against 76 s on main). The
+  extra settle before the captures (§3.5 note (CI), one settle per state change) explains only part
+  of it: the readability capture has no settle before it and slowed as much, and `look-glade-high`
+  with the same extra settle stayed at main's time (170 s against 179 s). Only the Glade at `ultra`
+  in the paused, frozen visual page is slower; the `look-glade-ultra` shard's capture at `ultra`
+  and the meadow and desert at `ultra` are not. The cause is open; the settle and frame-budget
+  timing logs of the next run narrow it down.
 
 ### 7.3 One Generation Cache per shard
 

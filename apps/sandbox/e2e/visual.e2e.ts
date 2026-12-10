@@ -16,10 +16,11 @@
  * 3. `/?level=&quality=&renderer=webgl2&automation=1&paused=1&seed=1&ui=0` (no sandbox UI, M05 §16.6),
  *    wait until ready.
  * 4. The case's `style` through `__toyart.setStyle` (instant).
- * 5. `step(30)`, settle (`settlePage`, M24 §3.5), then inside `measureSettled` (work landing
- *    during the captures fails the case with TAE9052) `capturePixels({ deterministic: true })`
- *    twice: byte-identical (U6, U12); then, when the case checks a readability probe, one capture
- *    at the art-style reference size (1920×1080) for them.
+ * 5. `step(30)`, settle (`settlePage`, M24 §3.5), then inside `measureUnchanged` (work pending
+ *    or landing during the captures fails the case with TAE9052; no second settle, §3.5 note
+ *    (CI)) `capturePixels({ deterministic: true })` twice: byte-identical (U6, U12); then, when
+ *    the case checks a readability probe, one capture at the art-style reference size
+ *    (1920×1080) for them.
  * 6. Baseline from `baselines/<key>/<id>.png` or `baselines/local/<key>/<id>.png`; a missing one
  *    fails only when `TOYART_VISUAL_REQUIRE` lists the key (CI), else it is reported and skipped;
  *    `--local` writes missing local baselines.
@@ -74,7 +75,7 @@ import {
   seriesPops,
 } from "./visual_cases.ts";
 import { runsFakeQueueTest, shardVisualCases } from "./visual_shards.ts";
-import { measureSettled, settlePage } from "./settle_page.ts";
+import { measureSettled, measureUnchanged, settlePage } from "./settle_page.ts";
 import { sharedCacheContext } from "./shared_cache_context.ts";
 import { registerFakeWorkQueue } from "./fake_work_queue.ts";
 import {
@@ -145,8 +146,9 @@ async function captureCase(page: Page, visualCase: VisualCase) {
   const options = { width, height, deterministic: true };
   const stepped = performance.now();
   let captured = stepped;
-  // Every capture runs inside measureSettled: work landing during it fails the case (TAE9052).
-  const { first, second, render, readability } = await measureSettled(
+  // The page just settled: the captures run between two pendingWork() snapshots, and work
+  // pending or landing during them fails the case (TAE9052).
+  const { first, second, render, readability } = await measureUnchanged(
     page,
     `visual ${visualCase.id}`,
     async () => {
@@ -338,7 +340,7 @@ Deno.test({
       const capture = { width: 64, height: 36, deterministic: true };
       const landed = codeAndMessage(
         await assertRejects(() =>
-          measureSettled(page, "fake capture", async () => {
+          measureUnchanged(page, "fake capture", async () => {
             await fake.start();
             await fake.finish();
             return await capturePixels(page, capture);

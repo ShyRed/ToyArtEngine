@@ -147,16 +147,22 @@ once.
 The e2e helpers in `apps/sandbox/e2e/settle_page.ts`:
 
 - `settlePage(page, options?)` settles the page and fails with **TAE9051** (with the pending
-  queues) when it does not settle.
-- `measureSettled(page, label, measure)` settles, snapshots `pendingWork()`, runs the measurement
-  and snapshots again. It fails with **TAE9052**, naming each queue whose `completed` count moved
-  or that was pending, when work landed during the measurement: the measured state was not final.
+  queues) when it does not settle. A settle of 5 s or more logs its report (`settle: 12.3 s, 2
+  rounds, waited for texture-bakes`).
+- `measureUnchanged(page, label, measure)` snapshots `pendingWork()`, runs the measurement and
+  snapshots again. It fails with **TAE9052**, naming each queue whose `completed` count moved or
+  that was pending, when work landed during the measurement: the measured state was not final. It
+  does not wait, so settle the page after its last change first.
+- `measureSettled(page, label, measure)` is `settlePage` followed by `measureUnchanged`, for a
+  measurement that does not follow a settle.
 
-Visual captures, Art Review sheet cells, frame-budget samples and the Look Target checks run inside
-`measureSettled`; no capture waits a fixed time any more. The soak stops its key holds, settles and
-then takes the heap reference (its readiness is `ready` or `unsettled`; an unsettled page logs its
-pending queues and is measured anyway). `probe:fps` settles before its warm-up delay. Headless
-tests use `TestWorld.settle()` ([game-testing.md](game-testing.md#settle)).
+A settle costs at least two worked Frames, which take seconds each at `ultra` on SwiftShader, so
+tests settle once after each change of the page (open, `step`, Quality switch) and measure with
+`measureUnchanged`. Visual captures, Art Review sheet cells, frame-budget samples and the Look
+Target checks work that way; no capture waits a fixed time any more. The soak stops its key
+holds, settles and then takes the heap reference (its readiness is `ready` or `unsettled`; an
+unsettled page logs its pending queues and is measured anyway). `probe:fps` settles before its
+warm-up delay. Headless tests use `TestWorld.settle()` ([game-testing.md](game-testing.md#settle)).
 
 A Plugin with its own asynchronous work registers a queue too, so tests wait for it:
 `createCountedQueue(name)` from `@toyart/engine` gives a queue with `started()` and `finished()`;
@@ -379,7 +385,8 @@ budgets for them. The binding contract is [M21 runtime API](architecture/m21-run
   shared toy set (the sandbox's `content/source/` sidecars). A Level that does not exist yet is
   skipped with a note.
 - **Draw calls and triangles**: `frame_budget.e2e.ts` runs each Look Target at `high` and `low`
-  against `limits.frame`, sampling inside `measureSettled`. Its cases are spread over the six
+  against `limits.frame`, settling once after the page opens and sampling inside
+  `measureUnchanged`. Its cases are spread over the six
   `frame-budget-*` shards by measured weight ([CI time](#ci-time)).
 - **Cold and warm load** (PERF-03, PERF-14): PERF-03 (`firstPlayableMs`, 5 s) is judged on the
   real-GPU reference run recorded on the milestone page, not in SwiftShader. In CI
@@ -415,8 +422,9 @@ budgets for them. The binding contract is [M21 runtime API](architecture/m21-run
   switch re-bakes nothing there.
 - **Visual cases**: the visual run has twelve shards (`visual-1` to `visual-12`), balanced by the
   measured CI time of each case (`apps/sandbox/e2e/visual_shards.ts`, [CI time](#ci-time)); the
-  M21 look cases are frozen at render time 12.5 s and captured inside `measureSettled`. A case series (the Impostor fade) stays
-  in one shard and its neighbours must differ by less than twice `maxMeanDeltaE`.
+  M21 look cases are frozen at render time 12.5 s, settled after `step(30)` and captured inside
+  `measureUnchanged`. A case series (the Impostor fade) stays in one shard and its neighbours must
+  differ by less than twice `maxMeanDeltaE`.
 - **Art Review sheet**: `deno task art:sheet` captures every Look Target at each Quality, the Toy
   Figure crowd, the demo's Levels, the default Screens and the editor shell into one labelled
   contact sheet (`art-sheet.png`, `art-sheet.json`, `cells/`). It runs locally on a real GPU

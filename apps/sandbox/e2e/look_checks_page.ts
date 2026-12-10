@@ -20,18 +20,21 @@ import { base64ToBytes } from "../../../tools/visual/rgba_image.ts";
 import { undrawnProblem } from "./look_checks.ts";
 import { failingLogged, pipelineCounters, runBackend, settleLookPage } from "./look_page.ts";
 import { type AutomationPage, delay, unexpectedErrors } from "./perf_page.ts";
-import { measureSettled } from "./settle_page.ts";
+import { measureUnchanged } from "./settle_page.ts";
 import type { RenderNodeCase } from "./render_nodes_list.ts";
 import { checkTimingBudget } from "./timing_budget.ts";
 
-/** Every problem of the page at its current Quality (§17.1). */
+/**
+ * Every problem of the page at its current Quality (§17.1). Call it right after
+ * {@link switchQuality}: the page settled there, so the capture does not settle again (M24 §3.5).
+ */
 export async function qualityProblems(
   page: Page,
   quality: string,
   consoleErrors: readonly string[],
 ): Promise<string[]> {
   const problems: string[] = [];
-  const info = await measureSettled(page, `quality ${quality}`, () =>
+  const info = await measureUnchanged(page, `quality ${quality}`, () =>
     page.evaluate(async () => {
       // deno-lint-ignore no-window
       const t = window.__toyart!;
@@ -76,7 +79,7 @@ export async function nodeProblems(
   }, { quality: node.quality, style: node.style });
   await settleLookPage(page);
   const label = `render node ${node.level} ${node.quality}`;
-  const raw = await measureSettled(page, label, () =>
+  const raw = await measureUnchanged(page, label, () =>
     page.evaluate(() =>
       // deno-lint-ignore no-window
       window.__toyart!.capturePixels({ width: 640, height: 360, deterministic: true })

@@ -10,8 +10,9 @@
  * fails the test. A case in `DRAW_CALL_EXCEPTIONS` is held to its own draw-call ceiling until the
  * milestone it names.
  *
- * Since M24 (PERF-17, QA-24, §3.5, §4.3) every case samples inside `measureSettled`, so no Work
- * Queue has pending work or completes any while it measures; each sample's per-pass draws must sum
+ * Since M24 (PERF-17, QA-24, §3.5, §4.3) every case settles once after its page opens and then
+ * samples inside `measureUnchanged`, so no Work Queue has pending work or completes any while it
+ * measures; each sample's per-pass draws must sum
  * to its totals (I3); every case prints its breakdown (`scene 140, shadow[0] 61, …`), a failure
  * names the largest pass, and the shard writes `frame-budget-passes.json` into its report folder.
  *
@@ -21,8 +22,9 @@
  * the shard's shared Generation Cache context (§7.3), so a later case of the same Level opens
  * warm; the remote Players case keeps a fresh context. The cases live in `frame_budget_cases.ts`,
  * which imports no browser, so `e2e_shards_test.ts` can check the shards under the unit test
- * permissions. A Look Target case settles with the Look Target limit before it measures (its
- * first open in a shard is cold).
+ * permissions. A Look Target case settles with the Look Target limit (its first open in a shard
+ * is cold), the others with the default. Each case logs `frame budget timing <case>: {openMs,
+ * settleMs, samplesMs}`.
  *
  * @module
  */
@@ -46,19 +48,19 @@ import {
 } from "./frame_budget_passes.ts";
 import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
 import { settleLookPage } from "./look_page.ts";
-import { measureSettled } from "./settle_page.ts";
+import { measureUnchanged, settlePage } from "./settle_page.ts";
 import { sharedCacheContext } from "./shared_cache_context.ts";
 
 /** The Prefab spawned as stand-ins for Remote Copies. */
 const REMOTE_PREFAB = "prefab.windup-toy";
 
 /**
- * The peaks over `samples` Frames a few Frames apart, sampled inside `measureSettled` (M24 §3.5):
- * the samples with the most draw calls and the most triangles. Every sample's passes must sum to
- * its totals (I3).
+ * The peaks over `samples` Frames a few Frames apart, sampled inside `measureUnchanged` (M24 §3.5;
+ * settle the page first): the samples with the most draw calls and the most triangles. Every
+ * sample's passes must sum to its totals (I3).
  */
 function peakCounts(page: Page, label: string, samples: number): Promise<FramePeak> {
-  return measureSettled(page, label, async () => {
+  return measureUnchanged(page, label, async () => {
     const taken: FrameSample[] = [];
     for (let i = 0; i < samples; i++) {
       await waitFrames(page, 3);
@@ -73,6 +75,16 @@ function peakCounts(page: Page, label: string, samples: number): Promise<FramePe
     }
     return peakSample(taken);
   });
+}
+
+/** Logs how long the case took to open, settle and sample (shard weights, M24 §7.2). */
+function logCaseTiming(label: string, opening: number, settling: number, sampling: number): void {
+  const timing = {
+    openMs: Math.round(settling - opening),
+    settleMs: Math.round(sampling - settling),
+    samplesMs: Math.round(performance.now() - sampling),
+  };
+  console.log(`frame budget timing ${label}: ${JSON.stringify(timing)}`);
 }
 
 /** Prints the case's counts and breakdown, and records it for `frame-budget-passes.json`. */
@@ -138,6 +150,7 @@ Deno.test({
         await t.step(`${level} at ${quality}`, async () => {
           const limit = limitsFor(budgets, quality);
           const drawCalls = drawCallLimit(level, quality, limit.drawCalls);
+          const opening = performance.now();
           const opened = await openAutomationPage(
             browser,
             `${SANDBOX_URL}/?level=${level}&quality=${quality}&renderer=webgl2&automation=1&ui=0`,
@@ -149,11 +162,15 @@ Deno.test({
           );
           try {
             const label = `${level} ${quality}`;
+            const settling = performance.now();
             // A Look Target's first open in the shard is cold: its Texture Bakes drain with the
             // Look Target limit, as every Look Target page does (M24 §3.5 note (A)), not the
-            // default 60 s of the measurement's own settle (TAE9051 for lookGlade at high).
+            // default 60 s (TAE9051 for lookGlade at high).
             if (LOOK_LEVELS.some((look) => look.name === level)) await settleLookPage(opened.page);
+            else await settlePage(opened.page);
+            const sampling = performance.now();
             const peak = await peakCounts(opened.page, label, 5);
+            logCaseTiming(label, opening, settling, sampling);
             await report(records, level, quality, label, peak);
             if (drawCalls.exception !== null) {
               console.log(
@@ -210,6 +227,7 @@ async function remotePlayers(
       assert(result.ok, `spawn failed: ${result.output} ${JSON.stringify(result.error)}`);
     }
     const label = `${remotes} toys at low`;
+    await settlePage(page); // the spawned toys load and build before the samples
     const peak = await peakCounts(page, label, 5);
     await report(records, "remotePlayers", "low", label, peak);
     assertWithinLimits(peak, limit);
