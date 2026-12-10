@@ -9,7 +9,7 @@
  * Since M22 the shown count counts up to a new value over `HUD_COUNT_UP_S` (at once under reduced
  * motion), a changed value pulses, and a rising one bumps the icon (a pickup). With an icon, the
  * compact variant (`data-toy-compact="true"`) shows the icon and the bare count
- * (`.toy-hud__compact-value`) instead of the message.
+ * (`.toy-hud__compact-value`, empty outside the compact variant) instead of the message.
  *
  * @module
  */
@@ -17,7 +17,7 @@
 import type { Selector } from "../../bindings/bound.ts";
 import type { MessageArgSelectors } from "../../localization/localization.ts";
 import type { UiRuntime } from "../../ui_runtime.ts";
-import { bindCompact, CountUp, HudMotion } from "./hud_motion.ts";
+import { bindCompact, coarsePointer, CountUp, HudMotion, isCompactHud } from "./hud_motion.ts";
 import {
   hudPlate,
   type HudWidget,
@@ -88,9 +88,13 @@ export function hudCounter(
     compactValue.setAttribute("aria-hidden", "true");
     element.append(compactValue);
     const max = options.max;
+    const compact: Selector<string> = max === undefined
+      ? () => String(shown.value)
+      : compactSelector(() => shown.value, max);
+    // Empty while the full message shows, so the counter's text is what the Player sees.
     const compactText = ui.text(
       compactValue,
-      max === undefined ? () => String(shown.value) : compactSelector(() => shown.value, max),
+      (world) => isCompactHud(ui.theme.textScale, coarsePointer(ui)) ? compact(world) : "",
       { label: `${label}.compactValue` },
     );
     disposers.push(() => compactText.dispose(), bindCompact(ui, element, label));
