@@ -249,16 +249,30 @@ export function createCountedQueue(name: string): CountedQueue;
    steps one Tick per quiet Frame instead. A hidden page keeps working Frames through the existing
    hidden-page fallback of `generatedContent` (M21 §11.2).
 
-- Implementation note (fix, packages/core): when the `whenIdle()` calls of step 3 settle but one
-  of those queues is still pending (a `whenIdle()` that resolved early or rejected), the loop
-  waits for the next Frame of the Game's own Frame source (the next task when it rejects) before
-  step 1; rescanning at once spun on microtasks and starved the timers, worker messages and Frames
-  that finish the work until the timeout. The selection is read again every round: every
-  registered queue by default, or the named queues registered at that moment (TAE1205 only for a
-  name unknown when the settle starts). Registering or unregistering a queue wakes a step-3 wait,
-  so a settle awaits and reports a queue registered while it runs (a replacement render backend
-  after Device Loss, the lazy audio runtime) and stops awaiting one that was unregistered.
-  `generation.whenIdle()` filters `GENERATION_QUEUES` against `work.list()` before every round.
+- Implementation note (fixes, packages/core and CI): step 3 keeps a `whenIdle()` call per queue in
+  flight and looks again every Frame. It calls `whenIdle()` of each pending queue it is not already
+  waiting for (`rounds++` when it starts any; a call stays in flight until it settles, a rejected
+  one counts as settled) and waits for all calls in flight, the next Frame of the Game's own Frame
+  source (`setNextFrame`, not `settleWith`'s, so `TestWorld.settle` still steps Ticks only for
+  quiet Frames; the next task when that source rejects), a queue registered or unregistered, or the
+  timeout, whichever comes first; then it goes to step 1.
+  - A queue that turns pending while another queue's `whenIdle()` still runs has its own
+    `whenIdle()` started at the next Frame. Waiting for every `whenIdle()` of a round before
+    looking again let a slow queue hold the round: on the soak page `open-world-chunks` most likely
+    held the wait while the last Chunks built, their materials deferred Texture Bakes, and those
+    stayed on the paced in-play path (one per drawn Frame, `bake_pacing.ts`) instead of draining,
+    so the page reached its 30 s limit with `{"texture-bakes":4}` (runs 48534793040 and
+    48534801049).
+  - When a queue's `whenIdle()` settles but the queue is still pending (a `whenIdle()` that
+    resolved early or rejected), the round first waits for that next Frame (the next task when the
+    Frame source rejects) before step 1; rescanning at once spun on microtasks and starved the
+    timers, worker messages and Frames that finish the work until the timeout.
+  - The selection is read again every round: every registered queue by default, or the named
+    queues registered at that moment (TAE1205 only for a name unknown when the settle starts).
+    Registering or unregistering a queue wakes a step-3 wait, so a settle awaits and reports a
+    queue registered while it runs (a replacement render backend after Device Loss, the lazy audio
+    runtime) and stops awaiting, and reporting, one that was unregistered.
+  - `generation.whenIdle()` filters `GENERATION_QUEUES` against `work.list()` before every round.
 
 ### 3.3 `game.work` and `__toyart`
 
@@ -376,6 +390,18 @@ Headless Games register only the queues whose owners exist there.
   `visual.e2e.ts` (first shard only) and registers through the sandbox's `globalThis.game`; the
   stream-A grep test is `apps/sandbox/e2e/settle_consumers_test.ts` (`frame_budget.e2e.ts` is
   left to stream B and the `e2e_shards_test.ts` grep to stream D).
+- Implementation note (CI): the soak's browser reference waits up to half the run past
+  `liveReferenceAtS` (`liveReferenceSettleS`, 60 s of a 2-minute soak), so it is taken at three
+  quarters of the run at the latest. This supersedes the M18 §16.3 "half the run". `collect()`
+  also returns the report's `waitedMs`, `rounds` and `waitedFor`, and the soak logs them
+  (`describeSettle`) whether the page settled or not. In runs 48534793040 and 48534801049 the
+  desktop page on SwiftShader and llvmpipe still had `{"texture-bakes":4}` pending after the old
+  30 s window; one llvmpipe attempt settled after 27 s, and the mobile pages after 16 and 11 s.
+  Two engine causes kept those bakes waiting, and both are fixed. First, the settle loop held a
+  round until its slowest `whenIdle()` returned (§3.2 implementation note (CI)). Second, the
+  `BakeRunner` closed its gate for the whole Level when an Open World's Chunks looked up their
+  first bake after the start-up warm-up; `startDeferred()` now records the warmed-up Level.
+  The wider window is headroom while the logged times confirm the fix.
 
 ### 3.6 `TestWorld.settle`
 
@@ -724,11 +750,8 @@ public sealed partial class FixturePlayer
 | `authority`: ownership request, grant, deny, transfer     | `createTestRoom` + `RoomFixture` tests                        | one grant on the real socket                    |
 
 - `rooms` step 1 replaces `waitForTimeout(1_500)` and the 2,000 ms hold with Tick waits
-  (`waitTicks(page, n)` on the owner page: settle 30 Ticks, hold 40 Ticks); its jitter check stays.
-- Implementation note (fix-apps): 30 and 40 reproduce the old waits only in 20 Hz server Ticks;
-  `waitTicks` counts the page's 60 Hz client Ticks, so step 1 settles 90 Ticks on each page (B
-  too, so a compile stall on B is waited out) and holds the walk for 120 of A's Ticks, and the walk
-  thresholds stay 5 m (`apps/sandbox/e2e/rooms_walk.ts`).
+  (`waitTicks(page, n)`: settle 90 Ticks on each page, hold the walk for 105 of A's Ticks, Ticks of
+  the page's 60 Hz simulation; see the implementation note below); its jitter check stays.
 - No `checkTimingBudget` call remains in `world_edits.e2e.ts`; the resume budget in `rooms` goes.
 - A check's e2e assertion is removed only in the same change that adds its headless test.
 - The stream records the full e2e inventory (file, check, stays or moves, test name) as an
@@ -739,7 +762,7 @@ public sealed partial class FixturePlayer
 
   | File                 | Check                                                             | Stays or moves | Test                                                                                                                    |
   | -------------------- | ----------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
-  | `rooms.e2e.ts`       | 1. two tab guests in one Room; A walks; B's copy jitter check     | stays (smoke)  | Tick waits: settle 90 on each page, walk 120 on A (60 Hz client Ticks, `rooms_walk.ts`); the walk thresholds stay 5 m   |
+  | `rooms.e2e.ts`       | 1. two tab guests in one Room; A walks; B's copy jitter check     | stays (smoke)  | Tick waits: settle 90 per page, walk 105 on A (60 Hz page Ticks, `rooms_walk.ts`); A and B's copy cover over 5 m        |
   | `rooms.e2e.ts`       | 1. interpolation without step-backs under latency and jitter      | moves          | `test_room_rooms_test.ts` "B's Remote Copy of A never steps back under 80 ms ± 20 ms"                                   |
   | `rooms.e2e.ts`       | 2. `toyBadge` replicates as an opaque blob                        | stays          | —                                                                                                                       |
   | `rooms.e2e.ts`       | 3. prediction under 150 ms RTT and 2 % loss                       | moves          | `test_room_rooms_test.ts` "A's own Player Character responds at once under 120 ms and 5 % loss"                         |
@@ -760,6 +783,16 @@ public sealed partial class FixturePlayer
   | `authority.e2e.ts`   | 3. the Owner moves the crate; both Players move and save          | stays          | —                                                                                                                       |
   | `authority.e2e.ts`   | 4. restart with saves                                             | stays          | —                                                                                                                       |
   | `authority.e2e.ts`   | 5. server Level change with the ready check                       | stays          | —                                                                                                                       |
+
+  Implementation note (fix-apps and CI): the page's Ticks (`state().tick`, which `waitTicks`
+  counts) are the sandbox's 60 Hz simulation Ticks, not the server's 20 Hz, so "settle 30, walk 40"
+  reproduced the old waits only in server Ticks and held the walk for 0.67 s instead of the 2 s it
+  replaced. On SwiftShader B samples once per Frame (about every 5 of its Ticks), and run
+  48534793040 left B 8 judged Tick steps where `jitterProblems` needs 10. Step 1 now settles 90
+  Ticks (1.5 s) on each page (B too, so a compile stall on B is waited out) and holds the walk for
+  105 of A's Ticks (1.75 s, about 12 m from x = -5, short of the course's first gap at x = 10 even
+  with a few late Frames, where the full 2 s would come within a metre of it), and A and B's copy
+  must cover more than 5 m. The counts and the threshold live in `apps/sandbox/e2e/rooms_walk.ts`.
 
   The interpolation test judges step-backs while A walks and for the 100 ms interpolation delay
   after it, as the e2e jitter check does; when A stops, the copy may settle back by the

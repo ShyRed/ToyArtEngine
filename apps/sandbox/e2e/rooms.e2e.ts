@@ -6,11 +6,12 @@
  * 1. `--clients 2`: two pages of one browser context (shared cookies, like two tabs) open
  *    `/?level=platformerCourse…#tab-guest`; both are separate guests (different `playerId`) in one
  *    Room (same `roomId`). Both pages settle for 90 of their own Ticks (1.5 s), then page A walks
- *    right for 120 Ticks (2 s, held key; `rooms_walk.ts`); page B samples A's Remote Copy every Frame: x never decreases by more than
- *    1 mm (except a correction after a stall of A's page, within the extrapolation limit; logged),
- *    and no Tick step exceeds 3× the median step after the first 300 ms. A smoke test of the real
- *    socket: interpolation under latency and jitter is judged headless (M24 §6.4,
- *    `packages/engine/src/testing/test_room_rooms_test.ts`).
+ *    right for 105 Ticks (1.75 s, held key; the page's Ticks are the 60 Hz simulation's, not the
+ *    server's 20 Hz; `rooms_walk.ts`); page B samples A's Remote Copy every Frame: x never
+ *    decreases by more than 1 mm (except a correction after a stall of A's page, within the
+ *    extrapolation limit; logged), and no Tick step exceeds 3× the median step after the first
+ *    300 ms. A smoke test of the real socket: interpolation under latency and jitter is judged
+ *    headless (M24 §6.4, `packages/engine/src/testing/test_room_rooms_test.ts`).
  * 2. The sandbox Component `toyBadge` set on A's Player Character appears on B's copy (an opaque
  *    blob: the server has no C# type for it).
  * 3. Prediction under latency and loss moved to `test_room_rooms_test.ts` (M24 §6.4).
@@ -67,9 +68,9 @@ import { ROOMS_MIN_WALK_M, ROOMS_SETTLE_TICKS, ROOMS_WALK_TICKS } from "./rooms_
 
 /** How long the resume wait runs before the test fails as hung, ms. */
 const RESUME_HANG_GUARD_MS = 60_000;
-/** Step 1: the Ticks each page settles for before the walk (M24 §6.4). */
+/** Step 1: the Ticks each page settles for before the walk (M24 §6.4, implementation note (CI)). */
 const SETTLE_TICKS = ROOMS_SETTLE_TICKS;
-/** Step 1: A's Ticks the walk right is held for (M24 §6.4). */
+/** Step 1: A's Ticks the walk right is held for (M24 §6.4, implementation note (CI)). */
 const WALK_TICKS = ROOMS_WALK_TICKS;
 
 /** Steps 1–4 on two tab-scoped guests. */

@@ -26,12 +26,19 @@ Deno.test("rooms.e2e.ts: no Timing Budget for the resume, Tick waits in step 1",
   assert(rooms.includes("waitTicks(b.page, SETTLE_TICKS)"), "B settles on its own Ticks too");
   assert(rooms.includes("waitTicks(a.page, WALK_TICKS)"));
   assert(rooms.includes("startX + ROOMS_MIN_WALK_M") && rooms.includes("> ROOMS_MIN_WALK_M"));
+  // The page counts its 60 Hz simulation Ticks, not the server's 20 Hz (§6.4 note (CI)).
+  assert(rooms.includes("const SETTLE_TICKS = ROOMS_SETTLE_TICKS;"), "settle from rooms_walk.ts");
+  assert(rooms.includes("const WALK_TICKS = ROOMS_WALK_TICKS;"), "walk from rooms_walk.ts");
+  const walk = source("rooms_walk.ts");
+  assert(walk.includes("ROOMS_SETTLE_TICKS = 1.5 * TICKS_PER_SECOND;"), "settle 1.5 s");
+  assert(walk.includes("ROOMS_WALK_TICKS = 1.75 * TICKS_PER_SECOND;"), "walk 1.75 s");
   assert(rooms.includes("dropConnection()"), "one real-socket resume stays");
 });
 
-Deno.test("rooms.e2e.ts step 1 simulates the old waits: a 1.5 s settle and a 2 s walk of 5 m", () => {
+Deno.test("rooms.e2e.ts step 1 settles 1.5 s and walks 1.75 s of 60 Hz Ticks, at least 5 m", () => {
+  assertEquals(TICKS_PER_SECOND, 60);
   assertEquals(ROOMS_SETTLE_TICKS / TICKS_PER_SECOND, 1.5);
-  assertEquals(ROOMS_WALK_TICKS / TICKS_PER_SECOND, 2);
+  assertEquals(ROOMS_WALK_TICKS / TICKS_PER_SECOND, 1.75);
   assertEquals(ROOMS_MIN_WALK_M, 5);
 });
 

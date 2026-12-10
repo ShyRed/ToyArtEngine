@@ -17,11 +17,26 @@
 /** What the page reached within the timeout. */
 export type PageReadiness = "ready" | "unsettled";
 
-/** The readiness and, when unsettled, the pending count of every busy Work Queue. */
+/**
+ * The readiness, the pending count of every busy Work Queue when unsettled, and how the settle
+ * went (the `SettleReport`'s `waitedMs`, `rounds` and `waitedFor`), which the soak logs.
+ */
 export interface PageSettle {
   readonly readiness: PageReadiness;
   readonly pending: Readonly<Record<string, number>>;
+  readonly waitedMs: number;
+  readonly rounds: number;
+  readonly waitedFor: readonly string[];
 }
+
+/** A page with nothing to wait for. */
+export const READY_AT_ONCE: PageSettle = Object.freeze({
+  readiness: "ready",
+  pending: Object.freeze({}),
+  waitedMs: 0,
+  rounds: 0,
+  waitedFor: Object.freeze([]),
+});
 
 /**
  * Settles the page for up to `timeoutMs` (`__toyart.settle`). A page without `__toyart` has
@@ -32,10 +47,34 @@ export async function pageReadiness(timeoutMs: number): Promise<PageSettle> {
     settle?(options: { timeoutMs: number }): Promise<{
       settled: boolean;
       pending: Record<string, number>;
+      waitedMs: number;
+      rounds: number;
+      waitedFor: string[];
     }>;
   }
   const toyart = (globalThis as { __toyart?: Settleable }).__toyart;
-  if (toyart?.settle === undefined) return { readiness: "ready", pending: {} };
+  if (toyart?.settle === undefined) {
+    return { readiness: "ready", pending: {}, waitedMs: 0, rounds: 0, waitedFor: [] };
+  }
   const report = await toyart.settle({ timeoutMs });
-  return { readiness: report.settled ? "ready" : "unsettled", pending: report.pending };
+  return {
+    readiness: report.settled ? "ready" : "unsettled",
+    pending: report.pending,
+    waitedMs: report.waitedMs,
+    rounds: report.rounds,
+    waitedFor: report.waitedFor,
+  };
+}
+
+/**
+ * One log line on how the page settled: how long it waited, in how many rounds and for which
+ * Work Queues, and what was still pending when it did not settle.
+ */
+export function describeSettle(settle: PageSettle): string {
+  const waited = `${(settle.waitedMs / 1000).toFixed(1)} s, ${settle.rounds} round${
+    settle.rounds === 1 ? "" : "s"
+  }, waited for ${settle.waitedFor.length > 0 ? settle.waitedFor.join(", ") : "nothing"}`;
+  return settle.readiness === "ready"
+    ? `settled after ${waited}`
+    : `not settled after ${waited}; pending ${JSON.stringify(settle.pending)}`;
 }

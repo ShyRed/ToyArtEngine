@@ -8,11 +8,18 @@
  *    `waitedFor` (first-seen order).
  * 2. With none pending it waits for the next worked Frame and counts it quiet; a queue pending
  *    after that Frame resets the count. Settled after `quietFrames` quiet Frames in a row.
- * 3. With some pending it awaits all their `whenIdle()` (or the timeout), then goes to 1
- *    (`rounds++`). When those calls settle but one of those queues is still pending (a
- *    `whenIdle()` that resolved early, or one that rejected), it first waits for the next Frame of the Game's
- *    own Frame source (at least the next task), so the timers, worker messages and Frames that
- *    finish the work run instead of a rescan spinning on microtasks (§3.2 implementation note).
+ * 3. With some pending it calls `whenIdle()` of each pending queue it is not already waiting for
+ *    (`rounds++` when it starts any), then awaits all the `whenIdle()` calls in flight, the next
+ *    Frame of the Game's own Frame source, a queue registered or unregistered, or the timeout,
+ *    whichever comes first, and goes to 1 (§3.2 implementation notes):
+ *    - A queue that turns pending while another queue's `whenIdle()` still runs (deferred Texture
+ *      Bakes of Chunks that finish building while `open-world-chunks` holds the wait) has its own
+ *      `whenIdle()` started at the next Frame, so a queue that drains (§3.4) drains at once
+ *      instead of after the slowest queue of the round.
+ *    - When a queue's `whenIdle()` settles but the queue is still pending (a `whenIdle()` that
+ *      resolved early, or one that rejected), the round first waits for that next Frame (at least
+ *      the next task), so the timers, worker messages and Frames that finish the work run instead
+ *      of a rescan spinning on microtasks.
  *
  * The selection is read again every round (§3.2 implementation note): every registered queue by
  * default, or the named queues registered at that moment (an unknown name fails with TAE1205 only
@@ -163,8 +170,11 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
     const waitedFor: string[] = [];
     let rounds = 0;
     let quiet = 0;
+    /** The `whenIdle()` calls in flight, by queue; each removes itself when it settles. */
+    const waiting = new Map<WorkQueue, Promise<void>>();
     while (quiet < quietFrames) {
-      const busy = pendingQueues(this.#select(names, false));
+      const selected = this.#select(names, false);
+      const busy = pendingQueues(selected);
       for (const queue of busy) if (!waitedFor.includes(queue.name)) waitedFor.push(queue.name);
       if (left() <= 0) return this.#report(false, start, rounds, waitedFor, names);
       let end: WaitEnd;
@@ -173,13 +183,18 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
         quiet = end === "done" && !anyPending(this.#select(names, false)) ? quiet + 1 : 0;
       } else {
         quiet = 0;
-        rounds++;
-        const idle = Promise.all(busy.map((queue) => queue.whenIdle()));
-        end = await this.#wait(idle, left(), "done", true);
+        if (startWaits(busy, waiting)) rounds++;
+        forgetUnselected(waiting, selected);
+        // The Game's own Frames, not `nextFrame`: `TestWorld.settle` steps a Tick per quiet Frame
+        // only. A Frame source that rejects falls back to the next task, so it neither spins nor
+        // ends a wait on a queue.
+        const rescan = this.#gameFrame();
+        const idle = Promise.all(waiting.values());
+        end = await this.#wait(Promise.race([idle, rescan]), left(), "done", true);
         // A queue still pending although its whenIdle() settled: let a Frame (at least a task) run
         // before asking it again. A queue that turned pending meanwhile is asked at once.
-        if (end === "done" && stillPending(busy, this.#select(names, false))) {
-          end = await this.#wait(this.#gameFrame(), left(), "done");
+        if (end === "done" && settledButPending(busy, waiting, this.#select(names, false))) {
+          end = await this.#wait(rescan, left(), "done");
         }
       }
       if (end === "disposed") break;
@@ -280,6 +295,23 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
   }
 }
 
+/**
+ * Calls `whenIdle()` of each `busy` queue not in `waiting` and keeps the call there until it
+ * settles (a rejected `whenIdle()` counts as settled). True when it started any.
+ */
+function startWaits(busy: readonly WorkQueue[], waiting: Map<WorkQueue, Promise<void>>): boolean {
+  let started = false;
+  for (const queue of busy) {
+    if (waiting.has(queue)) continue;
+    started = true;
+    const settled = queue.whenIdle().then(() => {}, () => {}).finally(() => {
+      if (waiting.get(queue) === settled) waiting.delete(queue);
+    });
+    waiting.set(queue, settled);
+  }
+  return started;
+}
+
 /** The queues of `queues` with pending work (allocates the result; once per round). */
 function pendingQueues(queues: readonly WorkQueue[]): WorkQueue[] {
   const busy: WorkQueue[] = [];
@@ -287,9 +319,26 @@ function pendingQueues(queues: readonly WorkQueue[]): WorkQueue[] {
   return busy;
 }
 
-/** True when a queue of `waited` is still in `selected` and still has pending work. */
-function stillPending(waited: readonly WorkQueue[], selected: readonly WorkQueue[]): boolean {
-  return waited.some((queue) => queue.pending() > 0 && selected.includes(queue));
+/** Stops awaiting the `whenIdle()` calls of queues no longer in `selected` (unregistered ones). */
+function forgetUnselected(
+  waiting: Map<WorkQueue, Promise<void>>,
+  selected: readonly WorkQueue[],
+): void {
+  for (const queue of [...waiting.keys()]) if (!selected.includes(queue)) waiting.delete(queue);
+}
+
+/**
+ * True when a queue of `waited` whose `whenIdle()` has settled (no longer in `waiting`) is still in
+ * `selected` and still has pending work.
+ */
+function settledButPending(
+  waited: readonly WorkQueue[],
+  waiting: ReadonlyMap<WorkQueue, Promise<void>>,
+  selected: readonly WorkQueue[],
+): boolean {
+  return waited.some((queue) =>
+    !waiting.has(queue) && queue.pending() > 0 && selected.includes(queue)
+  );
 }
 
 /**
