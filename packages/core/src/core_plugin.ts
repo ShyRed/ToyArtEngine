@@ -23,7 +23,7 @@ import type { TimeControl } from "./loop/time.ts";
 import { createPerspectiveState, type PerspectiveState } from "./perspective.ts";
 import { definePlugin } from "./schedule/plugin.ts";
 import type { WorkQueues } from "./work/work_queue.ts";
-import { createWorkQueues } from "./work/work_queues.ts";
+import { createWorkQueues, workQueuesSeams } from "./work/work_queues.ts";
 
 /** Resource "time": the Simulation's clock (read it; setScale, pause, resume). Same object as `simulation.time`. */
 export const TimeResource = defineResource("time", {
@@ -77,6 +77,8 @@ export const corePlugin = definePlugin({
     WorkQueuesResource,
   ],
   systems: { hierarchy: hierarchySystem },
+  // M24 §3.1: a settle still waiting when the Game is disposed rejects with TAE1111.
+  setup: (world) => () => workQueuesSeams(world.resource("workQueues")).dispose(),
 });
 
 declare module "./ecs/type_maps.ts" {
