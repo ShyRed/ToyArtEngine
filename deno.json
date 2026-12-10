@@ -233,7 +233,7 @@
       "command": "deno run --allow-read=apps/sandbox/dist,apps/demo/dist apps/sandbox/check_production_bundle.ts"
     },
     "perf:check": {
-      "description": "PERF-03, PERF-11 (M18 §15.3): gzip sizes of the eager, core and total bundle groups of apps/sandbox/dist and apps/demo/dist against the baselines in tools/perf/budgets.json; fails (TAE9718) more than 10 % over a baseline or with core over 1.5 MB; a missing baseline warns (TAE9719). Run right after a plain deno task build",
+      "description": "PERF-03, PERF-11 (M18 §15.3): gzip sizes of the eager, core and total bundle groups of apps/sandbox/dist and apps/demo/dist against the baselines in tools/perf/budgets.json; fails (TAE9718) more than 10 % over a baseline or with core over 1.5 MB; a missing baseline warns (TAE9719). Run right after a plain deno task build. `--download <report.json>` checks a saved First Playable Set report against limits.download instead (TAE9730, M22 §18)",
       "command": "deno run --allow-read=apps,tools/perf,packages/ui/assets/fonts tools/perf/perf_check.ts"
     },
     "perf:accept": {
