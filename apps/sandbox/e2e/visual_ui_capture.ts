@@ -80,9 +80,9 @@ function uiContext(browser: Browser, ui: VisualCaseUi): Promise<BrowserContext> 
 async function injectSafeArea(page: Page, context: BrowserContext): Promise<"device" | "css"> {
   try {
     const cdp = await context.newCDPSession(page);
-    await cdp.send("Emulation.setSafeAreaInsetsOverride" as never, {
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", {
       insets: { ...MOBILE_SAFE_AREA_INSETS },
-    } as never);
+    });
     return "device";
   } catch {
     const { top, right, bottom, left } = MOBILE_SAFE_AREA_INSETS;

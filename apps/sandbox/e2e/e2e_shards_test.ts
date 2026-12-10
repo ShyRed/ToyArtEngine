@@ -198,13 +198,19 @@ Deno.test("M04 §17.8: assets.e2e.ts has its own shard, and the rest shard skips
 Deno.test("M05 §19.8: ui.e2e.ts and dev_server.e2e.ts run in the ui shard, and rest skips them", () => {
   const shards = ciShards();
   const ui = shards.find((shard) => shard.name === "ui");
-  assertEquals(ui?.only, ["ui", "dev_server"]);
+  assertEquals(ui?.only, ["ui", "dev_server", "screens_focus"]);
   const rest = shards.find((shard) => shard.name === "rest");
-  for (const file of ["ui.e2e.ts", "dev_server.e2e.ts"]) {
+  for (const file of ["ui.e2e.ts", "dev_server.e2e.ts", "screens_focus.e2e.ts"]) {
     const runIn = shards.filter((shard) => matchesFilter(file, shard)).map((shard) => shard.name);
     assertEquals(runIn, ["ui"], `${file} runs in ${JSON.stringify(runIn)}`);
   }
   assert(!matchesFilter("demo.e2e.ts", rest!), "rest skips demo.e2e.ts");
+});
+
+Deno.test("M22 §21.2: fonts.e2e.ts runs in the capture-hello-quality smoke shard only", () => {
+  const shards = ciShards();
+  const runIn = shards.filter((shard) => matchesFilter("fonts.e2e.ts", shard)).map((s) => s.name);
+  assertEquals(runIn, ["capture-hello-quality"]);
 });
 
 Deno.test("ADR 0136: demo.e2e.ts runs in the demo shard only, from the preview build", async () => {

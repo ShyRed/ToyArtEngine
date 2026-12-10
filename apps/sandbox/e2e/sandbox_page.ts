@@ -18,6 +18,17 @@ export function launchSwiftShader(): Promise<Browser> {
   return chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
 }
 
+/**
+ * The browser of a DOM-level spec (fonts, focus): headed on the real GPU of an installed browser
+ * channel when `TOYART_E2E_CHANNEL` names one (a local sanity run, for example `msedge`), else
+ * SwiftShader Chromium as in CI.
+ */
+export function launchDomBrowser(): Promise<Browser> {
+  const channel = Deno.env.get("TOYART_E2E_CHANNEL");
+  if (channel === undefined || channel === "") return launchSwiftShader();
+  return chromium.launch({ channel, headless: false });
+}
+
 /** A sandbox page with its console errors collected. */
 export interface SandboxPage {
   readonly page: Page;

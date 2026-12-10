@@ -108,6 +108,8 @@ const REST_SKIPS = [
   "assets",
   "ui",
   "dev_server",
+  "screens_focus",
+  "fonts",
   "server",
   "editor",
   "rooms",
@@ -221,9 +223,9 @@ export const CI_SHARDS: readonly CiShard[] = [
   {
     name: "capture-hello-quality",
     tier: "pr",
-    only: ["capture", "hello", "quality"],
-    why: "M01-M03 smoke files; pr: the sandbox's first Frame without console errors, input, " +
-      "capture and a Quality switch, in about two minutes",
+    only: ["capture", "hello", "quality", "fonts"],
+    why: "M01-M03 smoke files and M22 §21.2 fonts.e2e.ts; pr: the sandbox's first Frame without " +
+      "console errors, input, capture, a Quality switch and the vendored fonts, in about two minutes",
   },
   {
     name: "platformer",
@@ -240,9 +242,9 @@ export const CI_SHARDS: readonly CiShard[] = [
   {
     name: "ui",
     tier: "full",
-    only: ["ui", "dev_server"],
-    why: "M05 §19.8: ui.e2e.ts and the dev server's dependency scan; full: the demo covers " +
-      "Screens on PRs",
+    only: ["ui", "dev_server", "screens_focus"],
+    why: "M05 §19.8: ui.e2e.ts and the dev server's dependency scan, M22 §21.2: Screens by one " +
+      "device at a time; full: the demo covers Screens on PRs",
   },
   {
     name: "server",
