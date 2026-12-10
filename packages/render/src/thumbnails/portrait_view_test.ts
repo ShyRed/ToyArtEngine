@@ -7,11 +7,32 @@
 
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import {
+  figureHeadOf,
+  figurePortraitView,
   PORTRAIT_FOV_DEG,
   PORTRAIT_FRAME_HEAD_RADII,
   PORTRAIT_PITCH_DEG,
   portraitView,
 } from "./portrait_view.ts";
+import { faceQuadOf } from "@toyart/procgen";
+
+Deno.test("figureHeadOf inverts procgen's faceQuadOf (the head a portrait frames)", () => {
+  const head = figureHeadOf(faceQuadOf(1.25, 0.21));
+  assertAlmostEquals(head.center.x, 0, 1e-9);
+  assertAlmostEquals(head.center.y, 1.25, 1e-9);
+  assertAlmostEquals(head.center.z, 0, 1e-9);
+  assertAlmostEquals(head.radius, 0.21, 1e-9);
+});
+
+Deno.test("figurePortraitView frames the head of a figure drawn at a point", () => {
+  const at = { x: 10, y: 0, z: -4 };
+  const view = figurePortraitView(at, faceQuadOf(1.25, 0.21));
+  const expected = portraitView({ x: 10, y: 1.25, z: -4 }, 0.21);
+  assertAlmostEquals(view.position.x, expected.position.x, 1e-9);
+  assertAlmostEquals(view.position.y, expected.position.y, 1e-9);
+  assertAlmostEquals(view.position.z, expected.position.z, 1e-9);
+  assertEquals([view.near, view.far], [expected.near, expected.far]);
+});
 
 Deno.test("a portrait looks at an unturned figure's face from +Z, slightly above", () => {
   const view = portraitView({ x: 1, y: 2, z: 3 }, 0.2);

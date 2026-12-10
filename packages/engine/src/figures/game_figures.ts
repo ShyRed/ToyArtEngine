@@ -25,12 +25,26 @@ export interface GameFigures {
 /** Loads the portrait code and builds the real `game.figures` (tests pass their own). */
 export type GameFiguresLoader = () => Promise<GameFigures>;
 
-/** The default loader: `figure_portrait.ts` through `import()`, over `renderer`'s capture. */
+/**
+ * The default loader: `figure_portrait.ts` through `import()`, over `renderer`'s capture, which
+ * waits for the Toy Figures being generated (Resource `toyFigureModels`) first.
+ */
 export function defaultGameFiguresLoader(world: World, renderer: unknown): GameFiguresLoader {
   return () =>
     import("./figure_portrait.ts").then((module) =>
-      module.createGameFigures(world, module.portraitCaptureOf(renderer))
+      module.createGameFigures(
+        world,
+        module.portraitCaptureOf(renderer, () => figuresIdle(world)),
+      )
     );
+}
+
+/** Resolves when no Toy Figure of `world` is being generated (at once without the Resource). */
+function figuresIdle(world: World): Promise<void> {
+  const has = world.registry.resources().some((resource) => resource.name === "toyFigureModels");
+  if (!has) return Promise.resolve();
+  const models = world.resource("toyFigureModels") as { whenIdle?(): Promise<void> };
+  return models.whenIdle?.() ?? Promise.resolve();
 }
 
 /** A `game.figures` that loads its implementation once, on the first `portrait` call. */

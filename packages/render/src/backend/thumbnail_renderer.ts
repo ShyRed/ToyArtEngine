@@ -7,11 +7,15 @@
  * three-quarter thumbnail view; the capture's end restores visibility and the next Frame places
  * the game camera (or the View Override) again.
  *
+ * Portraits (M22 §15.2) go the same way: the Entity's generated Toy Figure (Resource
+ * `toyFigureModels`) is drawn in its rest pose and the camera frames its head
+ * (`thumbnails/portrait_view.ts`).
+ *
  * @module
  */
 
 import type { AssetRegistry } from "@toyart/assets";
-import { type Vec3, type World } from "@toyart/core";
+import type { EntityId, Vec3, World } from "@toyart/core";
 import { applyPerspectiveView } from "../editor_view/view_override.ts";
 import type { CapturedPixels, CaptureOptions, ThumbnailTarget, ViewOverride } from "../renderer.ts";
 import { renderErrors } from "../render_errors.ts";
@@ -22,6 +26,12 @@ import {
   thumbnailView,
 } from "../thumbnails/thumbnail.ts";
 import { thumbnailParts, type ThumbnailPrefabDocument } from "../thumbnails/thumbnail_parts.ts";
+import { figurePortraitView } from "../thumbnails/portrait_view.ts";
+import {
+  TOY_FIGURE_MODELS_RESOURCE,
+  type ToyFigureModel,
+  type ToyFigureModelSource,
+} from "../figures/toy_figure_models.ts";
 import {
   type GeneratedThumbnailPart,
   generatedThumbnailParts,
@@ -72,7 +82,19 @@ export class ThumbnailRenderer {
 
   /** A PNG data URL of `target` (queued behind the running thumbnail). */
   thumbnail(target: ThumbnailTarget, size: number = THUMBNAIL_SIZE_PX): Promise<string> {
-    const run = () => this.#render(target, size);
+    return this.#enqueue(() => this.#render(target, size));
+  }
+
+  /**
+   * A PNG data URL of the head and shoulders of `entity`'s generated Toy Figure (M22 §15.2),
+   * `size` × `size` px; queued like thumbnails. Fails with TAE2005 while the figure is not
+   * generated yet.
+   */
+  portrait(entity: EntityId, size: number): Promise<string> {
+    return this.#enqueue(() => this.#renderPortrait(entity, size));
+  }
+
+  #enqueue(run: () => Promise<string>): Promise<string> {
     const result = this.#queue.then(run, run);
     this.#queue = result.catch(() => undefined);
     return result;
@@ -117,13 +139,7 @@ export class ThumbnailRenderer {
   }
 
   async #render(target: ThumbnailTarget, size: number): Promise<string> {
-    const assets = this.#assets();
-    if (assets === null) {
-      throw renderErrors.captureFailed({
-        stage: "render",
-        reason: "thumbnails need the Asset registry",
-      });
-    }
+    const assets = this.#requireAssets();
     let generated: GeneratedThumbnailPart[] = [];
     if (isGeneratedTarget(target)) {
       const generation = poolThumbnailGeneration(this.#world);
@@ -139,7 +155,45 @@ export class ThumbnailRenderer {
       target,
       (id) => assets.document(id) as unknown as Promise<ThumbnailPrefabDocument>,
     );
-    const built = await buildThumbnail(
+    const built = await this.#build(assets, parts, generated);
+    return await this.#captureSolo(built, size, (aim) =>
+      thumbnailView({
+        x: aim.x + built.center.x,
+        y: aim.y + built.center.y,
+        z: aim.z + built.center.z,
+      }, built.radius));
+  }
+
+  async #renderPortrait(entity: EntityId, size: number): Promise<string> {
+    const assets = this.#requireAssets();
+    const model = this.#figureModel(entity);
+    if (model === undefined) {
+      throw renderErrors.captureFailed({
+        stage: "render",
+        reason: `Entity ${entity} has no generated Toy Figure yet`,
+      });
+    }
+    const built = await this.#build(assets, [], [{
+      // Figure versions are unique per World, so a regenerated figure never reuses a mesh.
+      meshKey: `toyFigurePortrait:${model.version}`,
+      mesh: model.figure.mesh,
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0, w: 1 },
+      scale: { x: 1, y: 1, z: 1 },
+    }]);
+    return await this.#captureSolo(
+      built,
+      size,
+      (aim) => figurePortraitView(aim, model.figure.faceQuad),
+    );
+  }
+
+  #build(
+    assets: AssetRegistry,
+    parts: Awaited<ReturnType<typeof thumbnailParts>>,
+    generated: GeneratedThumbnailPart[],
+  ): ReturnType<typeof buildThumbnail> {
+    return buildThumbnail(
       {
         three: this.#three,
         geometries: this.#parts.geometries,
@@ -154,17 +208,21 @@ export class ThumbnailRenderer {
       parts,
       generated,
     );
+  }
+
+  /** Captures `built` alone, the camera at `viewAt(aim)`; releases it afterwards. */
+  async #captureSolo(
+    built: Awaited<ReturnType<typeof buildThumbnail>>,
+    size: number,
+    viewAt: (aim: Readonly<Vec3>) => ViewOverride,
+  ): Promise<string> {
     try {
       const aim = this.#parts.cameraRig.aim;
       const origin = this.#origin();
       this.#solo = {
         group: built.group,
         relative: { x: aim.x - origin.x, y: aim.y - origin.y, z: aim.z - origin.z },
-        view: thumbnailView({
-          x: aim.x + built.center.x,
-          y: aim.y + built.center.y,
-          z: aim.z + built.center.z,
-        }, built.radius),
+        view: viewAt(aim),
         hidden: new Map(),
       };
       const pixels = await this.#capture({
@@ -194,8 +252,22 @@ export class ThumbnailRenderer {
     return this.#world.resource("floatingOrigin").position;
   }
 
-  #assets(): AssetRegistry | null {
+  #requireAssets(): AssetRegistry {
     const has = this.#world.registry.resources().some((resource) => resource.name === "assets");
-    return has ? this.#world.resource("assets") : null;
+    if (!has) {
+      throw renderErrors.captureFailed({
+        stage: "render",
+        reason: "thumbnails need the Asset registry",
+      });
+    }
+    return this.#world.resource("assets");
+  }
+
+  #figureModel(entity: EntityId): ToyFigureModel | undefined {
+    const has = this.#world.registry.resources().some((resource) =>
+      resource.name === TOY_FIGURE_MODELS_RESOURCE
+    );
+    if (!has) return undefined;
+    return (this.#world.resource(TOY_FIGURE_MODELS_RESOURCE) as ToyFigureModelSource).model(entity);
   }
 }
