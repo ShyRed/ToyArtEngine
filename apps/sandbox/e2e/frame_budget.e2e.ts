@@ -21,7 +21,8 @@
  * the shard's shared Generation Cache context (§7.3), so a later case of the same Level opens
  * warm; the remote Players case keeps a fresh context. The cases live in `frame_budget_cases.ts`,
  * which imports no browser, so `e2e_shards_test.ts` can check the shards under the unit test
- * permissions.
+ * permissions. A Look Target case settles with the Look Target limit before it measures (its
+ * first open in a shard is cold).
  *
  * @module
  */
@@ -43,7 +44,8 @@ import {
   peakSample,
   writeFrameBudgetPasses,
 } from "./frame_budget_passes.ts";
-import { requireLevel } from "./look_levels.ts";
+import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
+import { settleLookPage } from "./look_page.ts";
 import { measureSettled } from "./settle_page.ts";
 import { sharedCacheContext } from "./shared_cache_context.ts";
 
@@ -147,6 +149,10 @@ Deno.test({
           );
           try {
             const label = `${level} ${quality}`;
+            // A Look Target's first open in the shard is cold: its Texture Bakes drain with the
+            // Look Target limit, as every Look Target page does (M24 §3.5 note (A)), not the
+            // default 60 s of the measurement's own settle (TAE9051 for lookGlade at high).
+            if (LOOK_LEVELS.some((look) => look.name === level)) await settleLookPage(opened.page);
             const peak = await peakCounts(opened.page, label, 5);
             await report(records, level, quality, label, peak);
             if (drawCalls.exception !== null) {

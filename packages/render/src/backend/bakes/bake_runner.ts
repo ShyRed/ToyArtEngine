@@ -351,8 +351,12 @@ export class BakeRunner {
       this.#stats.rendered++;
       this.#place(slot, pixels, sizePx);
       const key = bakeCacheKey(slot.spec, sizePx, this.#options.backend);
-      // Best effort (I4): the pixels are shown whether or not the cache stores them.
-      await this.#options.cache.then((cache) => cache.put("bake", key, pixels)).catch(() => {});
+      // Best effort (I4): the pixels are shown whether or not the cache stores them. Not awaited:
+      // the cache stores one put at a time, so a bake waiting for its own put also waited for
+      // every Impostor atlas, figure and job queued before it, and a drain of a cold Level at
+      // `high` outlasted the settle limit (M24 §3.4 note (CI)). `generation-cache-writes` counts
+      // the put until it is stored.
+      void this.#options.cache.then((cache) => cache.put("bake", key, pixels)).catch(() => {});
     } catch (error) {
       this.#fail(slot, error);
     } finally {

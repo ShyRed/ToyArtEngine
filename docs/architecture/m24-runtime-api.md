@@ -354,6 +354,13 @@ Headless Games register only the queues whose owners exist there.
   (an Entity spawned or streamed after the Level warm-up) read as no work, the settle returned, and
   the next play scan or a capture's `settleScene` started a lookup inside the measurement
   (TAE9052). `whenIdle()` scans through `settle()`, which clears the flag.
+- Implementation note (CI): a Texture Bake is finished, for `texture-bakes`, once its pixels are
+  shown; its Generation Cache put is no longer awaited inside the bake (it stays best effort and
+  is counted by `generation-cache-writes` until stored). The cache stores one put at a time, so a
+  bake waiting for its own put also waited for every Impostor atlas, Toy Figure and job queued
+  before it, and the drain of a cold Look Target at `high` on SwiftShader left `texture-bakes 4`
+  after the 60 s settle (frame-budget-3, run 48551141377; the same case took 82 s in run
+  48534793040).
 
 ### 3.5 Consumers (binding)
 
@@ -390,6 +397,10 @@ Headless Games register only the queues whose owners exist there.
   `visual.e2e.ts` (first shard only) and registers through the sandbox's `globalThis.game`; the
   stream-A grep test is `apps/sandbox/e2e/settle_consumers_test.ts` (`frame_budget.e2e.ts` is
   left to stream B and the `e2e_shards_test.ts` grep to stream D).
+- Implementation note (CI): the frame budget's Look Target cases also settle with the Look Target
+  ready limit (`settleLookPage`) before `measureSettled`. A shard opens a Look Target cold the
+  first time (§7.3), and the cold drain of `lookGlade` at `high` on SwiftShader is close to the
+  default 60 s (TAE9051 in run 48551141377).
 - Implementation note (CI): the soak's browser reference waits up to half the run past
   `liveReferenceAtS` (`liveReferenceSettleS`, 60 s of a 2-minute soak), so it is taken at three
   quarters of the run at the latest. This supersedes the M18 §16.3 "half the run". `collect()`

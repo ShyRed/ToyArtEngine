@@ -324,3 +324,24 @@ Deno.test("a miss first looked up after its Level's warm-up still renders in pla
   await settle();
   assertEquals([bakes.pending, bakes.stats.resident], [0, 1]);
 });
+
+Deno.test("a bake is done when its pixels are shown, not when the cache stored them (M24 §3.4)", async () => {
+  // The cache stores one put at a time; a put queued behind large Impostor atlases must not hold
+  // the Texture Bakes (their drain is `texture-bakes`; the put is `generation-cache-writes`).
+  const cache = memoryCache();
+  let puts = 0;
+  const stalled: GenerationCache = {
+    stats: cache.stats,
+    get: (namespace, key) => cache.get(namespace, key),
+    put() {
+      puts++;
+      return new Promise<void>(() => {}); // never stored
+    },
+  };
+  const { runner: bakes, source } = runner({ cache: Promise.resolve(stalled) });
+  bakes.acquire(GRAIN, () => {});
+  bakes.acquire(LUMPS, () => {});
+  await bakes.whenIdle();
+  assertEquals([bakes.pending, bakes.stats.resident, source.renders], [0, 2, 2]);
+  assertEquals(puts, 2, "both bakes still go to the cache");
+});
