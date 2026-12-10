@@ -40,6 +40,11 @@ needs the platform's C++ toolchain (on Windows the Visual Studio C++ workload); 
 - `deno task verify` must pass; CI runs the same checks on Linux and Windows. A change to the
   packages, the `ToyArtEngine.Client` targets or the template also needs `deno task template:smoke`
   (CI runs it in the `template` and `template-aot` jobs).
+- A pull request's CI runs the e2e smoke tier only; pushes to `main` and the nightly run run every
+  shard. Before merging a change that full-tier shards cover (visual cases, Look Targets, frame
+  budgets, memory, other browsers), dispatch the full set: `gh workflow run ci.yml --ref <branch>`
+  (ADR 0136). Write a new e2e test only for what needs a browser (rendering, input devices, the
+  DOM, audio, the real socket); test everything else headless.
 - Update the docs that describe the changed behaviour (package `README.md`, `docs/features.md`
   status, `CONTEXT.md` for new terms, a new ADR for a decision that is costly to reverse).
 - Describe the look of anything visual in the neutral terms of [docs/art-style/](docs/art-style/README.md).

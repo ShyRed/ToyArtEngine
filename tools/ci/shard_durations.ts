@@ -2,16 +2,15 @@
  * Shard durations for the CI Failure Report (PERF-20, M24 §7.1): each e2e job's minutes from its
  * `startedAt`/`completedAt` (the run's job list, fetched by `failure_report.ts`) next to its
  * shard's `deno task e2e` seconds (`e2e-result.json` `elapsedMs`). A shard over
- * {@link SHARD_LIMIT_MINUTES} is listed on pull requests and pushes and fails the CI gate on the
- * nightly schedule with TAE9725 (ADR 0130's timing rule); a shard whose job is advisory never
- * fails it.
+ * {@link SHARD_LIMIT_MINUTES} is listed with a TAE9725 warning on every run, the nightly one
+ * included, and never fails the CI gate (ADR 0136: runner speed never decides a verdict).
  *
  * @module
  */
 
 import type { CiJob, ShardReport } from "./ci_report.ts";
 
-/** The time limit of one e2e shard's job, minutes (TAE9725). */
+/** The time target of one e2e shard's job, minutes (TAE9725, a warning). */
 export const SHARD_LIMIT_MINUTES = 8;
 
 /** Shards over this many minutes are listed in the summary's "Shard durations" table. */
@@ -67,19 +66,6 @@ export function shardDurations(
   return durations.sort((a, b) => b.jobMinutes - a.jobMinutes || a.name.localeCompare(b.name));
 }
 
-/**
- * The shards that fail the gate with TAE9725: over the limit, not advisory, and only on the
- * nightly `schedule` event.
- */
-export function shardsFailingLimit(
-  durations: readonly ShardDuration[],
-  event: string,
-  isAdvisory: (jobName: string) => boolean,
-): ShardDuration[] {
-  if (event !== "schedule") return [];
-  return durations.filter((shard) => shard.overLimit && !isAdvisory(`E2E (${shard.name})`));
-}
-
 /** The TAE9725 message of one shard. */
 export function shardLimitMessage(shard: ShardDuration): string {
   return `TAE9725 shard ${shard.name} ran ${shard.jobMinutes.toFixed(1)} min, over its ` +
@@ -90,17 +76,12 @@ export function shardLimitMessage(shard: ShardDuration): string {
  * The summary's "Shard durations" section: every shard over {@link SHARD_LISTED_MINUTES} or over
  * the limit, or nothing when there is none.
  */
-export function shardDurationsMarkdown(
-  durations: readonly ShardDuration[],
-  event: string,
-): string[] {
+export function shardDurationsMarkdown(durations: readonly ShardDuration[]): string[] {
   const listed = durations.filter((shard) =>
     shard.overLimit || shard.jobMinutes > SHARD_LISTED_MINUTES
   );
   if (listed.length === 0) return [];
-  const rule = event === "schedule"
-    ? "over the limit fails the nightly gate (TAE9725)"
-    : "over the limit is reported here and fails only the nightly run (TAE9725)";
+  const rule = "over the limit is a TAE9725 warning, never failing (ADR 0136)";
   const out = [
     "",
     `### Shard durations (over ${SHARD_LISTED_MINUTES} min; limit ${SHARD_LIMIT_MINUTES} min, ${rule})`,

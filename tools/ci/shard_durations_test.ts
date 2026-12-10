@@ -1,6 +1,7 @@
 /**
  * Shard durations (PERF-20, M24 §7.1) over a stubbed job list: minutes per e2e job, the e2e
- * seconds of its result, the 8-minute limit (TAE9725 fails only the nightly gate) and the summary.
+ * seconds of its result, the 8-minute target (TAE9725, a warning on every event since ADR 0136)
+ * and the summary.
  *
  * @module
  */
@@ -14,12 +15,7 @@ import {
   reportMarkdown,
 } from "./ci_report.ts";
 import type { E2eResult } from "./e2e_result.ts";
-import {
-  SHARD_LIMIT_MINUTES,
-  shardDurations,
-  shardDurationsMarkdown,
-  shardsFailingLimit,
-} from "./shard_durations.ts";
+import { SHARD_LIMIT_MINUTES, shardDurations, shardDurationsMarkdown } from "./shard_durations.ts";
 
 function job(id: number, name: string, minutes: number | null, conclusion = "success"): CiJob {
   const start = Date.parse("2026-12-10T02:00:00Z");
@@ -72,24 +68,14 @@ Deno.test("shardDurations: e2e jobs that ran, longest first, with their e2e seco
   ]);
 });
 
-Deno.test("TAE9725 fails only the schedule, and never for an advisory shard", () => {
-  const durations = shardDurations(JOBS, SHARDS);
-  const advisory = (name: string) => name.startsWith("E2E (trial-");
-  assertEquals(shardsFailingLimit(durations, "pull_request", advisory), []);
-  assertEquals(shardsFailingLimit(durations, "push", advisory), []);
-  assertEquals(
-    shardsFailingLimit(durations, "schedule", advisory).map((shard) => shard.name),
-    ["frame-budget-2"],
-  );
-});
-
 Deno.test("the summary lists shards over 6 minutes and over the limit", () => {
-  const lines = shardDurationsMarkdown(shardDurations(JOBS, SHARDS), "pull_request").join("\n");
+  const lines = shardDurationsMarkdown(shardDurations(JOBS, SHARDS)).join("\n");
   assertStringIncludes(lines, "### Shard durations");
+  assertStringIncludes(lines, "TAE9725 warning, never failing (ADR 0136)");
   assertStringIncludes(lines, "| frame-budget-2 | 8.3 min | 471 s | yes |");
   assertStringIncludes(lines, "| rest | 6.3 min |  |  |");
   assert(!lines.includes("visual-1"), "5.5 minutes is not listed");
-  assertEquals(shardDurationsMarkdown([], "schedule"), []);
+  assertEquals(shardDurationsMarkdown([]), []);
 });
 
 function input(event: string): CiReportInput {
@@ -102,23 +88,23 @@ function input(event: string): CiReportInput {
   };
 }
 
-Deno.test("CI report version 2: shards on every event; over the limit fails only the nightly gate", () => {
-  const pullRequest = buildCiReport(input("pull_request"));
-  assertEquals(pullRequest.version, 2);
-  assertEquals(pullRequest.verdict, "pass");
-  assertEquals(pullRequest.shards.length, 4);
-  assertEquals(pullRequest.shardsFailingLimit, []);
-  assertStringIncludes(reportMarkdown(pullRequest), "fails only the nightly run (TAE9725)");
-
-  const nightly = buildCiReport(input("schedule"));
-  assertEquals(nightly.verdict, "fail");
-  assertEquals(nightly.shardsFailingLimit, ["frame-budget-2"]);
-  const markdown = reportMarkdown(nightly);
-  assertStringIncludes(markdown, "## CI gate: fail (1 shard(s) over the time limit)");
-  assertStringIncludes(markdown, "TAE9725 shard frame-budget-2 ran 8.3 min");
-  assert(
-    annotations(nightly).some((line) => line.startsWith("::error title=TAE9725 frame-budget-2::")),
-  );
+Deno.test("ADR 0136 CI report version 3: a shard over the limit never fails, on any event", () => {
+  for (const event of ["pull_request", "push", "schedule", "workflow_dispatch"]) {
+    const report = buildCiReport(input(event));
+    assertEquals(report.version, 3);
+    assertEquals(report.verdict, "pass", event);
+    assertEquals(report.shards.length, 4);
+    assert(!("shardsFailingLimit" in report), "version 3 has no shardsFailingLimit");
+    const markdown = reportMarkdown(report);
+    assertStringIncludes(markdown, "## CI gate: pass");
+    assertStringIncludes(markdown, "| frame-budget-2 | 8.3 min | 471 s | yes |");
+    const lines = annotations(report);
+    assert(
+      lines.some((line) => line.startsWith("::warning title=TAE9725 frame-budget-2::")),
+      lines.join("\n"),
+    );
+    assert(!lines.some((line) => line.startsWith("::error")), lines.join("\n"));
+  }
 });
 
 Deno.test("a run whose plan selected no e2e shard passes and says so", () => {

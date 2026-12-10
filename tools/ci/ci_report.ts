@@ -3,8 +3,9 @@
  * workflow run, built by the `CI gate` job from the run's jobs, every e2e shard's
  * `e2e-result.json`, timing records and new visual cases, and the logs of jobs that left no
  * result. Written as `failures.json` (for agents) and a Markdown job summary (for people).
- * Version 2 (M24 §7.1) adds every e2e shard's duration (`shard_durations.ts`, TAE9725 on the
- * nightly schedule) and notes a run whose plan selected no e2e shard (M24 §8).
+ * Version 2 (M24 §7.1) adds every e2e shard's duration (`shard_durations.ts`) and notes a run
+ * whose plan selected no e2e shard (M24 §8). Version 3 (ADR 0136) drops `shardsFailingLimit`:
+ * nothing fails on wall-clock time, so a shard over its time target (TAE9725) is only a warning.
  *
  * @module
  */
@@ -16,7 +17,6 @@ import {
   shardDurations,
   shardDurationsMarkdown,
   shardLimitMessage,
-  shardsFailingLimit,
 } from "./shard_durations.ts";
 
 /** One job of the run as the GitHub API lists it (the gate itself left out). */
@@ -86,7 +86,7 @@ export interface ReportedJob {
 
 /** `failures.json`. */
 export interface CiReport {
-  readonly version: 2;
+  readonly version: 3;
   readonly run: {
     readonly id: string;
     readonly url: string;
@@ -99,10 +99,11 @@ export interface CiReport {
   readonly tests: readonly ReportedTest[];
   readonly timingOverBudget: readonly TimingRecord[];
   readonly visualNew: readonly VisualNewRecord[];
-  /** Every e2e shard's job minutes and e2e seconds, longest first (M24 §7.1). */
+  /**
+   * Every e2e shard's job minutes and e2e seconds, longest first (M24 §7.1); `overLimit` marks a
+   * TAE9725 warning, never a failure (ADR 0136).
+   */
   readonly shards: readonly ShardDuration[];
-  /** The shards that fail the gate with TAE9725 (over the limit, not advisory, nightly only). */
-  readonly shardsFailingLimit: readonly string[];
   /** The plan selected no e2e shard for the changed paths, so the `e2e` job was skipped (M24 §8). */
   readonly noE2eShards: boolean;
 }
@@ -269,18 +270,15 @@ export function buildCiReport(input: CiReportInput): CiReport {
 
   const timing = input.shards.flatMap((report) => report.timing).filter((record) => record.over);
   const visualNew = input.shards.flatMap((report) => report.visualNew);
-  const shards = shardDurations(input.jobs, input.shards);
-  const overLimit = shardsFailingLimit(shards, input.run.event, isAdvisory);
   return {
-    version: 2,
+    version: 3,
     run: input.run,
-    verdict: jobs.some((job) => !job.advisory) || overLimit.length > 0 ? "fail" : "pass",
+    verdict: jobs.some((job) => !job.advisory) ? "fail" : "pass",
     jobs,
     tests,
     timingOverBudget: timing,
     visualNew,
-    shards,
-    shardsFailingLimit: overLimit.map((shard) => shard.name),
+    shards: shardDurations(input.jobs, input.shards),
     noE2eShards: input.noE2eShards ?? false,
   };
 }
@@ -293,13 +291,10 @@ function cell(text: string): string {
 export function reportMarkdown(report: CiReport): string {
   const out: string[] = [];
   const blocking = report.jobs.filter((job) => !job.advisory);
-  const overLimit = report.shards.filter((shard) => report.shardsFailingLimit.includes(shard.name));
-  const failures = [
-    ...(blocking.length > 0 ? [`${blocking.length} job${blocking.length === 1 ? "" : "s"}`] : []),
-    ...(overLimit.length > 0 ? [`${overLimit.length} shard(s) over the time limit`] : []),
-  ];
   out.push(
-    report.verdict === "pass" ? `## CI gate: pass` : `## CI gate: fail (${failures.join(", ")})`,
+    report.verdict === "pass"
+      ? `## CI gate: pass`
+      : `## CI gate: fail (${blocking.length} job${blocking.length === 1 ? "" : "s"})`,
   );
   out.push(
     "",
@@ -308,7 +303,6 @@ export function reportMarkdown(report: CiReport): string {
     }, ${report.run.event}). Machine-readable: artifact \`ci-failures\` (\`failures.json\`).`,
   );
   if (report.noE2eShards) out.push("", "No e2e shard selected for these paths.");
-  for (const shard of overLimit) out.push("", `**${shardLimitMessage(shard)}**`);
   if (report.jobs.length > 0) {
     out.push(
       "",
@@ -354,7 +348,7 @@ export function reportMarkdown(report: CiReport): string {
   if (report.timingOverBudget.length > 0) {
     out.push(
       "",
-      "### Timing budgets over their limit (report only on pull requests)",
+      "### Timing budgets over their limit (reported, never failing: ADR 0136)",
       "",
       "| Shard | Budget | Measured | Limit |",
       "| - | - | - | - |",
@@ -367,7 +361,7 @@ export function reportMarkdown(report: CiReport): string {
       );
     }
   }
-  out.push(...shardDurationsMarkdown(report.shards, report.run.event));
+  out.push(...shardDurationsMarkdown(report.shards));
   if (report.visualNew.length > 0) {
     out.push(
       "",
@@ -391,7 +385,10 @@ function escapeProperty(text: string): string {
   return escapeData(text).replaceAll(":", "%3A").replaceAll(",", "%2C");
 }
 
-/** At most `limit` GitHub error annotations (`::error ...`) pointing at the blocking problems. */
+/**
+ * At most `limit` GitHub annotations: `::error` for the blocking problems, then a `::warning` for
+ * each shard over its time target (TAE9725, never failing).
+ */
 export function annotations(report: CiReport, limit = 10): string[] {
   const lines: string[] = [];
   const failedTests = report.tests.filter((test) =>
@@ -403,17 +400,17 @@ export function annotations(report: CiReport, limit = 10): string[] {
     const message = firstFailureLine(test.message).slice(0, 300);
     lines.push(`::error ${properties.join(",")}::${escapeData(message)}`);
   }
-  for (const shard of report.shards.filter((s) => report.shardsFailingLimit.includes(s.name))) {
-    lines.push(
-      `::error title=${escapeProperty(`TAE9725 ${shard.name}`)}::${
-        escapeData(shardLimitMessage(shard))
-      }`,
-    );
-  }
   const failedJobs = report.jobs.filter((job) => !job.advisory && shardOfJob(job.name) === null);
   for (const job of failedJobs) {
     const message = `${job.conclusion}: ${job.errorLines[0] ?? job.failedStep ?? ""}`;
     lines.push(`::error title=${escapeProperty(job.name)}::${escapeData(message)}`);
+  }
+  for (const shard of report.shards.filter((entry) => entry.overLimit)) {
+    lines.push(
+      `::warning title=${escapeProperty(`TAE9725 ${shard.name}`)}::${
+        escapeData(shardLimitMessage(shard))
+      }`,
+    );
   }
   return lines.slice(0, limit);
 }

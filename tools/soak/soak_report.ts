@@ -10,12 +10,14 @@
  * | Server memory| live heap at the end ≤ the live heap at 25 % of the run × 1.10 + 16 MB       |
  * | Desync       | every compared pair within 0.1 m                                              |
  * | Connections  | no unexpected disconnect and no refused join                                  |
- * | Browser      | heap max ≤ the device budget, live heap growth as memory, no console error    |
+ * | Browser      | live heap max ≤ the device budget, live heap growth as memory, no console error|
  *
  * A live heap is measured right after a full collection (`POST /api/admin/gc` on the server,
  * CDP `HeapProfiler.collectGarbage` in the browser), so garbage that no full collection reclaimed
  * yet, which dominates a heap read after whatever collection ran last in a 2-minute run, does not
- * count as growth.
+ * count as growth, and does not count against the browser's budget either (ADR 0136): the heap
+ * maximum is the peak of the live samples, never of the raw `usedJSHeapSize` readings, which the
+ * report keeps only for reading.
  *
  * @module
  */
@@ -63,10 +65,16 @@ export interface ConnectionCounts {
   readonly corrections: number;
 }
 
-/** One `performance.memory.usedJSHeapSize` reading of the browser session. */
+/** One periodic heap sample of the browser session (every 10 s). */
 export interface BrowserHeapSample {
   readonly atS: number;
+  /** `performance.memory.usedJSHeapSize` as read, garbage included (reported, never judged). */
   readonly usedJSHeapSize: number;
+  /**
+   * `usedJSHeapSize` right after a full collection (CDP `HeapProfiler.collectGarbage`): the live
+   * heap the budget check judges; null when the collection failed.
+   */
+  readonly liveBytes: number | null;
 }
 
 /** A heap measured right after a full collection (the live heap). */
@@ -298,26 +306,27 @@ function browserChecks(
   limits: SoakLimits,
 ): SoakCheck[] {
   const name = `Browser (${browser.device})`;
-  const heaps = browser.samples.map((sample) => sample.usedJSHeapSize);
   const budget = browser.heapBudgetMb * MB;
-  const max = heaps.length === 0 ? 0 : Math.max(...heaps);
+  const peak = liveHeapPeak(browser);
+  const rawPeak = Math.max(0, ...browser.samples.map((sample) => sample.usedJSHeapSize));
+  const value = peak === null ? "no live samples" : `live max ${mb(peak)} MB (raw ${mb(rawPeak)})`;
   const growth = liveGrowthOf(browser.liveHeap, limits);
   const checks: SoakCheck[] = [];
   checks.push(
-    heaps.length === 0
+    peak === null
       ? failed(
         `${name} heap`,
-        "no samples",
+        value,
         `≤ ${browser.heapBudgetMb} MB`,
-        "the page reported no heap size",
+        "the page reported no heap size after a full collection",
       )
-      : max <= budget
-      ? passed(`${name} heap`, `max ${mb(max)} MB`, `≤ ${browser.heapBudgetMb} MB`)
+      : peak <= budget
+      ? passed(`${name} heap`, value, `≤ ${browser.heapBudgetMb} MB`)
       : failed(
         `${name} heap`,
-        `max ${mb(max)} MB`,
+        value,
         `≤ ${browser.heapBudgetMb} MB`,
-        `the JS heap reached ${mb(max)} MB`,
+        `the live JS heap reached ${mb(peak)} MB after a full collection`,
       ),
   );
   if (growth === null) {
@@ -348,6 +357,20 @@ function browserChecks(
       : failed(`${name} console`, `${errors} errors`, "none", `first: ${browser.consoleErrors[0]}`),
   );
   return checks;
+}
+
+/**
+ * The browser's heap peak for the budget check (ADR 0136): the largest heap measured right after a
+ * full collection, over the periodic samples and the growth measurements; null when there is
+ * none. The raw `usedJSHeapSize` readings, which hold garbage, never count.
+ */
+export function liveHeapPeak(browser: BrowserSessionResult): number | null {
+  const live = [
+    ...browser.samples.map((sample) => sample.liveBytes)
+      .filter((bytes): bytes is number => bytes !== null),
+    ...browser.liveHeap.map((entry) => entry.bytes),
+  ];
+  return live.length === 0 ? null : Math.max(...live);
 }
 
 /**

@@ -10,7 +10,11 @@
 #   unit-tests - the Deno unit tests (deno task test, M16: split from the deno job, which took
 #             about 8.9 minutes on pull requests before M16 and would pass 10 with the M16 tests)
 #   e2e     - the Playwright e2e tests (TOYART_E2E=1) in SwiftShader Chromium, sharded over
-#             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts); the
+#             parallel runners by file name prefix (apps/sandbox/e2e/serve_and_test.ts).
+#             ADR 0136: a pull request runs only the smoke tier (`tier: "pr"` in
+#             apps/sandbox/e2e/ci_shards.ts: capture-hello-quality, rooms, visual-smoke, editor,
+#             demo; 10-minute jobs); pushes to main, the nightly schedule and dispatches run every
+#             shard (20-minute jobs). The
 #             visual shards run the QA-04 cases and upload their actual/diff images (one artifact each);
 #             a failed large-coords shard uploads its idle captures (large-coords-captures);
 #             every job that opens Chromium installs it through .github/actions/install-playwright
@@ -28,15 +32,17 @@
 #             render node Frames of the other Levels, `grass-bend` the grass bend, and the QA-04
 #             cases are split over twelve visual shards balanced by measured time
 #             (apps/sandbox/e2e/visual_shards.ts, shard_weights.json; M24 §7.2).
-#             M24 §8 (ADR 0134): on a pull request the `E2E plan` job runs only the shards the
+#             M24 §8 (ADR 0134): on a pull request the `E2E plan` job runs only the smoke shards the
 #             changed paths select (apps/sandbox/e2e/ci_paths.ts); none selected skips the job.
-#   bench   - QA-08, PERF-11 (M18 §15.1): deno task bench:check --artifact (TS benches with the
+#   bench   - main, nightly and dispatches only (ADR 0136; a dispatch reports, the others gate).
+#             QA-08, PERF-11 (M18 §15.1): deno task bench:check --artifact (TS benches with the
 #             calibration bench, the server benches through .NET); uploads bench-results, the
 #             artifact `deno task bench:accept` takes baselines from
 #   timing-history - QA-27 (M24 §9): nightly only; appends this run's Timing Budgets, shard
 #             durations and benchmark ratios to the Timing History chained from the previous
 #             nightly run's `timing-history` artifact (deno task ci:history); advisory in the gate
-#   soak-smoke - QA-07 (M18 §16.4): 64 Soak Bots for 2 minutes against the DevHost (ADR 0122)
+#   soak-smoke - QA-07 (M18 §16.4): 64 Soak Bots for 2 minutes against the DevHost (ADR 0122);
+#             main, nightly and dispatches only (ADR 0136)
 #   dotnet  - C# side: format check, build, test (Linux + Windows), pack NuGet packages (artifact)
 #             and check that they are one lockstep set (tools/release/check_packages.ts, M17 §12.1)
 #             The e2e shards `server` (M06 §16.3), `editor-server` (M08 §21.3), `rooms` (M09 §15.3)
@@ -59,6 +65,8 @@
 #             container replacement (deno task template:smoke --mode docker)
 # Releases run in .github/workflows/release.yml (M17 §12.3).
 # Every job stays under 10 minutes (M04 §17.8); a job that nears it is split, not given more time.
+# The one exception (ADR 0136): an e2e job of a full run (main, nightly, dispatch) has 20 minutes,
+# so a slow runner cannot cut off the full browser sets.
 # Run the same commands locally: see AGENTS.md ("Commands").
 
 name: CI
@@ -67,7 +75,8 @@ on:
   push:
     branches: [main]
   pull_request:
-  # ADR 0130: the nightly run enforces the timing budgets (TOYART_E2E_TIMING=enforce) on main.
+  # ADR 0136: the nightly run plans every shard and feeds the Timing History; like every run, it
+  # reports the Timing Budgets and never fails on them.
   schedule:
     - cron: "23 2 * * *"
   # ADR 0130: run everything, or only some e2e shards (the other jobs skip), one test of them, or
@@ -86,10 +95,6 @@ on:
         description: "Run the selected e2e tests this many times (a flake hunt; no retries)"
         required: false
         default: "1"
-      timing:
-        description: "Timing budgets: report (default) or enforce"
-        required: false
-        default: "report"
 
 permissions:
   contents: read
@@ -188,7 +193,8 @@ jobs:
           retention-days: 14
 
   # ADR 0130: plans the e2e matrix from apps/sandbox/e2e/ci_shards.ts (all shards, or the ones a
-  # workflow_dispatch run names in `shards`). M24 §8 (ADR 0134): on a pull request only the shards
+  # workflow_dispatch run names in `shards`). ADR 0136: a pull request plans only the smoke tier
+  # (`tier: "pr"`). M24 §8 (ADR 0134): on a pull request only the smoke shards
   # its changed paths select (the diff against the base, the e2e import graph from deno info and
   # the Shard Path Table of apps/sandbox/e2e/ci_paths.ts); `any` is "false" when none is selected.
   e2e-plan:
@@ -220,6 +226,8 @@ jobs:
         run: deno run --allow-read --allow-env --allow-write --allow-run=deno,git apps/sandbox/e2e/ci_shards.ts
         env:
           CI_SHARDS: ${{ inputs.shards }}
+          # ADR 0136: a pull_request plans only the smoke tier; every other event every shard.
+          CI_EVENT: ${{ github.event_name }}
           CI_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
 
   e2e:
@@ -228,7 +236,9 @@ jobs:
     # M24 §8: a pull request whose paths select no shard skips the job (the gate passes it).
     if: needs.e2e-plan.outputs.any == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # ADR 0136: a pull request's smoke shards keep 10 minutes; a full run (main, nightly, dispatch)
+    # gets 20, so a slow runner does not cut off the full browser sets.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 20 }}
     strategy:
       fail-fast: false
       matrix:
@@ -242,6 +252,8 @@ jobs:
       TOYART_E2E_ONLY: ${{ matrix.shard.only }}
       TOYART_E2E_SKIP: ${{ matrix.shard.skip }}
       TOYART_VISUAL_SHARD: ${{ matrix.shard.visual }}
+      # ADR 0136: the visual-smoke shard's QA-04 case ids (empty: every case of the shard).
+      TOYART_VISUAL_CASES: ${{ matrix.shard.visualCases }}
       # QA-04 (M03 contract §13.4): a missing baseline of this backend key is a new case (ADR 0130).
       TOYART_VISUAL_REQUIRE: webgl2-swiftshader-linux
       # M18 §17 (apps/sandbox/e2e/e2e_browser.ts): the browser, forced WebGL2, headed (Firefox).
@@ -259,12 +271,14 @@ jobs:
       # ADR 0130 (apps/sandbox/e2e/renderer_check.ts): the WebGL2 renderer every Chromium shard
       # checks before its tests (swiftshader; ADR 0133 keeps SwiftShader).
       TOYART_E2E_RENDERER: ${{ matrix.shard.renderer }}
-      # ADR 0130 (apps/sandbox/e2e/timing_budget.ts): wall-clock budgets are recorded on pull
-      # requests and pushes, enforced by the nightly run (or a dispatch with timing=enforce).
-      TOYART_E2E_TIMING: ${{ github.event_name == 'schedule' && 'enforce' || inputs.timing || 'report' }}
+      # ADR 0136 (apps/sandbox/e2e/timing_budget.ts): wall-clock budgets are recorded on every run,
+      # the nightly one included, and never fail; the Timing History keeps their trend.
+      TOYART_E2E_TIMING: report
       # ADR 0130 (apps/sandbox/e2e/e2e_runs.ts): one isolated retry of a failure while the shard is
       # young enough; a dispatch can pick one test (filter) and repeat it (a flake hunt).
       TOYART_E2E_RETRIES: "1"
+      # ADR 0136: the retry cutoff follows the job limit (10 minutes on a pull request, 20 else).
+      TOYART_E2E_RETRY_CUTOFF_S: ${{ github.event_name == 'pull_request' && '300' || '600' }}
       TOYART_E2E_FILTER: ${{ inputs.filter }}
       TOYART_E2E_REPEAT: ${{ inputs.repeat }}
     steps:
@@ -325,6 +339,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # ADR 0136: the visual-smoke shard's captures, under a name apart from `visual-regression-*`:
+      # it runs only some cases, and visual:accept takes a full run's visual shards (every case
+      # once). Its compare.png files are what a pull request reviews.
+      - name: Upload visual smoke results
+        if: always() && matrix.shard.visualCases != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.shard.name }}-captures
+          path: apps/sandbox/e2e/out/visual/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # large_coords.e2e.ts saves both idle captures, their diff and the streaming state when the
       # jitter check fails (nothing on a green run).
       - name: Upload large-coordinate captures
@@ -338,8 +364,9 @@ jobs:
 
   bench:
     name: Benchmarks (calibrated)
-    # ADR 0130: a dispatch that names e2e shards runs only those.
-    if: ${{ !inputs.shards }}
+    # ADR 0130: a dispatch that names e2e shards runs only those. ADR 0136: main, nightly and
+    # dispatches only; a pull request skips it (the gate passes a skipped job).
+    if: ${{ !inputs.shards && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -385,8 +412,9 @@ jobs:
 
   soak-smoke:
     name: Soak (64 bots, 2 minutes)
-    # ADR 0130: a dispatch that names e2e shards runs only those.
-    if: ${{ !inputs.shards }}
+    # ADR 0130: a dispatch that names e2e shards runs only those. ADR 0136: main, nightly and
+    # dispatches only; a pull request skips it (the gate passes a skipped job).
+    if: ${{ !inputs.shards && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -789,8 +817,9 @@ jobs:
   # every job, reads every e2e shard's report and the logs of failed jobs that left none, writes
   # the CI Failure Report (job summary, artifact ci-failures with failures.json) and fails when a
   # job that is not advisory failed, was cancelled or timed out. Advisory: the Timing History,
-  # and the calibrated benchmarks except on main and in the nightly run. M24: a skipped e2e job (no shard selected) passes; a shard over 8 minutes fails only the
-  # nightly run (TAE9725, tools/ci/shard_durations.ts).
+  # and the calibrated benchmarks of a dispatch (pull requests skip them, ADR 0136). M24: a
+  # skipped e2e job (no shard selected) passes. ADR 0136: Timing Budgets and a shard over 8
+  # minutes (TAE9725, tools/ci/shard_durations.ts) are listed, never failing.
   gate:
     name: CI gate
     if: ${{ !cancelled() }}
@@ -831,7 +860,7 @@ jobs:
         run: >-
           deno run --allow-read --allow-write --allow-env --allow-run=gh
           tools/ci/failure_report.ts --artifacts ci-artifacts --out ci-failures
-          --advisory "Timing history${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && ',Benchmarks (calibrated)' || '' }}"
+          --advisory "Timing history${{ github.event_name == 'workflow_dispatch' && ',Benchmarks (calibrated)' || '' }}"
         env:
           GH_TOKEN: ${{ github.token }}
           CI_REF: ${{ github.head_ref || github.ref_name }}

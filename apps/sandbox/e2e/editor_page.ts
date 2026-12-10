@@ -13,8 +13,11 @@ import type { EditorTestState, KitBrushTestState } from "@toyart/engine"; // als
 /** The editor root (one element, M08 §21.4). */
 export const EDITOR_ROOT = "[data-toyart-editor]";
 
-/** How long entering Edit Mode may take (the editor chunk loads on the first F1). */
-const OPEN_TIMEOUT_MS = 60_000;
+/**
+ * How long entering Edit Mode may take (the editor chunk loads on the first F1), ms: a hang guard,
+ * not a speed check (ADR 0136).
+ */
+const OPEN_TIMEOUT_MS = 180_000;
 
 /** `__toyart.editor.state()`. */
 export function editorState(page: Page): Promise<EditorTestState> {

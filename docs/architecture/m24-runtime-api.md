@@ -49,22 +49,22 @@ How to read the signatures (same rules as M06–M21):
 
 ## 0. Decisions at a glance
 
-| Question                                  | Decision                                                                                                                                         |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| How does a test know the engine is done?  | `__toyart.settle()` over the Work Queue Registry: no queue pending for 2 consecutive worked Frames (ADR 0131)                                    |
-| How does a measurement notice late work?  | Every Work Queue has a monotonic `completed()` count; `pendingWork()` before and after; a changed count fails with TAE9052                       |
-| Who lists the queues?                     | The queues themselves, through `game.work.register()`; Plugins of a Game can register their own                                                  |
-| Per-pass attribution point                | `renderer.info.update(object, …)`, which both three backends call once per draw; the pass is the object's tag, else the enclosing render call    |
-| Pipelines per pass?                       | No: three exposes no per-draw pipeline. A pass reports distinct **materials**; pipelines stay a Frame total (`RenderStats.pipelines`)            |
-| What moves out of the eager bundle?       | In order, until growth ≤ 76 kB (TUNED) for sandbox and demo: automation, post-join net code, Style resolution; Component registration last       |
-| `game.automation`                         | `ToyArtAutomation \| null`, set by `game.loadAutomation()`; browser `start()` loads it when automation is on                                     |
-| Fake transport: reordering?               | No. A WebSocket is ordered; loss is a retransmit stall that holds every later message (head-of-line), as the M09 `NetworkSimulator` already does |
-| `world_edits` "within 2 Ticks"            | A `RoomFixture` test on the server's Tick, not a wire stamp: no protocol change in M24                                                           |
-| CI prewarm job or small CI Levels?        | Neither: shards are rebalanced by measured time, and warm opens reuse one Generation Cache per shard (ADR 0132)                                  |
-| Shard over 8 minutes                      | Reported on pull requests and pushes, fails the nightly run (TAE9725), like every Timing Budget under ADR 0130                                   |
-| llvmpipe                                  | Stay on SwiftShader: the measured rule was not met, and the trial is removed (§7.4, ADR 0133)                                                    |
-| Which e2e shards does a pull request run? | The union over changed files of: shards whose e2e files import the file, else the Shard Path Table's rule, else every shard (ADR 0134)           |
-| Timing history storage                    | A `timing-history` artifact chained from one nightly run to the next (90 days), no branch writes                                                 |
+| Question                                  | Decision                                                                                                                                                                               |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| How does a test know the engine is done?  | `__toyart.settle()` over the Work Queue Registry: no queue pending for 2 consecutive worked Frames (ADR 0131)                                                                          |
+| How does a measurement notice late work?  | Every Work Queue has a monotonic `completed()` count; `pendingWork()` before and after; a changed count fails with TAE9052                                                             |
+| Who lists the queues?                     | The queues themselves, through `game.work.register()`; Plugins of a Game can register their own                                                                                        |
+| Per-pass attribution point                | `renderer.info.update(object, …)`, which both three backends call once per draw; the pass is the object's tag, else the enclosing render call                                          |
+| Pipelines per pass?                       | No: three exposes no per-draw pipeline. A pass reports distinct **materials**; pipelines stay a Frame total (`RenderStats.pipelines`)                                                  |
+| What moves out of the eager bundle?       | In order, until growth ≤ 76 kB (TUNED) for sandbox and demo: automation, post-join net code, Style resolution; Component registration last                                             |
+| `game.automation`                         | `ToyArtAutomation \| null`, set by `game.loadAutomation()`; browser `start()` loads it when automation is on                                                                           |
+| Fake transport: reordering?               | No. A WebSocket is ordered; loss is a retransmit stall that holds every later message (head-of-line), as the M09 `NetworkSimulator` already does                                       |
+| `world_edits` "within 2 Ticks"            | A `RoomFixture` test on the server's Tick, not a wire stamp: no protocol change in M24                                                                                                 |
+| CI prewarm job or small CI Levels?        | Neither: shards are rebalanced by measured time, and warm opens reuse one Generation Cache per shard (ADR 0132)                                                                        |
+| Shard over 8 minutes                      | Reported on pull requests and pushes, fails the nightly run (TAE9725), like every Timing Budget under ADR 0130. Since ADR 0136: a TAE9725 warning on every run, never failing          |
+| llvmpipe                                  | Stay on SwiftShader: the measured rule was not met, and the trial is removed (§7.4, ADR 0133)                                                                                          |
+| Which e2e shards does a pull request run? | The union over changed files of: shards whose e2e files import the file, else the Shard Path Table's rule, else every shard (ADR 0134). Since ADR 0136: only the smoke tier's of those |
+| Timing history storage                    | A `timing-history` artifact chained from one nightly run to the next (90 days), no branch writes                                                                                       |
 
 ### 0.1 Checks the design rests on
 
@@ -868,6 +868,9 @@ public sealed partial class FixturePlayer
   summary and annotations need not re-derive advisory prefixes) and `noE2eShards: boolean` (§8).
   TAE9725 applies to every e2e shard that is not advisory (Firefox, WebKit and the WebGL2 shards
   share the 8-minute limit).
+- Implementation note (ADR 0136): `failures.json` version 3 drops `shardsFailingLimit` and
+  `shardsFailingLimit()`; a shard over the limit is a TAE9725 warning annotation on every event
+  and never fails the gate.
 
 ### 7.2 Rebalancing
 

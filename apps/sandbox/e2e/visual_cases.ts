@@ -27,8 +27,11 @@ export function caseQuery(manifest: VisualManifest, visualCase: VisualCase): str
   return visualCase.frozen === true ? `${query}&frozen=${frozenTimeS(manifest)}` : query;
 }
 
-/** How long the M03 reference cases may take to become ready, ms (the hello scenario's limit). */
-export const REFERENCE_CASE_READY_TIMEOUT_MS = 60_000;
+/**
+ * How long the M03 reference cases may take to become ready (and settle), ms: a hang guard (ADR
+ * 0136), about ten times the slowest open measured on CI (`blend50-medium`, 17 s).
+ */
+export const REFERENCE_CASE_READY_TIMEOUT_MS = 180_000;
 
 /**
  * How long the page of a case may take to become ready, ms: a case that waits for generated

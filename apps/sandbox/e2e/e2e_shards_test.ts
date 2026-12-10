@@ -35,7 +35,10 @@ import {
   FRAME_BUDGET_SHARD_COUNT,
   plannedShard,
   planShards,
+  shardsOfTier,
+  tierOfEvent,
   VISUAL_SHARD_COUNT,
+  VISUAL_SMOKE_CASES,
 } from "./ci_shards.ts";
 import { frameBudgetWeightKey } from "./frame_budget_shards.ts";
 import { caseWeight, hasCaseWeight, SHARD_WEIGHTS } from "./shard_weights.ts";
@@ -97,6 +100,8 @@ async function assertDotnetShard(name: string): Promise<void> {
 }
 
 const VISUAL_FILE = "apps/sandbox/e2e/visual.e2e.ts";
+/** ADR 0136: the pull request smoke shard that runs a few QA-04 cases of the visual file. */
+const VISUAL_SMOKE_SHARD = "visual-smoke";
 
 /** M18 §17: the cross-browser file runs once per browser shard. */
 const CROSSBROWSER_FILE = "apps/sandbox/e2e/crossbrowser.e2e.ts";
@@ -132,7 +137,11 @@ Deno.test("every e2e file runs in exactly one CI shard (visual and crossbrowser 
   const visualShardNames = shards.filter((shard) => shard.visual !== null).map((s) => s.name);
   for (const [file, shardNames] of runs) {
     if (file === VISUAL_FILE && visualShardNames.length > 0) {
-      assertEquals(shardNames, visualShardNames, `${file} runs exactly in the visual shards`);
+      assertEquals(
+        shardNames,
+        [...visualShardNames, VISUAL_SMOKE_SHARD],
+        `${file} runs exactly in the visual shards and the visual smoke shard`,
+      );
     } else if (file === CROSSBROWSER_FILE) {
       assertEquals(shardNames, CROSSBROWSER_SHARDS, `${file} runs once per browser shard`);
     } else if (file === MEMORY_FILE) {
@@ -195,7 +204,17 @@ Deno.test("M05 §19.8: ui.e2e.ts and dev_server.e2e.ts run in the ui shard, and 
     const runIn = shards.filter((shard) => matchesFilter(file, shard)).map((shard) => shard.name);
     assertEquals(runIn, ["ui"], `${file} runs in ${JSON.stringify(runIn)}`);
   }
-  assert(matchesFilter("demo.e2e.ts", rest!), "demo.e2e.ts stays in rest");
+  assert(!matchesFilter("demo.e2e.ts", rest!), "rest skips demo.e2e.ts");
+});
+
+Deno.test("ADR 0136: demo.e2e.ts runs in the demo shard only, from the preview build", async () => {
+  const shards = ciShards();
+  const runIn = shards.filter((shard) => matchesFilter("demo.e2e.ts", shard)).map((s) => s.name);
+  assertEquals(runIn, ["demo"]);
+  const demo = shards.find((shard) => shard.name === "demo")!;
+  const files = (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, demo)))).flat();
+  assertEquals(files, ["apps/demo/e2e/demo.e2e.ts"]);
+  assert(!isSelfServed("apps/demo/e2e/demo.e2e.ts"), "the demo's production build preview");
 });
 
 Deno.test("M06 §16.3: server.e2e.ts runs in the server shard only, and rest skips it", async () => {
@@ -248,15 +267,18 @@ Deno.test("M08 §21.3: the editor-server shard sets up .NET (editor_server.e2e.t
   await assertDotnetShard("editor-server");
 });
 
-Deno.test("M05 §19.8: every CI job has a 10-minute timeout", async () => {
-  const workflow = await Deno.readTextFile(
-    new URL("../../../.github/workflows/ci.yml", import.meta.url),
-  );
+Deno.test("M05 §19.8, ADR 0136: every CI job has a timeout of 10 minutes; full e2e runs get 20", async () => {
+  const workflow = await readCi();
   const jobs = workflow.match(/^\s+runs-on:/gm)?.length ?? 0;
-  const timeouts = [...workflow.matchAll(/^\s+timeout-minutes: (\d+)$/gm)].map((m) => Number(m[1]));
+  const timeouts = [...workflow.matchAll(/^\s+timeout-minutes: (.+)$/gm)].map((m) => m[1]);
   assert(jobs > 0, "no jobs found");
   assertEquals(timeouts.length, jobs, "one timeout per job");
-  assertEquals(timeouts.filter((minutes) => minutes > 10), []);
+  const e2eTimeout = "${{ github.event_name == 'pull_request' && 10 || 20 }}";
+  assertEquals(timeouts.filter((value) => value === e2eTimeout).length, 1, "the e2e job's");
+  assert(jobText(workflow, "e2e").includes(`timeout-minutes: ${e2eTimeout}`));
+  const fixed = timeouts.filter((value) => value !== e2eTimeout).map(Number);
+  assert(fixed.every((minutes) => Number.isInteger(minutes)), timeouts.join(", "));
+  assertEquals(fixed.filter((minutes) => minutes > 10), []);
 });
 
 Deno.test("M09 §15.3: rooms.e2e.ts runs in the rooms shard only, serves itself and gets .NET", async () => {
@@ -745,4 +767,109 @@ Deno.test("M24 §9: the timing-history job runs nightly after e2e and bench, adv
     await Deno.readTextFile(new URL("../../../deno.json", import.meta.url)),
   );
   assert(config.tasks["ci:history"].command.endsWith("tools/ci/timing_history.ts"));
+});
+
+/** ADR 0136: the pull request smoke tier, in table order. */
+const SMOKE_SHARDS = ["visual-smoke", "capture-hello-quality", "editor", "rooms", "demo"];
+
+Deno.test("ADR 0136: the pr tier is the smoke set; every shard says why it has its tier", () => {
+  const planned = planShards("");
+  assertEquals(shardsOfTier(planned, "pr").map((shard) => shard.name), SMOKE_SHARDS);
+  assertEquals(shardsOfTier(planned, "full").length, CI_SHARDS.length, "full runs every shard");
+  for (const shard of CI_SHARDS) {
+    assert(["pr", "full"].includes(shard.tier), `${shard.name}: tier ${shard.tier}`);
+    assert(shard.why.includes(`${shard.tier}:`), `${shard.name}: its why gives the tier's reason`);
+  }
+  assertEquals(tierOfEvent("pull_request"), "pr");
+  for (const event of ["push", "schedule", "workflow_dispatch", "", undefined]) {
+    assertEquals(tierOfEvent(event), "full", String(event));
+  }
+});
+
+Deno.test("ADR 0136: the smoke set covers hello, rooms, visual cases, the editor and the demo", async () => {
+  const filesOf = async (name: string) => {
+    const shard = ciShards().find((entry) => entry.name === name)!;
+    return (await Promise.all(SERVED_APPS.map((app) => e2eFiles(app, shard)))).flat();
+  };
+  const smokeFiles = (await Promise.all(SMOKE_SHARDS.map(filesOf))).flat();
+  for (
+    const file of [
+      "apps/sandbox/e2e/hello.e2e.ts",
+      "apps/sandbox/e2e/rooms.e2e.ts",
+      "apps/sandbox/e2e/visual.e2e.ts",
+      "apps/sandbox/e2e/editor.e2e.ts",
+      "apps/demo/e2e/demo.e2e.ts",
+    ]
+  ) {
+    assert(smokeFiles.includes(file), `the smoke set runs ${file}`);
+  }
+  await assertDotnetShard("rooms");
+});
+
+Deno.test("ADR 0136: visual-smoke runs a few cheap reference cases through TOYART_VISUAL_CASES", async () => {
+  const manifest = await readVisualManifest(
+    new URL("../baselines/manifest.json", import.meta.url),
+  );
+  const smoke = planShards("visual-smoke")[0];
+  assertEquals(smoke.visualCases, VISUAL_SMOKE_CASES.join(","));
+  assertEquals(smoke.visual, "", "no index/count: the case list picks the cases");
+  assertEquals(smoke.only, "visual");
+  const cases = VISUAL_SMOKE_CASES.map((id) => manifest.cases.find((item) => item.id === id));
+  for (const [index, item] of cases.entries()) {
+    const id = VISUAL_SMOKE_CASES[index];
+    assert(item !== undefined, `${id} is a manifest case`);
+    assertEquals(item.pending, undefined, `${id} is not pending`);
+    assertEquals(item.waitFor, undefined, `${id} opens a reference Level without generation`);
+  }
+  assert(cases.some((item) => item?.expect === "differs"), "a negative control");
+  // About 40 s of `deno task e2e` is the build and the browser; the job keeps 10 minutes.
+  const seconds = VISUAL_SMOKE_CASES.reduce((sum, id) => sum + caseWeight("visual", id), 0);
+  assert(seconds <= 240, `visual-smoke cases take ${seconds} s`);
+  const workflow = await readCi();
+  assert(workflow.includes("TOYART_VISUAL_CASES: ${{ matrix.shard.visualCases }}"));
+  assert(
+    /if: always\(\) && matrix\.shard\.visualCases != ''\s+uses: actions\/upload-artifact@v\d+\s+with:\s+name: \$\{\{ matrix\.shard\.name \}\}-captures/
+      .test(workflow),
+    "visual-smoke uploads its captures under a name visual:accept does not take",
+  );
+});
+
+Deno.test("ADR 0136: pull requests skip the benchmarks and the soak; e2e retries follow the job limit", async () => {
+  const workflow = await readCi();
+  for (const job of ["bench", "soak-smoke"]) {
+    assert(
+      jobText(workflow, job).includes(
+        "if: ${{ !inputs.shards && github.event_name != 'pull_request' }}",
+      ),
+      `${job} runs on main, nightly and dispatches only`,
+    );
+  }
+  for (
+    const job of [
+      "deno",
+      "dotnet",
+      "aot",
+      "unit-tests",
+      "template-clients",
+      "template",
+      "template-aot",
+      "template-docker",
+    ]
+  ) {
+    assert(jobText(workflow, job).includes("if: ${{ !inputs.shards }}"), `${job} runs on PRs`);
+  }
+  const e2e = jobText(workflow, "e2e");
+  assert(
+    e2e.includes(
+      "TOYART_E2E_RETRY_CUTOFF_S: ${{ github.event_name == 'pull_request' && '300' || '600' }}",
+    ),
+  );
+  assert(jobText(workflow, "e2e-plan").includes("CI_EVENT: ${{ github.event_name }}"));
+});
+
+Deno.test("ADR 0136: every CI run reports the Timing Budgets; nothing enforces them", async () => {
+  const workflow = await readCi();
+  assert(jobText(workflow, "e2e").includes("TOYART_E2E_TIMING: report\n"), "report on every event");
+  assert(!workflow.includes("enforce"), "no event and no dispatch input enforces them");
+  assert(!workflow.includes("inputs.timing"), "the timing dispatch input is gone");
 });

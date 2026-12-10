@@ -333,15 +333,15 @@ export const toolchainErrorTemplates = {
     fix: () =>
       "Open the subject's page with the same URL, fix the errors it logs, and run art:sheet again.",
   }),
-  /** The CI gate: a SwiftShader e2e shard ran over `SHARD_LIMIT_MINUTES` (M24 §7.1). */
+  /** The CI gate: a SwiftShader e2e shard ran over `SHARD_LIMIT_MINUTES` (M24 §7.1, a warning). */
   shardOverLimit: entry<{ shard: string; minutes: number; limitMinutes: number }>({
     code: "TAE9725",
     title: "Shard over its time limit",
-    level: "error",
+    level: "warn",
     what: (p) =>
       `The e2e shard "${p.shard}" ran ${p.minutes.toFixed(1)} minutes (limit ${p.limitMinutes}).`,
     why: () =>
-      "Every e2e shard stays under its time limit so a run finishes in time; pull requests and pushes report it, the nightly run fails (ADR 0130).",
+      "Every e2e shard should stay under its time limit so a run finishes in time; the CI gate reports it on every run and never fails on it (ADR 0136).",
     fix: () =>
       "Rebalance the shard (apps/sandbox/e2e/shard_weights.json) or split it into more shards.",
   }),

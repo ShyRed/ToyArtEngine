@@ -12,7 +12,7 @@
  * Needs `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`, `GITHUB_SHA`, `GITHUB_EVENT_NAME`, `CI_REF` (the
  * branch) and a `GH_TOKEN` that may read the run's jobs and logs. `CI_E2E_ANY` is the `E2E plan`
  * job's `any` output (M24 §8): `false` writes "No e2e shard selected for these paths". The job
- * times give every shard's duration (`shard_durations.ts`, TAE9725 on the nightly schedule).
+ * times give every shard's duration (`shard_durations.ts`; over the target a TAE9725 warning).
  *
  * @module
  */

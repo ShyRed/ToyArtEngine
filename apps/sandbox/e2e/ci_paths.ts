@@ -9,7 +9,8 @@
  * 3. else every shard.
  *
  * A change outside the table and the graph therefore runs everything: the table only ever narrows
- * what a reviewer has reasoned about. Not a test file.
+ * what a reviewer has reasoned about. On a pull request the plan then keeps only the smoke tier's
+ * shards (ADR 0136, `ci_plan.ts`), so "everything" there is the whole smoke set. Not a test file.
  *
  * @module
  */

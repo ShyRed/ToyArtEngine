@@ -20,7 +20,7 @@ function simulationSettings(page: Page): Promise<unknown> {
 }
 
 /** Waits until `__toyart.room.state()` reports `status` and `encoding`. */
-async function waitForConnection(page: Page, encoding: string, timeout = 10_000): Promise<void> {
+async function waitForConnection(page: Page, encoding: string, timeout = 60_000): Promise<void> {
   await page.waitForFunction(
     (wanted) => {
       // deno-lint-ignore no-window
@@ -36,7 +36,7 @@ async function waitForConnection(page: Page, encoding: string, timeout = 10_000)
 export async function checkNetworkPanel(page: Page): Promise<void> {
   await page.keyboard.press("F2");
   const panel = page.locator('[data-toyart-dev-panel="network"]');
-  await panel.waitFor({ timeout: 30_000 });
+  await panel.waitFor({ timeout: 60_000 });
 
   // The simulator inputs call simulation.set as values are typed.
   const values = { latencyMs: 120, jitterMs: 15, lossPercent: 2 };
@@ -63,7 +63,7 @@ export async function checkNetworkPanel(page: Page): Promise<void> {
 
   // The traffic table lists message types.
   const rows = panel.locator("[data-toyart-net-traffic] tbody tr");
-  await rows.first().waitFor({ timeout: 10_000 });
+  await rows.first().waitFor({ timeout: 60_000 });
   assert(await rows.count() >= 1, "traffic rows");
 
   // Drop connection takes the reconnect path and comes back.
@@ -71,5 +71,5 @@ export async function checkNetworkPanel(page: Page): Promise<void> {
   await waitForConnection(page, "msgpack");
 
   await page.keyboard.press("F2");
-  await panel.waitFor({ state: "hidden", timeout: 10_000 });
+  await panel.waitFor({ state: "hidden", timeout: 60_000 });
 }

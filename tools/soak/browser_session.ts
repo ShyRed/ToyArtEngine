@@ -2,9 +2,11 @@
  * The browser session of a soak (`--browser desktop|mobile`, M18 contract §16.3): one headless
  * Chromium page (`--enable-precise-memory-info`, SwiftShader WebGL2) opens the sandbox Open World
  * through the server as a tab-scoped guest, joins the bots' Room and walks its Player Character
- * in a loop with the keyboard. Every 10 s it reads `performance.memory.usedJSHeapSize`;
- * {@link BrowserSession.collect} reads it right after a full collection (CDP
- * `HeapProfiler.collectGarbage`), the live heap the growth check compares, optionally once the
+ * in a loop with the keyboard. Every 10 s it reads `performance.memory.usedJSHeapSize`, then again
+ * right after a full collection (CDP `HeapProfiler.collectGarbage`): the live heap the budget
+ * check judges (ADR 0136; the raw reading holds garbage and is only reported);
+ * {@link BrowserSession.collect} reads it right after a full collection, the live heap the growth
+ * check compares, optionally once the
  * page is ready: the walk's key holds stop, the page settles ({@link pageReadiness}, M24 §3.5),
  * the reference is taken and the walk resumes; console errors are collected. Mobile: 390 × 844, touch, device scale 3, a 4× CPU throttle, `low`.
  *
@@ -93,9 +95,21 @@ export async function startBrowserSession(options: BrowserSessionOptions): Promi
         (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory
           ?.usedJSHeapSize ?? -1
       ).catch(() => -1);
+    /** The live heap: `usedJSHeapSize` right after a full collection, or null on a failure. */
+    const liveHeapBytes = async (): Promise<number | null> => {
+      try {
+        await cdp.send("HeapProfiler.collectGarbage");
+      } catch {
+        return null; // The page is closing.
+      }
+      const bytes = await usedHeap();
+      return bytes < 0 ? null : bytes;
+    };
     const sample = async () => {
+      const atS = options.elapsedS();
       const used = await usedHeap();
-      if (used >= 0) samples.push({ atS: options.elapsedS(), usedJSHeapSize: used });
+      if (used < 0) return;
+      samples.push({ atS, usedJSHeapSize: used, liveBytes: await liveHeapBytes() });
     };
     await sample();
     const timer = setInterval(() => void sample(), options.intervalMs ?? 10_000);

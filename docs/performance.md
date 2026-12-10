@@ -139,6 +139,9 @@ once.
   waited on) and `pending` (what was still busy when it gave up). It never rejects on a timeout
   (default 60 s); it resolves `settled: false`. Options: `timeoutMs`, `queues` (an unknown name is
   **TAE1205**) and `quietFrames`.
+- E2e tests settle through `settlePage` (`apps/sandbox/e2e/settle_page.ts`), which defaults to
+  300 s (ADR 0136): a hang guard about 5 to 10 times the slowest CI settle, so a slow runner waits
+  longer and only a real hang gives up.
 - `__toyart.pendingWork()` is a snapshot: `total` and each queue's `pending` and `completed`.
 - `generation.whenIdle()` is the settle of the generation queues (`generation-pool`,
   `generated-content`, `toy-figures`, `texture-bakes`, `impostor-bakes`) and keeps its old
@@ -229,56 +232,83 @@ how long it waited and for which Work Queues; see [Settle](#settle-and-pending-w
 end: the server's through `POST /api/admin/gc`, the browser's through CDP
 `HeapProfiler.collectGarbage`. A sampled heap still holds garbage that no collection has freed
 yet, so in a short run it grows without any leak. The end may exceed the 25 % value by 10 % plus
-16 MB; the absolute budgets (tick, downstream, the browser heap maximum) apply to every sample.
+16 MB; the absolute budgets (tick, downstream) apply to every sample.
 
-- PR CI: job `soak-smoke` (64 bots, 2 minutes) and the `memory-desktop` and `memory-mobile` e2e
-  shards (one 2-minute browser session each).
+The browser heap maximum (512 MB desktop, 256 MB mobile) judges live heaps only (ADR 0136): every
+browser sample forces a full collection through CDP before it reads the heap, and the check takes
+the peak of those live samples and the growth measurements. A raw `usedJSHeapSize` reading holds
+whatever garbage the last collection left (the same code read 424 MB in one run and 605 MB in the
+next), so the raw peak is shown next to it but never judged.
+
+- CI: job `soak-smoke` (64 bots, 2 minutes) and the `memory-desktop` and `memory-mobile` e2e
+  shards (one 2-minute browser session each) run on pushes to `main`, the nightly run and
+  dispatches, not on pull requests.
 
 ## E2E coverage
 
 Besides the Chromium suite, CI runs the shards `firefox`, `webkit` and `webgl2`
 (`crossbrowser.e2e.ts`, browser from `TOYART_E2E_BROWSER`, `TOYART_E2E_FORCE_WEBGL2=1`), `mobile`
 (`mobile.e2e.ts`), `perf-e2e` (frame and load budgets, device loss, flash limiter,
-accessibility), `memory-desktop` and `memory-mobile`. Every job keeps `timeout-minutes: 10`.
-The shards are listed in `apps/sandbox/e2e/ci_shards.ts`.
+accessibility), `memory-desktop` and `memory-mobile`. The shards are listed in
+`apps/sandbox/e2e/ci_shards.ts`. A pull request's e2e jobs keep `timeout-minutes: 10`; a full
+run's (push to `main`, nightly, dispatch) get 20, and every other job keeps 10 (ADR 0136).
 
-### Timing Budgets: recorded on pull requests, enforced nightly (ADR 0130)
+### Shard tiers: a smoke tier on pull requests (ADR 0136)
+
+Each shard has a `tier`, `"pr"` or `"full"`, and its `why` says why it has that tier.
+
+- A pull request plans only the **smoke tier** (`tier: "pr"`): `capture-hello-quality` (the
+  sandbox's first Frame without console errors), `rooms` (the real socket and Rooms),
+  `visual-smoke` (five reference QA-04 cases, `VISUAL_SMOKE_CASES`, through `TOYART_VISUAL_CASES`),
+  `editor` and `demo`. [Path selection](#path-selected-shards) still narrows it.
+- Pushes to `main`, the nightly schedule and dispatches plan every shard: the visual and
+  frame-budget shards, Look Targets, `look-load`, the art sheet, memory, Firefox, WebKit, mobile,
+  WebGL2, grass, render nodes and the rest. A dispatch can name any shards.
+- To run the full set on a branch before merging: `gh workflow run ci.yml --ref <branch>`.
+- A new e2e test is only for what needs a browser (rendering, input devices, the DOM, audio, the
+  real socket); everything else is a headless unit test.
+
+### Timing Budgets: reported, never failing (ADR 0136)
 
 A wall-clock limit in an e2e test (a load time, a latency, beat lateness, a long task) is a Timing
 Budget, checked with `checkTimingBudget` (`apps/sandbox/e2e/timing_budget.ts`), never with `assert`.
 A CI runner renders with SwiftShader on 4 shared CPUs, and its wall time varies by 3 to 17 % between
 runs (2× outliers), so:
 
-- `TOYART_E2E_TIMING=report` (pull requests, pushes, dispatches by default): the budget is
-  appended to `timing.jsonl` in the e2e report folder, never fails, and the CI gate lists every
-  budget over its limit in its summary.
-- `enforce` (the nightly scheduled run on `main`, a dispatch with `timing=enforce`, and local runs
-  with the variable unset): an exceeded budget fails the test, as the assert it replaced did.
+- `report` (the default, and every CI run, the nightly one included): the budget is appended to
+  `timing.jsonl` in the e2e report folder, never fails, and the CI gate lists every budget over
+  its limit in its summary. The [Timing History](#timing-history) keeps the trend.
+- `TOYART_E2E_TIMING=enforce` (an explicit opt-in, for a local run on known hardware): an
+  exceeded budget fails the test, as the assert it replaced did.
 - The test asserts the deterministic part itself (a revision arrived, a beat number, a resumed
   seat) and times only the latency.
 
-Counts are not Timing Budgets and gate every run: draw calls, triangles, programs, pipelines,
-heap, bundle sizes. The calibrated benchmarks (`bench:check`) are advisory on pull requests and
-gate on `main` and in the nightly run. `frame-budget`'s draw-call checks stay blocking.
+Counts are not Timing Budgets and gate every run they are part of: draw calls, triangles,
+programs, pipelines, live heap, bundle sizes. The calibrated benchmarks (`bench:check`) run on
+`main`, in the nightly run and in dispatches (advisory there), not on pull requests.
+`frame-budget`'s draw-call checks stay blocking.
+
+Waits on engine signals (settle, ready, load reports, Remote Copies, held states) are not Timing
+Budgets either: their limits are hang guards about 5 to 10 times the slowest CI time, so a slow
+runner never trips them (ADR 0136).
 
 ## CI time
 
-PERF-20 (M24) keeps every SwiftShader e2e shard under 8 minutes without a prewarm job and without
+PERF-20 (M24) aims to keep every SwiftShader e2e shard under 8 minutes without a prewarm job and without
 smaller CI copies of the Look Targets (ADR 0132): the shards are timed, balanced by measured time,
 and reuse one Generation Cache each.
 
 ### Shard durations
 
-The CI gate's Failure Report (`tools/ci/shard_durations.ts`, `failures.json` version 2) lists every
+The CI gate's Failure Report (`tools/ci/shard_durations.ts`, `failures.json` version 3) lists every
 e2e shard that ran in `shards: { name, jobMinutes, e2eSeconds, overLimit }[]`, slowest first:
 `jobMinutes` is the job's wall time from the run's job list, setup included, and `e2eSeconds` the
 shard's `deno task e2e` time from its `e2e-result.json`. The job summary has a "Shard durations"
 table of every shard over 6 minutes.
 
-The limit is 8 minutes (`SHARD_LIMIT_MINUTES`). Like every Timing Budget under ADR 0130, a shard
-over it is listed on pull requests and pushes, and fails the gate only in the nightly scheduled
-run, with **TAE9725** (`shardsFailingLimit` in `failures.json`). It applies to every e2e shard
-that is not advisory (the Firefox, WebKit and WebGL2 shards included). The fix is to rebalance (below) or split the shard.
+The limit is 8 minutes (`SHARD_LIMIT_MINUTES`). Like every Timing Budget (ADR 0136), a shard
+over it never fails a run: the gate lists it and writes a **TAE9725** warning annotation, on every
+event, the nightly run included. The fix is to rebalance (below) or split the shard.
 
 ### Shard weights and rebalancing
 
@@ -313,7 +343,8 @@ separate cold-then-warm identical-pixels test was dropped in M24).
 ### Path-selected shards
 
 On a pull request the `E2E plan` job runs only the shards its changed files need (QA-26, ADR
-0134). It lists `git diff --name-only <base>...HEAD` and, for each file, selects:
+0134), and of those only the smoke tier's (ADR 0136). It lists
+`git diff --name-only <base>...HEAD` and, for each file, selects over every shard:
 
 1. the shards whose e2e files import it (a static import graph of `apps/sandbox/e2e/*.e2e.ts` from
    one `deno info --json` call; only modules under `apps/<app>/e2e/` are keys, so an engine file
@@ -322,21 +353,26 @@ On a pull request the `E2E plan` job runs only the shards its changed files need
    `apps/sandbox/e2e/ci_paths.ts`);
 3. else every shard.
 
-| Paths (first match wins)                              | Shards                                   |
-| ----------------------------------------------------- | ---------------------------------------- |
-| `apps/*/content/**/*.md`                              | every shard (Content Folder Markdown)    |
-| `docs/**`, `**/*.md`, `CONTEXT.md`, `LICENSE`         | none                                     |
-| `server/**`                                           | the shards that start the DevHost        |
-| `templates/**`                                        | none (the template jobs cover them)      |
-| `tools/soak/**`                                       | `memory-*`                               |
-| `tools/perf/**`                                       | `frame-budget-*`, `perf-e2e`, `memory-*` |
-| `packages/editor/**`                                  | `editor`, `editor-server`, `rest`        |
-| anything else (`packages/**`, `protocol/**`, configs) | every shard                              |
+| Paths (first match wins)                              | Shards                                                                           |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `apps/*/content/**/*.md`                              | every shard (Content Folder Markdown)                                            |
+| `docs/**`, `**/*.md`, `CONTEXT.md`, `LICENSE`         | none                                                                             |
+| `server/**`                                           | the shards that start the DevHost                                                |
+| `templates/**`                                        | none (the template jobs cover them)                                              |
+| `tools/soak/**`                                       | `memory-*`, `critical`                                                           |
+| `tools/perf/**`                                       | `frame-budget-*`, `perf-e2e`, `memory-*`, the Look Target and `look-load` shards |
+| `packages/editor/**`                                  | `editor`, `editor-server`, `procgen`, `rest`                                     |
+| anything else (`packages/**`, `protocol/**`, configs) | every shard                                                                      |
+
+On a pull request only `server/**` (`rooms`) and `packages/editor/**` (`editor`) of these rules
+keep a smoke-tier shard; the others select full-tier shards only.
 
 The plan outputs `shards` and `any`. When `any` is `"false"` the `e2e` job is skipped, and the CI
 gate treats the skipped job as passed and writes "No e2e shard selected for these paths" into its
 summary. The plan's summary names, for each selected shard, the first changed file that selected
-it. Pushes, the nightly schedule and dispatches without `shards` run every shard; a dispatch with
+it. The selection then keeps the smoke tier's shards, so a file that selects only full-tier
+shards (`tools/perf/**`, for example) runs no e2e on a pull request, and an unknown path runs
+the whole smoke tier. Pushes, the nightly schedule and dispatches without `shards` run every shard; a dispatch with
 `shards` runs the ones it names. The table only narrows the run, and the gate stays the verdict.
 A rule that names a shard that does not exist fails `ci_paths_test.ts` with **TAE9726**.
 
@@ -353,7 +389,7 @@ which appends one Night (`{ date, runId, sha, timings, shards, benchmarks }`: ev
 from the shards' `timing.jsonl`, the largest when several shards measured it; each shard's job
 minutes; each benchmark's Calibrated Ratio from `bench-results/bench.json`), keeps the last 90
 Nights in `timing-history.jsonl` and writes `timing-history.md`. Timing Budgets are recorded in
-`timing.jsonl` in enforce mode too, so the nightly run measures them. A missing previous artifact
+`timing.jsonl` in every mode, so the nightly run measures them. A missing previous artifact
 (expired, or the first night) starts a new history with the warning **TAE9727**.
 
 `timing-history.md`, also on the job summary, lists each value's last value, its 7-night and

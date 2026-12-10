@@ -166,7 +166,8 @@ async function stall(page: Page): Promise<void> {
   const stallsBefore = (await openWorldStats(page)).stalls;
   const hint = page.locator("[data-toyart-loading-hint]");
   const pushing = pushPast(page, border + 1, before.y, before.z, 1_500);
-  await hint.waitFor({ state: "visible", timeout: 5_000 });
+  // The hold lasts while the Chunk is withheld: the limit only guards against a hang (ADR 0136).
+  await hint.waitFor({ state: "visible", timeout: 60_000 });
   await pushing;
   await waitTicks(page, 3);
   const held = await ownPosition(page);
@@ -186,7 +187,7 @@ async function stall(page: Page): Promise<void> {
   await page.waitForFunction(
     () => !(globalThis as unknown as OpenWorldGlobals).__toyart!.openWorld!.stats().holding,
   );
-  await hint.waitFor({ state: "hidden", timeout: 5_000 });
+  await hint.waitFor({ state: "hidden", timeout: 60_000 });
 }
 
 Deno.test({
