@@ -10,8 +10,10 @@
  * Language stepper (Resume reads "Weiter"), and check that nothing logged an error, a recompile
  * (TAE2013) or a missing palette slot (TAE4002). After the first playable Frame it also measures
  * the First Playable Set (`__toyart.loadReport()`) against the build's `dist/`, writes
- * `download-report.json` into the e2e report folder and checks the 3 MB download budget (PERF-13,
- * M22 §18, TAE9730).
+ * `download-report-low.json` into the e2e report folder and checks the 3 MB download budget
+ * (PERF-13, M22 §18, TAE9730); at the end it measures a second cold load at the desktop Quality
+ * `high` (full asset variants) in a fresh browser context into `download-report.json`
+ * (`download_loads.ts`).
  *
  * Needs the demo built with `VITE_TOYART_AUTOMATION=true` and served by `vite preview` from
  * `apps/demo` at `TOYART_E2E_DEMO_URL` (default http://localhost:4174); the e2e runner
@@ -27,6 +29,7 @@ import { runAxe } from "./axe.ts";
 import { DEMO_SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { type DemoRouteResult, runDemoRoute } from "./demo_route.ts";
 import { recordDownloadReport } from "../../../tools/perf/download_budget.ts";
+import { demoLoadUrl, downloadReportFile } from "./download_loads.ts";
 import { e2eReportDir } from "../../sandbox/e2e/report_dir.ts";
 
 /** Where the e2e runner serves the demo's production build. */
@@ -43,6 +46,32 @@ const MODELS_TIMEOUT_MS = 180_000;
 const DEMO_DIST = new URL("../dist/", import.meta.url);
 /** The axe-core rule tags of exit criterion 7 (M05 §19.2). */
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
+
+/** A browser page: what {@link firstPlayablePaths} needs of Playwright's `Page`. */
+type DemoPage = Awaited<ReturnType<Awaited<ReturnType<typeof chromium.launch>>["newPage"]>>;
+
+/** `__toyart.loadReport().resources` of `page` once its first playable Frame was worked. */
+async function firstPlayablePaths(page: DemoPage): Promise<string[]> {
+  const loadReport = await page.waitForFunction(
+    // deno-lint-ignore no-window
+    () => window.__toyart?.loadReport() ?? null,
+    undefined,
+    { timeout: READY_TIMEOUT_MS },
+  ).then((handle) => handle.jsonValue());
+  return [...loadReport!.resources];
+}
+
+/** Measures `paths` against the build and writes `reportFile` into the e2e report folder. */
+async function recordDemoDownload(paths: readonly string[], reportFile: string): Promise<void> {
+  const reportDir = e2eReportDir();
+  await Deno.mkdir(reportDir, { recursive: true });
+  await recordDownloadReport({
+    dist: DEMO_DIST,
+    paths,
+    app: "demo",
+    reportPath: `${reportDir}/${reportFile}`,
+  });
+}
 
 Deno.test({
   name:
@@ -66,7 +95,7 @@ Deno.test({
       page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
       // quality=low: a fixed start, so the automatic step-down cannot switch in the middle, and a
       // cheap one: every route step renders a Frame, which costs far more on high in SwiftShader.
-      await page.goto(`${baseUrl}/?renderer=webgl2&automation=1&seed=1&quality=low`);
+      await page.goto(demoLoadUrl(baseUrl, "low"));
       // The callback runs in the page, where `window` is the browser window.
       // deno-lint-ignore no-window
       await page.waitForFunction(() => window.__toyart?.state().ready === true, undefined, {
@@ -76,20 +105,7 @@ Deno.test({
       });
 
       // PERF-13: the First Playable Set of this load (the cache is cold in a fresh browser).
-      const loadReport = await page.waitForFunction(
-        // deno-lint-ignore no-window
-        () => window.__toyart!.loadReport(),
-        undefined,
-        { timeout: READY_TIMEOUT_MS },
-      ).then((handle) => handle.jsonValue());
-      const reportDir = e2eReportDir();
-      await Deno.mkdir(reportDir, { recursive: true });
-      await recordDownloadReport({
-        dist: DEMO_DIST,
-        paths: loadReport!.resources,
-        app: "demo",
-        reportPath: `${reportDir}/download-report.json`,
-      });
+      await recordDemoDownload(await firstPlayablePaths(page), downloadReportFile("low"));
 
       // The title Screen was pushed before start(): it holds Ticks, Play has focus, the static
       // splash is gone. Enter (menuConfirm) presses Play.
@@ -216,6 +232,19 @@ Deno.test({
       assertEquals(flagged, [], "no recompile outside a Quality switch, no missing palette slot");
       assertEquals(consoleErrors, []);
       assert(result.ticks > 0);
+      await page.close();
+
+      // PERF-13 at the desktop Quality: `low` loads the smaller `low` asset variants, so a second
+      // cold load (a fresh context has an empty cache) at `high` measures the full-variant set.
+      const desktop = await browser.newContext({ viewport: { width: 640, height: 360 } });
+      try {
+        const highPage = await desktop.newPage();
+        highPage.setDefaultTimeout(120_000);
+        await highPage.goto(demoLoadUrl(baseUrl, "high"));
+        await recordDemoDownload(await firstPlayablePaths(highPage), downloadReportFile("high"));
+      } finally {
+        await desktop.close();
+      }
     } finally {
       await browser.close();
     }

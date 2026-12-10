@@ -68,9 +68,10 @@
       }
     }
 
-    /* Demo additions to the engine's UI classes (the UI Theme colours come from the Style Preset). */
+    /* Demo additions to the engine's UI classes (the UI Theme colours come from the Style Preset).
+       Every text size, and every frame sized to sit beside text, follows the Text Scale (A11Y-03). */
     #game .demo-title {
-      font-size: max(32px, 2rem);
+      font-size: calc(max(32px, 2rem) * var(--toy-text-scale, 1));
     }
 
     #game .demo-subheading {
@@ -137,8 +138,8 @@
       flex: none;
       display: grid;
       place-items: center;
-      width: 3rem;
-      height: 3rem;
+      width: calc(3rem * var(--toy-text-scale, 1));
+      height: calc(3rem * var(--toy-text-scale, 1));
       border: 3px solid var(--toy-color-accent);
       border-radius: 50%;
       background: var(--toy-color-panel);
@@ -177,7 +178,7 @@
 
     #game .demo-thanks__title {
       margin: 0 0 0.5rem;
-      font-size: max(28px, 1.75rem);
+      font-size: calc(max(28px, 1.75rem) * var(--toy-text-scale, 1));
     }
     </style>
   </head>
