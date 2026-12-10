@@ -117,7 +117,9 @@ Where to read it:
 - `frame_budget.e2e.ts` prints every case's breakdown (`scene 140, shadow[0] 61, …`), checks that
   the passes sum to the totals, and names the largest pass when a case is over its limit. Each
   frame-budget shard writes `frame-budget-passes.json` (`{ shard, cases: [{ level, quality,
-  drawCalls, triangles, passes }] }`) into its e2e report folder, uploaded with the shard's
+  drawCalls, triangles, passes, trianglePeak }] }`: the sample with the most draw calls and, as
+  `trianglePeak`, the one with the most triangles, each with its own breakdown) into its e2e
+  report folder, uploaded with the shard's
   `e2e-report-*` artifact. The milestone page's baseline table is built from these files.
 
 ## Settle and pending work

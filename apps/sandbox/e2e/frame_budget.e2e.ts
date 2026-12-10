@@ -34,6 +34,8 @@ import { openAutomationPage, SANDBOX_URL, waitFrames } from "./perf_page.ts";
 import { drawCallLimit, frameBudgetCases } from "./frame_budget_cases.ts";
 import {
   type FrameBudgetPassRecord,
+  frameBudgetPassRecord,
+  type FramePeak,
   type FrameSample,
   largestPass,
   passBreakdown,
@@ -49,11 +51,11 @@ import { sharedCacheContext } from "./shared_cache_context.ts";
 const REMOTE_PREFAB = "prefab.windup-toy";
 
 /**
- * The peak over `samples` Frames a few Frames apart, sampled inside `measureSettled` (M24 §3.5):
- * the highest draw calls and triangles and the breakdown of the sample with the most draw calls.
- * Every sample's passes must sum to its totals (I3).
+ * The peaks over `samples` Frames a few Frames apart, sampled inside `measureSettled` (M24 §3.5):
+ * the samples with the most draw calls and the most triangles. Every sample's passes must sum to
+ * its totals (I3).
  */
-function peakCounts(page: Page, label: string, samples: number): Promise<FrameSample> {
+function peakCounts(page: Page, label: string, samples: number): Promise<FramePeak> {
   return measureSettled(page, label, async () => {
     const taken: FrameSample[] = [];
     for (let i = 0; i < samples; i++) {
@@ -77,14 +79,34 @@ async function report(
   level: string,
   quality: "high" | "low",
   label: string,
-  peak: FrameSample,
+  peak: FramePeak,
 ): Promise<void> {
+  const { drawCallPeak, trianglePeak } = peak;
   console.log(
-    `${label}: ${peak.drawCalls} draw calls, ${peak.triangles} triangles ` +
-      `(${passBreakdown(peak.passes)})`,
+    `${label}: ${drawCallPeak.drawCalls} draw calls, ${drawCallPeak.triangles} triangles ` +
+      `(${passBreakdown(drawCallPeak.passes)})` +
+      (trianglePeak === drawCallPeak ? "" : `; most triangles ${trianglePeak.triangles}`),
   );
-  records.push({ level, quality, ...peak });
+  records.push(frameBudgetPassRecord(level, quality, peak));
   await writeFrameBudgetPasses(records);
+}
+
+/** The draw-call and triangle checks of a case, each naming the largest pass of its peak. */
+function assertWithinLimits(
+  peak: FramePeak,
+  limits: { readonly drawCalls: number; readonly triangles: number },
+): void {
+  const { drawCallPeak, trianglePeak } = peak;
+  assert(
+    drawCallPeak.drawCalls <= limits.drawCalls,
+    `${drawCallPeak.drawCalls} draw calls > ${limits.drawCalls}, ` +
+      largestPass(drawCallPeak.passes),
+  );
+  assert(
+    trianglePeak.triangles <= limits.triangles,
+    `${trianglePeak.triangles} triangles > ${limits.triangles}, ` +
+      largestPass(trianglePeak.passes, "triangles"),
+  );
 }
 
 /** The limits of a Quality level. */
@@ -133,14 +155,10 @@ Deno.test({
                   `ceiling ${drawCalls.drawCalls} (budget ${limit.drawCalls})`,
               );
             }
-            assert(
-              peak.drawCalls <= drawCalls.drawCalls,
-              `${peak.drawCalls} draw calls > ${drawCalls.drawCalls}, ${largestPass(peak.passes)}`,
-            );
-            assert(
-              peak.triangles <= limit.triangles,
-              `${peak.triangles} triangles > ${limit.triangles}`,
-            );
+            assertWithinLimits(peak, {
+              drawCalls: drawCalls.drawCalls,
+              triangles: limit.triangles,
+            });
           } finally {
             await opened.close();
           }
@@ -188,14 +206,7 @@ async function remotePlayers(
     const label = `${remotes} toys at low`;
     const peak = await peakCounts(page, label, 5);
     await report(records, "remotePlayers", "low", label, peak);
-    assert(
-      peak.drawCalls <= limit.drawCalls,
-      `${peak.drawCalls} draw calls > ${limit.drawCalls}, ${largestPass(peak.passes)}`,
-    );
-    assert(
-      peak.triangles <= limit.triangles,
-      `${peak.triangles} triangles > ${limit.triangles}`,
-    );
+    assertWithinLimits(peak, limit);
   } finally {
     await opened.close();
   }

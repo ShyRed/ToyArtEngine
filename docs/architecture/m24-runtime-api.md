@@ -452,6 +452,12 @@ interface RenderStats {
   check, the breakdown, `frame-budget-passes.json` as `{ shard, cases: [{ level, quality,
   drawCalls, triangles, passes }] }`, rewritten after each case); every frame-budget case,
   `remotePlayers` included, samples inside `measureSettled`.
+- Implementation note (fix-apps): a case keeps two whole samples, the one with the most draw
+  calls and the one with the most triangles, so a record's `triangles` is the sum of its
+  `passes`; a record is `{ level, quality, drawCalls, triangles, passes, trianglePeak: { drawCalls,
+  triangles, passes } }`. The draw-call assertion names the largest pass by draw calls of the
+  first, the triangle assertion the largest pass by triangles of the second
+  (`largest pass grass 120000 triangles`).
 
 ## 5. Lazy startup code (PERF-21)
 

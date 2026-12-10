@@ -7,9 +7,13 @@
 
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import type { RenderPassReport } from "@toyart/engine";
-import { noRenderPasses } from "../../../packages/engine/src/profiling/render_pass_entries.ts";
+import {
+  noRenderPasses,
+  renderPassSums,
+} from "../../../packages/engine/src/profiling/render_pass_entries.ts";
 import {
   FRAME_BUDGET_PASSES_FILE,
+  frameBudgetPassRecord,
   type FrameSample,
   largestPass,
   passBreakdown,
@@ -48,24 +52,50 @@ Deno.test("passSumError: null when the passes sum to the totals, the difference 
   assertStringIncludes(message ?? "", "drew 214");
 });
 
-Deno.test("the peak keeps the most draw calls' breakdown and the highest triangles", () => {
-  const few = { ...sample(100, 10, 50), triangles: 99_999 };
+/** `sample` with the outline hulls drawing `outlineTriangles` triangles instead. */
+function heavyOutline(scene: number, outline: number, shadow: number, outlineTriangles: number) {
+  const base = sample(scene, outline, shadow);
+  const report = base.passes as unknown as {
+    passes: Record<string, { drawCalls: number; triangles: number; materials: number }>;
+  };
+  const before = report.passes.outline.triangles;
+  report.passes.outline = { ...report.passes.outline, triangles: outlineTriangles };
+  return { ...base, triangles: base.triangles - before + outlineTriangles };
+}
+
+Deno.test("the peaks are whole samples: most draw calls and most triangles", () => {
+  const heavy = heavyOutline(100, 10, 50, 90_000);
   const many = sample(140, 12, 61);
-  const peak = peakSample([few, many]);
-  assertEquals(peak.drawCalls, 213);
-  assertEquals(peak.triangles, 99_999);
-  assertEquals(peak.passes, many.passes);
-  assertEquals(passBreakdown(peak.passes), "scene 140, shadow[0] 61, outline 12");
-  assertEquals(largestPass(peak.passes), "largest pass scene 140");
+  const { drawCallPeak, trianglePeak } = peakSample([heavy, many]);
+  assertEquals(drawCallPeak, many);
+  assertEquals(trianglePeak, heavy);
+  assertEquals(passBreakdown(drawCallPeak.passes), "scene 140, shadow[0] 61, outline 12");
+  assertEquals(largestPass(drawCallPeak.passes), "largest pass scene 140");
   assertEquals(largestPass(noRenderPasses()), "no pass drew");
   assertThrows(() => peakSample([]));
+});
+
+Deno.test("a triangle failure names the pass with the most triangles", () => {
+  const heavy = heavyOutline(100, 10, 50, 90_000);
+  assertEquals(largestPass(heavy.passes, "triangles"), "largest pass outline 90000 triangles");
+  assertEquals(largestPass(heavy.passes), "largest pass scene 100");
+});
+
+Deno.test("a record's triangles are the sum of its passes, the triangle peak beside it", () => {
+  const heavy = heavyOutline(100, 10, 50, 90_000);
+  const many = sample(140, 12, 61);
+  const record = frameBudgetPassRecord("lookGlade", "high", peakSample([heavy, many]));
+  assertEquals(record.drawCalls, 213);
+  assertEquals(record.triangles, renderPassSums(record.passes).triangles);
+  assertEquals(record.trianglePeak.triangles, renderPassSums(heavy.passes).triangles);
 });
 
 Deno.test("writeFrameBudgetPasses writes the shard's cases into the report folder", async () => {
   const dir = await Deno.makeTempDir();
   try {
     const peak = sample(140, 12, 61);
-    await writeFrameBudgetPasses([{ level: "lookGlade", quality: "high", ...peak }], dir);
+    const record = frameBudgetPassRecord("lookGlade", "high", peakSample([peak]));
+    await writeFrameBudgetPasses([record], dir);
     const file = JSON.parse(await Deno.readTextFile(`${dir}/${FRAME_BUDGET_PASSES_FILE}`));
     assertEquals(file.cases.length, 1);
     assertEquals(file.cases[0].level, "lookGlade");
