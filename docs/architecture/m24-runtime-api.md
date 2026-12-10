@@ -451,6 +451,13 @@ interface RenderStats {
 Moves happen in this order and stop when both apps are at or under the target (§2.3); each move
 that is not needed is recorded as an Implementation note here, with the measured growth.
 
+- Implementation note (integration): waves 0–1 integrated grew the eager chunks from 89.0 kB to
+  90.8 kB (sandbox) and from 86.5 kB to 88.3 kB (demo) since M05 (gzip), over the 90 kB cap that
+  still applied. The integration moved the F3 debug overlay's rows (`dev/debug_overlay_panel.ts`)
+  behind `import()` on the first show; `dev/debug_overlay.ts` keeps the panel element, its
+  visibility, F3/F4 and the Tick count eagerly. That leaves 89.5 kB (sandbox) and 86.9 kB (demo)
+  for stream C to start from; §5.1–§5.4 are unchanged.
+
 ### 5.1 Automation
 
 ```ts

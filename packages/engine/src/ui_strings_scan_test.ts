@@ -30,7 +30,7 @@ const SCANNED = [
 ];
 /** Tests, benches, test support and error catalogs (developer text, not Player-facing). */
 const EXCLUDED = /(_test|_bench|_kit|test_support|_errors)\.tsx?$/;
-const EXEMPT = new Set(["packages/engine/src/dev/debug_overlay.ts"]);
+const EXEMPT = new Set(["packages/engine/src/dev/debug_overlay_panel.ts"]);
 
 /** A string literal start: a quote, or a backtick not followed by an interpolation. */
 const LITERAL = String.raw`(?:["']|\x60(?!\$\{))`;

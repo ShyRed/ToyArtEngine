@@ -11,9 +11,9 @@ import { assert, assertEquals } from "@std/assert";
 import type { NetClient } from "@toyart/net";
 import { createFakeRealtimeRig } from "@toyart/net/testing";
 import { offlineGameRoom, RealtimeGameRoom } from "../net/game_room.ts";
+import { debugKey } from "./debug_overlay.ts";
 import {
   backendLabel,
-  debugKey,
   netRows,
   overlayNet,
   overlayRows,
@@ -22,7 +22,7 @@ import {
   profileLabel,
   qualityLabel,
   styleLabel,
-} from "./debug_overlay.ts";
+} from "./debug_overlay_panel.ts";
 
 const snapshot: OverlaySnapshot = {
   fps: 59.6,
