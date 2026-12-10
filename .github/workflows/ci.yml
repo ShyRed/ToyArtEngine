@@ -257,7 +257,8 @@ jobs:
       TOYART_VISUAL_SHARD: ${{ matrix.shard.visual }}
       # QA-04 (M03 contract §13.4): a missing baseline of this backend key is a new case (ADR 0130).
       TOYART_VISUAL_REQUIRE: webgl2-swiftshader-linux
-      # M24 §7.4: a `renderer: llvmpipe` dispatch reports its visual comparisons without failing.
+      # M24 §7.4: a `renderer: llvmpipe` dispatch reports its visual comparisons without failing
+      # (llvmpipe classifies as a software adapter, so they run against the SwiftShader baselines).
       TOYART_VISUAL_COMPARE: ${{ inputs.renderer == 'llvmpipe' && 'report' || '' }}
       # M18 §17 (apps/sandbox/e2e/e2e_browser.ts): the browser, forced WebGL2, headed (Firefox).
       TOYART_E2E_BROWSER: ${{ matrix.shard.browser }}
@@ -266,7 +267,8 @@ jobs:
       # M21 §20.2 (apps/sandbox/e2e/level_shard.ts): the Levels and Qualities of a Look Target shard.
       TOYART_E2E_LEVELS: ${{ matrix.shard.levels }}
       TOYART_E2E_QUALITIES: ${{ matrix.shard.qualities }}
-      # M18 §17, M21 §20.2: frame_budget.e2e.ts runs one fifth of its cases per frame-budget shard.
+      # M18 §17, M21 §20.2: frame_budget.e2e.ts runs a weight-balanced share of its
+      # cases per frame-budget shard (shard_weights.json, M24 §7.2).
       TOYART_E2E_FRAME_BUDGET_SHARD: ${{ matrix.shard.frameBudget }}
       # M18 §17: memory.e2e.ts runs only this browser session (memory-desktop / memory-mobile).
       TOYART_E2E_MEMORY_BROWSER: ${{ matrix.shard.memoryBrowser }}
@@ -749,8 +751,8 @@ jobs:
       - name: deno task template:smoke --mode docker
         run: deno task template:smoke --mode docker
 
-  # QA-27 (M24 §9): the nightly Timing History. Chains the previous scheduled run's
-  # `timing-history` artifact (found through gh api; missing starts a new history, TAE9727) with
+  # QA-27 (M24 §9): the nightly Timing History. Chains the newest earlier scheduled run's
+  # `timing-history` artifact (tools/ci/previous_history.ts; none starts a new history, TAE9727) with
   # this run's timing.jsonl, shard durations and bench-results; advisory in the gate.
   timing-history:
     name: Timing history
@@ -768,13 +770,11 @@ jobs:
         with:
           deno-version: v2.9.5
 
+      # tools/ci/previous_history.ts: the newest earlier scheduled run (cancelled ones passed over)
+      # that left a `timing-history` artifact, so one night without it does not reset the chain.
       - name: Download the previous Timing History
         continue-on-error: true
-        run: |
-          previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&status=completed&per_page=20" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].id // empty")
-          if [ -n "$previous" ]; then
-            gh run download "$previous" --repo "$GITHUB_REPOSITORY" -n timing-history -D timing-history-previous || echo "run $previous left no timing-history artifact"
-          fi
+        run: deno run --allow-read --allow-write --allow-env --allow-run=gh tools/ci/previous_history.ts --out timing-history-previous
         env:
           GH_TOKEN: ${{ github.token }}
 

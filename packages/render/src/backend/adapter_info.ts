@@ -2,8 +2,9 @@
  * `renderer.adapter` (M03 contract §8.3): the adapter class that, with the backend and the OS,
  * forms the QA-04 baseline key. "swiftshader" when the WebGL2 `UNMASKED_RENDERER_WEBGL` string
  * (WEBGL_debug_renderer_info) or the WebGPU adapter info (vendor, architecture, description)
- * contains "SwiftShader" (case-insensitive), "gpu" when something is reported and does not, and
- * "unknown" when nothing is reported. Read once after start().
+ * names a software rasterizer: SwiftShader, or Mesa's llvmpipe, lavapipe or softpipe
+ * (case-insensitive; M24 §7.4, the `renderer: llvmpipe` trial); "gpu" when something is reported
+ * and does not, and "unknown" when nothing is reported. Read once after start().
  *
  * @module
  */
@@ -11,12 +12,19 @@
 /** The adapter class of a renderer. */
 export type AdapterClass = "swiftshader" | "gpu" | "unknown";
 
+/**
+ * The software rasterizers classified as "swiftshader": they render on the CPU like SwiftShader,
+ * so they share its Texture Bake cap and load allowances, and the llvmpipe trial compares
+ * against the SwiftShader baselines (M24 §7.4).
+ */
+const SOFTWARE_RASTERIZER = /swiftshader|llvmpipe|lavapipe|softpipe/i;
+
 /** Classifies the reported adapter strings (empty and missing strings count as unreported). */
 export function classifyAdapter(reported: readonly (string | null | undefined)[]): AdapterClass {
   let any = false;
   for (const text of reported) {
     if (typeof text !== "string" || text.trim() === "") continue;
-    if (/swiftshader/i.test(text)) return "swiftshader";
+    if (SOFTWARE_RASTERIZER.test(text)) return "swiftshader";
     any = true;
   }
   return any ? "gpu" : "unknown";
