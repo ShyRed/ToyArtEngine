@@ -132,7 +132,7 @@ Deno.test({
       assertEquals([level.current, level.currentId], ["shelfOne", "level.shelf-one"]);
 
       // The HUD is HTML in the Overlay; the last step's Frame flushed it.
-      assertEquals(await page.textContent("#parts-counter"), "4 parts of 11");
+      assertEquals(await page.textContent("#parts-counter"), "4 parts of 14");
       // deno-lint-ignore no-window
       const style = await page.evaluate(() => window.__toyart!.style());
       assertEquals(style.base.blend, { storybook: 1 });
