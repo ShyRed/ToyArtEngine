@@ -17,6 +17,13 @@ export interface EditorCommand {
   undo(world: World): void;
 }
 
+/** One row of the labelled history (M22 §11). */
+export interface HistoryEntry {
+  readonly label: string;
+  /** 1-based position after this entry ran. */
+  readonly position: number;
+}
+
 /** The undo history of one Edit State. */
 export interface CommandStack {
   /** Runs `command` and pushes it (clears redo). Inside a gesture it joins the gesture's step. */
@@ -39,6 +46,16 @@ export interface CommandStack {
    * history and the saved point. A Prefab edited in isolation uses it (M08 §11).
    */
   stash(): () => void;
+  /** Since M22 (§11): every entry, oldest first; entries after `position` are the redo branch. */
+  readonly entries: ReadonlySignal<readonly HistoryEntry[]>;
+  /** Since M22: number of applied entries (0: nothing applied). */
+  readonly position: ReadonlySignal<number>;
+  /** Since M22: the label the next undo reverts, or null. */
+  readonly undoLabel: ReadonlySignal<string | null>;
+  /** Since M22: the label the next redo applies, or null. */
+  readonly redoLabel: ReadonlySignal<string | null>;
+  /** Since M22: undoes or redoes until `position` (clamped); one call is one history move. */
+  jumpTo(position: number): void;
 }
 
 /**

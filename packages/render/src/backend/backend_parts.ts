@@ -161,7 +161,7 @@ export function createBackendParts(
 }
 
 /** The Frame's palette for generated colors, as one reused view (no object per call). */
-function paletteFrameOf(world: World, uniforms: StyleUniforms): () => RevisedPaletteFrame {
+export function paletteFrameOf(world: World, uniforms: StyleUniforms): () => RevisedPaletteFrame {
   const frame: RevisedPaletteFrame = {
     get style() {
       return world.resource("style");

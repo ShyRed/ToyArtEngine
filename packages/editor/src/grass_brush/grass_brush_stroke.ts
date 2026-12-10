@@ -15,6 +15,7 @@
  */
 
 import { h, type VNode } from "preact";
+import { commandLabels } from "../commands/command_labels.ts";
 import type { EditorContext } from "../extensions/define_extension.ts";
 import { rendererProjection } from "../gizmos/current_gizmo.ts";
 import type { Ray } from "../gizmos/gizmo_math.ts";
@@ -167,7 +168,7 @@ async function createFieldAt(
     context.session.commands.run(
       contentTools().spawnEntitiesCommand(
         [grassFieldEntry(uid, point, clamp(state.radius.peek(), GRASS_BRUSH_RADIUS))],
-        `Add ${uid}`,
+        commandLabels.addGrassField(),
       ),
     );
     world.flush();

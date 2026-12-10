@@ -1,6 +1,7 @@
 /**
  * `renderer.thumbnail` on one browser backend (M08 contract §14.3; the steps are in
- * `thumbnails/thumbnail.ts`). One thumbnail renders at a time (later calls queue). During its
+ * `thumbnails/thumbnail.ts`). Recipes and Toy Figures (M22 §10) are generated through the
+ * Generation Pool (`thumbnail_generation.ts`) into a thumbnail-only generated mesh cache. One thumbnail renders at a time (later calls queue). During its
  * capture the thumbnail is **solo**: its group is in the scene at the game camera's aim point,
  * every other scene child except lights is hidden, and the camera looks at the group from the
  * three-quarter thumbnail view; the capture's end restores visibility and the next Frame places
@@ -21,7 +22,14 @@ import {
   thumbnailView,
 } from "../thumbnails/thumbnail.ts";
 import { thumbnailParts, type ThumbnailPrefabDocument } from "../thumbnails/thumbnail_parts.ts";
-import type { BackendParts } from "./backend_parts.ts";
+import {
+  type GeneratedThumbnailPart,
+  generatedThumbnailParts,
+  isGeneratedTarget,
+} from "../thumbnails/thumbnail_generated.ts";
+import { type BackendParts, paletteFrameOf } from "./backend_parts.ts";
+import { GeneratedMeshCache } from "./generated/generated_mesh_cache.ts";
+import { poolThumbnailGeneration } from "./thumbnail_generation.ts";
 import type { Object3D, ThreeModule } from "./three_types.ts";
 
 /** The thumbnail being captured. */
@@ -42,6 +50,8 @@ export class ThumbnailRenderer {
   readonly #capture: (options: CaptureOptions) => Promise<CapturedPixels>;
   #queue: Promise<unknown> = Promise.resolve();
   #solo: Solo | null = null;
+  /** Generated meshes of Recipe and Toy Figure thumbnails (created on first use). */
+  #generatedMeshes: GeneratedMeshCache | null = null;
 
   constructor(
     three: ThreeModule,
@@ -114,17 +124,36 @@ export class ThumbnailRenderer {
         reason: "thumbnails need the Asset registry",
       });
     }
-    const parts = await thumbnailParts(
+    let generated: GeneratedThumbnailPart[] = [];
+    if (isGeneratedTarget(target)) {
+      const generation = poolThumbnailGeneration(this.#world);
+      if (generation === null) {
+        throw renderErrors.captureFailed({
+          stage: "render",
+          reason: "Recipe and Toy Figure thumbnails need the procgen Plugin",
+        });
+      }
+      generated = await generatedThumbnailParts(target, generation);
+    }
+    const parts = isGeneratedTarget(target) ? [] : await thumbnailParts(
       target,
       (id) => assets.document(id) as unknown as Promise<ThumbnailPrefabDocument>,
     );
-    const built = await buildThumbnail({
-      three: this.#three,
-      geometries: this.#parts.geometries,
-      materials: this.#parts.materials,
-      hulls: this.#parts.sync.hulls,
-      assets,
-    }, parts);
+    const built = await buildThumbnail(
+      {
+        three: this.#three,
+        geometries: this.#parts.geometries,
+        materials: this.#parts.materials,
+        hulls: this.#parts.sync.hulls,
+        assets,
+        generated: {
+          meshes: this.#generatedMeshCache(),
+          materials: this.#parts.materials.generatedMaterials(),
+        },
+      },
+      parts,
+      generated,
+    );
     try {
       const aim = this.#parts.cameraRig.aim;
       const origin = this.#origin();
@@ -150,6 +179,15 @@ export class ThumbnailRenderer {
       this.#solo = null;
       built.release();
     }
+  }
+
+  #generatedMeshCache(): GeneratedMeshCache {
+    this.#generatedMeshes ??= new GeneratedMeshCache(
+      this.#three,
+      this.#parts.colors,
+      paletteFrameOf(this.#world, this.#parts.styleUniforms),
+    );
+    return this.#generatedMeshes;
   }
 
   #origin(): Readonly<Vec3> {

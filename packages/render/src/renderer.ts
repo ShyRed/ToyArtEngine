@@ -129,8 +129,16 @@ export interface ViewOverride {
   readonly far: number;
 }
 
-/** What `renderer.thumbnail` draws (M08 §14.3): a mesh Asset or a Prefab, by Asset ID. */
-export type ThumbnailTarget = { readonly mesh: string } | { readonly prefab: string };
+/**
+ * What `renderer.thumbnail` draws (M08 §14.3): a mesh Asset or a Prefab, by Asset ID; since M22
+ * (§10) also a Recipe (by name) at a seed and a Toy Figure of an archetype at a seed, both
+ * generated through the Generation Pool.
+ */
+export type ThumbnailTarget =
+  | { readonly mesh: string }
+  | { readonly prefab: string }
+  | { readonly recipe: string; readonly seed: number }
+  | { readonly toyFigure: { archetype: "humanoid" | "critter"; seed: number } };
 /** Raw pixels of a capture. */
 export interface CapturedPixels {
   readonly width: number;

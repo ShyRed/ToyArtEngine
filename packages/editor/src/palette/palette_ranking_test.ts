@@ -9,6 +9,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { EDITOR_ACTIONS } from "../shortcuts/editor_actions.ts";
 import { builtInCommands } from "./builtin_commands.ts";
+import { workspaceCommands } from "./workspace_commands.ts";
+import { BUILT_IN_WORKSPACE_LAYOUTS } from "../workspace/built_in_layouts.ts";
 import { fuzzyMatch, rankCommands, RECENT_COMMANDS, rememberCommand } from "./palette_ranking.ts";
 
 Deno.test("fuzzyMatch finds subsequences and scores start plus gaps", () => {
@@ -49,8 +51,14 @@ Deno.test("built-in commands: editor.<camelCase> ids, unique, cover every editor
   const ids = commands.map((command) => command.id);
   assertEquals(new Set(ids).size, ids.length);
   for (const id of ids) assert(/^editor\.[a-z][a-zA-Z0-9]*$/.test(id), id);
+  // M22 §7.2: the layout switches keep the contract's `editorWorkspace.<name>` ids.
+  const workspaceIds = workspaceCommands(BUILT_IN_WORKSPACE_LAYOUTS).map((command) => command.id);
   for (const action of EDITOR_ACTIONS) {
     if (action.command === "editor.save") continue; // B2's CONTENT_COMMANDS
+    if (action.command.startsWith("editorWorkspace.")) {
+      assert(workspaceIds.includes(action.command), action.command);
+      continue;
+    }
     assert(ids.includes(action.command), action.command);
   }
   for (

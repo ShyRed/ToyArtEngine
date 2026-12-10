@@ -46,7 +46,7 @@ Deno.test("a stroke of merged cell edits is one undo step; redo repeats it", asy
     stack.run(setKitCellsCommand(GRID, [], [{ x: 2, y: 0, z: 0 }]));
     stroke.end();
     assertEquals(cells(), [cell(0, 0), cell(1, 0)]);
-    assertEquals(stack.history(), ["Add kit-stone-path-1", "Paint Kit Pieces"]);
+    assertEquals(stack.history(), ["Spawn Entity", "Paint Kit Pieces"]);
 
     stack.undo();
     assertEquals(cells(), []);

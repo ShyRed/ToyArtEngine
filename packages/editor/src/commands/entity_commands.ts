@@ -24,6 +24,7 @@ import {
   type WorldDumpDocument,
 } from "@toyart/world";
 import type { EditorCommand } from "./command.ts";
+import { commandLabels } from "./command_labels.ts";
 import { captureData, copy, entityByUid, referencedIds, restoreData } from "./entity_values.ts";
 import { requireEntity, setComponentCommand } from "./field_commands.ts";
 import {
@@ -82,7 +83,7 @@ export function spawnEntitiesCommand(
   const uids = documents.map((entry) => entry.id);
   let appended: string[] = [];
   return {
-    label: label ?? (uids.length === 1 ? `Add ${uids[0]}` : `Add ${uids.length} Entities`),
+    label: label ?? commandLabels.spawn(uids.length),
     do(world) {
       for (const uid of uids) {
         if (entityByUid(world, uid) !== undefined) {
@@ -171,7 +172,7 @@ export function despawnEntitiesCommand(uids: readonly string[]): EditorCommand {
   let dump: WorldDumpDocument | null = null;
   let inbound: InboundRef[] = [];
   return {
-    label: wanted.length === 1 ? `Delete ${wanted[0]}` : `Delete ${wanted.length} Entities`,
+    label: commandLabels.despawn(wanted.length),
     do(world) {
       const roots = wanted.map((uid) => requireEntity(world, uid));
       const all = withDescendants(world, roots);
@@ -217,7 +218,7 @@ export function despawnEntitiesCommand(uids: readonly string[]): EditorCommand {
 export function renameCommand(uid: string, name: string): EditorCommand {
   const inner = { current: null as EditorCommand | null };
   return {
-    label: `Rename ${uid}`,
+    label: commandLabels.rename(name),
     do(world) {
       const entity = requireEntity(world, uid);
       inner.current = setComponentCommand(uid, "name", { ...(entity.name ?? {}), value: name });
@@ -236,7 +237,7 @@ export function renameCommand(uid: string, name: string): EditorCommand {
 export function reparentCommand(uid: string, parentUid: string | null): EditorCommand {
   let previous: { parent: unknown; transform: unknown } | null = null;
   return {
-    label: parentUid === null ? `Unparent ${uid}` : `Parent ${uid} to ${parentUid}`,
+    label: commandLabels.reparent(parentUid !== null),
     do(world) {
       const entity = requireEntity(world, uid);
       const parentFields = world.registry.component("parent")!.fields;

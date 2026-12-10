@@ -11,6 +11,7 @@
 import type { VNode } from "preact";
 import type { EditorHost } from "../host.ts";
 import type { EditorSession } from "../session/editor_session.ts";
+import type { WorkspaceLayout } from "../workspace/workspace_layout.ts";
 
 /** A named bundle of editor additions. */
 export interface EditorExtension {
@@ -22,6 +23,11 @@ export interface EditorExtension {
   readonly gizmos?: readonly EditorGizmo[];
   readonly tools?: readonly EditorTool[];
   readonly commands?: readonly PaletteCommand[];
+  /**
+   * Since M22 (§7.1): Game-defined Workspace Layouts, offered after the built-ins in the layout
+   * switcher and as `editorWorkspace.<name>` commands (TAE9616 on a name clash or an invalid layout).
+   */
+  readonly workspaceLayouts?: readonly WorkspaceLayout[];
 }
 
 /** Marks `extension` as an Editor Extension (the module's default export). */
@@ -41,6 +47,10 @@ export interface EditorPanel {
   readonly name: string;
   readonly title: string;
   readonly dock: "left" | "right" | "bottom";
+  /** Since M22 (§7): the tab's icon (an `IconName`); absent, the tab shows its title only. */
+  readonly icon?: string;
+  /** Since M22 (§7.2): the smallest size in px across its dock the panel stays usable at. */
+  readonly minSize?: number;
   render(context: EditorContext): VNode;
 }
 

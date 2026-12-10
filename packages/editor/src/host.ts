@@ -135,4 +135,45 @@ export interface EditorHost {
    * absent, both show that they need an Open World Room (TAE9613, TAE9614).
    */
   readonly openWorld?: EditorOpenWorldSeam;
+  /**
+   * Since M22 (§12.1): engine tool panels (dev and automation builds); empty in production
+   * editors. The editor docks each as an `EditorPanel`.
+   */
+  readonly toolPanels: readonly HostToolPanel[];
+  /** Since M22 (§8.2): read each animation frame by the status bar (profiler, quality, room, work). */
+  readonly status: EditorStatusSource;
+  /**
+   * Since M22 (§10): persistent thumbnails behind the session map, backed by the Generation Cache
+   * (`toyart-generation`, kind `thumbnail`). Optional: absent, thumbnails last for the session.
+   */
+  readonly thumbnailCache?: EditorThumbnailCache;
+}
+
+/** What the status bar reads (M22 §8.2). */
+export interface EditorStatusSource {
+  fps(): number;
+  quality(): string;
+  connection(): { readonly state: "offline" | "connecting" | "online"; readonly rttMs?: number };
+  jobs(): readonly { readonly name: string; readonly pending: number }[];
+}
+
+/** One engine tool panel (M22 §12.1). */
+export interface HostToolPanel {
+  readonly name: "devTools" | "profiler" | "network" | "console";
+  readonly title: string;
+  /** An `IconName`. */
+  readonly icon: string;
+  /** Binding string shown in tooltips ("F2"). */
+  readonly hotkey: string;
+  /** Mounts the panel into `element` (Studio-themed DOM); returns its disposer. */
+  mount(element: HTMLElement): { dispose(): void };
+}
+
+/**
+ * Persistent thumbnail storage (M22 §10): PNGs by key
+ * (`<asset content hash or recipe@version:seed>:<THUMBNAIL_VERSION>`).
+ */
+export interface EditorThumbnailCache {
+  get(key: string): Promise<Blob | undefined>;
+  put(key: string, png: Blob): Promise<void>;
 }

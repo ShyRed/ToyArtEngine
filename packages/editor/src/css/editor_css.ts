@@ -1,32 +1,31 @@
 /**
- * The editor's CSS (M08 §19, E8): one `<style data-toyart-editor>` element. Every selector starts
- * with `[data-toyart-editor]`, so editor rules never reach Game UI. Colours are editor-neutral
- * (dark UI, accent `#FFB020`), not the Game's UI Theme; text is at least 12 px.
+ * The editor's CSS (M08 §19, E8; M22 §6.2): one `<style>` element after the Studio Theme CSS.
+ * Every selector starts with `[data-toyart-editor]`, so editor rules never reach Game UI. Colours,
+ * spacing, type and radii come only from the semantic and component Design Tokens the Studio
+ * Theme defines on `[data-toyart-studio]` (the editor root carries both attributes); no literal
+ * colour appears here (the literal colour lint checks it). Text is at least 12 px. The shared
+ * Studio components (icon buttons, tooltips, tabs) get their look from the Studio CSS; this file
+ * adds the editor's layout around them.
  *
  * @module
  */
 
-/** The editor's style sheet text. */
-export const EDITOR_CSS = `
+import { EDITOR_PANELS_CSS } from "./editor_panels_css.ts";
+
+/** The shell: root, toolbars, docks, groups, splitters, status bar, drop preview. */
+const EDITOR_SHELL_CSS = `
 [data-toyart-editor] {
-  --editor-bg: #1d1f24;
-  --editor-panel: #25282e;
-  --editor-raised: #2f333a;
-  --editor-border: #3b4049;
-  --editor-text: #e6e8eb;
-  --editor-muted: #9aa1ab;
-  --editor-accent: #FFB020;
-  --editor-error: #E5484D;
-  --editor-warning: #F5A524;
   position: absolute;
   inset: 0;
   pointer-events: none;
-  font: 12px/1.4 system-ui, sans-serif;
-  color: var(--editor-text);
+  font: 12px/1.4 var(--toy-font-ui);
+  color: var(--toy-color-text);
   z-index: 1;
 }
 [data-toyart-editor] .tae-toolbar,
+[data-toyart-editor] .tae-viewport-toolbar,
 [data-toyart-editor] .tae-dock,
+[data-toyart-editor] .tae-status-bar,
 [data-toyart-editor] .tae-playbar,
 [data-toyart-editor] .tae-modal {
   pointer-events: auto;
@@ -36,98 +35,156 @@ export const EDITOR_CSS = `
   top: 0;
   left: 0;
   right: 0;
+  height: 34px;
+  box-sizing: border-box;
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--toy-space-1);
   align-items: center;
-  padding: 4px 8px;
-  background: var(--editor-bg);
-  border-bottom: 1px solid var(--editor-border);
+  padding: 0 var(--toy-space-2);
+  background: var(--toy-panel-bg);
+  border-bottom: 1px solid var(--toy-panel-border);
 }
 [data-toyart-editor] .tae-toolbar-group {
   display: flex;
   gap: 2px;
-  padding-right: 6px;
-  border-right: 1px solid var(--editor-border);
+  align-items: center;
+  padding-right: var(--toy-space-1);
+  border-right: 1px solid var(--toy-panel-border);
 }
-[data-toyart-editor] button,
-[data-toyart-editor] input,
-[data-toyart-editor] select {
-  font: inherit;
-  font-size: 12px;
-  color: var(--editor-text);
-  background: var(--editor-raised);
-  border: 1px solid var(--editor-border);
-  border-radius: 4px;
-  padding: 2px 6px;
-  min-height: 22px;
+[data-toyart-editor] .tae-toolbar-spacer { flex: 1; }
+[data-toyart-editor] .tae-toolbar-separator {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px var(--toy-space-1);
+  background: var(--toy-panel-border);
 }
-[data-toyart-editor] button:hover:not(:disabled) { border-color: var(--editor-accent); }
-[data-toyart-editor] button:disabled { color: var(--editor-muted); }
-[data-toyart-editor] button[aria-pressed="true"] {
-  background: var(--editor-accent);
-  color: #1d1f24;
+[data-toyart-editor] .tae-problem-counts { display: flex; gap: var(--toy-space-1); align-items: center; }
+[data-toyart-editor] .tae-viewport-toolbar {
+  position: absolute;
+  top: 42px;
+  left: calc(var(--tae-dock-left, 0px) + 8px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  max-width: calc(100% - var(--tae-dock-left, 0px) - var(--tae-dock-right, 0px) - 16px);
+  padding: 2px;
+  background: var(--toy-panel-bg);
+  border: 1px solid var(--toy-panel-border);
+  border-radius: var(--toy-radius-m);
 }
-[data-toyart-editor] :focus-visible {
-  outline: 2px solid var(--editor-accent);
-  outline-offset: 1px;
+[data-toyart-editor] .tae-icon-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
 }
-[data-toyart-editor] .tae-dirty::after { content: " \\2022"; color: var(--editor-accent); }
+[data-toyart-editor] .tae-icon-button .tae-tooltip {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+[data-toyart-editor] .tae-icon { flex: none; }
+[data-toyart-editor] .tae-dirty::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--toy-color-accent);
+}
 [data-toyart-editor] .tae-dock {
   position: absolute;
   display: flex;
   flex-direction: column;
-  background: var(--editor-panel);
-  border: 1px solid var(--editor-border);
+  background: var(--toy-panel-bg);
+  color: var(--toy-panel-fg);
+  border: 1px solid var(--toy-panel-border);
   overflow: hidden;
 }
-[data-toyart-editor] .tae-dock-left { left: 0; top: 34px; bottom: 0; }
-[data-toyart-editor] .tae-dock-right { right: 0; top: 34px; bottom: 0; }
-[data-toyart-editor] .tae-dock-bottom { left: 0; right: 0; bottom: 0; }
-[data-toyart-editor] .tae-dock[data-collapsed="true"] .tae-dock-body { display: none; }
+[data-toyart-editor] .tae-dock-left { left: 0; top: 34px; bottom: 24px; }
+[data-toyart-editor] .tae-dock-right { right: 0; top: 34px; bottom: 24px; }
+[data-toyart-editor] .tae-dock-bottom {
+  left: var(--tae-dock-left, 0px);
+  right: var(--tae-dock-right, 0px);
+  bottom: 24px;
+}
 [data-toyart-editor] .tae-dock[data-collapsed="true"] { bottom: auto; }
+[data-toyart-editor] .tae-dock-bottom[data-collapsed="true"] { bottom: 24px; }
+[data-toyart-editor] .tae-dock[data-collapsed="true"] .tae-dock-body { display: none; }
 [data-toyart-editor] .tae-dock-header {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+[data-toyart-editor] .tae-dock-groups { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+[data-toyart-editor] .tae-dock-groups-row { flex-direction: row; }
+[data-toyart-editor] .tae-group { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+[data-toyart-editor] .tae-tabs {
   display: flex;
   gap: 2px;
   align-items: center;
-  background: var(--editor-bg);
-  border-bottom: 1px solid var(--editor-border);
+  min-height: 28px;
+  padding-right: 32px;
+  background: var(--toy-color-surface-sunken);
+  border-bottom: 1px solid var(--toy-panel-border);
+  overflow: hidden;
 }
-[data-toyart-editor] .tae-dock-body { flex: 1; overflow: auto; padding: 4px; }
-[data-toyart-editor] .tae-resize {
-  position: absolute;
-  background: transparent;
-  border: none;
-  padding: 0;
-  min-height: 0;
+[data-toyart-editor] .tae-tab {
+  display: inline-flex;
+  gap: var(--toy-space-1);
+  align-items: center;
+  white-space: nowrap;
+  min-height: 28px;
 }
+[data-toyart-editor] .tae-dock-body { flex: 1; min-height: 0; overflow: auto; padding: var(--toy-space-1); }
+[data-toyart-editor] .tae-tab-menu { position: absolute; z-index: 2; }
+[data-toyart-editor] .tae-splitter {
+  flex: none;
+  background: var(--toy-panel-border);
+}
+[data-toyart-editor] .tae-dock-groups > .tae-splitter { height: 4px; cursor: ns-resize; }
+[data-toyart-editor] .tae-dock-groups-row > .tae-splitter { width: 4px; height: auto; cursor: ew-resize; }
+[data-toyart-editor] .tae-resize { position: absolute; background: transparent; }
 [data-toyart-editor] .tae-dock-left .tae-resize { right: -3px; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 [data-toyart-editor] .tae-dock-right .tae-resize { left: -3px; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 [data-toyart-editor] .tae-dock-bottom .tae-resize { top: -3px; left: 0; right: 0; height: 6px; cursor: ns-resize; }
-[data-toyart-editor] .tae-tree { position: relative; overflow: auto; height: 100%; }
-[data-toyart-editor] .tae-row {
+[data-toyart-editor] .tae-status-bar {
   position: absolute;
   left: 0;
   right: 0;
+  bottom: 0;
   height: 24px;
+  box-sizing: border-box;
   display: flex;
+  gap: var(--toy-space-4);
   align-items: center;
-  gap: 4px;
+  padding: 0 var(--toy-space-2);
+  background: var(--toy-panel-bg);
+  color: var(--toy-color-text-muted);
+  border-top: 1px solid var(--toy-panel-border);
   white-space: nowrap;
-  cursor: default;
+  overflow: hidden;
 }
-[data-toyart-editor] .tae-row[aria-selected="true"] { background: #4a3a12; }
-[data-toyart-editor] .tae-row[data-match="true"] { color: var(--editor-accent); }
-[data-toyart-editor] .tae-row[aria-disabled="true"] { color: var(--editor-muted); }
-[data-toyart-editor] .tae-row button { min-height: 18px; padding: 0 4px; }
-[data-toyart-editor] .tae-section { border-bottom: 1px solid var(--editor-border); padding: 4px 0; }
-[data-toyart-editor] .tae-section-title { display: flex; justify-content: space-between; font-weight: 600; }
-[data-toyart-editor] .tae-field { display: grid; grid-template-columns: 38% 1fr; gap: 4px; align-items: center; margin: 2px 0; }
-[data-toyart-editor] .tae-field label { color: var(--editor-muted); overflow: hidden; text-overflow: ellipsis; }
-[data-toyart-editor] .tae-field input[aria-invalid="true"] { border-color: var(--editor-error); }
-[data-toyart-editor] .tae-vector { display: flex; gap: 2px; }
-[data-toyart-editor] .tae-vector input { width: 0; flex: 1; }
-[data-toyart-editor] .tae-nested { padding-left: 8px; border-left: 1px solid var(--editor-border); }
+[data-toyart-editor] .tae-status-bar [data-dirty="true"] { color: var(--toy-color-accent); }
+[data-toyart-editor] .tae-drop-preview {
+  position: fixed;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 2px solid var(--toy-color-accent);
+  border-radius: var(--toy-radius-s);
+  z-index: 4;
+}
 [data-toyart-editor] .tae-gizmos {
   position: absolute;
   inset: 0;
@@ -138,8 +195,9 @@ export const EDITOR_CSS = `
 }
 [data-toyart-editor] .tae-boxselect {
   position: absolute;
-  border: 1px dashed var(--editor-accent);
-  background: rgba(255, 176, 32, 0.12);
+  border: 1px dashed var(--toy-color-accent);
+  background: var(--toy-color-selection);
+  opacity: 0.4;
 }
 [data-toyart-editor] .tae-playbar {
   position: absolute;
@@ -147,11 +205,12 @@ export const EDITOR_CSS = `
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--editor-bg);
-  border: 1px solid var(--editor-border);
-  border-radius: 6px;
+  gap: var(--toy-space-1);
+  align-items: center;
+  padding: var(--toy-space-1);
+  background: var(--toy-panel-bg);
+  border: 1px solid var(--toy-panel-border);
+  border-radius: var(--toy-radius-m);
 }
 [data-toyart-editor] .tae-modal {
   position: absolute;
@@ -160,76 +219,39 @@ export const EDITOR_CSS = `
   align-items: flex-start;
   justify-content: center;
   padding-top: 12vh;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--toy-color-backdrop);
 }
 [data-toyart-editor] .tae-dialog {
   width: min(520px, 90%);
-  background: var(--editor-panel);
-  border: 1px solid var(--editor-border);
-  border-radius: 6px;
-  padding: 8px;
+  background: var(--toy-panel-bg);
+  border: 1px solid var(--toy-panel-border);
+  border-radius: var(--toy-radius-m);
+  padding: var(--toy-space-2);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--toy-space-1);
 }
 [data-toyart-editor] .tae-palette-list { max-height: 50vh; overflow: auto; margin: 0; padding: 0; list-style: none; }
-[data-toyart-editor] .tae-palette-item { display: flex; justify-content: space-between; padding: 3px 6px; border-radius: 4px; }
-[data-toyart-editor] .tae-palette-item[aria-selected="true"] { background: var(--editor-raised); }
-[data-toyart-editor] .tae-shortcut { color: var(--editor-muted); }
-[data-toyart-editor] .tae-mark { color: var(--editor-accent); font-weight: 600; }
-[data-toyart-editor] .tae-menu { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow: auto; }
-[data-toyart-editor] .tae-hidden { display: none; }
-[data-toyart-editor] .toyart-editor-dialog {
-  pointer-events: auto;
-  position: absolute;
-  top: 12vh;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  width: min(560px, 90%);
-  max-height: 76vh;
-  overflow: auto;
+[data-toyart-editor] .tae-palette-item { display: flex; justify-content: space-between; padding: 3px 6px; border-radius: var(--toy-radius-s); }
+[data-toyart-editor] .tae-palette-item[aria-selected="true"] { background: var(--toy-color-selection); }
+[data-toyart-editor] .tae-shortcut { color: var(--toy-color-text-muted); }
+[data-toyart-editor] .tae-mark { color: var(--toy-color-accent); font-weight: 600; }
+[data-toyart-editor] .tae-menu {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  background: var(--editor-panel);
-  border: 1px solid var(--editor-border);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  gap: 2px;
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--toy-space-1);
+  background: var(--toy-color-surface-raised);
+  border: 1px solid var(--toy-panel-border);
+  border-radius: var(--toy-radius-s);
 }
-[data-toyart-editor] .toyart-editor-dialog-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-[data-toyart-editor] .toyart-editor-conflict-title,
-[data-toyart-editor] .toyart-editor-new-level-title { font-weight: 600; margin: 0; }
-[data-toyart-editor] .toyart-editor-diff { margin: 0; padding: 0 0 0 16px; max-height: 30vh; overflow: auto; }
-[data-toyart-editor] .toyart-editor-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
-[data-toyart-editor] .toyart-editor-list li { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
-[data-toyart-editor] .toyart-editor-list li[aria-current="true"] { color: var(--editor-accent); }
-[data-toyart-editor] .toyart-editor-list li[data-severity="error"] .toyart-editor-code { color: var(--editor-error); }
-[data-toyart-editor] .toyart-editor-list li[data-severity="warning"] .toyart-editor-code { color: var(--editor-warning); }
-[data-toyart-editor] .toyart-editor-code { font-family: ui-monospace, monospace; }
-[data-toyart-editor] .toyart-editor-toolbar-row { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
-[data-toyart-editor] .toyart-editor-badge { padding: 0 4px; border-radius: 3px; background: var(--editor-raised); color: var(--editor-muted); }
-[data-toyart-editor] .toyart-editor-active-layer { color: var(--editor-accent); }
-[data-toyart-editor] .toyart-editor-thumbnail,
-[data-toyart-editor] .toyart-editor-glyph { width: 32px; height: 32px; object-fit: contain; flex: none; }
-[data-toyart-editor] .toyart-editor-compare { display: flex; gap: 4px; flex-wrap: wrap; }
-[data-toyart-editor] .toyart-editor-compare img { width: 96px; height: auto; }
-[data-toyart-editor] .toyart-editor-isolation-bar {
-  pointer-events: auto;
-  position: absolute;
-  top: 36px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 4px 8px;
-  background: var(--editor-bg);
-  border: 1px solid var(--editor-accent);
-  border-radius: 6px;
-}
+[data-toyart-editor] .tae-hidden { display: none; }
 `;
+
+/** The editor's style sheet text. */
+export const EDITOR_CSS: string = EDITOR_SHELL_CSS + EDITOR_PANELS_CSS;
 
 /** Every selector of {@link EDITOR_CSS} (tests check the E8 prefix). */
 export function editorCssSelectors(css: string = EDITOR_CSS): string[] {
