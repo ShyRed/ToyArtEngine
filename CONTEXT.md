@@ -1284,6 +1284,11 @@ A `stringTable` Data Document holding one locale's messages by key (`*.strings.j
 `data.strings-<locale>`), in the engine's ICU message subset.
 _Avoid_: Translation file, language pack, locale file
 
+**Pseudo-locale**:
+The generated `qps` locale (`PSEUDO_LOCALE`) that tests text expansion: every `en` message about
+40 % longer, with accented letters and brackets, built at load in dev and automation builds.
+_Avoid_: Fake locale, test language
+
 **Local Settings**:
 The Player's persistent choices on one device (locale, quality, UI Theme pin, Binding overrides,
 accessibility, Game values): one `settings` Data Document in `localStorage`, the Resource
@@ -1364,16 +1369,30 @@ editor (`defineEditorExtension`), loaded lazily from the Project Definition's
 `editor.extensions`.
 _Avoid_: Editor plugin (a Plugin is the ECS bundle), add-on
 
+**Design Token**:
+A `--toy-*` CSS custom property in one of three tiers: primitive (`--toy-p-*`, written by a theme
+source), semantic (`--toy-color-*`, `--toy-space-*`, `--toy-text-*`, ...) and component
+(`--toy-<part>-*`). Component CSS reads tokens only, never a literal colour.
+_Avoid_: CSS variable (as the design concept), theme variable
+
 **Studio Theme**:
-The one theme of every engine tool (editor, Dev Tools, console, network panel, F3 overlay): dense,
-neutral dark and light variants with one accent, built on the design tokens of `@toyart/ui`.
-Player-facing UI takes its theme from the Style Preset instead.
+The dark or light theme of the engine's own tools (editor, Dev Tools, Tool Dock, profiler,
+console): dense and neutral with one accent, written as primitive Design Tokens on
+`[data-toyart-studio]`. Player-facing UI takes its theme from the Style Preset (the UI Theme)
+instead.
 _Avoid_: Editor skin, dark mode (one of its variants)
 
 **Workspace Layout**:
-A named arrangement of editor panels in docks and tab groups (`Level`, `Terrain`, `Debug` or
-Game-defined), stored per Project and resettable.
+A named arrangement of editor panels in docks and tab groups (`level`, `terrain`, `debug` or
+Game-defined through an Editor Extension). The **Workspace State** stores, per Project, the
+arrangement the Game Developer made of each (`localStorage`), and a reset restores the layout's
+default.
 _Avoid_: Perspective (a camera and controls choice), window layout
+
+**Tool Dock**:
+The dock in the `dev` layer that hosts the engine tool panels (profiler, console, network and the
+other dev panels) outside Edit Mode; in Edit Mode the same panels live in the editor's docks.
+_Avoid_: Debug window, dev overlay (the `dev` layer is the Overlay layer)
 
 ## Gameplay Kit and Game testing
 
@@ -1614,6 +1633,12 @@ _Avoid_: Migration guide (data migrations run by themselves), release notes (tha
 `tools/perf/budgets.json`: the numbers every performance check reads (frame, load, memory and
 bundle budgets, benchmark baselines, server limits). A budget lives only there.
 _Avoid_: perf config, thresholds file
+
+**First Playable Set**:
+The resources a production build fetches before its first playable Frame (`firstPlayable`):
+same-origin files, measured as gzip sizes of the `dist/` files, against the download budget in the
+Budget File. Chunks a load never fetches (the editor, lazy generators) are not in it.
+_Avoid_: Bundle size (that counts every chunk), initial download
 
 **Calibrated Ratio**:
 A benchmark's mean divided by the calibration benchmark's mean of the same run, so baselines
