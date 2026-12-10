@@ -71,8 +71,8 @@ The rest of M23 (PERF-15, PERF-16, PERF-18, PERF-19 and PERF-22) stays after M22
     per CI run and seeded into each browser profile) or small CI Levels: reduced copies of each
     Look Target with the same Recipes and fewer placements, for the e2e checks that do not need
     the full scene. The choice gets an ADR. Cold checks keep `?nocache=1`.
-  - The llvmpipe decision from the advisory trial shard's shader compile and Frame times. If it
-    wins, the Chromium shards switch and the baselines are regenerated in one pull request.
+  - The llvmpipe decision from the advisory trial shard's shader compile and Frame times. Decided:
+    CI stays on SwiftShader and the trial is removed (ADR 0133).
 - **Fewer browser tests (QA-25):**
   - A fake transport for `createTestRoom` (`@toyart/engine/testing`) and `RoomFixture`
     (`ToyArtEngine.Testing`) with seeded latency, jitter and loss on a stepped clock. Loss is a
@@ -132,8 +132,7 @@ The rest of M23 (PERF-15, PERF-16, PERF-18, PERF-19 and PERF-22) stays after M22
 - **Bundle:** the eager growth since M05 is under 80 kB for the sandbox and the demo
   (`check:bundle` with the 80 kB cap), and `perf:check` passes with the re-accepted bundle
   baselines; `toyart-game` and every Starter Template pass `template:smoke --mode run`.
-- **No regressions:** the M21 Look Target baselines pass unchanged (or a llvmpipe re-acceptance is
-  reviewed as a contact sheet in its own commit).
+- **No regressions:** the M21 Look Target baselines pass unchanged.
 - **Definition of done:** the usual AGENTS.md checklist and `TOYART_E2E=1 deno task e2e` on all
   shards in CI.
 
@@ -169,8 +168,8 @@ per-pass report.
   at startup by every Game. Each change needs an upgrade page, a migration path for Games that call
   them early, and `toyart-game` as the canary. If a move would break the API more than it saves,
   record the remaining eager growth and decide with the owner instead of raising the cap silently.
-- **llvmpipe baselines.** Switching renderers re-accepts every Chromium baseline at once. That
-  happens in its own pull request with a contact sheet, never mixed with other visual changes.
+- **llvmpipe baselines.** Switching renderers would re-accept every Chromium baseline at once.
+  Resolved: CI stays on SwiftShader (ADR 0133).
 
 ## Related ADRs
 

@@ -34,10 +34,6 @@ export interface CiShard {
   readonly memoryBrowser?: "desktop" | "mobile";
   /** Sets up .NET: the shard's e2e files run the DevHost. */
   readonly dotnet?: boolean;
-  /** `TOYART_E2E_RENDERER` of a Chromium shard; SwiftShader when absent (ADR 0130). */
-  readonly renderer?: "llvmpipe";
-  /** Reported by the CI gate, never failing it (a trial). Its job name starts with `E2E (llvmpipe-`. */
-  readonly advisory?: boolean;
   /** Why the shard exists, for people reading the table. */
   readonly why: string;
 }
@@ -286,16 +282,6 @@ export const CI_SHARDS: readonly CiShard[] = [
     why: "M18 §17: deno task soak with a mobile browser session",
   },
   { name: "rest", only: [], skip: REST_SKIPS, why: "every e2e file no named shard runs" },
-  {
-    name: "llvmpipe-look-glade-high",
-    only: ["look_targets"],
-    levels: "lookGlade",
-    qualities: "high",
-    renderer: "llvmpipe",
-    advisory: true,
-    why: "ADR 0130 trial: look-glade-high on Mesa llvmpipe instead of SwiftShader, to compare " +
-      "shader compile and Frame times; never fails the CI gate",
-  },
 ];
 
 /** A shard as a matrix entry: every field a string (empty when absent) for simple expressions. */
@@ -312,28 +298,12 @@ export interface PlannedShard {
   readonly frameBudget: string;
   readonly memoryBrowser: string;
   readonly dotnet: string;
+  /** `TOYART_E2E_RENDERER`: `swiftshader` on every Chromium shard (ADR 0130, ADR 0133). */
   readonly renderer: string;
 }
 
-/**
- * The WebGL2 renderer of every Chromium shard of a run (M24 §7.4, ADR 0133): `swiftshader` (the
- * default), or `llvmpipe` from the `renderer` input of a `workflow_dispatch` run.
- */
-export type CiRenderer = "swiftshader" | "llvmpipe";
-
-/** `CI_RENDERER` (the dispatch input) as a {@link CiRenderer}; empty or unset is `swiftshader`. */
-export function parseCiRenderer(value: string | undefined): CiRenderer {
-  const renderer = (value ?? "").trim();
-  if (renderer === "" || renderer === "swiftshader") return "swiftshader";
-  if (renderer === "llvmpipe") return "llvmpipe";
-  throw new Error(`CI_RENDERER="${value}" must be "swiftshader", "llvmpipe" or empty`);
-}
-
-/**
- * The matrix entry of a shard. With `renderer` `llvmpipe` every Chromium shard runs on llvmpipe
- * (M24 §7.4); with the default each keeps its own (SwiftShader, or the llvmpipe trial).
- */
-export function plannedShard(shard: CiShard, renderer: CiRenderer = "swiftshader"): PlannedShard {
+/** The matrix entry of a shard. */
+export function plannedShard(shard: CiShard): PlannedShard {
   const browser = shard.browser ?? "chromium";
   return {
     name: shard.name,
@@ -349,22 +319,15 @@ export function plannedShard(shard: CiShard, renderer: CiRenderer = "swiftshader
     frameBudget: shard.frameBudget ?? "",
     memoryBrowser: shard.memoryBrowser ?? "",
     dotnet: shard.dotnet ? "1" : "",
-    renderer: browser !== "chromium"
-      ? ""
-      : renderer === "llvmpipe"
-      ? "llvmpipe"
-      : shard.renderer ?? "swiftshader",
+    renderer: browser === "chromium" ? "swiftshader" : "",
   };
 }
 
 /**
  * The shards to run: all when `selection` (comma-separated names) is empty, else exactly the named
- * ones, in table order, each on `renderer` ({@link plannedShard}). Throws on an unknown name.
+ * ones, in table order ({@link plannedShard}). Throws on an unknown name.
  */
-export function planShards(
-  selection: string | undefined,
-  renderer: CiRenderer = "swiftshader",
-): PlannedShard[] {
+export function planShards(selection: string | undefined): PlannedShard[] {
   const names = (selection ?? "").split(",").map((name) => name.trim()).filter((n) => n !== "");
   const unknown = names.filter((name) => !CI_SHARDS.some((shard) => shard.name === name));
   if (unknown.length > 0) {
@@ -375,7 +338,7 @@ export function planShards(
     );
   }
   return CI_SHARDS.filter((shard) => names.length === 0 || names.includes(shard.name))
-    .map((shard) => plannedShard(shard, renderer));
+    .map((shard) => plannedShard(shard));
 }
 
 // The `E2E plan` job (ci_plan.ts, M24 §8). The plan reads the Shard Path Table, which reads this

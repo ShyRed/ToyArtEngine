@@ -7,7 +7,7 @@
  * advisory failed, was cancelled or timed out. The gate is the run's one verdict.
  *
  * `--advisory` is a comma-separated list of job name prefixes whose failure is reported but does
- * not fail the gate (the benchmarks on pull requests, the llvmpipe trial).
+ * not fail the gate (the Timing History; the benchmarks on pull requests).
  *
  * Needs `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`, `GITHUB_SHA`, `GITHUB_EVENT_NAME`, `CI_REF` (the
  * branch) and a `GH_TOKEN` that may read the run's jobs and logs. `CI_E2E_ANY` is the `E2E plan`

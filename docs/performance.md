@@ -272,8 +272,7 @@ table of every shard over 6 minutes.
 The limit is 8 minutes (`SHARD_LIMIT_MINUTES`). Like every Timing Budget under ADR 0130, a shard
 over it is listed on pull requests and pushes, and fails the gate only in the nightly scheduled
 run, with **TAE9725** (`shardsFailingLimit` in `failures.json`). It applies to every e2e shard
-that is not advisory (the Firefox, WebKit and WebGL2 shards included); the advisory llvmpipe
-shards never fail it. The fix is to rebalance (below) or split the shard.
+that is not advisory (the Firefox, WebKit and WebGL2 shards included). The fix is to rebalance (below) or split the shard.
 
 ### Shard weights and rebalancing
 
@@ -356,20 +355,13 @@ is over 1.15 × the 30-night median with at least 10 Nights in the window; drift
 first. The artifact is kept for 90 days and chained from night to night; nothing is written to a
 branch. To read it: `gh run download <nightly run> -n timing-history`.
 
-### llvmpipe (decision pending)
+### Renderer: SwiftShader
 
-`ci.yml` has a dispatch input `renderer` (`swiftshader`, the default, or `llvmpipe`). With
-`llvmpipe` every Chromium shard installs Mesa and renders on llvmpipe instead of SwiftShader, and
-the visual comparisons are reported, not failed (`TOYART_VISUAL_COMPARE=report`):
-
-```text
-gh workflow run ci.yml --ref <branch> -f renderer=llvmpipe
-```
-
-Whether CI switches is decided by the measured rule of ADR 0133 (Proposed): a faster median e2e
-time by at least 25 %, WebGPU still where it ran before, repeatable captures, and pinnable Mesa
-packages. A switch would land in its own pull request with re-accepted baselines. Until then
-SwiftShader stays, and the advisory llvmpipe trial shard keeps running.
+Every Chromium e2e shard renders on SwiftShader. M24 measured Mesa's llvmpipe against it in one
+trial dispatch: about half the e2e time on the frame-budget and look shards, but no visual shard
+got past its browser-setup check and the Mesa packages could not be pinned. CI stays on
+SwiftShader and the trial is removed; the numbers are in
+[ADR 0133](adr/0133-llvmpipe-for-chromium-e2e-shards.md#outcome).
 
 ## Look Targets (M21)
 

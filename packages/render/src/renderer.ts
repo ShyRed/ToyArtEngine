@@ -205,7 +205,7 @@ export interface Renderer {
    * Adapter class, the source of the baseline key (§13.3): "swiftshader" when the WebGL2
    * UNMASKED_RENDERER_WEBGL string (WEBGL_debug_renderer_info) or the WebGPU adapter info
    * (vendor, architecture, description) names a software rasterizer: "SwiftShader", or Mesa's
-   * "llvmpipe", "lavapipe" or "softpipe" (case-insensitive, M24 §7.4); "gpu" when it is reported
+   * "llvmpipe", "lavapipe" or "softpipe" (case-insensitive); "gpu" when it is reported
    * and does not, "unknown" when nothing is reported. Fixed after start().
    */
   readonly adapter: "swiftshader" | "gpu" | "unknown";

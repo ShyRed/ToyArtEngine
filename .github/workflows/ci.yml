@@ -30,8 +30,6 @@
 #             (apps/sandbox/e2e/visual_shards.ts, shard_weights.json; M24 §7.2).
 #             M24 §8 (ADR 0134): on a pull request the `E2E plan` job runs only the shards the
 #             changed paths select (apps/sandbox/e2e/ci_paths.ts); none selected skips the job.
-#             M24 §7.4 (ADR 0133): a dispatch with `renderer: llvmpipe` runs every Chromium shard
-#             on Mesa llvmpipe, its visual comparisons reported, not failed
 #   bench   - QA-08, PERF-11 (M18 §15.1): deno task bench:check --artifact (TS benches with the
 #             calibration bench, the server benches through .NET); uploads bench-results, the
 #             artifact `deno task bench:accept` takes baselines from
@@ -92,16 +90,6 @@ on:
         description: "Timing budgets: report (default) or enforce"
         required: false
         default: "report"
-      # M24 §7.4, ADR 0133: every Chromium shard on SwiftShader (default) or on Mesa llvmpipe, whose
-      # visual comparisons are then reported, not failed (TOYART_VISUAL_COMPARE=report).
-      renderer:
-        description: "WebGL2 renderer of every Chromium e2e shard: swiftshader (default) or llvmpipe"
-        required: false
-        type: choice
-        options:
-          - swiftshader
-          - llvmpipe
-        default: swiftshader
 
 permissions:
   contents: read
@@ -232,7 +220,6 @@ jobs:
         run: deno run --allow-read --allow-env --allow-write --allow-run=deno,git apps/sandbox/e2e/ci_shards.ts
         env:
           CI_SHARDS: ${{ inputs.shards }}
-          CI_RENDERER: ${{ inputs.renderer }}
           CI_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
 
   e2e:
@@ -257,9 +244,6 @@ jobs:
       TOYART_VISUAL_SHARD: ${{ matrix.shard.visual }}
       # QA-04 (M03 contract §13.4): a missing baseline of this backend key is a new case (ADR 0130).
       TOYART_VISUAL_REQUIRE: webgl2-swiftshader-linux
-      # M24 §7.4: a `renderer: llvmpipe` dispatch reports its visual comparisons without failing
-      # (llvmpipe classifies as a software adapter, so they run against the SwiftShader baselines).
-      TOYART_VISUAL_COMPARE: ${{ inputs.renderer == 'llvmpipe' && 'report' || '' }}
       # M18 §17 (apps/sandbox/e2e/e2e_browser.ts): the browser, forced WebGL2, headed (Firefox).
       TOYART_E2E_BROWSER: ${{ matrix.shard.browser }}
       TOYART_E2E_FORCE_WEBGL2: ${{ matrix.shard.forceWebgl2 }}
@@ -273,8 +257,7 @@ jobs:
       # M18 §17: memory.e2e.ts runs only this browser session (memory-desktop / memory-mobile).
       TOYART_E2E_MEMORY_BROWSER: ${{ matrix.shard.memoryBrowser }}
       # ADR 0130 (apps/sandbox/e2e/renderer_check.ts): the WebGL2 renderer every Chromium shard
-      # checks before its tests (swiftshader; llvmpipe in the trial shard, or in every Chromium shard
-      # of a `renderer: llvmpipe` dispatch, M24 §7.4).
+      # checks before its tests (swiftshader; ADR 0133 keeps SwiftShader).
       TOYART_E2E_RENDERER: ${{ matrix.shard.renderer }}
       # ADR 0130 (apps/sandbox/e2e/timing_budget.ts): wall-clock budgets are recorded on pull
       # requests and pushes, enforced by the nightly run (or a dispatch with timing=enforce).
@@ -316,12 +299,6 @@ jobs:
         uses: ./.github/actions/install-playwright
         with:
           browsers: ${{ matrix.shard.browser }}
-
-      # ADR 0130, M24 §7.4: llvmpipe (the trial shard, or a `renderer: llvmpipe` dispatch) needs
-      # Mesa's EGL and DRI drivers.
-      - name: Install Mesa (llvmpipe)
-        if: matrix.shard.renderer == 'llvmpipe'
-        run: sudo apt-get install -y --no-install-recommends libegl-mesa0 libegl1 libgl1-mesa-dri libgles2
 
       - name: deno task e2e
         run: ${{ matrix.shard.headed == '1' && 'xvfb-run -a ' || '' }}deno task e2e
@@ -811,9 +788,8 @@ jobs:
   # ADR 0130: the run's one verdict, and the one check a branch rule needs to require. Waits for
   # every job, reads every e2e shard's report and the logs of failed jobs that left none, writes
   # the CI Failure Report (job summary, artifact ci-failures with failures.json) and fails when a
-  # job that is not advisory failed, was cancelled or timed out. Advisory: the llvmpipe trial
-  # shard, the Timing History, and the calibrated benchmarks except on main and in the nightly
-  # run. M24: a skipped e2e job (no shard selected) passes; a shard over 8 minutes fails only the
+  # job that is not advisory failed, was cancelled or timed out. Advisory: the Timing History,
+  # and the calibrated benchmarks except on main and in the nightly run. M24: a skipped e2e job (no shard selected) passes; a shard over 8 minutes fails only the
   # nightly run (TAE9725, tools/ci/shard_durations.ts).
   gate:
     name: CI gate
@@ -855,7 +831,7 @@ jobs:
         run: >-
           deno run --allow-read --allow-write --allow-env --allow-run=gh
           tools/ci/failure_report.ts --artifacts ci-artifacts --out ci-failures
-          --advisory "E2E (llvmpipe-,Timing history${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && ',Benchmarks (calibrated)' || '' }}"
+          --advisory "Timing history${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && ',Benchmarks (calibrated)' || '' }}"
         env:
           GH_TOKEN: ${{ github.token }}
           CI_REF: ${{ github.head_ref || github.ref_name }}

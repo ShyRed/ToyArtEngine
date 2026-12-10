@@ -15,13 +15,10 @@ import {
   browserSetupProblems,
   budgetProblems,
   type CaseCapture,
-  gatingFailures,
   installedPlaywrightVersion,
   parseVisualShard,
   shardCases,
-  visualCompareMode,
 } from "./visual_runner.ts";
-import type { VisualCaseReport } from "../../../tools/visual/visual_report.ts";
 
 const manifest = await readVisualManifest(new URL("../baselines/manifest.json", import.meta.url));
 
@@ -107,39 +104,4 @@ Deno.test("the shards of one count partition the cases, round robin in manifest 
   const parts = [1, 2, 3].map((index) => shardCases(ids, { index, count: 3 }));
   assertEquals(parts, [["a", "d", "g"], ["b", "e"], ["c", "f"]]);
   assertEquals(parts.flat().sort(), ids);
-});
-
-Deno.test("M24 §7.4: TOYART_VISUAL_COMPARE=report records failing cases and fails none", () => {
-  assertEquals(visualCompareMode(undefined), "fail");
-  assertEquals(visualCompareMode(""), "fail");
-  assertEquals(visualCompareMode("fail"), "fail");
-  assertEquals(visualCompareMode(" report "), "report");
-  assertThrows(() => visualCompareMode("warn"), Error, "TOYART_VISUAL_COMPARE");
-  const entry = (id: string, status: VisualCaseReport["status"]): VisualCaseReport => ({
-    id,
-    expect: "match",
-    status,
-    exact: null,
-    diffFraction: 0.2,
-    maxTileFraction: null,
-    worstTile: null,
-    meanDeltaE: null,
-    maxDeltaE: null,
-    failure: status === "fail" ? "comparison failed (diffFraction)" : null,
-    programs: 0,
-    drawCalls: 0,
-    probes: [],
-  });
-  const cases = [entry("a", "pass"), entry("b", "fail")];
-  assertEquals(gatingFailures(cases, "fail").map((item) => item.id), ["b"]);
-  const log = console.log;
-  const lines: string[] = [];
-  console.log = (line: string) => lines.push(line);
-  try {
-    assertEquals(gatingFailures(cases, "report"), []);
-  } finally {
-    console.log = log;
-  }
-  assertEquals(lines.length, 1);
-  assertStringIncludes(lines[0], "b: comparison failed (diffFraction)");
 });

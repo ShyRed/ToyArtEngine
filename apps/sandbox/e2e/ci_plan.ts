@@ -3,7 +3,6 @@
  * `deno run ... apps/sandbox/e2e/ci_shards.ts`. Reads:
  *
  * - `CI_SHARDS`: comma-separated shard names of a `workflow_dispatch` run (exactly those run);
- * - `CI_RENDERER`: the dispatch input `renderer` (`swiftshader` or `llvmpipe`, M24 §7.4);
  * - `CI_CHANGED_FILES`: the changed paths (newline- or comma-separated), else
  * - `CI_BASE_SHA`: a pull request's base commit, whose `git diff --name-only <base>...HEAD` lists
  *   them.
@@ -18,7 +17,7 @@
 
 import { buildE2eImportGraph } from "./ci_import_graph.ts";
 import { explainShardSelection } from "./ci_paths.ts";
-import { parseCiRenderer, type PlannedShard, planShards } from "./ci_shards.ts";
+import { type PlannedShard, planShards } from "./ci_shards.ts";
 import { e2eFiles, SERVED_APPS } from "./serve_and_test.ts";
 
 /** What the plan decided. */
@@ -77,9 +76,8 @@ async function allE2eFiles(): Promise<string[]> {
 
 /** The plan from the environment (see the module comment). */
 export async function planFromEnv(): Promise<E2ePlan> {
-  const renderer = parseCiRenderer(Deno.env.get("CI_RENDERER"));
   const selection = (Deno.env.get("CI_SHARDS") ?? "").trim();
-  const all = planShards(selection, renderer);
+  const all = planShards(selection);
   if (selection !== "") return { shards: all, selectedBy: new Map(), changedFiles: null };
   const listed = Deno.env.get("CI_CHANGED_FILES");
   const baseSha = (Deno.env.get("CI_BASE_SHA") ?? "").trim();

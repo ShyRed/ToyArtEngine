@@ -1,6 +1,7 @@
 # 0133. Decide llvmpipe for the Chromium e2e shards by a measured rule
 
-- Status: Proposed (Accepted with the measured numbers when the M24 trial dispatch has run)
+- Status: Accepted (2026-12-10): stay on SwiftShader; the trial shard and the `renderer` input are
+  removed.
 - Date: 2026-12-10
 
 ## Context
@@ -25,11 +26,30 @@ packages.
   3. A QA-04 case captured twice in one run, and in two runs, is identical.
   4. The Mesa packages can be pinned to exact versions in `ci.yml`.
 - **The outcome.**
-  - A switch lands in its own pull request: the flags, the Mesa pins, and the re-accepted baselines
-    reviewed as a contact sheet.
-  - Otherwise the trial shard is removed.
-- **This record.** The measured numbers and the outcome are added here when the status becomes
-  Accepted.
+  - The rule was not met, so the shards stay on SwiftShader. The trial shard
+    `llvmpipe-look-glade-high`, the `renderer` dispatch input, the Mesa install step and the visual
+    report mode (`TOYART_VISUAL_COMPARE=report`) are removed from CI.
+  - A later switch would land in its own pull request: the flags, the Mesa pins, and the
+    re-accepted baselines reviewed as a contact sheet.
+- **This record.** The measured numbers are in [Outcome](#outcome).
+
+## Outcome
+
+Measured on the M24 branch: SwiftShader run 48534793040 against the llvmpipe dispatch 48534801049.
+
+- **Rule 1 held on the shards that could be measured.** Median `deno task e2e` time:
+  - frame-budget: 188.5 s → 84.5 s (−55 %);
+  - look plus frame-budget: 253 s → 125 s (−51 %).
+- **Rules 2 and 3 could not be shown.** Under llvmpipe every visual shard stopped at the
+  browser-setup check before any case ran. Capture determinism and the WebGPU backend were never
+  observed.
+- **Rule 4 is fragile.** Exact Mesa pins do not hold: the `-updates` packages get superseded.
+- **llvmpipe exposed timing races that SwiftShader hides:**
+  - a music zone against an explicit song;
+  - flash captures starving the Luminance Guard;
+  - a sampled environment regeneration;
+  - a max-heap spike in the soak.
+- **The decision.** The owner chose a leaner CI over another renderer trial.
 
 ## Consequences
 

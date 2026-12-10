@@ -33,7 +33,6 @@ import { M21_RENDER_NODES } from "./render_nodes_list.ts";
 import {
   CI_SHARDS,
   FRAME_BUDGET_SHARD_COUNT,
-  parseCiRenderer,
   plannedShard,
   planShards,
   VISUAL_SHARD_COUNT,
@@ -69,14 +68,9 @@ interface CiShardFilter {
   readonly levelShard: LevelShard;
 }
 
-/**
- * The planned matrix entries of `ci_shards.ts` (ADR 0130) as the runner reads them, the advisory
- * trial shards left out: they run files that a blocking shard also runs.
- */
+/** The planned matrix entries of `ci_shards.ts` (ADR 0130) as the runner reads them. */
 function ciShards(): CiShardFilter[] {
-  return CI_SHARDS.filter((shard) => !shard.advisory).map((shard) => plannedShard(shard)).map((
-    shard,
-  ) => ({
+  return CI_SHARDS.map((shard) => plannedShard(shard)).map((shard) => ({
     name: shard.name,
     only: parsePrefixes(shard.only),
     skip: parsePrefixes(shard.skip),
@@ -638,22 +632,13 @@ Deno.test("ADR 0130: shard names are unique; a dispatch plans exactly the named 
   assertThrows(() => planShards("nope"), Error, "unknown e2e shard(s) nope");
 });
 
-Deno.test("ADR 0130: every Chromium shard checks its renderer; the llvmpipe trial is advisory", async () => {
+Deno.test("ADR 0130, ADR 0133: every Chromium shard checks for SwiftShader; no trial shard", async () => {
   for (const shard of CI_SHARDS.map((entry) => plannedShard(entry))) {
-    const expected = shard.browser !== "chromium"
-      ? ""
-      : shard.name.startsWith("llvmpipe-")
-      ? "llvmpipe"
-      : "swiftshader";
-    assertEquals(shard.renderer, expected, shard.name);
-  }
-  for (const shard of CI_SHARDS.filter((entry) => entry.advisory)) {
-    assert(shard.name.startsWith("llvmpipe-"), `${shard.name}: the gate's advisory prefix`);
-    assert(shard.visual === undefined, "a trial renders other pixels: no QA-04 cases");
+    assertEquals(shard.renderer, shard.browser === "chromium" ? "swiftshader" : "", shard.name);
   }
   const workflow = await readCi();
-  assert(workflow.includes('--advisory "E2E (llvmpipe-'), "the gate treats the trial as advisory");
   assert(workflow.includes("TOYART_E2E_RENDERER: ${{ matrix.shard.renderer }}"));
+  assert(!workflow.includes("llvmpipe"), "ADR 0133 removed the llvmpipe trial");
 });
 
 Deno.test("ADR 0130: the CI gate needs every other job", async () => {
@@ -703,37 +688,6 @@ Deno.test("M24 §7.2: the frame-budget shards balance the measured weights (targ
   }
   // About 40 s of each job's `deno task e2e` is the build and the browser.
   assert(Math.max(...seconds) <= 6.5 * 60 - 40, `shard seconds ${seconds.join(", ")}`);
-});
-
-Deno.test("M24 §7.4: the renderer input runs every Chromium shard on llvmpipe with report-only visuals", async () => {
-  assertEquals(parseCiRenderer(undefined), "swiftshader");
-  assertEquals(parseCiRenderer(""), "swiftshader");
-  assertEquals(parseCiRenderer("llvmpipe"), "llvmpipe");
-  assertThrows(() => parseCiRenderer("angle"), Error, "CI_RENDERER");
-  for (const shard of planShards("", "llvmpipe")) {
-    assertEquals(shard.renderer, shard.browser === "chromium" ? "llvmpipe" : "", shard.name);
-  }
-  assertEquals(planShards("visual-1")[0].renderer, "swiftshader");
-  assertEquals(planShards("llvmpipe-look-glade-high")[0].renderer, "llvmpipe", "the trial stays");
-  const workflow = await readCi();
-  assert(
-    /renderer:\s+description: [^\n]+\s+required: false\s+type: choice\s+options:\s+- swiftshader\s+- llvmpipe\s+default: swiftshader/
-      .test(workflow),
-    "a renderer dispatch input, swiftshader by default",
-  );
-  assert(workflow.includes("CI_RENDERER: ${{ inputs.renderer }}"), "the plan reads it");
-  assert(
-    workflow.includes(
-      "TOYART_VISUAL_COMPARE: ${{ inputs.renderer == 'llvmpipe' && 'report' || '' }}",
-    ),
-    "visual comparisons report in llvmpipe mode",
-  );
-  assert(
-    /if: matrix\.shard\.renderer == 'llvmpipe'\s+run: sudo apt-get install[^\n]*libegl-mesa0/.test(
-      workflow,
-    ),
-    "every llvmpipe shard installs Mesa",
-  );
 });
 
 /** The text of one job of ci.yml, from its key to the next job. */
@@ -786,7 +740,7 @@ Deno.test("M24 §9: the timing-history job runs nightly after e2e and bench, adv
       .test(history),
     "uploads timing-history for 90 days",
   );
-  assert(jobText(workflow, "gate").includes('--advisory "E2E (llvmpipe-,Timing history'));
+  assert(jobText(workflow, "gate").includes('--advisory "Timing history'));
   const config = JSON.parse(
     await Deno.readTextFile(new URL("../../../deno.json", import.meta.url)),
   );

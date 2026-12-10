@@ -62,7 +62,7 @@ How to read the signatures (same rules as M06–M21):
 | `world_edits` "within 2 Ticks"            | A `RoomFixture` test on the server's Tick, not a wire stamp: no protocol change in M24                                                           |
 | CI prewarm job or small CI Levels?        | Neither: shards are rebalanced by measured time, and warm opens reuse one Generation Cache per shard (ADR 0132)                                  |
 | Shard over 8 minutes                      | Reported on pull requests and pushes, fails the nightly run (TAE9725), like every Timing Budget under ADR 0130                                   |
-| llvmpipe                                  | Decided by a measured rule (§7.4); a switch lands in its own pull request with re-accepted baselines (ADR 0133)                                  |
+| llvmpipe                                  | Stay on SwiftShader: the measured rule was not met, and the trial is removed (§7.4, ADR 0133)                                                    |
 | Which e2e shards does a pull request run? | The union over changed files of: shards whose e2e files import the file, else the Shard Path Table's rule, else every shard (ADR 0134)           |
 | Timing history storage                    | A `timing-history` artifact chained from one nightly run to the next (90 days), no branch writes                                                 |
 
@@ -853,7 +853,7 @@ public sealed partial class FixturePlayer
   `shardsFailingLimit: string[]` (the shards that failed the nightly gate with TAE9725, so the
   summary and annotations need not re-derive advisory prefixes) and `noE2eShards: boolean` (§8).
   TAE9725 applies to every e2e shard that is not advisory (Firefox, WebKit and the WebGL2 shards
-  share the 8-minute limit); the advisory llvmpipe shards never fail it.
+  share the 8-minute limit).
 
 ### 7.2 Rebalancing
 
@@ -899,32 +899,15 @@ public sealed partial class FixturePlayer
 
 ### 7.4 llvmpipe decision (ADR 0133)
 
-- `ci.yml` gains the dispatch input `renderer` (`swiftshader` default, `llvmpipe`): with `llvmpipe`
-  every Chromium shard installs Mesa and runs with `LLVMPIPE_FLAGS`; visual comparisons report but
-  do not fail (`TOYART_VISUAL_COMPARE=report`) in that mode.
-- The decision is made from one such dispatch on the M24 branch against the same commit's
-  SwiftShader run. Switch only if all hold:
-  1. the median `deno task e2e` time over the look, frame-budget and visual shards drops by ≥ 25 %;
-  2. every shard that runs WebGPU on SwiftShader still runs WebGPU (renderer check), or the shard is
-     WebGL2-only;
-  3. a QA-04 case captured twice in one run, and in two runs, is identical;
-  4. the Mesa packages can be pinned to exact versions in `ci.yml`.
-- ADR 0133 records the numbers and the decision either way. A switch (flags, Mesa pins, re-accepted
-  baselines reviewed as a contact sheet) lands in its own pull request; otherwise the trial shard
-  is removed.
-- Implementation note (D): `ci_shards.ts` exports `CiRenderer` and `parseCiRenderer`;
-  `plannedShard(shard, renderer?)` and `planShards(selection, renderer?)` take the run's renderer
-  (`CI_RENDERER` from the dispatch input). The visual runner reads `TOYART_VISUAL_COMPARE`
-  through `visualCompareMode()`; `gatingFailures(cases)` returns no failures in `report` mode and
-  logs each failing case, whose numbers and images stay in `report.json` and the artifacts.
-- Implementation note (fix tools-ci): `classifyAdapter` (`packages/render/src/backend/adapter_info.ts`)
-  classifies Mesa's CPU rasterizers (`llvmpipe`, `lavapipe`, `softpipe`) as `"swiftshader"`, the
-  software-rasterizer class, beside SwiftShader itself (M03 §8.3 named only SwiftShader). Without it
-  llvmpipe classified as `"gpu"`: the backend key `webgl2-gpu-linux` has no baselines, so the trial
-  compared nothing, and its Texture Bakes ran uncapped (`bakeSizeFor`) and its load allowances were
-  the real-GPU ones, biasing criterion 1. With it the trial bakes and is measured like SwiftShader,
-  and its reported comparisons run against the `webgl2-swiftshader-linux` baselines. A switch
-  re-accepts those baselines in its own pull request, as above.
+- Implementation note (outcome): the shards stay on SwiftShader. One `renderer: llvmpipe` dispatch
+  against the same commit's SwiftShader run cut the median `deno task e2e` time by about half on
+  the frame-budget and look shards, but every visual shard stopped at the browser-setup check, so
+  capture determinism and the WebGPU backend were never observed, and exact Mesa pins do not hold.
+  The trial shard, the `renderer` dispatch input, the Mesa install step, `LLVMPIPE_FLAGS`,
+  `CiRenderer` and the visual report mode are removed; ADR 0133's Outcome has the numbers.
+  `classifyAdapter` still classifies Mesa's CPU rasterizers (`llvmpipe`, `lavapipe`, `softpipe`) as
+  `"swiftshader"`, the software-rasterizer class, so they get its Texture Bake cap and load
+  allowances.
 
 ## 8. Path-selected e2e shards (QA-26)
 
@@ -972,15 +955,15 @@ export function selectShards(
   took minutes); its keys are only modules under `apps/<app>/e2e/`, so a package file an e2e helper
   imports still falls through to the table or every shard. `explainShardSelection` (exported)
   gives each selected shard its first selecting file for the summary; `selectShards` filters by
-  it. The plan itself is `ci_plan.ts` (`CI_SHARDS`, `CI_RENDERER`, `CI_CHANGED_FILES`, else
+  it. The plan itself is `ci_plan.ts` (`CI_SHARDS`, `CI_CHANGED_FILES`, else
   `CI_BASE_SHA`), started by `ci_shards.ts` without a top-level await (the table and the plan
   import each other). The gate reads the plan's `any` as `CI_E2E_ANY`.
 - Implementation note (fix-apps): three rules name more shards than the initial list, because e2e
   files reach these paths outside the import graph (its keys are only `apps/<app>/e2e/` modules,
   and `tools/perf/budgets.ts` reads `budgets.json` at run time): `tools/soak/**` also selects
   `critical` (`critical.e2e.ts` reads the admin API through `tools/soak/soak_sampler.ts`);
-  `tools/perf/**` also selects every shard running `look_targets` or `look_load` (`look-*`,
-  `llvmpipe-look-glade-high`; they assert `compileHitchMs` and the load limits); and
+  `tools/perf/**` also selects every shard running `look_targets` or `look_load` (`look-*`; they
+  assert `compileHitchMs` and the load limits); and
   `packages/editor/**` also selects `procgen` (`procgen_paint.e2e.ts` paints with the Kit brush).
 
 ## 9. Nightly timing history (QA-27)
@@ -1072,7 +1055,7 @@ A is integrated.
 
 - 0131 Work Queues and one settle signal for tests and tools.
 - 0132 Warm opens reuse one Generation Cache per shard; no prewarm job, no CI copies of Levels.
-- 0133 The llvmpipe decision (written with the measured numbers).
+- 0133 The llvmpipe decision: stay on SwiftShader (measured numbers in its Outcome).
 - 0134 E2e shards selected by changed paths inside the plan job.
 - 0135 Dev-only and post-join startup code behind lazy entries.
 

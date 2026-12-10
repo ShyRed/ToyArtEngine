@@ -27,7 +27,6 @@ const LOOK_SHARDS = [
   "look-village",
   "look-desert",
   "look-load",
-  "llvmpipe-look-glade-high",
 ];
 const names = (shards: readonly { readonly name: string }[]) => shards.map((shard) => shard.name);
 
@@ -82,9 +81,7 @@ Deno.test("the rules: server, templates, soak, perf, editor and content Markdown
   // The Look Target shards read compileHitchMs and the load limits from budgets.json.
   for (const shard of LOOK_SHARDS) assert(perf.includes(shard), `${shard} in ${perf.join(", ")}`);
   assert(
-    perf.every((name) =>
-      /^(frame-budget-\d+|perf-e2e|memory-\w+|look-[\w-]+|llvmpipe-look-[\w-]+)$/.test(name)
-    ),
+    perf.every((name) => /^(frame-budget-\d+|perf-e2e|memory-\w+|look-[\w-]+)$/.test(name)),
     perf.join(", "),
   );
   // procgen_paint.e2e.ts paints with the editor's Kit brush.

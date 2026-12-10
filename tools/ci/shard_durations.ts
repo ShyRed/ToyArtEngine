@@ -3,8 +3,8 @@
  * `startedAt`/`completedAt` (the run's job list, fetched by `failure_report.ts`) next to its
  * shard's `deno task e2e` seconds (`e2e-result.json` `elapsedMs`). A shard over
  * {@link SHARD_LIMIT_MINUTES} is listed on pull requests and pushes and fails the CI gate on the
- * nightly schedule with TAE9725 (ADR 0130's timing rule); the advisory shards (the llvmpipe
- * trial) never fail it.
+ * nightly schedule with TAE9725 (ADR 0130's timing rule); a shard whose job is advisory never
+ * fails it.
  *
  * @module
  */

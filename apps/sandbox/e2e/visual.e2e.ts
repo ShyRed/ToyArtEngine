@@ -83,7 +83,6 @@ import {
   browserSetupProblems,
   type CaseCapture,
   evaluateCase,
-  gatingFailures,
   installedPlaywrightVersion,
   parseVisualShard,
   recordNewCases,
@@ -283,8 +282,7 @@ Deno.test({
       console.log(formatReportSummary(report));
       await recordNewCases(key, cases);
     }
-    // M24 §7.4: TOYART_VISUAL_COMPARE=report records failing cases without failing the run.
-    const failures = gatingFailures(cases);
+    const failures = cases.filter((item) => item.status === "fail");
     assertEquals(
       failures.map((item) => `${item.id}: ${item.failure}`),
       [],

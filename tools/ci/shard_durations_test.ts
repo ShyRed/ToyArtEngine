@@ -53,7 +53,7 @@ const JOBS: CiJob[] = [
   job(2, "E2E (visual-1)", 5.5),
   job(3, "E2E (frame-budget-2)", 8.3),
   job(4, "E2E (rest)", 6.25),
-  job(5, "E2E (llvmpipe-look-glade-high)", 9),
+  job(5, "E2E (trial-look-glade-high)", 9),
   job(6, "E2E (music)", null, "skipped"),
 ];
 
@@ -65,7 +65,7 @@ const SHARDS = [
 Deno.test("shardDurations: e2e jobs that ran, longest first, with their e2e seconds", () => {
   assertEquals(SHARD_LIMIT_MINUTES, 8);
   assertEquals(shardDurations(JOBS, SHARDS), [
-    { name: "llvmpipe-look-glade-high", jobMinutes: 9, e2eSeconds: null, overLimit: true },
+    { name: "trial-look-glade-high", jobMinutes: 9, e2eSeconds: null, overLimit: true },
     { name: "frame-budget-2", jobMinutes: 8.3, e2eSeconds: 471, overLimit: true },
     { name: "rest", jobMinutes: 6.25, e2eSeconds: null, overLimit: false },
     { name: "visual-1", jobMinutes: 5.5, e2eSeconds: null, overLimit: false },
@@ -74,7 +74,7 @@ Deno.test("shardDurations: e2e jobs that ran, longest first, with their e2e seco
 
 Deno.test("TAE9725 fails only the schedule, and never for an advisory shard", () => {
   const durations = shardDurations(JOBS, SHARDS);
-  const advisory = (name: string) => name.startsWith("E2E (llvmpipe-");
+  const advisory = (name: string) => name.startsWith("E2E (trial-");
   assertEquals(shardsFailingLimit(durations, "pull_request", advisory), []);
   assertEquals(shardsFailingLimit(durations, "push", advisory), []);
   assertEquals(
@@ -98,7 +98,7 @@ function input(event: string): CiReportInput {
     jobs: JOBS,
     shards: SHARDS,
     logs: [],
-    advisory: ["E2E (llvmpipe-"],
+    advisory: ["E2E (trial-"],
   };
 }
 

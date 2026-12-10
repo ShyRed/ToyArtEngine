@@ -3,7 +3,7 @@
  * forms the QA-04 baseline key. "swiftshader" when the WebGL2 `UNMASKED_RENDERER_WEBGL` string
  * (WEBGL_debug_renderer_info) or the WebGPU adapter info (vendor, architecture, description)
  * names a software rasterizer: SwiftShader, or Mesa's llvmpipe, lavapipe or softpipe
- * (case-insensitive; M24 §7.4, the `renderer: llvmpipe` trial); "gpu" when something is reported
+ * (case-insensitive); "gpu" when something is reported
  * and does not, and "unknown" when nothing is reported. Read once after start().
  *
  * @module
@@ -14,8 +14,7 @@ export type AdapterClass = "swiftshader" | "gpu" | "unknown";
 
 /**
  * The software rasterizers classified as "swiftshader": they render on the CPU like SwiftShader,
- * so they share its Texture Bake cap and load allowances, and the llvmpipe trial compares
- * against the SwiftShader baselines (M24 §7.4).
+ * so they share its Texture Bake cap and load allowances.
  */
 const SOFTWARE_RASTERIZER = /swiftshader|llvmpipe|lavapipe|softpipe/i;
 
