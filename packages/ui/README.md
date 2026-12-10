@@ -11,7 +11,11 @@ decisions in [ADR 0051](../../docs/adr/0051-ui-state-is-pulled-once-per-frame.md
 Frame, the Preact adapter), [ADR 0054](../../docs/adr/0054-string-tables-and-an-icu-subset.md)
 (String Tables) and [ADR 0055](../../docs/adr/0055-error-codes-for-toyart-ui.md) (TAE94xx–95xx).
 M20 adds Menu Owners for local co-op and the Player Colours (INP-18, UI-18;
-[m20-runtime-api.md §5, §10.1](../../docs/architecture/m20-runtime-api.md)).
+[m20-runtime-api.md §5, §10.1](../../docs/architecture/m20-runtime-api.md)). M22 adds the Design
+Tokens, bundled fonts, the icon sprite, the Studio Theme, Screens v2 with default focus, HUD kit
+v2, the dialogue box, toasts v2, UI sounds and the Pseudo-locale (UI-19 to UI-24, EDT-27, QA-23;
+[m22-runtime-api.md §3–§6, §13–§15, §19](../../docs/architecture/m22-runtime-api.md); guide
+[docs/ui-design.md](../../docs/ui-design.md)).
 
 Game code imports everything from `@toyart/engine` (the ui Plugin is part of every Game; the
 Resource `ui` is `game.ui`) and Preact helpers from `@toyart/engine/preact`, never from
@@ -169,8 +173,28 @@ export const pauseScreen = defineScreen({
   name as `data-toy-screen`.
 - **Focus Groups** (`host.focusGroup(container, { orientation, columns, wrap })`) use a roving
   tabindex. The menu Actions move focus inside a group, cross to the next or previous group at its
-  edges and wrap at Screen level; holding repeats after 400 ms, then every 120 ms. `menuConfirm`
-  clicks the focused item. There is no spatial navigation between arbitrary elements.
+  edges and wrap at Screen level; holding repeats after 0.4 s, then every 0.12 s; since M22 the
+  engine sets both from the Player's settings
+  (`accessibility.menuRepeatDelayS`, `menuRepeatIntervalS`). `menuConfirm` clicks the focused
+  item. There is no spatial navigation between arbitrary elements.
+- **Default focus (M22 §13.4).** A Screen focuses its default control on push and when it becomes
+  top again: `defineScreen({ defaultFocus: "<selector>" })`, else the first
+  `[data-toy-default-focus]` (`menuList` marks its first item), else the selected item of the
+  first Focus Group, else the first tabbable element, else the Screen root (`tabindex="-1"`,
+  TAE9407). On pop the last focused control comes back while it is still connected.
+- **Input device (M22 §13.4).** The Overlay root carries `data-toy-input` (`InputDevice`:
+  `keyboard`, `gamepad`, `pointer`, `touch`), the device of the last input. The focus ring rules
+  (`<style data-toyart-focus-ring>`) show the ring on every focused control while it is `keyboard`
+  or `gamepad`, else only on `:focus-visible`.
+- **Screens v2 (M22 §13).** `menuList` items take an `icon` (the button gets `toy-button--icon`,
+  the label moves into `.toy-button__label`). `ensureScreensCss(ui)` mounts `SCREENS_CSS` once
+  (`<style data-toyart-screens>`): the title (`toy-title`, `toy-title--live|still|none`), the
+  pause dim with a `PAUSE_BLUR_PX` blur only while `data-toy-quality` is `medium` or above, and
+  the settings side panel (`toy-settings--side`) with its preview card (`.toy-settings__preview`);
+  below 600 CSS px they take the full width. The engine's Default Screens use them.
+- **UI sounds (M22 §15.3).** `ui.sounds.on(listener)` emits `move` (focus moved by navigation),
+  `confirm` (a button activated by any device), `back`, `open` (a modal Screen pushed) and `close`
+  (the top modal closed); `UI_SOUND_EVENTS` lists them. The ui package never plays audio.
 - **Choice Stepper** (`choiceStepper(ui, { labelKey, choices, value, onChange, wrap })`): a
   `role="slider"` item with `aria-valuetext` that `menuLeft`/`menuRight` change. Its previous and
   next buttons sit beside the slider inside `.toy-stepper` (never inside it: a slider holds no
@@ -257,7 +281,10 @@ With one Player that is always slot 0, so nothing changes.
 - The default **loading screen** appears for Level loads after `start()`: shown after 200 ms, kept for
   at least 300 ms, above every Screen, with input blocked. Replace it with
   `createGame({ ui: { loadingScreen } })` or turn it off with `false`. The start-up load shows none;
-  put a static splash in `index.html`.
+  put a static splash in `index.html`. Since M22 (§13.3) the default view also shows the Level's
+  display name (`LoadingProgress.levelNameKey`, `.toy-loading__level`) and one loading tip at a
+  time (`.toy-loading__tip`, changed every few seconds, only between loads with reduced motion);
+  the engine's Default Screens set the tips.
 
 ## Controls (M16)
 
@@ -383,6 +410,10 @@ A **String Table** is a `stringTable` Data Document per locale in the Content Fo
   `deno task assets:check` runs it. Engine keys (`engine.*`) live in `strings/en.strings.json` and
   `strings/de.strings.json`; a Game table may override them.
 - Offer language names as endonyms (`language.de` = "Deutsch" in every table) with `lang` set.
+- **Pseudo-locale (M22 §19.2).** Where dev tools are allowed (dev and automation builds) `qps`
+  (`PSEUDO_LOCALE`) is one of `ui.localization.locales`: every lookup returns
+  `pseudoLocalize(en message)`, accented, about 40 % longer and wrapped in `⟦ ⟧`, with
+  placeholders kept. Select it with `?locale=qps` or `setLocale("qps")` to find clipped text.
 
 ## Glyphs
 
@@ -466,11 +497,18 @@ navigation repeat with `game.advance(seconds)` or `advanceFrames` from `src/test
   seam and loading progress through `setLoadingSource`, both set by engine glue.
 - Use `<dialog>.showModal()`: the top layer would cover the `dev` layer.
 - Name any console vendor, product or button legend in Glyphs, String Tables or docs.
+- Put a literal colour in component CSS (only the token-definition files may; M22 §3.4), read a
+  primitive (`--toy-p-*`) outside the token files, or animate anything but `transform`,
+  `opacity` and the `ANIMATED_TOKENS`.
+- Import a font or icon npm package at runtime: the vendored files under `assets/` are the only
+  source (`deno task ui:vendor`).
 
 ## Errors
 
 TAE94xx (Overlay, Bound Values, Screens, widgets) and TAE95xx (localization, Glyphs, theme) in the
-`uiErrors` catalog; every code is documented in [docs/errors.md](../../docs/errors.md).
+`uiErrors` catalog, plus TAE2026 (a font file failed to load) and TAE2027 (unknown icon name) since
+M22; every code is documented in [docs/errors.md](../../docs/errors.md). Design system guide:
+[docs/ui-design.md](../../docs/ui-design.md).
 
 ## Dependencies
 

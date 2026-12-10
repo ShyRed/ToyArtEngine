@@ -1279,6 +1279,28 @@ The Overlay panel shown during a Level load after `start()`, with progress. It i
 is not on the Screen Stack and pushes only the `blocked` Binding Context.
 _Avoid_: Splash (that is the static page shown before `start()` resolves), loader
 
+**Loading Tip**:
+One String Table key shown at a time on the default Loading Screen, changing every few seconds
+(`DefaultScreensOptions.loadingTips`, default `engine.tip.1..5`).
+_Avoid_: Hint (that is an input prompt), loading message
+
+**Title Backdrop**:
+What shows behind the default title Screen: the start Level rendering with its Ticks held and the
+camera slowly orbiting (`live`), one held Frame (`still`, the default at `low` Quality) or a plain
+panel (`none`); `DefaultScreensOptions.mainMenu.backdrop`.
+_Avoid_: Attract mode, menu background, splash
+
+**Default Focus**:
+The control a Screen focuses when it is pushed and when it becomes top again:
+`ScreenDefinition.defaultFocus`, else the first `[data-toy-default-focus]`, else the first
+focusable control.
+_Avoid_: Autofocus, initial selection
+
+**UI Sound**:
+A short sound for a UI event (`move`, `confirm`, `back`, `open`, `close`) that `ui.sounds` emits and
+the engine plays as the Style Preset's Audio Feel role (`feel.uiMove`, …) on the `ui` Bus.
+_Avoid_: Click sound, menu SFX (as the general term)
+
 **String Table**:
 A `stringTable` Data Document holding one locale's messages by key (`*.strings.json`,
 `data.strings-<locale>`), in the engine's ICU message subset.
@@ -1383,15 +1405,33 @@ instead.
 _Avoid_: Editor skin, dark mode (one of its variants)
 
 **Workspace Layout**:
-A named arrangement of editor panels in docks and tab groups (`level`, `terrain`, `debug` or
-Game-defined through an Editor Extension). The **Workspace State** stores, per Project, the
-arrangement the Game Developer made of each (`localStorage`), and a reset restores the layout's
-default.
+A named arrangement of editor panels in docks and Tab Groups (`level`, `terrain`, `debug` or
+Game-defined through an Editor Extension). The Workspace State stores, per Project, the
+arrangement the Game Developer made of each, and a reset restores the layout's definition.
 _Avoid_: Perspective (a camera and controls choice), window layout
 
+**Workspace State**:
+The editor's per-Project `workspaceState` document in
+`localStorage["toyart.<project>.editor.workspace"]`: the active Workspace Layout, the Game
+Developer's arrangement of each layout, the Studio Theme variant, collapsed inspector sections and
+the asset browser view. Versioned and migrated on read; an unreadable one is replaced by the
+defaults (TAE9615).
+_Avoid_: Editor layout (the M08 key it replaced), editor preferences
+
+**Tab Group**:
+A group of editor panels shown as tabs in one dock, with one active panel and a share of the
+dock's length; tabs drag between groups and split them.
+_Avoid_: Panel stack, tab bar (that is the strip of tabs), pane
+
+**Engine Tool Panel**:
+One of the engine's own dev tools as a panel (`HostToolPanel`: `devTools`, `network`, `profiler`,
+`console`), mounted either in the editor's docks (Edit Mode) or in the Tool Dock, never both.
+_Avoid_: Dev overlay, debug window, Dev Tools Panel (that is one of them)
+
 **Tool Dock**:
-The dock in the `dev` layer that hosts the engine tool panels (profiler, console, network and the
-other dev panels) outside Edit Mode; in Edit Mode the same panels live in the editor's docks.
+The dock in the `dev` layer that hosts the Engine Tool Panels outside Edit Mode; its open panels and
+width persist in `localStorage["toyart.<project>.tooldock"]`. In Edit Mode the same panels live in
+the editor's docks.
 _Avoid_: Debug window, dev overlay (the `dev` layer is the Overlay layer)
 
 ## Gameplay Kit and Game testing

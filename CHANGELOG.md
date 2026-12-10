@@ -27,6 +27,18 @@ Each version section uses the headings `Added`, `Changed`, `Fixed`, `Removed`, `
   contact shadows), the Level Pipeline Warm-up, Mesh Detail, Texture Bakes, Grass Fields, Impostors,
   `toyFigure@1` Toy Figures, the IndexedDB Generation Cache, four Look Target Levels and
   `deno task art:sheet`. Guide: `docs/procedural-art.md`.
+- Milestone M22 "UI and Showcase Polish": Design Tokens in three tiers with a literal colour lint
+  and a WCAG contrast test; bundled variable fonts (Nunito, Atkinson Hyperlegible Next, Inter,
+  JetBrains Mono) with metric-matched fallbacks and `deno task ui:vendor`; one SVG icon sprite
+  with `<toy-icon>`; the Studio Theme (dark and light) for the editor and dev tools; a docking
+  editor workspace with Workspace Layouts, a viewport toolbar, a status bar, inspector v2 (mixed
+  values, scrubbing, Palette Slots, reset, search), an asset grid with cached thumbnails and a
+  labelled History panel; the Dev Tools, profiler, network and console as panels in the editor or
+  the Tool Dock; Default Screens v2 (title over a live backdrop, pause blur, settings preview,
+  loading tips), default focus and a focus ring by input device; HUD kit v2, dialogue box v2 with
+  Toy Figure portraits (`game.figures.portrait`) and typewriter text, toasts v2 and UI sounds; the
+  Pseudo-locale `qps`; showcase starters and demo; a First Playable download budget. Guide:
+  `docs/ui-design.md`.
 
 ### Changed
 
@@ -41,6 +53,11 @@ Each version section uses the headings `Added`, `Changed`, `Fixed`, `Removed`, `
 - Production builds load less code at start (M24, PERF-21): the automation object and the realtime
   client's implementation moved behind lazy entries, and the eager growth cap of
   `deno task check:bundle` is 80 kB again.
+- Local Settings move to version 5 (menu repeat delay and interval) and Style Presets to version 4
+  (UI sound roles `uiMove`, `uiBack`, `uiOpen`, `uiClose`); both migrate on load (M22).
+- The shipped Style Presets use the bundled Nunito stack for display and body text; the readable
+  font is the bundled Atkinson Hyperlegible Next (M22).
+- The IndexedDB Generation Cache goes to version 3 with `portrait` and `thumbnail` stores (M22).
 
 ### Breaking
 
@@ -52,6 +69,19 @@ Upgrade page: [docs/upgrading/0.1.0.md](docs/upgrading/0.1.0.md).
 - `createRealtimeClient` moved from `@toyart/net` to `@toyart/net/realtime`; the engine's client is
   a deferred one that loads it when realtime starts
   ([m24-net-realtime.md](docs/upgrading/m24-net-realtime.md)).
+- The UI Theme writes primitive tokens (`--toy-p-*`); `--toy-color-*` are defined over them, so
+  they are no longer in the Overlay root's inline style, and `UI_THEME_VARIABLES` /
+  `themeVariables` use the primitive names ([m22-ui-polish.md](docs/upgrading/m22-ui-polish.md)).
+- The default Screens, dialogue box, toasts and HUD widgets change their markup (icon labels in
+  `.toy-button__label`, `toy-title`, `toy-pause`, `toy-settings--side`, `.toy-dialog__line`, area
+  style sheets) ([m22-ui-polish.md](docs/upgrading/m22-ui-polish.md)).
+- The editor keeps its layout per Project in `toyart.<project>.editor.workspace` (the M08
+  `toyart.editor.layout` migrates once); `EditorHost` requires `toolPanels` and `status`
+  ([m22-ui-polish.md](docs/upgrading/m22-ui-polish.md)).
+- The F3 debug overlay is the profiler panel of the Tool Dock (`toyart.<project>.tooldock`) and
+  starts closed (`game.debug.overlay` is false by default); Shift+F2 opens the Network panel, and
+  in Edit Mode F2 opens the Dev Tools instead of renaming
+  ([m22-ui-polish.md](docs/upgrading/m22-ui-polish.md)).
 
 ## [0.1.0-preview.1] - 2026-12-07
 

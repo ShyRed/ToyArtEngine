@@ -3,7 +3,9 @@
 Press **F1** in a running Game to edit its Level in place: select Entities, move them with Gizmos,
 change their Components in the inspector, make Prefabs, and save the Level to the Game server.
 Press F1 again to play what you built. Terms follow [CONTEXT.md](../CONTEXT.md); the binding API is
-the [M08 runtime API contract](architecture/m08-runtime-api.md), and the package is
+the [M08 runtime API contract](architecture/m08-runtime-api.md) (the Studio Theme, workspace,
+toolbars, inspector v2, asset grid, history and engine tool panels: the
+[M22 contract](architecture/m22-runtime-api.md) §6–§12), and the package is
 [`@toyart/editor`](../packages/editor/README.md).
 
 ## Open the editor
@@ -49,16 +51,80 @@ file.
 
 ## The screen
 
-| Area        | Contents                                                                                                                                              |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Toolbar     | Tools, world/local space, snapping, views, Play and Play from here, the Level menu (Level ▾), Save (with a dot when unsaved), problem counts, palette |
-| Left dock   | Hierarchy, Levels, Layers (side-scroller Levels), Kit Pieces                                                                                          |
-| Right dock  | Inspector, Style, Physics, Level settings                                                                                                             |
-| Bottom dock | Assets, Problems                                                                                                                                      |
+| Area             | Contents                                                                                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Toolbar          | File-level actions as icon buttons: the Level menu (Level ▾), Save (with a dot when unsaved), Play and Play from here, undo and redo, the layout switcher, problem counts, palette    |
+| Viewport toolbar | Floating at the view's top left: tools (select, move, rotate, scale and extension tools), local/world space, snapping with a step multiplier, camera views, Quality and Style preview |
+| Left dock        | Hierarchy, Levels, Layers (side-scroller Levels), Kit Pieces                                                                                                                          |
+| Right dock       | Inspector, Style, Physics, Level settings; History                                                                                                                                    |
+| Bottom dock      | Assets, Problems, Console                                                                                                                                                             |
+| Status bar       | Selection count, snap state, Quality, fps (1 s mean), connection (offline, connecting, online with round-trip time), unsaved changes, background jobs (pending Work Queues)           |
 
-Docks resize and collapse (a collapsed dock keeps only its row of tabs); which panels are open is
-remembered per browser. The Game's own UI stays visible under the editor but receives no input
-while you edit.
+The editor uses the **Studio Theme**: dense, neutral dark or light panels with one amber accent,
+Inter and JetBrains Mono, and icon buttons whose tooltip shows the label and the current shortcut
+("Move (W)") after a short hover or at once on keyboard focus. "Toggle Studio Theme" in the palette
+switches dark and light; the choice is kept with the Workspace State (`system` follows the
+browser). The Game's own UI stays visible under the editor but receives no input while you edit.
+Tokens, fonts and icons are described in [ui-design.md](ui-design.md).
+
+## Workspace and layouts
+
+The docks hold **tab groups**. Arrange them the way you work:
+
+- **Drag a tab** to another tab strip to join that group, onto the outer 30 % of a group to split
+  it (a new group before or after), or onto an empty or collapsed dock. The drop target is
+  outlined in the accent colour; Esc cancels the drag.
+- **Keyboard:** Shift+F10 or a tab's ⋯ button opens its menu with "Move to left dock", "Move to
+  right dock", "Move to bottom dock" and "Close panel".
+- **Resize** dock edges and the splitters between groups with the pointer, or with the arrow keys
+  when one is focused (8 px a press, 32 px with Shift). Docks keep 120–900 px.
+- **Collapse** a dock to its row of tabs.
+
+A **Workspace Layout** is a named arrangement. The built-ins:
+
+| Layout    | Shortcut | Left                      | Right                              | Bottom                    |
+| --------- | -------- | ------------------------- | ---------------------------------- | ------------------------- |
+| `level`   | Ctrl+1   | Hierarchy, Levels, Layers | Inspector, Style, Physics; History | Assets, Problems, Console |
+| `terrain` | Ctrl+2   | Hierarchy                 | Terrain; Inspector                 | Assets; World Map         |
+| `debug`   | Ctrl+3   | (collapsed)               | Dev Tools, Network; Profiler       | Console, Problems         |
+
+Panels a session does not have (no Game server, no dev tools, no Open World) are left out. The
+layout switcher in the toolbar and the palette commands "Workspace: Level", … switch layouts, and
+each layout keeps its own arrangement. **Reset Workspace Layout** (`editorWorkspaceReset`) puts the
+active layout back to its definition.
+
+Every change is stored at once (at most every 250 ms, and when the page is hidden) as the
+**Workspace State** of the Project in `localStorage["toyart.<project>.editor.workspace"]`: the
+active layout, your arrangement of each layout, the Studio Theme, the collapsed inspector sections
+and the asset browser view. A reload restores all of it. The first start after M22 moves the M08
+dock sizes, collapsed docks and hidden panels from `toyart.editor.layout` into the `level` layout
+and deletes the old key. A stored state that cannot be read is replaced by the defaults and logs
+[TAE9615](errors.md#tae9615); one written by a newer editor is left alone and the session keeps its
+changes in memory.
+
+## Engine tools: Dev Tools, profiler, network, console
+
+In dev and automation builds the engine's own tools are panels:
+
+| Key       | Panel     | Contents                                                                                    |
+| --------- | --------- | ------------------------------------------------------------------------------------------- |
+| F2        | Dev Tools | Pause, step, time scale, Quality, Style, physics debug, wireframe, locale, UI Theme, Glyphs |
+| Shift+F2  | Network   | Network simulator, JSON encoding, Drop connection, traffic per message type, Critical Data  |
+| F3        | Profiler  | fps, Frame phases, the Render Pass Report, Quality, style, memory, pending Work Queues      |
+| Backquote | Console   | Console Commands with history and completion                                                |
+
+In Edit Mode they dock in the editor (in their group of the active layout, else where the `debug`
+layout puts them) and the palette has "Open Dev Tools", "Open Profiler", "Open Network" and "Open
+Console". Outside Edit Mode (before the first F1, after closing the editor, and during a Test Run)
+the same keys open them in the **Tool Dock**, a Studio-themed dock on the right edge of the page
+with a tab strip and a resize edge; its open panels and width are kept in
+`localStorage["toyart.<project>.tooldock"]`, and it takes its dark or light theme from the Workspace
+State. A key shows its panel, or closes it when it is already the shown tab. A panel lives in one
+place at a time; switching modes moves it. F4 (physics debug view) stays a toggle.
+
+The profiler starts closed, also with `debug` on: open it with F3 or `game.debug.overlay = true`.
+While tool panels exist, F2 in Edit Mode opens the Dev Tools; rename in the hierarchy with a
+double-click or the palette's "Rename…" instead.
 
 ## Select
 
@@ -125,11 +191,32 @@ Entity references (pick in the view or the hierarchy), lists, records and varian
 stays in the field, marked, with its TAE code as a tooltip. **Add Component** lists every
 registered Component the Entity lacks, Behaviors first; each Component has a remove item.
 
-## Undo
+Since M22 the inspector also:
+
+- shows **one collapsible section per Component**, with its icon, a reset-Component button and the
+  remove action; which sections are collapsed is kept in the Workspace State;
+- has a **search box** that filters fields by label and path (Esc clears it);
+- **scrubs numbers**: drag a number field's label sideways (Shift ×10, Alt ×0.1, clamped to the
+  schema's range); one scrub is one undo step. Vector fields carry an X/Y/Z colour bar and each
+  axis scrubs;
+- edits **several Entities at once**: it shows the Components all selected Entities have, a field
+  whose values differ shows a dash (`data-mixed="true"`), and setting it writes every selected
+  Entity in one undo step ("Set transform.position on 3 Entities");
+- opens a **colour popover** with the active Style Preset's Palette Slots and a hex input;
+- shows a **reset** button on every field that differs from its default ("Reset
+  <Component>.<path>").
+
+## Undo and history
 
 **Ctrl+Z** undoes, **Ctrl+Shift+Z** or **Ctrl+Y** redoes. Every change in the editor is an
 Editor Command: a gizmo drag, a slider drag or typing into one field is one step. The history is
 unlimited until you open another Level or reload the page, and saving does not clear it.
+
+Every step has a human label ("Move 3 Entities", "Rename Entity to Gate", "Paint Grass"): the undo
+and redo buttons name the step in their tooltip ("Undo Move 3 Entities (Ctrl+Z)"). The **History**
+panel lists every step under a first row "Opened <Level>"; click a row or press Enter on it to jump
+there in one move (undoing or redoing as many steps as needed). Rows after the current position are
+the redo branch and are dimmed; a new edit replaces them.
 
 ## Save
 
@@ -198,9 +285,11 @@ camera rig, music and default spawn point. Bounds and kill plane are drawn while
 
 ## Assets
 
-The **Assets** panel lists the Project's Assets and uploads by type, with search and a type
-filter; meshes and Prefabs show rendered thumbnails (rendered once their row is on screen, so a
-collapsed dock renders none). Drag a Prefab or mesh into the view to place
+The **Assets** panel shows the Project's Assets and uploads as a grid of tiles (or a list: the
+toggle and the tile size, 64–160 px, are kept in the Workspace State), with search, type chips and
+a tag filter (the Asset's aliases and folder). Meshes, Prefabs and Recipes show rendered
+thumbnails, rendered once their tile is on screen (a collapsed dock renders none) and cached in the
+browser's Generation Cache, so a reload does not render them again. Drag a Prefab or mesh into the view to place
 it at the point under the cursor, snapped. Drop image or mesh files from the desktop onto the panel
 or the view to upload them: they appear at once and load after a reload too (upload errors show
 [TAE9608](errors.md#tae9608) with the server's code). "Find usages" lists and selects the Entities
@@ -352,13 +441,20 @@ Editor Extensions), Enter runs it, Esc closes it. Recent commands come first.
 | Delete          | Delete               | Scale tool        | R            |
 | Duplicate       | Ctrl+D               | World/local space | X            |
 | Frame Selection | F                    | Snapping          | G            |
-| Command palette | Ctrl+K               | Rename            | F2           |
+| Command palette | Ctrl+K               | Rename            | F2 (\*)      |
 | Select all      | Ctrl+A               | Deselect          | Esc          |
 | Play            | Ctrl+P               | Play from here    | Ctrl+Shift+P |
+| Level layout    | Ctrl+1               | Terrain layout    | Ctrl+2       |
+| Debug layout    | Ctrl+3               | Tab menu          | Shift+F10    |
+
+(\*) In dev and automation builds F2 opens the Dev Tools panel instead (see
+[Engine tools](#engine-tools-dev-tools-profiler-network-console)).
 
 Shortcuts are Actions of the `editor` Binding Context (`editorUndo`, `editorSave`, …), so they are
 rebound like any Binding and the overrides are kept with the Player's other Bindings. While you
-type in an editor field, only Esc, Ctrl+S and Ctrl+Z/Y act as shortcuts.
+type in an editor field, only Esc, Ctrl+S and Ctrl+Z/Y act as shortcuts. The layout shortcuts are
+the editor's own default Actions (`editorWorkspaceLevel`, `editorWorkspaceTerrain`,
+`editorWorkspaceDebug`).
 
 ## Behavior hot reload
 
@@ -426,6 +522,39 @@ export default defineEditorExtension({
   pointer events in the view and, while active, keys (`onKeyDown`, return true to take one), an SVG
   `overlay` in the gizmo layer and, with `capturesAltDrag`, Alt + left drags.
 - Address Entities by Stable ID, never by EntityId.
+- A panel may name an `icon` (an `IconName` of the sprite, checked at compile time) for its tab
+  and a `minSize` in px. Build panel UI from the Studio primitives `Icon` and `IconButton` and the
+  shared `tae-*` classes, and colour it with Design Tokens only, so it follows the Studio Theme
+  in dark and light ([ui-design.md](ui-design.md)).
+- `workspaceLayouts` adds the Game's own Workspace Layouts next to the built-ins (switcher and
+  `editorWorkspace.<name>`); an invalid layout or a name clash fails with
+  [TAE9616](errors.md#tae9616), naming the extension:
+
+```ts
+import { defineEditorExtension } from "@toyart/editor";
+
+export default defineEditorExtension({
+  name: "marbleTools",
+  workspaceLayouts: [{
+    name: "marbles",
+    title: "Marbles",
+    docks: {
+      left: { size: 240, collapsed: false, groups: [] },
+      right: {
+        size: 320,
+        collapsed: false,
+        groups: [{
+          id: "g1",
+          panels: ["marbleStats", "inspector"],
+          active: "marbleStats",
+          share: 1,
+        }],
+      },
+      bottom: { size: 200, collapsed: true, groups: [] },
+    },
+  }],
+});
+```
 
 ## Ship the editor in a Game
 
