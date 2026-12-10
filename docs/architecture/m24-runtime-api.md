@@ -315,6 +315,13 @@ Headless Games register only the queues whose owners exist there.
   emptied, and its guard exemption (`counters.beginQualitySwitch`) is not the `quality-switch`
   queue, whose `completed()` counts only `QualityController` switches.
 
+- Implementation note (fix): `impostor-bakes` also counts 1 while a mesh scan is due
+  (`ImpostorOwners.scanDue`: an owner lacks meshes and the scene gained objects since the last
+  walk). Play scans for an owner's meshes only every 30 Frames, so meshes that landed after a scan
+  (an Entity spawned or streamed after the Level warm-up) read as no work, the settle returned, and
+  the next play scan or a capture's `settleScene` started a lookup inside the measurement
+  (TAE9052). `whenIdle()` scans through `settle()`, which clears the flag.
+
 ### 3.5 Consumers (binding)
 
 - `apps/sandbox/e2e/settle_page.ts`:

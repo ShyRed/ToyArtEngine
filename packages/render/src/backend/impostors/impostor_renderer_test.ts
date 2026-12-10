@@ -22,6 +22,8 @@ import { ImpostorRenderer } from "./impostor_renderer.ts";
 const SETTINGS = qualitySettings("high");
 /** Far beyond the Impostor distance: every ready instance draws only its card. */
 const FAR_CAMERA = { x: 0, y: 2, z: 600 };
+/** More Frames than the play mesh scan interval (30). */
+const MESH_SCAN_FRAMES = 31;
 
 /** A Generation Cache stand-in that answers every lookup with a blank atlas. */
 function hittingStore() {
@@ -152,6 +154,28 @@ Deno.test("ImpostorRenderer: pending counts drawn unbaked species and lookups; w
   await impostors.whenIdle();
   assertEquals(impostors.pending, 0);
   assert(impostors.completed > completed, "the new answer counts");
+  impostors.dispose();
+  bench.content.dispose();
+});
+
+Deno.test("ImpostorRenderer: pending counts meshes that landed after the last scan (M24 impostor-bakes)", async () => {
+  const { bench, world, store, impostors } = setup();
+  world.spawn({ transform: {}, recipe: { recipe: "tree.layered-oak", seed: 1 } });
+  world.flush();
+  impostors.frame(FAR_CAMERA); // Frame 0 scans: the generated content has drawn nothing yet
+  await impostors.whenIdle();
+  assertEquals(impostors.pending, 0, "no meshes, nothing to bake");
+  const completed = impostors.completed;
+
+  await bench.settle(); // the generated meshes join the scene between two play scans
+  assertEquals(impostors.pending, 1, "a scan is due before the next play scan");
+  await impostors.whenIdle();
+  assertEquals(impostors.pending, 0);
+  assert(impostors.completed > completed, "whenIdle found the meshes and asked the cache");
+  const loads = store.loads;
+  await frames(impostors, MESH_SCAN_FRAMES);
+  assertEquals(store.loads, loads, "nothing lands in the Frames after whenIdle");
+  assertEquals(impostors.completed, completed + 1);
   impostors.dispose();
   bench.content.dispose();
 });

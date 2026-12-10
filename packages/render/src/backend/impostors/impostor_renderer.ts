@@ -257,11 +257,14 @@ export class ImpostorRenderer {
   /**
    * The `impostor-bakes` Work Queue's `pending()` (M24 §3.4): Generation Cache lookups and atlas
    * readbacks in flight, plus 1 while a species whose meshes are drawn is not baked (its lookup
-   * missed, or it was not asked yet). A species no drawn mesh uses cannot bake and is not counted.
-   * Allocation-free.
+   * missed, or it was not asked yet), or 1 while a mesh scan is due (meshes may have landed after
+   * the last play scan, `ImpostorOwners.scanDue`; {@link whenIdle} scans). A species no drawn mesh
+   * uses cannot bake and is not counted. Allocation-free.
    */
   get pending(): number {
-    const waiting = hasImpostorToBake(this.#owners.list, this.#species) ? 1 : 0;
+    const waiting = hasImpostorToBake(this.#owners.list, this.#species) || this.#owners.scanDue
+      ? 1
+      : 0;
     return this.#loads.size + this.#saves.size + waiting;
   }
 

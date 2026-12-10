@@ -99,6 +99,21 @@ export class ImpostorOwners {
     found.clear();
   }
 
+  /**
+   * True when {@link findMeshes} could find meshes it has not seen: some owner lacks meshes (or
+   * holds removed ones) and the scene gained objects (or an owner arrived) since the last walk.
+   * The `impostor-bakes` Work Queue counts it as pending (M24 §3.4), so meshes that land between
+   * two play scans are not missed by a settle. Allocation-free.
+   */
+  get scanDue(): boolean {
+    if (!this.#sceneChanged) return false;
+    for (let i = 0; i < this.list.length; i++) {
+      const meshes = this.list[i].meshes;
+      if (meshes.length === 0 || meshes[0].parent === null) return true;
+    }
+    return false;
+  }
+
   /** Listens to `childadded` of `scene` (once per scene). */
   #watch(scene: Any): void {
     if (this.#watched === scene) return;
