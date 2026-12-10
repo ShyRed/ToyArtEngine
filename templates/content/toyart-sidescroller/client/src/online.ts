@@ -3,8 +3,9 @@
  * (`game.room`) and the Game Actions (`game.actions`) live on the Game, so the page calls
  * {@link connectOnline} once after `createGame` and the Systems read the `online` Resource.
  *
- * `connectOnline` also installs the engine's default Screens (pause, settings, Room browser and
- * account, from `@toyart/engine/screens`) and shows a toast when the server sends `LevelComplete`.
+ * `connectOnline` also installs the engine's default Screens (the title, pause, settings, Room
+ * browser and account, from `@toyart/engine/screens`; options in `ui/screens.ts`) and shows a
+ * toast when the server sends `LevelComplete`.
  *
  * Offline (no Game server, `multiplayer.mode: "off"`, headless tests) the link stays empty or its
  * Room has no `info`, and every System plays the single-player way.
@@ -25,6 +26,7 @@ import {
 import { installDefaultScreens } from "@toyart/engine/screens";
 import { LevelComplete } from "./generated/game_protocol.g.ts";
 import { levelTitleKey } from "./meadows.ts";
+import { screensOptions } from "./ui/screens.ts";
 
 /** What the `online` Resource holds. */
 export interface OnlineLink {
@@ -49,8 +51,9 @@ declare module "@toyart/core" {
 }
 
 /**
- * Links the Game's Room and Game Actions to its Systems, installs the default Screens (Escape or
- * gamepad Start opens the pause menu, with settings, multiplayer and account) and toasts
+ * Links the Game's Room and Game Actions to its Systems, installs the default Screens (the title in
+ * the browser; Escape or gamepad Start opens the pause menu, with settings, multiplayer and
+ * account) and toasts
  * `LevelComplete`. Call it once after `createGame`; returns the unlink function.
  */
 export function connectOnline(game: BrowserGame | HeadlessGame): () => void {
@@ -58,8 +61,8 @@ export function connectOnline(game: BrowserGame | HeadlessGame): () => void {
   link.room = game.room;
   link.actions = game.actions;
   link.warn = (message) => game.log.warn(message);
-  // The main menu stays off: the Game joins a Room by itself and starts playing at once.
-  const screens = installDefaultScreens(game, { mainMenu: false });
+  // In the browser the title Screen opens over the first meadow; the Room join runs behind it.
+  const screens = installDefaultScreens(game, screensOptions(game.kind));
   const stopLevelComplete = game.actions.onEvent(LevelComplete, (event) => {
     game.ui.toasts.show({
       key: "hud.levelComplete",

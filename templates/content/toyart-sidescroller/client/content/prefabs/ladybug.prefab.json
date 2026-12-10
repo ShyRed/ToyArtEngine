@@ -7,14 +7,13 @@
     "characterController": 1,
     "contactDamage": 1,
     "health": 1,
-    "mesh": 1,
     "networked": 1,
-    "parent": 1,
     "patrol": 1,
     "stompable": 1,
+    "toyFigure": 1,
     "transform": 1
   },
-  "doc": "A patrolling ladybug (kit patrol, stompable, contactDamage, health): walks back and forth 2 m around where it starts, turns at ledges and walls, hurts the Player on touch and is defeated by a jump on its back. Networked delegated: in a Room one Player simulates it for everyone. Place the root 0.3 m above the ground.",
+  "doc": "A patrolling ladybug (kit patrol, stompable, contactDamage, health): a round red Toy Figure critter that walks back and forth 2 m around where it starts, turns at ledges and walls, hurts the Player on touch and is defeated by a jump on its back. Networked delegated: in a Room one Player simulates it for everyone. Place the root 0.3 m above the ground.",
   "entities": [
     {
       "id": "root",
@@ -39,16 +38,6 @@
       "health": {
         "max": 1
       },
-      "mesh": {
-        "color": "tomato",
-        "family": "glossyPlastic",
-        "shape": "sphere",
-        "size": {
-          "x": 0.8,
-          "y": 0.6,
-          "z": 0.6
-        }
-      },
       "networked": {
         "simulation": "delegated"
       },
@@ -66,26 +55,28 @@
         "speed": 0.5
       },
       "stompable": {},
-      "transform": {}
-    },
-    {
-      "id": "head",
-      "mesh": {
-        "color": "ink",
-        "family": "glossyPlastic",
-        "shape": "sphere",
-        "size": {
-          "x": 0.35,
-          "y": 0.35,
-          "z": 0.35
-        }
-      },
-      "parent": {
-        "entity": "root",
-        "position": {
-          "x": 0.4,
-          "y": 0.05,
-          "z": 0
+      "toyFigure": {
+        "archetype": "critter",
+        "seed": 7,
+        "spec": {
+          "archetype": "critter",
+          "bodyRoundness": 0.85,
+          "colors": {
+            "accent": "ink",
+            "body": "tomato",
+            "face": "ink",
+            "skin": "cream"
+          },
+          "detail": 2,
+          "face": {
+            "eyes": "button",
+            "mouth": "smile"
+          },
+          "headScale": 0.55,
+          "height": 0.6,
+          "legLength": 0.3,
+          "limbThickness": 0.5,
+          "parts": {}
         }
       },
       "transform": {}

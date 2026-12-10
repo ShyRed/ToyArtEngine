@@ -9,8 +9,11 @@
     "hud.coins": "{count, plural, one {# coin} other {# coins}}",
     "hud.levelComplete": "{level} complete!",
     "items.coin": "Coin",
-    "levels.meadow1": "Meadow 1",
-    "levels.meadow2": "Meadow 2",
-    "levels.meadow3": "Meadow 3"
+    "level.meadow-1": "Mushroom Meadow 1",
+    "level.meadow-2": "Mushroom Meadow 2",
+    "level.meadow-3": "Mushroom Meadow 3",
+    "tip.checkpoint": "Touch a flag to make it your checkpoint: a fall brings you back there with full hearts.",
+    "tip.mushrooms": "The big mushroom caps are platforms, and the best coins wait on top of them.",
+    "tip.stomp": "Jump on a ladybug's back to stomp it; running into one costs a heart."
   }
 }
