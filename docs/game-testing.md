@@ -130,7 +130,8 @@ A Plugin with its own asynchronous work (a request to its own service, a worker 
 
 A Test Room tests the client side of networking without a browser, a server process or the wall
 clock: interpolation of Remote Copies, prediction of the own Player Character, resume after a
-drop, Ownership Transfer.
+drop, Ownership Transfer (of Level Entities spawned on the fake server, see
+[Networked Level Entities](#networked-level-entities)).
 
 ```ts
 import { assert } from "@std/assert";
@@ -178,6 +179,29 @@ path reads `performance.now()` or `Date.now()` and every run is the same.
 | `await dispose()`                | stops every client                                                                                           |
 
 A wrong `clients`, `tickRateHz`, `step(ticks)` or client index throws `RangeError`.
+
+### Networked Level Entities
+
+The fake realtime server does not read the Level: it hosts only the Players' Characters. The
+real server binds a Level's networked Entities when the Room opens (M10); in a Test Room a test
+spawns the server's copy of each one it needs with the same Stable ID, then steps so the clients
+bind it. Without that step `requestOwnership` on a Level Entity is never granted.
+
+```ts
+import { netTransformAt } from "@toyart/net/testing";
+
+const crate = "my-crate"; // the Stable ID of a networked Entity in the clients' Level
+room.server.rooms[0].spawn({
+  stableId: crate,
+  networked: { delegated: false, transferable: true },
+  transform: netTransformAt({ x: 2, y: 0.5, z: 3 }),
+});
+await room.step(5); // every client binds it; the server owns it
+const [a] = room.clients;
+const granted = a.game.room.requestOwnership(a.entity(crate));
+await room.step(5);
+assert(await granted);
+```
 
 ### Network conditions
 
