@@ -64,6 +64,11 @@ import {
   type GenerationFacadeInternal,
 } from "./generation/generation_facade.ts";
 import type { GenerationLoadReport } from "./generation/load_report.ts";
+import {
+  createGameFigures,
+  type GameFigures,
+  portraitCaptureOf,
+} from "./figures/figure_portrait.ts";
 import { createCriticalFacade, type GameCriticalFacade } from "./critical/critical_facade.ts";
 import { createOpenWorldFacade } from "./open_world/open_world_facade.ts";
 import { type GameAssetBundles, withAssetBundles } from "./open_world/asset_bundles.ts";
@@ -94,6 +99,7 @@ export abstract class GameHandle implements GameBase {
   readonly localPlayers: LocalPlayersApi;
   readonly generators: GeneratorRegistry;
   readonly generation: GenerationFacadeInternal;
+  readonly figures: GameFigures;
   readonly critical: GameCriticalFacade;
   readonly openWorld: GameOpenWorldFacade;
   readonly assets: AssetRegistry & GameAssetBundles;
@@ -153,6 +159,7 @@ export abstract class GameHandle implements GameBase {
     this.localPlayers = new LocalPlayersFacade(this.world, this.localCoop);
     this.generators = this.world.resource("generators");
     this.generation = createGenerationFacade(this.world);
+    this.figures = createGameFigures(this.world, portraitCaptureOf(renderer));
     this.critical = createCriticalFacade(this.world);
     this.openWorld = createOpenWorldFacade(this.world);
     this.assets = withAssetBundles(this.world.resource("assets"));
