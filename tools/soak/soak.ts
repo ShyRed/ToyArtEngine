@@ -164,8 +164,8 @@ export async function runSoak(options: SoakOptions): Promise<number> {
       }
     }, SAMPLE_INTERVAL_MS);
     // §16.3: live heaps (each after a full collection) at a quarter of the run and at the end;
-    // the browser's reference waits up to another quarter for its Open World to settle and its
-    // generated content to be applied.
+    // the browser's reference stops the walk and waits up to another quarter for the page to
+    // settle (every Work Queue idle, M24 §3.5).
     const serverLiveHeap: LiveHeap[] = [];
     const measureLiveHeaps = async (browserReadyWithinMs?: number) => {
       const atS = elapsedS();
@@ -178,20 +178,13 @@ export async function runSoak(options: SoakOptions): Promise<number> {
       try {
         const live = await browser?.collect({ readyWithinMs: browserReadyWithinMs });
         if (live?.readiness === "unsettled") {
+          // Taken anyway, as before M24: the log names the work the reference may leave out.
           console.warn(
-            `The browser's Open World had not settled at ${live.atS.toFixed(0)} s; ` +
-              "its live heap reference leaves out Chunks still being built.",
+            `The browser page had not settled at ${live.atS.toFixed(0)} s; its live heap ` +
+              `reference leaves out pending work: ${JSON.stringify(live.pending)}.`,
           );
         } else if (live !== undefined && browserReadyWithinMs !== undefined) {
-          // The walk keeps generation busy on a slow runner; the deadline then takes the
-          // reference, by which time the settled world's content is applied (§16.3).
-          console.log(
-            `  browser heap reference at ${live.atS.toFixed(0)} s (${
-              live.readiness === "ready"
-                ? "generation idle"
-                : "generation still busy at the deadline"
-            })`,
-          );
+          console.log(`  browser heap reference at ${live.atS.toFixed(0)} s (settled)`);
         }
       } catch (error) {
         console.warn(`The browser live heap was not measured: ${describe(error)}`);

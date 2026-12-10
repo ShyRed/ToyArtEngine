@@ -87,6 +87,19 @@ Deno.test("idle() resolves once nothing runs or waits", async () => {
   assert(idle);
 });
 
+Deno.test("completed counts finished compiles, failed ones too (M24 scene-compiles)", async () => {
+  const lock = new SceneCompileLock();
+  const compile = controlledCompile([], "ok");
+  const run = lock.run(compile.compile);
+  const failed = lock.run(() => Promise.reject(new Error("shader error")));
+  assertEquals([lock.busy, lock.completed], [true, 0]);
+  compile.finish();
+  await run;
+  await assertRejects(() => failed);
+  await lock.idle();
+  assertEquals([lock.busy, lock.completed], [false, 2]);
+});
+
 Deno.test("sceneCompileLock keeps one lock per renderer", () => {
   const a = {};
   const b = {};

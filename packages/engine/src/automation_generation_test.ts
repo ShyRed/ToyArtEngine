@@ -3,7 +3,7 @@ import { assertEquals } from "@std/assert";
 import type { AutomationHost } from "./automation.ts";
 import { createGenerationAutomation } from "./automation_generation.ts";
 
-Deno.test("__toyart.generation.whenIdle waits for generation, then every Texture Bake (M21 §11.2)", async () => {
+Deno.test("__toyart.generation.whenIdle is game.generation.whenIdle; bakes are one of its queues (M24)", async () => {
   const order: string[] = [];
   const host = {
     game: {
@@ -18,7 +18,7 @@ Deno.test("__toyart.generation.whenIdle waits for generation, then every Texture
   } as unknown as AutomationHost;
   const { generation } = createGenerationAutomation(host, (_method, fn) => fn());
   await generation.whenIdle();
-  assertEquals(order, ["generation", "bakes"]);
+  assertEquals(order, ["generation"], "texture-bakes settles inside generation.whenIdle()");
 });
 
 Deno.test("__toyart.generation.whenIdle of a headless Game has no bakes to wait for", async () => {

@@ -165,6 +165,7 @@ export function createAudioPlugin(
       return new AudioFacade(lifecycle, resolved, {
         unavailableReason: reason ?? "",
         clips: () => (settings.clips ?? assetsClips)(world),
+        work: world.resource("workQueues"),
         log,
       });
     },

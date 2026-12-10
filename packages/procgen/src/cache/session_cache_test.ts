@@ -82,3 +82,33 @@ Deno.test("prepare opens the cache once when enabled, and never when disabled", 
   await session.get("bake", "a");
   assertEquals(opened.length, 1, "the lookup reuses the opened cache");
 });
+
+Deno.test("every put is a generation-cache-writes item until it settles (M24 §3.4)", async () => {
+  const store = createMemoryGenerationCacheStore();
+  const session = createSessionGenerationCache((options) =>
+    createMemoryGenerationCache(options, store)
+  );
+  const writes = session.writes;
+  assertEquals(writes.name, "generation-cache-writes");
+  const puts = [session.put("bake", "a", bytes(4)), session.put("impostor", "b", bytes(4))];
+  assertEquals([writes.pending(), writes.completed()], [2, 0]);
+  const idle = writes.whenIdle();
+  await Promise.all(puts);
+  await idle;
+  assertEquals([writes.pending(), writes.completed()], [0, 2]);
+  session.enabled = false;
+  await session.put("figure", "c", bytes(4));
+  assertEquals(writes.completed(), 2, "a disabled cache writes nothing");
+});
+
+Deno.test("a put the cache fails still leaves the generation-cache-writes queue", async () => {
+  const session = createSessionGenerationCache(() =>
+    Promise.resolve({
+      stats: { hits: 0, misses: 0, bytes: 0, failures: 0 },
+      get: () => Promise.resolve(null),
+      put: () => Promise.reject(new Error("quota")),
+    })
+  );
+  await session.put("bake", "a", bytes(4)).catch(() => {});
+  assertEquals([session.writes.pending(), session.writes.completed()], [0, 1]);
+});

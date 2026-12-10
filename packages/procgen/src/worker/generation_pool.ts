@@ -101,8 +101,13 @@ export interface GenerationPool {
   run(job: GenerationJob, options?: GenerationRunOptions): Promise<GenerationResult>;
   /** Cancels every queued or running job of the group; workers are never terminated for it. */
   cancelGroup(group: string): void;
-  /** Jobs queued plus running. */
+  /** Jobs queued plus running (and cache lookups in flight). */
   readonly pending: number;
+  /**
+   * Since M24 (§3.4): jobs settled since the pool was created (answered, failed or cancelled), the
+   * `generation-pool` Work Queue's `completed()`. Never decreases.
+   */
+  readonly completed: number;
   readonly size: number;
   /** Resolves when nothing is pending. */
   whenIdle(): Promise<void>;
@@ -179,6 +184,7 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
   const idleWaiters: (() => void)[] = [];
   let nextId = 1;
   let running = 0;
+  let completed = 0;
   let inlineEntry: Entry | null = null;
   let inlineTimer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
@@ -205,6 +211,7 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
   function settle(entry: Entry): boolean {
     if (entry.settled) return false;
     entry.settled = true;
+    completed++;
     entry.detach();
     return true;
   }
@@ -448,6 +455,9 @@ export function createGenerationPool(options: GenerationPoolOptions): Generation
     },
     get pending() {
       return pendingCount();
+    },
+    get completed() {
+      return completed;
     },
     size,
     jobMs: timing,

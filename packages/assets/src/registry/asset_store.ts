@@ -9,7 +9,13 @@
  * @module
  */
 
-import { getLogger, type RegistryView, type ToyArtError } from "@toyart/core";
+import {
+  type CountedQueue,
+  createCountedQueue,
+  getLogger,
+  type RegistryView,
+  type ToyArtError,
+} from "@toyart/core";
 import { assetsErrors } from "../assets_errors.ts";
 import { type AssetId, type AssetType, assetTypeOf } from "../asset_id.ts";
 import type { DocumentFormatRegistry } from "../documents/format_registry.ts";
@@ -67,6 +73,8 @@ export class AssetStore {
   manifestReady: Promise<void> = Promise.resolve();
   manifestLoaded = true;
   disposedCount = 0;
+  /** The `asset-loads` Work Queue (M24 §3.4): loads started and not settled yet. */
+  readonly loads: CountedQueue = createCountedQueue("asset-loads");
   readonly #disposal = createDisposalQueue();
   readonly #logged = new Set<string>();
 
@@ -126,7 +134,8 @@ export class AssetStore {
       record.status = "loading";
       record.error = undefined;
     }
-    record.ready = quiet(this.#load(record, generation));
+    this.loads.started();
+    record.ready = quiet(this.#load(record, generation).finally(() => this.loads.finished()));
   }
 
   /** Unknown IDs fail and types without a loader resolve to their entry, synchronously; true when done. */

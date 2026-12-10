@@ -2,21 +2,36 @@ import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { isToyArtError } from "../errors/toyart_error.ts";
 import { createSimulation } from "../loop/simulation.ts";
 import { createCountedQueue } from "./counted_queue.ts";
-import { createWorkQueues } from "./work_queues.ts";
+import type { WorkQueue } from "./work_queue.ts";
+import { createWorkQueues, workQueuesSeams } from "./work_queues.ts";
 
-Deno.test("a counted queue counts pending and completed items and resolves whenIdle", async () => {
-  const queue = createCountedQueue("asset-loads");
-  await queue.whenIdle();
-  queue.started(2);
-  let idle = false;
-  const waiting = queue.whenIdle().then(() => idle = true);
-  queue.finished();
-  await Promise.resolve();
-  assertEquals([queue.pending(), queue.completed(), idle], [1, 1, false]);
-  queue.finished();
-  await waiting;
-  assertEquals([queue.pending(), queue.completed(), idle], [0, 2, true]);
-});
+/** A Frame source the test drives: `frames.next` resolves on the next `frames.work()`. */
+function manualFrames() {
+  let waiters: (() => void)[] = [];
+  return {
+    next: (): Promise<void> => new Promise((resolve) => waiters.push(resolve)),
+    /** Works one Frame; resolves after its waiters ran. */
+    async work(): Promise<void> {
+      const woken = waiters;
+      waiters = [];
+      for (const wake of woken) wake();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    },
+    get waiting(): number {
+      return waiters.length;
+    },
+  };
+}
+
+/** A queue that is never idle. */
+function stuckQueue(name: string): WorkQueue {
+  return {
+    name,
+    pending: () => 1,
+    completed: () => 0,
+    whenIdle: () => new Promise(() => {}),
+  };
+}
 
 Deno.test("the registry lists queues in order, snapshots them and unregisters", () => {
   const work = createWorkQueues();
@@ -34,6 +49,7 @@ Deno.test("the registry lists queues in order, snapshots them and unregisters", 
     },
   });
   unregister();
+  unregister(); // twice is harmless
   assertEquals(work.list().map((queue) => queue.name), ["texture-bakes"]);
 });
 
@@ -49,23 +65,135 @@ Deno.test("settle with an unknown queue name rejects with TAE1205", async () => 
   work.register(createCountedQueue("asset-loads"));
   const error = await assertRejects(() => work.settle({ queues: ["asset-lods"] }));
   assert(isToyArtError(error, "TAE1205"), String(error));
+  assert(error.message.includes("asset-loads"), error.message);
 });
 
-Deno.test("settle waits for pending queues and reports them", async () => {
-  const work = createWorkQueues();
+Deno.test("settle needs quietFrames worked Frames in a row with nothing pending", async () => {
+  const frames = manualFrames();
+  const work = createWorkQueues({ nextFrame: frames.next });
+  work.register(createCountedQueue("asset-loads"));
+  let report: unknown = null;
+  const settling = work.settle({ quietFrames: 3 }).then((result) => report = result);
+  await frames.work();
+  await frames.work();
+  assertEquals(report, null);
+  await frames.work();
+  await settling;
+  assertEquals(report, {
+    settled: true,
+    waitedMs: (report as { waitedMs: number }).waitedMs,
+    rounds: 0,
+    waitedFor: [],
+    pending: {},
+  });
+});
+
+Deno.test("work that starts during a quiet Frame resets the count and adds a round", async () => {
+  const frames = manualFrames();
+  const work = createWorkQueues({ nextFrame: frames.next });
+  const bakes = createCountedQueue("texture-bakes");
   const loads = createCountedQueue("asset-loads");
+  work.register(bakes);
   work.register(loads);
-  loads.started();
   const settling = work.settle();
+  await frames.work(); // quiet 1
+  loads.started();
+  await frames.work(); // not quiet: a load started
+  assertEquals(frames.waiting, 0); // waiting on the load, not on a Frame
+  bakes.started();
   loads.finished();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  bakes.finished();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await frames.work();
+  await frames.work();
   const report = await settling;
   assertEquals(report.settled, true);
-  assertEquals(report.waitedFor, ["asset-loads"]);
-  assertEquals(report.pending, {});
+  assertEquals(report.rounds, 2);
+  assertEquals(report.waitedFor, ["asset-loads", "texture-bakes"]);
 });
 
-Deno.test("every Simulation has the workQueues Resource", () => {
+Deno.test("waitedFor lists queues in first-seen order", async () => {
+  const work = createWorkQueues();
+  const a = createCountedQueue("a-queue");
+  const b = createCountedQueue("b-queue");
+  work.register(a);
+  work.register(b);
+  b.started();
+  const settling = work.settle();
+  setTimeout(() => {
+    b.finished();
+    a.started();
+    setTimeout(() => a.finished(), 0);
+  }, 0);
+  const report = await settling;
+  assertEquals(report.waitedFor, ["b-queue", "a-queue"]);
+  assertEquals(report.rounds, 2);
+});
+
+Deno.test("settle resolves settled false with the pending queues on a timeout", async () => {
+  const work = createWorkQueues();
+  work.register(stuckQueue("grass-heights"));
+  work.register(createCountedQueue("asset-loads"));
+  const report = await work.settle({ timeoutMs: 20 });
+  assertEquals(report.settled, false);
+  assertEquals(report.pending, { "grass-heights": 1 });
+  assertEquals(report.waitedFor, ["grass-heights"]);
+  assert(report.waitedMs >= 15, String(report.waitedMs));
+});
+
+Deno.test("settle times out while waiting for Frames that never come", async () => {
+  const work = createWorkQueues({ nextFrame: () => new Promise(() => {}) });
+  const report = await work.settle({ timeoutMs: 10 });
+  assertEquals([report.settled, report.rounds], [false, 0]);
+});
+
+Deno.test("settle({ queues }) waits only for the named queues", async () => {
+  const work = createWorkQueues();
+  work.register(stuckQueue("open-world-chunks"));
+  const loads = createCountedQueue("asset-loads");
+  work.register(loads);
+  const report = await work.settle({ queues: ["asset-loads"], timeoutMs: 1_000 });
+  assertEquals([report.settled, report.waitedFor], [true, []]);
+});
+
+Deno.test("disposing the registry rejects a waiting settle and later settles with TAE1111", async () => {
+  const work = createWorkQueues();
+  work.register(stuckQueue("texture-bakes"));
+  const settling = work.settle({ timeoutMs: 10_000 });
+  workQueuesSeams(work).dispose();
+  const error = await assertRejects(() => settling);
+  assert(isToyArtError(error, "TAE1111"), String(error));
+  const later = await assertRejects(() => work.settle());
+  assert(isToyArtError(later, "TAE1111"), String(later));
+});
+
+Deno.test("settleWith counts quiet Frames from its own Frame source", async () => {
+  const work = createWorkQueues({ nextFrame: () => new Promise(() => {}) });
+  let frames = 0;
+  const report = await workQueuesSeams(work).settleWith({ quietFrames: 4 }, () => {
+    frames++;
+    return Promise.resolve();
+  });
+  assertEquals([report.settled, frames], [true, 4]);
+});
+
+Deno.test("a Frame source that rejects ends settleWith as not settled", async () => {
+  const work = createWorkQueues();
+  const report = await workQueuesSeams(work).settleWith(
+    { timeoutMs: 10_000 },
+    () => Promise.reject(new Error("no more Ticks")),
+  );
+  assertEquals([report.settled, report.rounds], [false, 0]);
+});
+
+Deno.test("every Simulation has the workQueues Resource; dispose rejects a waiting settle", async () => {
   const simulation = createSimulation();
-  assertEquals(simulation.world.resource("workQueues").list(), []);
+  const work = simulation.world.resource("workQueues");
+  assertEquals(work.list(), []);
+  work.register(stuckQueue("level-warm-up"));
+  const settling = work.settle({ timeoutMs: 10_000 });
   simulation.dispose();
+  const error = await assertRejects(() => settling);
+  assert(isToyArtError(error, "TAE1111"), String(error));
 });

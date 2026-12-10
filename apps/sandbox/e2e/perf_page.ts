@@ -29,19 +29,25 @@ export const PHONE_CONTEXT: BrowserContextOptions = {
 /** CPU slowdown of the phone emulation. */
 export const PHONE_CPU_THROTTLE = 4;
 
-/** An opened page in its own context. */
+/** An opened page in its own context (or in a shared one: `inContext`). */
 export interface AutomationPage {
   readonly context: BrowserContext;
   readonly page: Page;
   /** Console errors and page errors seen so far (the tolerated ones included). */
   readonly consoleErrors: string[];
+  /** Closes the page's own context, or only the page when it was opened `inContext`. */
   close(): Promise<void>;
 }
 
 /** Options of {@link openAutomationPage}. */
 export interface OpenAutomationPageOptions {
-  /** Context options; default 960 × 540 at device scale 1. */
+  /** Context options; default 960 × 540 at device scale 1. With `inContext` only the viewport. */
   readonly context?: BrowserContextOptions;
+  /**
+   * Opens the page in this existing context instead of a fresh one: the shared Generation Cache
+   * context of `shared_cache_context.ts` (M24 §7.3). `context.viewport` still sizes the page.
+   */
+  readonly inContext?: BrowserContext;
   /** Runs after the page exists and before it loads (CDP throttling, init scripts). */
   readonly beforeGoto?: (page: Page, context: BrowserContext) => Promise<void>;
   /** Console errors that are expected and do not fail the readiness wait. */
@@ -50,18 +56,24 @@ export interface OpenAutomationPageOptions {
   readonly readyTimeoutMs?: number;
 }
 
-/** Opens `url` in a fresh context and waits until `__toyart.state().ready`. */
+/** Opens `url` in a fresh context (or `inContext`) and waits until `__toyart.state().ready`. */
 export async function openAutomationPage(
   browser: Browser,
   url: string,
   options: OpenAutomationPageOptions = {},
 ): Promise<AutomationPage> {
-  const context = await browser.newContext({
+  const contextOptions: BrowserContextOptions = {
     viewport: { width: 960, height: 540 },
     deviceScaleFactor: 1,
     ...options.context,
-  });
+  };
+  const shared = options.inContext;
+  const context = shared ?? await browser.newContext(contextOptions);
   const page = await context.newPage();
+  if (shared !== undefined && contextOptions.viewport) {
+    await page.setViewportSize(contextOptions.viewport);
+  }
+  const close = () => shared === undefined ? context.close() : page.close();
   page.setDefaultTimeout(120_000);
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
@@ -77,10 +89,10 @@ export async function openAutomationPage(
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    await context.close();
+    await close();
     throw new Error(`${url} did not become ready: ${reason}\n${consoleErrors.join("\n")}`);
   }
-  return { context, page, consoleErrors, close: () => context.close() };
+  return { context, page, consoleErrors, close };
 }
 
 /** Console errors that `tolerate` does not match. */

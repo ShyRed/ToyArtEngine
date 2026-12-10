@@ -134,6 +134,28 @@ Deno.test("ImpostorRenderer: settle gives every species its atlas at once, looku
   bench.content.dispose();
 });
 
+Deno.test("ImpostorRenderer: pending counts drawn unbaked species and lookups; whenIdle drains (M24 impostor-bakes)", async () => {
+  const { bench, world, mood, store, impostors } = setup();
+  world.spawn({ transform: {}, recipe: { recipe: "tree.layered-oak", seed: 1 } });
+  await bench.settle();
+  await frames(impostors, 1); // finds the meshes and asks the cache
+  await impostors.whenIdle();
+  assertEquals(impostors.pending, 0);
+  const completed = impostors.completed;
+  assert(completed >= 1, String(completed));
+
+  mood.y = Math.sin(Math.PI / 6); // a Mood turn: the species needs a new atlas
+  mood.z = Math.cos(Math.PI / 6);
+  store.delayMs = 30;
+  impostors.frame(FAR_CAMERA); // one lookup in flight
+  assertEquals(impostors.pending, 1);
+  await impostors.whenIdle();
+  assertEquals(impostors.pending, 0);
+  assert(impostors.completed > completed, "the new answer counts");
+  impostors.dispose();
+  bench.content.dispose();
+});
+
 Deno.test("ImpostorRenderer: a hidden or editor-hidden Entity draws no card", async () => {
   const editorHidden = new Set<EntityId>();
   const { bench, world, impostors } = setup({ editorHidden: (id) => editorHidden.has(id) });

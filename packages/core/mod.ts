@@ -149,6 +149,9 @@ export type {
   WorkQueues,
 } from "./src/work/work_queue.ts";
 export { createCountedQueue } from "./src/work/counted_queue.ts";
+/** Internal seams of the Work Queue Registry for engine wiring (Frame source, disposal). */
+export type { NextFrame, WorkQueuesSeams } from "./src/work/work_queues.ts";
+export { workQueuesSeams } from "./src/work/work_queues.ts";
 export { applyHierarchy } from "./src/ecs/hierarchy_system.ts";
 export { syncHierarchy } from "./src/ecs/sync_hierarchy.ts";
 export type { HotReplaceReport } from "./src/schedule/hot_replace.ts";

@@ -7,7 +7,7 @@
  * @module
  */
 
-import { getLogger, type Logger, type World } from "@toyart/core";
+import { getLogger, type Logger, type WorkQueues, type World } from "@toyart/core";
 import {
   EMPTY_MUSIC_STATS,
   MAX_VOICES,
@@ -107,6 +107,8 @@ export interface AudioFacadeSetup {
   /** Source of `audio` Assets, read when the runtime is created. */
   readonly clips: () => AudioClipSource | null;
   readonly log?: Logger;
+  /** Since M24 (§3.4): the registry the runtime's `sfx-renders` queue joins when it loads. */
+  readonly work?: WorkQueues;
 }
 
 /** The facade behind `game.audio`. */
@@ -137,6 +139,8 @@ export class AudioFacade implements AudioResource {
   #feel: ResolvedAudioFeel | null = null;
   #warnedUnavailable = false;
   #disposed = false;
+  /** Unregisters the runtime's `sfx-renders` Work Queue (M24 §3.4). */
+  #unregisterWork: () => void = () => {};
   #unavailableReason: string;
 
   constructor(lifecycle: AudioLifecycle, options: AudioOptions, setup: AudioFacadeSetup) {
@@ -343,6 +347,7 @@ export class AudioFacade implements AudioResource {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#unregisterWork();
     this.#runtime?.dispose();
     this.#runtime = null;
     this.#lifecycle.dispose();
@@ -400,6 +405,9 @@ export class AudioFacade implements AudioResource {
       },
     });
     this.#runtime = runtime;
+    if (runtime.sfxRenders !== undefined && this.#setup.work !== undefined) {
+      this.#unregisterWork = this.#setup.work.register(runtime.sfxRenders);
+    }
     this.mixer.attach(runtime.mixer);
     runtime.applySettings({ volumes: this.mixer.settingsVolumes() });
     if (this.#feel) runtime.setFeel(this.#feel);

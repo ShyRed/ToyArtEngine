@@ -284,6 +284,22 @@ it is disposed. "drains" marks a `whenIdle()` that starts deferred work at once.
 
 Headless Games register only the queues whose owners exist there.
 
+- Implementation note (A): the Frame source is set through the internal `workQueuesSeams(work)`
+  of `@toyart/core` (`setNextFrame`, `settleWith`, `dispose`); a browser Game uses its own
+  `WorkFrames` (engine `work/work_frames.ts`: the loop's worked Frames, or 1 s on a hidden page),
+  not the `generatedContent` fallback. A headless Game without `TestWorld` counts the next task as
+  a Frame. A Frame source that rejects ends the settle unsettled; `corePlugin` disposes the
+  registry with the World (TAE1111 for a waiting settle).
+- Implementation note (A): `texture-bakes` also counts cache lookups in flight; `impostor-bakes`
+  is cache loads + readbacks/saves in flight + 1 while a drawn species has no Impostor (species
+  with no mesh are not counted); `grass-heights` counts the rows of each field source's first
+  refresh; `generation-cache-writes` lives on the session cache (`session_cache.ts`) and
+  `sfx-renders` on `SfxRenderer` (`offline_render.ts`, worklet and main-thread renders alike).
+- Implementation note (A): `generation.whenIdle()` loops `settle({ queues, timeoutMs: 60 000 })`
+  over the registered `GENERATION_QUEUES` until settled. The Level Pipeline Warm-up keeps the M21
+  wait (`whenContentIdle()`), as `level-warm-up` is itself a queue; `__toyart.generation.whenIdle`
+  no longer waits for `renderer.bakes` separately (`texture-bakes` is one of its queues).
+
 ### 3.5 Consumers (binding)
 
 - `apps/sandbox/e2e/settle_page.ts`:
@@ -309,6 +325,16 @@ Headless Games register only the queues whose owners exist there.
   report's `pending` and takes the reference anyway, as today. This supersedes the M18 §16.3
   `whenSettled` + `whenIdle` sequence. The readiness result becomes `"ready" | "unsettled"`.
 - `probe:fps` replaces `whenIdle()` + `WARM_UP_MS` with `settle()` + the warm-up delay.
+- Implementation note (A): Look Target pages settle with the Look Target ready limit
+  (`settleLookPage`), visual cases with their ready limit before and after `step(30)`, then
+  `measureSettled` (its own settle uses the default). Art sheet screenshots also wait up to 5 s
+  for running DOM animations; a `--url` page without automation waits for network idle.
+  `probe:fps` logs the pending queues of a page that does not settle (Soak Bots) and measures it
+  anyway; its case flag is `recordGeneratedInstances`. The soak resumes walking after the
+  reference, and `collect()` returns the report's `pending`. The fake-queue case lives in
+  `visual.e2e.ts` (first shard only) and registers through the sandbox's `globalThis.game`; the
+  stream-A grep test is `apps/sandbox/e2e/settle_consumers_test.ts` (`frame_budget.e2e.ts` is
+  left to stream B and the `e2e_shards_test.ts` grep to stream D).
 
 ### 3.6 `TestWorld.settle`
 
@@ -569,6 +595,10 @@ public sealed partial class FixturePlayer
 - Cold checks (`look_load`'s cold open, `?nocache=1`) keep fresh contexts.
 - A visual case captured cold and then warm in one context MUST produce identical pixels (new test
   in `look_load.e2e.ts`); this is what makes the reuse safe (ADR 0132).
+- Implementation note (A): `openWarmLookPage` (`look_page.ts`) opens a Look Target in the shared
+  context through the new `inContext` option of `openAutomationPage` (closing such a page leaves
+  the context open); `openLookPage` keeps a fresh context (`device_loss`). The cold-vs-warm test
+  captures `LOOK_LEVELS[0]` at `low` and also asserts the load reports say `cold` then `warm`.
 
 ### 7.4 llvmpipe decision (ADR 0133)
 

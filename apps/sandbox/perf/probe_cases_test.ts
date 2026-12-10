@@ -22,7 +22,7 @@ Deno.test("--case selects by name, also as --case=name, and all selects every ca
 
 Deno.test("the procgen-grass case opens the grass Level on high and waits for generation", () => {
   const [grass] = selectProbeCases(["--case", "procgen-grass"]);
-  assertEquals(grass.waitForGeneration, true);
+  assertEquals(grass.recordGeneratedInstances, true);
   assertEquals(new URLSearchParams(grass.query).get("level"), "level.procgen-grass");
   assertEquals(new URLSearchParams(grass.query).get("quality"), "high");
 });
@@ -39,7 +39,7 @@ Deno.test("M21 §18.3: every Look Target Level is a high WebGPU case that waits 
     assertEquals(query.get("quality"), "high");
     assertEquals(query.get("renderer"), "webgpu");
     assertEquals(query.get("level"), probe.lookLevel);
-    assertEquals(probe.waitForGeneration, true);
+    assertEquals(probe.recordGeneratedInstances, true);
   }
   assertEquals(
     PROBE_CASES.filter((probe) => probe.lookLevel !== undefined).map((p) => p.name),

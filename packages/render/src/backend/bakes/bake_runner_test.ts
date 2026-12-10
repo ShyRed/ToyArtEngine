@@ -299,3 +299,15 @@ Deno.test("draining is true only while whenIdle renders the waiting bakes", asyn
   assertEquals(bakes.draining, false);
   assertEquals(seenWhileRendering, [true, true]);
 });
+
+Deno.test("pending counts lookups, deferred misses and the bake in flight (M24 texture-bakes)", async () => {
+  const { runner: bakes, source } = runner();
+  assertEquals([bakes.pending, bakes.completed], [0, 0]);
+  bakes.acquire(GRAIN, () => {});
+  bakes.acquire(LUMPS, () => {});
+  assertEquals(bakes.pending, 2, "both wait for their cache lookup");
+  await bakes.whenCached();
+  assertEquals([bakes.pending, bakes.completed], [2, 2], "two misses deferred, two lookups done");
+  await bakes.whenIdle(); // drains: renders the deferred misses at once
+  assertEquals([bakes.pending, bakes.completed, source.renders], [0, 4, 2]);
+});

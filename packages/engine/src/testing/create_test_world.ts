@@ -27,6 +27,7 @@ import type {
 } from "@toyart/core";
 import type { LevelDefinition, LevelSource } from "@toyart/world";
 import { createGame } from "../create_game.ts";
+import { settleTestWorld } from "./test_world_settle.ts";
 import type { HeadlessGame } from "../game.ts";
 import type { HeadlessGameOptions } from "../game_options.ts";
 import { kitErrors } from "../kit/kit_errors.ts";
@@ -215,9 +216,8 @@ class TestWorldHandle implements TestWorld {
     this.#capture.clear();
   }
 
-  settle(_options?: SettleOptions & { readonly maxTicks?: number }): Promise<SettleReport> {
-    // M24 §11.3: the Seed declares the signature; stream A implements the Tick-stepping loop.
-    return Promise.reject(new Error("TestWorld.settle() is not implemented yet (M24 stream A)"));
+  settle(options?: SettleOptions & { readonly maxTicks?: number }): Promise<SettleReport> {
+    return settleTestWorld(this.game.work, () => this.step(1), options);
   }
 
   dispose(): Promise<void> {

@@ -18,8 +18,9 @@
 import type { Page } from "playwright";
 import { base64ToBytes } from "../../../tools/visual/rgba_image.ts";
 import { undrawnProblem } from "./look_checks.ts";
-import { failingLogged, pipelineCounters, runBackend, whenGenerated } from "./look_page.ts";
-import { type AutomationPage, delay, unexpectedErrors, waitFrames } from "./perf_page.ts";
+import { failingLogged, pipelineCounters, runBackend, settleLookPage } from "./look_page.ts";
+import { type AutomationPage, delay, unexpectedErrors } from "./perf_page.ts";
+import { measureSettled } from "./settle_page.ts";
 import type { RenderNodeCase } from "./render_nodes_list.ts";
 import { checkTimingBudget } from "./timing_budget.ts";
 
@@ -30,13 +31,14 @@ export async function qualityProblems(
   consoleErrors: readonly string[],
 ): Promise<string[]> {
   const problems: string[] = [];
-  const info = await page.evaluate(async () => {
-    // deno-lint-ignore no-window
-    const t = window.__toyart!;
-    const render = t.renderInfo();
-    const raw = await t.capturePixels({ width: 960, height: 540, deterministic: true });
-    return { backend: render.backend, quality: render.quality, raw };
-  });
+  const info = await measureSettled(page, `quality ${quality}`, () =>
+    page.evaluate(async () => {
+      // deno-lint-ignore no-window
+      const t = window.__toyart!;
+      const render = t.renderInfo();
+      const raw = await t.capturePixels({ width: 960, height: 540, deterministic: true });
+      return { backend: render.backend, quality: render.quality, raw };
+    }));
   if (info.backend !== runBackend()) problems.push(`backend ${info.backend} != ${runBackend()}`);
   if (info.quality !== quality) problems.push(`quality ${info.quality} != ${quality}`);
   const undrawn = undrawnProblem({
@@ -50,15 +52,14 @@ export async function qualityProblems(
   return problems;
 }
 
-/** Switches the page to `quality` (`__toyart.setQuality`) and waits for its content. */
+/** Switches the page to `quality` (`__toyart.setQuality`) and waits until it settles. */
 export async function switchQuality(page: Page, quality: string): Promise<void> {
   await page.evaluate(async (q) => {
     // deno-lint-ignore no-window
     const t = window.__toyart!;
     if (t.renderInfo().quality !== q) await t.setQuality(q as never);
   }, quality);
-  await whenGenerated(page);
-  await waitFrames(page, 3);
+  await settleLookPage(page);
 }
 
 /** Switches the page to the entry's Quality and style and returns its problems (§20.1). */
@@ -73,12 +74,13 @@ export async function nodeProblems(
     if (t.renderInfo().quality !== quality) await t.setQuality(quality as never);
     if (style !== undefined) t.setStyle(style as never);
   }, { quality: node.quality, style: node.style });
-  await whenGenerated(page);
-  await waitFrames(page, 3);
-  const raw = await page.evaluate(() =>
-    // deno-lint-ignore no-window
-    window.__toyart!.capturePixels({ width: 640, height: 360, deterministic: true })
-  );
+  await settleLookPage(page);
+  const label = `render node ${node.level} ${node.quality}`;
+  const raw = await measureSettled(page, label, () =>
+    page.evaluate(() =>
+      // deno-lint-ignore no-window
+      window.__toyart!.capturePixels({ width: 640, height: 360, deterministic: true })
+    ));
   const problems: string[] = [];
   const undrawn = undrawnProblem({
     width: raw.width,

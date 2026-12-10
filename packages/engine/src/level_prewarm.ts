@@ -107,6 +107,8 @@ export interface LevelPrewarm {
   readonly phase: GameLoadingPhase | null;
   /** True while a prewarm is pending (waits for its Frame) or running. */
   readonly busy: boolean;
+  /** Prewarm runs finished (failed ones included) since creation (M24 §3.4 `level-warm-up`). */
+  readonly completed: number;
   /**
    * Resolves when no prewarm is pending or running. A pending one waits for its Frame at most
    * {@link FIRST_FRAME_WAIT_MS} (a hidden page renders no Frames), then resolves anyway; a failed
@@ -124,6 +126,7 @@ export function createLevelPrewarm(): LevelPrewarm {
   let phase: GameLoadingPhase | null = null;
   let pending = false;
   let running: Promise<void> | null = null;
+  let completed = 0;
   /** A Frame rendered after the pending load while a run was still going. */
   let frameSeen = false;
   let frameWaiters: (() => void)[] = [];
@@ -146,6 +149,7 @@ export function createLevelPrewarm(): LevelPrewarm {
           : `Renderer prewarm failed: ${error instanceof Error ? error.message : String(error)}`,
       );
     }).finally(() => {
+      completed++;
       if (running !== done) return;
       running = null;
       phase = null;
@@ -167,6 +171,9 @@ export function createLevelPrewarm(): LevelPrewarm {
     },
     get busy(): boolean {
       return (pending && prewarm !== null) || running !== null;
+    },
+    get completed(): number {
+      return completed;
     },
     levelLoaded(): void {
       pending = true;

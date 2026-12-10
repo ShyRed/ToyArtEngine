@@ -6,7 +6,7 @@
  * @module
  */
 
-import type { Entity, Logger, Vec3, World } from "@toyart/core";
+import type { CountedQueue, Entity, Logger, Vec3, World } from "@toyart/core";
 import type { SfxPreset, SfxVariation } from "@toyart/procgen";
 import type { CaptionCue, ListenerPose, PlayBusName, SoundId, SoundRef } from "../audio_types.ts";
 import type {
@@ -88,6 +88,8 @@ export interface ResolvedPlay {
 export interface AudioRuntimeCore {
   readonly context: BaseAudioContext;
   readonly mixer: MixerNodes;
+  /** Since M24 (§3.4): counts SFX Variant renders in flight (`sfx-renders`); optional in tests. */
+  readonly sfxRenders?: CountedQueue;
   readonly log: Logger;
   /** Current time on the audio clock, s. */
   now(): number;

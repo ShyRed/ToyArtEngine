@@ -9,7 +9,8 @@
  * Since M21 (§11.2) `__toyart.generation.whenIdle()` in a browser Game also waits for every
  * Texture Bake (`renderer.bakes.whenIdle()`): bakes the Generation Cache missed render after the
  * first playable Frame, and frozen-time captures, the visual cases and the Art Review sheet wait
- * here for the final pixels.
+ * here for the final pixels. Since M24 (§3.3) both are one settle over the generation Work
+ * Queues (`texture-bakes` among them), so `whenIdle()` is `game.generation.whenIdle()`.
  *
  * @module
  */
@@ -46,8 +47,7 @@ export function createGenerationAutomation(
   return {
     generation: {
       whenIdle: async () => {
-        await guard("generation.whenIdle", () => generation()).whenIdle();
-        await host.renderer?.bakes.whenIdle();
+        await guard("generation.whenIdle", () => generation()).whenIdle(); // M24: bakes too
       },
       stats: () => guard("generation.stats", () => ({ ...generation().stats() })),
       loadReport: () => host.generationLoadReport?.() ?? null,
