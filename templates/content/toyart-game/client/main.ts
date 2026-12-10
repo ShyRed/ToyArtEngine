@@ -5,7 +5,8 @@
  *
  * Every Game made from a ToyArtEngine template shares this page; the Game's own Plugin, Levels and
  * controls come from `toyart.project.ts` and `src/`, and the Game's `README.md` lists its controls.
- * F1 opens the in-game editor and F3 toggles the debug overlay in dev builds.
+ * Dev builds add the developer tools: F1 opens the in-game editor; F2 (Dev Tools), F3 (profiler)
+ * and Shift+F2 (Network) toggle panels in the Tool Dock on the right, which starts closed.
  *
  * @module
  */
@@ -21,12 +22,13 @@ const game = createGame({
   container: "#game",
   project: gameProject, // the Plugin, Level Scripts, content folder, first Level and strings
   level,
-  // The HUD and the pause Screen create HTML, so the page adds them (not the Project Definition).
+  // The HUD creates HTML, so the page adds it (not the Project Definition).
   plugins: [gameUiPlugin],
   // F1 opens the in-game editor in dev builds (the default `editor: "dev"`); to ship it, pass
   // `editor: "ship"` here and `toyartVite({ editor: true })` in vite.config.ts.
 });
-// The Systems reach the Room (game.room) and the Game Actions (game.actions) through this link.
+// The Systems reach the Room (game.room) and the Game Actions (game.actions) through this link;
+// `src/online.ts` also installs the Game's menus there (title, pause, settings) when it has any.
 connectOnline(game);
 
 try {

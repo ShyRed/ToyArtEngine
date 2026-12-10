@@ -19,6 +19,7 @@
     "hud.key": "{count, plural, =0 {No key} one {Gate key} other {# keys}}",
     "items.flower": "Flower",
     "items.key": "Gate key",
+    "level.garden": "Toy Village",
     "npc.gardener": "Gardener"
   }
 }
