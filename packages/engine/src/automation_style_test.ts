@@ -21,6 +21,7 @@ import {
 } from "../mod.ts";
 import { createStyleAutomation } from "./automation_style.ts";
 import { createLogBook } from "./log_book.ts";
+import { emptyRenderPassReport } from "../../render/src/render_passes.ts";
 
 /** A started headless Game with one toy. */
 async function startedGame(): Promise<HeadlessGame> {
@@ -123,6 +124,7 @@ function fakeRenderer(): { renderer: Renderer; calls: string[] } {
       pipelinesCreated: 40,
       pipelines: 0,
       pipelinesSinceWarmUp: 0,
+      passes: emptyRenderPassReport(),
       materials: 17,
       gpuMs: null,
       scale: 1,

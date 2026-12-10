@@ -18,6 +18,7 @@ import type { RenderEnvironment } from "./environment.ts";
 import type { TextureBakes } from "./bakes.ts";
 import type { RenderGrass } from "./grass/grass_types.ts";
 import type { RenderImpostors } from "./impostors/impostor_types.ts";
+import type { RenderPassReport } from "./render_passes.ts";
 
 export type { GeneratedContentStats } from "./backend/generated/generated_types.ts";
 
@@ -55,6 +56,8 @@ export interface RenderStats {
   readonly pipelines: number;
   /** Since M21 (§9.2): pipelines created after the last warm-up; > 0 in play means a compile hitch risk. */
   readonly pipelinesSinceWarmUp: number;
+  /** Since M24 (§4.1): the last worked Frame's per-pass breakdown (PERF-17). */
+  readonly passes: RenderPassReport;
 }
 /** Size and mode of a capture. */
 export interface CaptureOptions {

@@ -1,6 +1,6 @@
 /**
  * corePlugin: the built-in Components, the core Resources (`time`, `floatingOrigin`, `debugDraw`,
- * `perspective`, `stableIds`) and the System `core.hierarchy`. createSimulation always registers it
+ * `perspective`, `stableIds`, `workQueues`) and the System `core.hierarchy`. createSimulation always registers it
  * first.
  *
  * @module
@@ -22,6 +22,8 @@ import { simulationServicesOf } from "./loop/simulation_services.ts";
 import type { TimeControl } from "./loop/time.ts";
 import { createPerspectiveState, type PerspectiveState } from "./perspective.ts";
 import { definePlugin } from "./schedule/plugin.ts";
+import type { WorkQueues } from "./work/work_queue.ts";
+import { createWorkQueues } from "./work/work_queues.ts";
 
 /** Resource "time": the Simulation's clock (read it; setScale, pause, resume). Same object as `simulation.time`. */
 export const TimeResource = defineResource("time", {
@@ -54,6 +56,12 @@ export const StableIdsResource = defineResource("stableIds", {
   create: (world): StableIds => createStableIds(world),
 });
 
+/** Resource "workQueues": the Work Queue Registry (QA-24, M24 §3.3); `game.work` is the same object. */
+export const WorkQueuesResource = defineResource("workQueues", {
+  doc: "The Work Queue Registry: named sources of asynchronous engine work and the settle signal.",
+  create: (): WorkQueues => createWorkQueues(),
+});
+
 /** Plugin "core": built-ins every Game has. */
 export const corePlugin = definePlugin({
   name: "core",
@@ -66,6 +74,7 @@ export const corePlugin = definePlugin({
     DebugDrawResource,
     PerspectiveResource,
     StableIdsResource,
+    WorkQueuesResource,
   ],
   systems: { hierarchy: hierarchySystem },
 });
@@ -77,5 +86,6 @@ declare module "./ecs/type_maps.ts" {
     debugDraw: DebugDraw;
     perspective: PerspectiveState;
     stableIds: StableIds;
+    workQueues: WorkQueues;
   }
 }

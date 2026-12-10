@@ -371,6 +371,16 @@ defineSystem({
 - Factory: `coreErrors.unknownEvent` in `@toyart/core`
 - Raised by: `emit`, `reads`, `reader` (did-you-mean)
 
+<a id="tae1205"></a>
+
+## TAE1205 Unknown Work Queue
+
+- Level: error (`settle()` rejects)
+- Factory: `coreErrors.unknownWorkQueue` in `@toyart/core`
+- Raised by: `game.work.settle({ queues })` and `__toyart.settle({ queues })` with a queue name
+  that is not registered in the Game's Work Queue Registry (QA-24, M24 §3.1; did-you-mean)
+- Fix: use a name from `game.work.list()`, or register the queue before settling.
+
 <a id="tae1301"></a>
 
 ## TAE1301 Invalid Seed part
@@ -982,6 +992,18 @@ mesh: {
 - Raised by: a style override (a Level's `style.overrides`, a Style Layer or a Style Zone) whose
   `mood` names a Mood that no contributing Style Preset defines (M21 §4.2)
 - Fix: use a Mood of the Level's Style Preset, or add the Mood to that preset's `moods`.
+
+<a id="tae4017"></a>
+
+## TAE4017 Style resolution not loaded
+
+- Level: error (thrown)
+- Factory: `styleErrors.styleResolutionNotLoaded` in `@toyart/style`
+- Raised by: a style resolution call through `@toyart/engine` (`resolveStyleSpec`,
+  `completeStylePreset`, `resolveStyle`, `expandMood`) before the style Plugin loaded the lazy
+  entry `@toyart/style/resolve` during `game.start()` (PERF-21, M24 §5.3; only once that move
+  ships)
+- Fix: await `game.start()` first, or import `@toyart/style/resolve` directly.
 
 <a id="tae5001"></a>
 
@@ -4022,6 +4044,29 @@ and text.
 - Fix: unload Assets you no longer need, prefer KTX2 and smaller textures, stream fewer Chunks, and
   look for growing collections (`__toyart.perf()` reports `heapMb` and `textureMb`).
 
+<a id="tae9051"></a>
+
+## TAE9051 Engine did not settle
+
+- Level: error (thrown)
+- Factory: `settleErrors.notSettled` (`packages/engine/src/work/settle_errors.ts`)
+- Raised by: `TestWorld.settle()` (`@toyart/engine/testing`) and the e2e helper `settlePage()`
+  when the Work Queues are not idle for two quiet Frames before the timeout (QA-24, M24 §3.5,
+  §3.6); the message lists the pending queues
+- Fix: fix the work that never finishes; raise `timeoutMs` only for a known slow cold path.
+
+<a id="tae9052"></a>
+
+## TAE9052 Work landed during a measurement
+
+- Level: error (thrown)
+- Factory: `settleErrors.workDuringMeasurement` (`packages/engine/src/work/settle_errors.ts`)
+- Raised by: the e2e helper `measureSettled()` when a Work Queue's `completed` count changed, or its
+  `pending` count was not 0, between the snapshots before and after a measurement (QA-24, M24
+  §3.5); the message names those queues
+- Fix: find what started the work during the measurement and make it finish before settle
+  resolves; the measured state was not final.
+
 <a id="tae9401"></a>
 
 ## TAE9401 UI selector failed
@@ -4585,6 +4630,33 @@ and text.
 - Raised by: `deno task art:sheet` (QA-22, M21 §17.3) when a subject's page logs errors or its
   capture fails; the message names the subject and the page errors
 - Fix: open the subject's page with the same URL, fix the errors it logs, and run the sheet again.
+
+<a id="tae9725"></a>
+
+## TAE9725 Shard over its time limit
+
+- Level: error (fails the CI gate on the nightly schedule; listed on pull requests and pushes)
+- Raised by: the CI gate (`tools/ci/`) when a SwiftShader e2e shard's job ran longer than
+  `SHARD_LIMIT_MINUTES` (8) (PERF-20, M24 §7.1, ADR 0130)
+- Fix: rebalance the shard (`apps/sandbox/e2e/shard_weights.json`) or split it.
+
+<a id="tae9726"></a>
+
+## TAE9726 Shard Path Table names a shard that does not exist
+
+- Level: error (test failure)
+- Raised by: the `ci_paths.ts` test when a rule of the Shard Path Table (`SHARD_PATH_RULES`) names a
+  shard that the CI plan does not have (QA-26, M24 §8)
+- Fix: fix the rule to name existing shards (`apps/sandbox/e2e/ci_shards.ts`).
+
+<a id="tae9727"></a>
+
+## TAE9727 No previous timing history
+
+- Level: warn (`deno task ci:history` goes on)
+- Raised by: `deno task ci:history` when the previous nightly run's `timing-history` artifact is
+  missing (expired after 90 days, or the chain is new) (QA-27, M24 §9)
+- Fix: none needed; a new Timing History starts and the next nightly runs extend it.
 
 <a id="tae9801"></a>
 

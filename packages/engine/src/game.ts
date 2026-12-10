@@ -13,6 +13,7 @@ import type {
   RegistryView,
   SeededRandom,
   TimeControl,
+  WorkQueues,
   World,
 } from "@toyart/core";
 import type { GameInput, Haptics } from "@toyart/input";
@@ -133,6 +134,11 @@ export interface GameBase {
   readonly platform: PlatformService;
   /** Per-System timings and the profile report (DEV-10, M18 §5.2); off by default. */
   readonly profiler: GameProfiler;
+  /**
+   * The Work Queue Registry (QA-24, M24 §3.3; Resource "workQueues"): every named source of
+   * asynchronous engine work, `pendingWork()` and `settle()`.
+   */
+  readonly work: WorkQueues;
   /** Sticky aim and auto-face toward `assistTarget` Entities (INP-16, M18 §12.6). */
   readonly targetAssist: TargetAssist;
   /** hashWorld(world, options) (core §3.5 of the M02 contract): the State Hash. */

@@ -346,6 +346,18 @@ export const coreErrorTemplates = {
         pascal(p.name)
       }] })), or fix the name.`,
   }),
+  unknownWorkQueue: errorTemplate<{ name: string; candidates: readonly string[] }>()({
+    code: "TAE1205",
+    title: "Unknown Work Queue",
+    level: "error",
+    what: (p) => `settle({ queues }) names the Work Queue "${p.name}".`,
+    why: (p) =>
+      `No Work Queue with this name is registered in this Game's Work Queue Registry.${
+        hint(p.candidates)
+      }`,
+    fix: () =>
+      "Use a name from game.work.list(), or register the queue (game.work.register) before settling.",
+  }),
   invalidSeedPart: errorTemplate<{ part: unknown }>()({
     code: "TAE1301",
     title: "Invalid Seed part",

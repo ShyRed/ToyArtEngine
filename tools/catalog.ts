@@ -44,6 +44,7 @@ import { platformErrorTemplates } from "../packages/engine/src/platform/platform
 import { frameRateErrorTemplates } from "../packages/engine/src/frame_rate/frame_rate_errors.ts";
 import { targetAssistErrorTemplates } from "../packages/engine/src/touch/target_assist_errors.ts";
 import { gameSpeedErrorTemplates } from "../packages/engine/src/settings/game_speed_errors.ts";
+import { settleErrorTemplates } from "../packages/engine/src/work/settle_errors.ts";
 import type { RecipeDocument } from "@toyart/procgen";
 import {
   installGenerators,
@@ -90,6 +91,8 @@ const CATALOG_OPTIONS: EngineCatalogOptions = {
     { pkg: "engine", templates: frameRateErrorTemplates },
     { pkg: "engine", templates: targetAssistErrorTemplates },
     { pkg: "engine", templates: gameSpeedErrorTemplates },
+    // M24 §10: the settle errors (TestWorld.settle(), the e2e settle helpers).
+    { pkg: "engine", templates: settleErrorTemplates },
   ],
 };
 

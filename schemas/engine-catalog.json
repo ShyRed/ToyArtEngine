@@ -1434,6 +1434,12 @@
       "title": "Unknown event"
     },
     {
+      "code": "TAE1205",
+      "level": "error",
+      "package": "core",
+      "title": "Unknown Work Queue"
+    },
+    {
       "code": "TAE1301",
       "level": "error",
       "package": "core",
@@ -1834,6 +1840,12 @@
       "level": "error",
       "package": "style",
       "title": "Unknown Lighting Mood"
+    },
+    {
+      "code": "TAE4017",
+      "level": "error",
+      "package": "style",
+      "title": "Style resolution not loaded"
     },
     {
       "code": "TAE5001",
@@ -3028,6 +3040,18 @@
       "level": "warn",
       "package": "engine",
       "title": "Memory budget exceeded"
+    },
+    {
+      "code": "TAE9051",
+      "level": "error",
+      "package": "engine",
+      "title": "Engine did not settle"
+    },
+    {
+      "code": "TAE9052",
+      "level": "error",
+      "package": "engine",
+      "title": "Work landed during a measurement"
     },
     {
       "code": "TAE9401",
@@ -5887,6 +5911,11 @@
       "doc": "The Game's UI: Overlay Slots, Bound Values, Screens, theme, localization, Glyphs, toasts and dialogs.",
       "name": "ui",
       "plugin": "ui"
+    },
+    {
+      "doc": "The Work Queue Registry: named sources of asynchronous engine work and the settle signal.",
+      "name": "workQueues",
+      "plugin": "core"
     }
   ],
   "systems": [

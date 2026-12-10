@@ -28,6 +28,7 @@ import {
   type RenderBackend,
 } from "../render_backend.ts";
 import type { ThreeModule } from "../three_types.ts";
+import { emptyRenderPassReport } from "../../render_passes.ts";
 
 const hasAdapter = await gpuAdapterAvailable();
 
@@ -48,6 +49,7 @@ function freshStats(): MutableRenderStats {
     pipelinesCreated: 0,
     pipelines: 0,
     pipelinesSinceWarmUp: 0,
+    passes: emptyRenderPassReport(),
     materials: 0,
     gpuMs: null,
     scale: 1,

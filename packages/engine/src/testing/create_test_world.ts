@@ -17,7 +17,14 @@
  */
 
 import { httpAssetSource } from "@toyart/assets";
-import type { EntityId, EventTypes, Plugin, World } from "@toyart/core";
+import type {
+  EntityId,
+  EventTypes,
+  Plugin,
+  SettleOptions,
+  SettleReport,
+  World,
+} from "@toyart/core";
 import type { LevelDefinition, LevelSource } from "@toyart/world";
 import { createGame } from "../create_game.ts";
 import type { HeadlessGame } from "../game.ts";
@@ -78,6 +85,11 @@ export interface TestWorld {
   events<K extends keyof EventTypes>(name: K): readonly EventTypes[K][];
   /** Forgets every captured event. */
   clearEvents(): void;
+  /**
+   * Steps one Tick at a time until `game.work.settle()` would resolve; at most `maxTicks`
+   * (default 600). Fails with TAE9051 when it does not settle (QA-24, M24 §3.6).
+   */
+  settle(options?: SettleOptions & { readonly maxTicks?: number }): Promise<SettleReport>;
   /** Stops the Game; later calls do nothing. */
   dispose(): Promise<void>;
 }
@@ -201,6 +213,11 @@ class TestWorldHandle implements TestWorld {
 
   clearEvents(): void {
     this.#capture.clear();
+  }
+
+  settle(_options?: SettleOptions & { readonly maxTicks?: number }): Promise<SettleReport> {
+    // M24 §11.3: the Seed declares the signature; stream A implements the Tick-stepping loop.
+    return Promise.reject(new Error("TestWorld.settle() is not implemented yet (M24 stream A)"));
   }
 
   dispose(): Promise<void> {

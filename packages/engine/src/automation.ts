@@ -68,6 +68,7 @@ import {
   type LocalPlayersAutomationMember,
 } from "./local_coop/automation_local.ts";
 import { createPerfAutomation, type PerfAutomationMember, withMeanMs } from "./automation_perf.ts";
+import { createWorkAutomation, type WorkAutomationMember } from "./automation_work.ts";
 import type { EditorControlInternal } from "./editor/editor_control.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState } from "./game.ts";
@@ -123,7 +124,8 @@ export interface ToyArtAutomation
     OpenWorldAutomationMember,
     AudioAutomationMember,
     LocalPlayersAutomationMember,
-    PerfAutomationMember {
+    PerfAutomationMember,
+    WorkAutomationMember {
   /** API version; bumps on breaking changes. */
   readonly version: 1;
   /** A JSON snapshot: ready, lifecycle state, paused, Tick, Frame, time scale, backend, Entity count, fps. */
@@ -424,6 +426,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
     ...createAudioAutomation(host, guard),
     ...createLocalPlayersAutomation(host, guard),
     ...createPerfAutomation(host),
+    ...createWorkAutomation(host),
   };
   return automation;
 }

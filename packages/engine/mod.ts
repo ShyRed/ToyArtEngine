@@ -1125,3 +1125,17 @@ export {
 } from "@toyart/animation";
 export { ToyFigure } from "./src/figures/toy_figure_component.ts";
 export type { GenerationLoadReport } from "./src/generation/load_report.ts";
+
+// M24 additions (§2.2): Work Queues and the settle signal (QA-24), the per-pass draw report
+// (PERF-17).
+export type {
+  CountedQueue,
+  PendingWork,
+  SettleOptions,
+  SettleReport,
+  WorkQueue,
+  WorkQueues,
+} from "@toyart/core";
+export { createCountedQueue } from "@toyart/core";
+export type { RenderPassName, RenderPassReport, RenderPassStats } from "@toyart/render";
+export { tagRenderPass } from "@toyart/render";

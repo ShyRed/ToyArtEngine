@@ -163,6 +163,16 @@ export const styleErrorTemplates = {
       }`,
     fix: () => "Use a Mood of the Level's Style Preset, or add the Mood to that preset's moods.",
   }),
+  styleResolutionNotLoaded: errorTemplate<{ method: string }>()({
+    code: "TAE4017",
+    title: "Style resolution not loaded",
+    level: "error",
+    what: (p) => `${p.method} was called before the style resolution code was loaded.`,
+    why: () =>
+      "Style resolution lives in the lazy entry @toyart/style/resolve, which the style Plugin loads during game.start() before the first Level (M24 §5.3).",
+    fix: () =>
+      "Await game.start() before resolving styles, or import @toyart/style/resolve directly.",
+  }),
 } as const;
 
 /** Typed factories for every style error. */
