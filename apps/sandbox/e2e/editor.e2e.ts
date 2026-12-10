@@ -14,6 +14,8 @@
  * 6. Ctrl+K opens the command palette; Escape closes it.
  * 7. The hierarchy lists every Entity with a Stable ID.
  * 8. Without a Game server, Save reports TAE9606 (E9).
+ * 9. The workspace (M22 §7.2, `editor_workspace_step.ts`): a tab dragged to another dock survives a
+ *    reload, each layout keeps its own arrangement, and reset restores the layout.
  *
  * No console errors besides the Level's intended missing-Asset errors.
  *
@@ -24,7 +26,8 @@ import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import type { Page } from "playwright";
 import { EXPECTED_CONSOLE_ERROR, waitUntilReady } from "./assets_page.ts";
 import { baseUrl } from "./hello_scenario.ts";
-import { launchSwiftShader, renderFrames } from "./sandbox_page.ts";
+import { launchDomBrowser, renderFrames } from "./sandbox_page.ts";
+import { checkWorkspaceStep } from "./editor_workspace_step.ts";
 import {
   dragGizmo,
   EDITOR_ROOT,
@@ -76,7 +79,7 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   async fn() {
-    const browser = await launchSwiftShader();
+    const browser = await launchDomBrowser();
     try {
       const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 });
       page.setDefaultTimeout(120_000);
@@ -242,6 +245,13 @@ Deno.test({
         codes.includes("TAE9606") || shown.includes("TAE9606"),
         `TAE9606 reported (codes: ${codes.join(", ")})`,
       );
+
+      // 9. The docking workspace persists, switches and resets.
+      await checkWorkspaceStep(page, async () => {
+        await page.reload();
+        await waitUntilReady(page, consoleErrors);
+        await openEditor(page);
+      });
 
       assertEquals(consoleErrors, []);
     } finally {

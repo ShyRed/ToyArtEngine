@@ -7,10 +7,10 @@
  *    entries (without recent input) from navigation on.
  * 2. The sandbox (`ui=1`: the HUD shows text from the first Frame), ready, then `document.fonts.ready`
  *    and one more worked Frame: the cumulative layout shift is at most {@link MAX_LAYOUT_SHIFT}.
- * 3. Every Player role is loaded (the readable role after `accessibility.readableFont` is on):
- *    `document.fonts.check` is true for its family, the family's faces came from same-origin
- *    `.woff2` files (not from the system), and the Overlay's computed `font-family` starts with
- *    the body family.
+ * 3. The Overlay's computed `font-family` starts with the body family; with
+ *    `accessibility.readableFont` on it starts with the readable family, and every Player role is
+ *    loaded: `document.fonts.check` is true for its family and the family's faces came from
+ *    same-origin `.woff2` files (not from the system).
  * 4. F1 opens the editor: the Studio roles (`ui`, `mono`) load and check true, and the editor
  *    root's computed `font-family` starts with the `ui` family.
  *
@@ -91,16 +91,23 @@ Deno.test({
       const shift = await page.evaluate(() => window.__layoutShift ?? 0);
       assert(shift <= MAX_LAYOUT_SHIFT, `cumulative layout shift ${shift} > ${MAX_LAYOUT_SHIFT}`);
 
+      const overlayFont = () =>
+        page.locator("[data-toyart-overlay]").first().evaluate((element) =>
+          getComputedStyle(element).fontFamily
+        );
+      const bodyFont = await overlayFont();
+      assert(/^"?Nunito/.test(bodyFont), `the Overlay's font-family is ${bodyFont}`);
       await page.evaluate(() =>
         // deno-lint-ignore no-window
         window.__toyart!.updateSettings({ accessibility: { readableFont: true } })
       );
       await settlePage(page);
       for (const state of await familyStates(page, PLAYER_FAMILIES)) checkFamily(state);
-      const overlayFont = await page.locator("[data-toyart-overlay]").first().evaluate((element) =>
-        getComputedStyle(element).fontFamily
+      const readableFont = await overlayFont();
+      assert(
+        /^"?Atkinson Hyperlegible Next/.test(readableFont),
+        `the readable font-family is ${readableFont}`,
       );
-      assert(/^"?Nunito/.test(overlayFont), `the Overlay's font-family is ${overlayFont}`);
 
       await page.keyboard.press("F1");
       await page.locator("[data-toyart-editor]").first().waitFor();

@@ -19,7 +19,7 @@ export function launchSwiftShader(): Promise<Browser> {
 }
 
 /**
- * The browser of a DOM-level spec (fonts, focus): headed on the real GPU of an installed browser
+ * The browser of a DOM-level spec (fonts, focus, the editor): headed on the real GPU of an installed browser
  * channel when `TOYART_E2E_CHANNEL` names one (a local sanity run, for example `msedge`), else
  * SwiftShader Chromium as in CI.
  */
