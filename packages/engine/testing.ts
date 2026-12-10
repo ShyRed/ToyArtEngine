@@ -20,3 +20,4 @@ export type {
   TestRoomOptions,
 } from "./src/testing/create_test_room.ts";
 export { createTestRoom } from "./src/testing/create_test_room.ts";
+export { ENGINE_TESTING_MARKER } from "./src/testing/engine_testing_marker.ts";

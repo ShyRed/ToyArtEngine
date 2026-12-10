@@ -162,6 +162,10 @@ How to read the signatures (same rules as M06–M21):
   commit.
 - `@toyart/net/testing` and `@toyart/engine/testing` MUST stay out of every production chunk
   (`check:bundle` asserts a marker string of each).
+- Implementation note (fix-apps): the markers are `NET_TESTING_MARKER` (`"toyart-net-testing"`,
+  the net fakes' `Symbol.toStringTag`) and `ENGINE_TESTING_MARKER` (`"toyart-engine-testing"`,
+  exported by `@toyart/engine/testing`, every Test World's `Symbol.toStringTag`). The engine entry
+  needs its own: a bundle with `createTestWorld` alone never reaches the net fakes.
 
 ## 3. Work Queues and the settle signal (QA-24)
 

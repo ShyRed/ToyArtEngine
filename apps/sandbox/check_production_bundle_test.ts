@@ -41,6 +41,7 @@ import {
   staticImports,
 } from "./check_production_bundle.ts";
 import { NET_TESTING_MARKER } from "@toyart/net/testing";
+import { ENGINE_TESTING_MARKER } from "@toyart/engine/testing";
 
 const HTML_ENTRY = '<script type="module" crossorigin src="/assets/index-a.js"></script>';
 const PRELOAD = '<link rel="modulepreload" crossorigin href="/assets/rapier-r.js">';
@@ -212,6 +213,12 @@ Deno.test("M24 §2.3: the net test fakes' marker is forbidden in every chunk", (
   assert(FORBIDDEN_STRINGS.includes(NET_TESTING_MARKER));
   const fake = `Object.defineProperty(s,Symbol.toStringTag,{value:"${NET_TESTING_MARKER}"})`;
   assertEquals(forbiddenStringProblems("lazy-l.js", fake).length, 1);
+});
+
+Deno.test("M24 §2.3: the Test World's marker is forbidden in every chunk", () => {
+  assert(FORBIDDEN_STRINGS.includes(ENGINE_TESTING_MARKER));
+  const testWorld = `class q{constructor(){this[Symbol.toStringTag]="${ENGINE_TESTING_MARKER}"}}`;
+  assertEquals(forbiddenStringProblems("index-a.js", testWorld).length, 1);
 });
 
 Deno.test("Preact: never in an eager chunk, never in the demo; one signals copy", () => {

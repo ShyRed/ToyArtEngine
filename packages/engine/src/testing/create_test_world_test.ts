@@ -26,6 +26,7 @@ import {
 import { memoryContent, testLevel } from "./memory_content.ts";
 import { GROUND, topDownCharacter } from "./test_levels.ts";
 import { createTestWorld } from "./create_test_world.ts";
+import { ENGINE_TESTING_MARKER } from "./engine_testing_marker.ts";
 
 setLogLevel("physics", "error");
 
@@ -92,6 +93,15 @@ const level = defineLevel({
     topDownCharacter("p1", -3, 0, { playerInput: { slot: 0 } }),
     topDownCharacter("p2", 3, 0, { playerInput: { slot: 1 } }),
   ],
+});
+
+Deno.test("M24 §2.3: a Test World carries ENGINE_TESTING_MARKER as its string tag", async () => {
+  const test = await createTestWorld({ plugins: [probePlugin], level });
+  try {
+    assertEquals(String(test), `[object ${ENGINE_TESTING_MARKER}]`);
+  } finally {
+    await test.dispose();
+  }
 });
 
 Deno.test("step, stepSeconds and press with Tick counts", async () => {
