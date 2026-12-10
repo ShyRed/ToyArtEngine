@@ -9,6 +9,7 @@
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { setLogLevel } from "@toyart/core";
+import { uiRuntimeInternal } from "@toyart/ui";
 import { advanceFrames, createTestUi } from "../../../ui/src/testing/ui_test_kit.ts";
 import type { FakeUiDocument, FakeUiElement } from "../../../ui/src/testing/fake_dom.ts";
 import {
@@ -20,13 +21,19 @@ import {
 
 setLogLevel("physics", "error"); // un-started test Games warn TAE6001 on every Tick
 
-/** A headless Game with automation, `screen` opened and a few Frames run. */
+/**
+ * A headless Game with automation, `screen` opened and a few Frames run. The default views load on
+ * demand (Work Queue `ui-modules`, M22 §2.3), so it waits for them and runs a few more Frames, as
+ * the visual runner's settle does in the browser.
+ */
 async function opened(screen: UiCaseScreen) {
   const test = createTestUi();
   const automation = await test.game.loadAutomation();
   test.document!.body.focus();
   await automation.ui.openScreen(screen);
   advanceFrames(test.game, 30);
+  await uiRuntimeInternal(test.game.ui).modulesQueue.whenIdle();
+  advanceFrames(test.game, 2);
   const root = test.document as FakeUiDocument;
   return {
     ...test,
