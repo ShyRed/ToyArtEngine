@@ -32,7 +32,7 @@ export function mountPlayerParts(ui: UiRuntime, panels: PlayerPanels): () => voi
       count: (world) => world.resource("progress").collectedBySlot[slot],
       label: `demo.parts.p${slot + 1}`,
     });
-    counter.element.setAttribute("class", `toy-counter ${PLAYER_PARTS_CLASS}`);
+    counter.element.classList.add(PLAYER_PARTS_CLASS); // keeps the HUD kit v2 plate classes
     const panel = panels.hud(slot) as unknown as UiElement;
     panel.append(counter.element);
     removers.push(() => {

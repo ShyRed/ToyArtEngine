@@ -27,6 +27,11 @@
  * back beside the other, the landing rumble goes to the Player who landed, and the pause menu lets
  * Player 2 leave.
  *
+ * M22 slice: the showcase. The Tabletop and Shelf 1 are rebuilt on the Look Target rules (Moods,
+ * contact shadows, toy Recipes), the windowsill garden follows Shelf 1 and ends the demo with the
+ * wind-up key, the Player and the mice are Toy Figures with a turning key on their backs, the title
+ * Screen shows the Tabletop behind it as a live backdrop, and the HUD uses the HUD kit v2.
+ *
  * Controls: WASD / arrows / left stick move, Space / South jumps (Shelf 1), Shift / R1 dashes
  * (Tabletop), Escape / Start pauses. F3 toggles the debug overlay and F4 the physics debug view in
  * dev builds.
@@ -39,7 +44,19 @@ import { demoProject } from "./toyart.project.ts";
 import { createDemoUiPlugin } from "./src/ui/demo_ui_plugin.ts";
 import { mountPlayerParts } from "./src/ui/player_parts.ts";
 import type { QualityChoice } from "./src/ui/pause_menu.ts";
-import { titleScreen } from "./src/ui/title_screen.ts";
+import { createTitleScreen } from "./src/ui/title_screen.ts";
+
+// The title Screen draws the Tabletop behind it through the renderer (a live, slowly circling
+// camera; one still Frame at low Quality). `game` is assigned before the Screen mounts.
+const backdrop = {
+  get renderer() {
+    return game.renderer;
+  },
+  get frameRate() {
+    return game.frameRate;
+  },
+};
+const titleScreen = createTitleScreen(backdrop);
 
 const game = createGame({
   container: "#game",
@@ -53,6 +70,7 @@ const game = createGame({
       // What the Graphics stepper shows while the Player has not picked a quality.
       currentQuality: (): QualityChoice =>
         game.renderer.autoQuality ? "auto" : game.renderer.quality,
+      titleScreen, // "Back to title" opens the one with the live backdrop
     }),
   ],
 });

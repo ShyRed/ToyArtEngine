@@ -9,7 +9,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { byId, startDemoUi, tap } from "../testing/demo_ui_test_kit.ts";
-import { PLAY_HINT_ID, PLAY_HINT_SECONDS } from "./play_hint.ts";
+import { PLAY_HINT_ID, PLAY_HINT_LINE_CLASS, PLAY_HINT_SECONDS } from "./play_hint.ts";
 
 Deno.test("the hint waits for Play, shows move and dash on the Tabletop, and leaves after 10 s", async () => {
   const { game, document } = await startDemoUi();
@@ -18,7 +18,10 @@ Deno.test("the hint waits for Play, shows move and dash on the Tabletop, and lea
     assert(hint.hasAttribute("hidden"), "hidden under the title Screen");
     tap(game, "menuConfirm"); // Play
     assertEquals(hint.hasAttribute("hidden"), false);
-    const visible = hint.children.filter((part) => !part.hasAttribute("hidden"));
+    // The dialogue box layout (M22 §17): a speaker plate over the line.
+    assertEquals(hint.querySelector(".demo-dialog__plate")?.textContent, "Windup");
+    const line = hint.querySelector(`.${PLAY_HINT_LINE_CLASS}`)!;
+    const visible = line.children.filter((part) => !part.hasAttribute("hidden"));
     assertEquals(visible.map((part) => part.textContent.trim()), ["Move", "Dash"]);
     for (const glyph of hint.querySelectorAll("toy-glyph")) {
       assertEquals(glyph.getAttribute("label"), "control", "the words name the Actions");

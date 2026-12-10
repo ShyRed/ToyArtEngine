@@ -32,15 +32,15 @@
       "type": "data",
       "deps": [],
       "file": "strings/de.strings.json",
-      "hash": "sha256-e55fb47d30302d53ad6795de1abbeae025689163554e87151ecda4e70058f389",
-      "size": 1048
+      "hash": "sha256-3f5ac823a6b3dd1e8580cc14e054d940131c19c3bfe015dd717a7c863dce7fbe",
+      "size": 1311
     },
     "data.strings-en": {
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-41d18e67ad992bc067ceab02d14cf570cb8e9405a1a4b6d24e36a253015eb1e0",
-      "size": 1010
+      "hash": "sha256-7464ae64e340a0601d1bba5e5199b918cd0454c31ca804406e9769ec55c59701",
+      "size": 1249
     },
     "level.shelf-one": {
       "type": "level",

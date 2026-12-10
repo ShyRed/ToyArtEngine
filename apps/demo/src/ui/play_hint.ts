@@ -1,9 +1,13 @@
 /**
- * The controls hint at the bottom of the screen for the first seconds of play:
- * "<move Glyph> Move  <dash Glyph> Dash" on the top-down Tabletop, "... Jump" on a side-scrolling
- * Level. The Glyphs follow the Active Device (keyboard keycaps, gamepad stick and buttons, the
- * felt touch buttons) and name only their control (`label="control"`), because the words next to
- * them already name the Actions: screen readers hear "W A S D Move".
+ * The controls hint at the bottom of the screen for the first seconds of play, spoken by the
+ * wind-up toy: "<move Glyph> Move  <dash Glyph> Dash" on the top-down Levels, "... Jump" on a
+ * side-scrolling Level. The Glyphs follow the Active Device (keyboard keycaps, gamepad stick and
+ * buttons, the felt touch buttons) and name only their control (`label="control"`), because the
+ * words next to them already name the Actions: screen readers hear "W A S D Move".
+ *
+ * Since M22 (§15.1, §17) it has the layout of the dialogue box v2: a portrait frame (the wind-up
+ * key icon), a speaker plate ("Windup") and the line. It stays a HUD element, not a dialogue
+ * Screen, so it never takes focus or holds Ticks while the Player starts to move.
  *
  * It stays hidden while the title Screen is open and disappears after {@link PLAY_HINT_SECONDS}
  * of simulated time, so it shows once, right after Play.
@@ -21,13 +25,26 @@ export const PLAY_HINT_SECONDS = 10;
 /** Element id of the hint. */
 export const PLAY_HINT_ID = "play-hint";
 
+/** Class of the line that holds the Action parts (tests read it). */
+export const PLAY_HINT_LINE_CLASS = "demo-dialog__line";
+
 /** Mounts the hint in the bottom Overlay Slot; returns the function that removes it. */
 export function mountPlayHint(ui: UiRuntime): () => void {
-  const hint = textElement(ui, "p", "toy-panel toy-text demo-play-hint");
+  const hint = textElement(ui, "div", "toy-panel demo-play-hint demo-dialog");
   hint.id = PLAY_HINT_ID;
+  const portrait = textElement(ui, "span", "demo-dialog__portrait");
+  portrait.setAttribute("aria-hidden", "true");
+  const icon = textElement(ui, "toy-icon", "");
+  icon.setAttribute("name", "key");
+  portrait.append(icon);
+  const speaker = textElement(ui, "p", "demo-dialog__plate", "hint.speaker");
+  const line = textElement(ui, "p", `toy-text ${PLAY_HINT_LINE_CLASS}`);
   const dash = hintPart(ui, "dash");
   const jump = hintPart(ui, "jump");
-  hint.append(hintPart(ui, "move"), dash, jump);
+  line.append(hintPart(ui, "move"), dash, jump);
+  const body = textElement(ui, "div", "demo-dialog__body");
+  body.append(speaker, line);
+  hint.append(portrait, body);
 
   const bounds = [
     ui.hidden(
