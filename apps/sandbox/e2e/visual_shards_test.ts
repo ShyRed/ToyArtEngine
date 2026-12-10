@@ -7,7 +7,12 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { readVisualManifest, type VisualCase } from "../../../tools/visual/visual_manifest.ts";
-import { estimatedCaseSeconds, estimatedShardSeconds, shardVisualCases } from "./visual_shards.ts";
+import {
+  estimatedCaseSeconds,
+  estimatedShardSeconds,
+  runsFakeQueueTest,
+  shardVisualCases,
+} from "./visual_shards.ts";
 import { balanceByWeight, SHARD_WEIGHTS } from "./shard_weights.ts";
 import { VISUAL_SHARD_COUNT } from "./ci_shards.ts";
 
@@ -84,4 +89,14 @@ Deno.test("shards balance the weights: within a quarter of the mean, or one cost
     assertEquals(cases.length, 1, `shard ${i + 1} over the mean: ${seconds.join(", ")}`);
   }
   assert(Math.max(...seconds) <= SHARD_LIMIT_SECONDS, `estimates ${seconds.join(", ")}`);
+});
+
+Deno.test("the QA-24 fake-queue test runs unsharded or on the last visual shard only", () => {
+  assert(runsFakeQueueTest(null));
+  const runs = Array.from(
+    { length: VISUAL_SHARD_COUNT },
+    (_, i) => runsFakeQueueTest({ index: i + 1, count: VISUAL_SHARD_COUNT }),
+  );
+  assertEquals(runs.filter(Boolean).length, 1);
+  assert(runs[VISUAL_SHARD_COUNT - 1], "the last shard, not the one with the slowest case");
 });

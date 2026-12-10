@@ -73,7 +73,7 @@ import {
   seriesPopFailure,
   seriesPops,
 } from "./visual_cases.ts";
-import { shardVisualCases } from "./visual_shards.ts";
+import { runsFakeQueueTest, shardVisualCases } from "./visual_shards.ts";
 import { measureSettled, settlePage } from "./settle_page.ts";
 import { sharedCacheContext } from "./shared_cache_context.ts";
 import { registerFakeWorkQueue } from "./fake_work_queue.ts";
@@ -316,8 +316,8 @@ function codeAndMessage(error: unknown): { code: string | undefined; message: st
 
 Deno.test({
   name: "QA-24: a fake Work Queue fails settle and a capture by name (M24 §11.1)",
-  // Run once: unsharded, or by the first visual shard only.
-  ignore: (parseVisualShard(Deno.env.get("TOYART_VISUAL_SHARD"))?.index ?? 1) !== 1,
+  // Run once: unsharded, or by the last visual shard only (the first holds the slowest case).
+  ignore: !runsFakeQueueTest(parseVisualShard(Deno.env.get("TOYART_VISUAL_SHARD"))),
   sanitizeOps: false,
   sanitizeResources: false,
   async fn() {

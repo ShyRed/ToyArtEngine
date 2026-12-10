@@ -394,7 +394,7 @@ Headless Games register only the queues whose owners exist there.
   `probe:fps` logs the pending queues of a page that does not settle (Soak Bots) and measures it
   anyway; its case flag is `recordGeneratedInstances`. The soak resumes walking after the
   reference, and `collect()` returns the report's `pending`. The fake-queue case lives in
-  `visual.e2e.ts` (first shard only) and registers through the sandbox's `globalThis.game`; the
+  `visual.e2e.ts` (first shard only; the last one since the implementation note (CI) in §7.2) and registers through the sandbox's `globalThis.game`; the
   stream-A grep test is `apps/sandbox/e2e/settle_consumers_test.ts` (`frame_budget.e2e.ts` is
   left to stream B and the `e2e_shards_test.ts` grep to stream D).
 - Implementation note (CI): the frame budget's Look Target cases also settle with the Look Target
@@ -874,6 +874,12 @@ public sealed partial class FixturePlayer
   `frame_budget_cases.ts`) calls it instead of the round robin. Timing Budgets now append to
   `timing.jsonl` in enforce mode too (before throwing), so the nightly Timing History (§9) sees
   them.
+- Implementation note (CI): the QA-24 fake-queue test runs on the last visual shard
+  (`runsFakeQueueTest`), not the first, which the splitter gives the most expensive case. The
+  weights stay as written: in run 48551141377 `look-glade-ultra` alone took 512 s (198 s on main:
+  its two captures took 215 s and its readability capture 211 s, against 62 s and 84 s), which no
+  weight can split, and the other shards stayed under the limit (at most 426 s of `deno task
+  e2e`). Its shard stays over the 8-minute limit until that case gets faster again.
 
 ### 7.3 One Generation Cache per shard
 

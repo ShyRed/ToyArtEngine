@@ -35,6 +35,15 @@ export function shardVisualCases(
   return cases.filter((item) => chosen.has(item));
 }
 
+/**
+ * Whether this shard runs the QA-24 fake-queue test: unsharded, or the last visual shard. The
+ * splitter fills the first shard with the most expensive case (`look-glade-ultra`, alone over
+ * eight minutes in run 48551141377), so the extra test goes to the end instead.
+ */
+export function runsFakeQueueTest(shard: VisualShard | null): boolean {
+  return shard === null || shard.index === shard.count;
+}
+
 /** Estimated CI seconds of every shard of `count` (for tuning the shard count and the weights). */
 export function estimatedShardSeconds(cases: readonly VisualCase[], count: number): number[] {
   return balanceByWeight(visualUnits(cases), count).map((shardCases) =>
