@@ -33,13 +33,10 @@ export const STUDIO_SCOPE = "[data-toyart-studio]";
 
 const S = STUDIO_SCOPE;
 
-const FOCUS_TARGETS = [
-  `${S} :focus-visible`,
-  `${S}[data-toy-input="keyboard"] :focus`,
-  `${S}[data-toy-input="gamepad"] :focus`,
-  `[data-toy-input="keyboard"] ${S} :focus`,
-  `[data-toy-input="gamepad"] ${S} :focus`,
-].join(", ");
+// One template literal (no call at module level), so a bundle without the Studio Theme drops it.
+const FOCUS_TARGETS = `${S} :focus-visible, ${S}[data-toy-input="keyboard"] :focus, ` +
+  `${S}[data-toy-input="gamepad"] :focus, [data-toy-input="keyboard"] ${S} :focus, ` +
+  `[data-toy-input="gamepad"] ${S} :focus`;
 
 const BASE = `${S} {
   font-family: var(--toy-font-ui); font-size: var(--toy-text-s); line-height: 1.4;

@@ -132,8 +132,13 @@ export type { FontFaceFile, FontRole } from "./font_types.ts";
  * ${doc} ${families};
  * one entry per vendored subset, Latin first.
  */
-export const ${name}: readonly FontFaceFile[] = [
+export const ${name}: readonly FontFaceFile[] = /* @__PURE__ */ fontFiles();
+
+/** The table, built by a function so a bundle that never reads it drops it with its URLs. */
+function fontFiles(): readonly FontFaceFile[] {
+  return [
 ${faces.map(faceEntry).join("")}];
+}
 `;
 }
 

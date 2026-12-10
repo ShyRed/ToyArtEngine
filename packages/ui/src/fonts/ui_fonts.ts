@@ -5,9 +5,10 @@
  * - `load(roles)` inserts one `<style data-toyart-fonts="<family>">` per family (the vendored
  *   subsets with their `unicode-range`, plus the metric-matched fallback face) and a
  *   `<link rel="preload" as="font" type="font/woff2" crossorigin>` for each preload (Latin) file,
- *   then asks `document.fonts.load` for the family with a Latin sample. Studio roles (`ui`,
- *   `mono`) import their file table on demand, so the Player bundle never references Inter or
- *   JetBrains Mono (§2.3).
+ *   then asks `document.fonts.load` for the family with a Latin sample. The Player file table and
+ *   the `@font-face` writer load with the first `load` (`font_faces_lazy.ts`), and Studio roles
+ *   (`ui`, `mono`) import their own table on demand, so none of them is eager JavaScript and the
+ *   Player bundle never references Inter or JetBrains Mono (§2.3).
  * - A failed load logs TAE2026 once per file and keeps the fallback face; the file is listed in
  *   `failed`.
  * - The fonts part follows `ui.theme.readableFont`: the readable role loads in the first write
@@ -22,8 +23,6 @@
 import { getLogger, type WorkQueue } from "@toyart/core";
 import type { UiFramePart } from "../bindings/flush.ts";
 import { uiAssetErrors } from "../ui_asset_errors.ts";
-import { fontFacesCss } from "./font_face_css.ts";
-import { PLAYER_FONT_FILES } from "./font_faces.g.ts";
 import { FONT_FAMILIES } from "./font_families.ts";
 import type { FontFaceFile, FontRole } from "./font_types.ts";
 
@@ -81,6 +80,13 @@ export interface UiFontsDeps {
 
 const STUDIO_ROLES: readonly FontRole[] = ["ui", "mono"];
 
+/** The Player file table and the `@font-face` writer: a separate chunk, loaded by the first `load`. */
+const importFaces = () => import("./font_faces_lazy.ts");
+
+/** The Player file table. */
+const importPlayerFiles = (): Promise<readonly FontFaceFile[]> =>
+  importFaces().then((module) => module.PLAYER_FONT_FILES);
+
 /** The default Studio file table: a separate chunk, loaded only for Studio roles. */
 const importStudioFiles = (): Promise<readonly FontFaceFile[]> =>
   import("./studio_font_faces.g.ts").then((module) => module.STUDIO_FONT_FILES);
@@ -107,13 +113,13 @@ export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
     for (const resolve of waiters) resolve();
   };
 
-  const insert = (family: string, files: readonly FontFaceFile[]) => {
+  const insert = (family: string, files: readonly FontFaceFile[], css: string) => {
     const head = document?.head ?? null;
     const create = document?.createElement;
     if (head === null || create === undefined) return;
     const style = create.call(document, "style");
     style.setAttribute("data-toyart-fonts", family);
-    style.textContent = fontFacesCss(files, [family]);
+    style.textContent = css;
     head.append(style as never);
     for (const file of files) {
       if (file.family !== family || !file.preload) continue;
@@ -147,8 +153,8 @@ export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
     if (existing !== undefined) return existing;
     pending += 1;
     const loading = (async () => {
-      const files = await filesFor();
-      insert(family, files);
+      const [files, { fontFacesCss }] = await Promise.all([filesFor(), importFaces()]);
+      insert(family, files, fontFacesCss(files, [family]));
       const set = document?.fonts;
       if (set === undefined) return;
       try {
@@ -171,7 +177,7 @@ export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
       const loads = roles.map((role) =>
         loadFamily(
           role,
-          STUDIO_ROLES.includes(role) ? studioFiles : () => Promise.resolve(PLAYER_FONT_FILES),
+          STUDIO_ROLES.includes(role) ? studioFiles : importPlayerFiles,
         )
       );
       await Promise.all(loads);

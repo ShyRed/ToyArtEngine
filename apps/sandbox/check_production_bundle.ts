@@ -65,7 +65,8 @@ export const ADDON_MARKERS: Readonly<Record<string, string>> = {
  * built-in's doc, which stands for the built-in Console Commands module (M05 §19.5, I13); the
  * markers of the test kits (M24 §2.3): `NET_TESTING_MARKER` of `@toyart/net/testing` (the net
  * fakes) and `ENGINE_TESTING_MARKER` of `@toyart/engine/testing` (every Test World; a bundle with
- * `createTestWorld` alone never reaches the net fakes).
+ * `createTestWorld` alone never reaches the net fakes). M22 §2.3: the Studio Theme (the attribute
+ * every Studio rule is scoped by) loads only with the editor or the dev tools.
  */
 export const FORBIDDEN_STRINGS: readonly string[] = [
   "toyart:content-changed",
@@ -79,6 +80,7 @@ export const FORBIDDEN_STRINGS: readonly string[] = [
   "Teleports the Player Character",
   "toyart-net-testing",
   "toyart-engine-testing",
+  "data-toyart-studio",
 ];
 
 /** Module names of the lazily imported dev panels; no plain production chunk is named after one. */
