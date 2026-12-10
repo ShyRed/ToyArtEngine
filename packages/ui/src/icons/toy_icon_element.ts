@@ -23,13 +23,20 @@ import { iconHref } from "./icon_sprite.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+/**
+ * The shape of every icon name (lowercase kebab-case). A `name` attribute of another shape cannot
+ * be a sprite symbol, so it renders nothing and never reaches the `<use href>`.
+ */
+const ICON_NAME_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 /** The element's tag name. */
 export const TOY_ICON_TAG = "toy-icon";
 
 /**
  * Renders `<toy-icon>` content into `element`: the `<svg><use></svg>` of `name` and the
- * accessibility attributes for `label`; an empty or missing name leaves the element empty. Whether
- * `name` is in the sprite is checked by {@link checkToyIcon}.
+ * accessibility attributes for `label`; an empty or missing name, or one that is not lowercase
+ * kebab-case, leaves the element empty. Whether `name` is in the sprite is checked by
+ * {@link checkToyIcon}.
  */
 export function renderToyIcon(
   element: UiElement,
@@ -46,7 +53,7 @@ export function renderToyIcon(
     element.removeAttribute("aria-label");
     element.setAttribute("aria-hidden", "true");
   }
-  if (name === null || name === "") {
+  if (name === null || !ICON_NAME_SHAPE.test(name)) {
     element.replaceChildren();
     return;
   }

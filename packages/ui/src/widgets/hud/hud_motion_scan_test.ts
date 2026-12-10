@@ -111,7 +111,7 @@ export function scanMotion(file: string, text: string, tokens: ReadonlySet<strin
   const allowed = (name: string, selector: string) =>
     ALWAYS.has(name) || tokens.has(name) || (name === "box-shadow" && selector.includes(":focus"));
 
-  for (const match of text.matchAll(/@keyframes\s+[\w$-{}]+\s*\{/g)) {
+  for (const match of text.matchAll(/@keyframes\s+[\w${}-]+\s*\{/g)) {
     const body = blockAt(text, match.index + match[0].length - 1);
     for (const declaration of body.matchAll(/([a-z-]+)\s*:/g)) {
       const name = declaration[1];

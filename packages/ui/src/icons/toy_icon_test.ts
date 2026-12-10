@@ -59,6 +59,17 @@ Deno.test("an unknown name renders nothing and logs TAE2027 once with the neares
   assert(!isIconName("nope"));
 });
 
+Deno.test("a name that is not kebab-case never reaches the <use href>", () => {
+  const document = new FakeUiDocument();
+  const element = document.createElement("toy-icon");
+  for (const name of ['play" onload="x', "../evil", "Play", "a b", "play-"]) {
+    renderToyIcon(element, document, name, null);
+    assertEquals(element.childNodes.length, 0, name);
+  }
+  renderToyIcon(element, document, "kit-brush", null);
+  assertEquals(element.querySelector("use")!.getAttribute("href"), iconHref("kit-brush"));
+});
+
 Deno.test("toyIcon checks its name lazily: a known icon keeps its <use>", async () => {
   const document = new FakeUiDocument();
   const icon = toyIcon(document, "play");
