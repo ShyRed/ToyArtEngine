@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.shelf-book-standing",
+  "doc": "A book standing upright on the shelf, cloth spine outward.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "shelf.book-standing",
+  "params": {
+    "bevel": 0.04,
+    "family": "fabric",
+    "shape": "roundedBox",
+    "size": {
+      "x": 0.35,
+      "y": 1.9,
+      "z": 1.4
+    },
+    "slot": "lavender"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "book",
+    "decor"
+  ]
+}

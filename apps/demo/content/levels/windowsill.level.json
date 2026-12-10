@@ -1,0 +1,847 @@
+{
+  "$schema": "../schemas/level.schema.json",
+  "type": "level",
+  "formatVersion": 5,
+  "id": "level.windowsill",
+  "chunk": {
+    "x": 0,
+    "z": 0
+  },
+  "componentVersions": {
+    "camera": 1,
+    "characterController": 1,
+    "collider": 1,
+    "fallRespawn": 1,
+    "grassField": 1,
+    "groupCamera": 1,
+    "levelPortal": 1,
+    "mesh": 1,
+    "recipe": 1,
+    "spawnPoint": 1,
+    "transform": 1
+  },
+  "doc": "The windowsill garden (top-down, Diorama, Mood bright-noon): potted Nature Recipes v2 plants and a seed tray of grass in the sun, a short route of 3 gears and the lost wind-up key that ends the demo, with a portal home to the Tabletop.",
+  "entities": [
+    {
+      "id": "sill",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 20,
+            "y": 1,
+            "z": 6
+          }
+        }
+      },
+      "mesh": {
+        "color": "warm-paper",
+        "family": "wood",
+        "size": {
+          "x": 20,
+          "y": 1,
+          "z": 6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "sill-lip",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 20,
+            "y": 0.6,
+            "z": 0.3
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "size": {
+          "x": 20,
+          "y": 0.6,
+          "z": 0.3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.3,
+          "z": 3.15
+        }
+      }
+    },
+    {
+      "id": "wall-below-window",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 20,
+            "y": 1.2,
+            "z": 0.5
+          }
+        }
+      },
+      "mesh": {
+        "color": "warm-paper",
+        "family": "wood",
+        "size": {
+          "x": 20,
+          "y": 1.2,
+          "z": 0.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.6,
+          "z": -3.25
+        }
+      }
+    },
+    {
+      "id": "side-west",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 3,
+            "z": 6.6
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "size": {
+          "x": 0.5,
+          "y": 3,
+          "z": 6.6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -10.25,
+          "y": 1.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "side-east",
+      "$prefab": "prefab.block",
+      "collider": {
+        "shape": {
+          "kind": "box",
+          "size": {
+            "x": 0.5,
+            "y": 3,
+            "z": 6.6
+          }
+        }
+      },
+      "mesh": {
+        "color": "light-wood",
+        "family": "wood",
+        "size": {
+          "x": 0.5,
+          "y": 3,
+          "z": 6.6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 10.25,
+          "y": 1.5,
+          "z": 0
+        }
+      }
+    },
+    {
+      "id": "window-glass",
+      "mesh": {
+        "castShadow": false,
+        "color": "sky",
+        "family": "emissive",
+        "shape": "box",
+        "size": {
+          "x": 19,
+          "y": 4.4,
+          "z": 0.1
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.5,
+          "z": -3.4
+        }
+      }
+    },
+    {
+      "id": "frame-bottom",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 20,
+          "y": 0.3,
+          "z": 0.3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.35,
+          "z": -3.2
+        }
+      }
+    },
+    {
+      "id": "frame-top",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 20,
+          "y": 0.3,
+          "z": 0.3
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 5.85,
+          "z": -3.2
+        }
+      }
+    },
+    {
+      "id": "frame-mullion-1",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 4.4,
+          "z": 0.25
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -3.3,
+          "y": 3.6,
+          "z": -3.2
+        }
+      }
+    },
+    {
+      "id": "frame-mullion-2",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 0.25,
+          "y": 4.4,
+          "z": 0.25
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 3.3,
+          "y": 3.6,
+          "z": -3.2
+        }
+      }
+    },
+    {
+      "id": "frame-transom",
+      "mesh": {
+        "castShadow": false,
+        "color": "light-wood",
+        "family": "wood",
+        "shape": "roundedBox",
+        "size": {
+          "x": 20,
+          "y": 0.2,
+          "z": 0.25
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 3.6,
+          "z": -3.2
+        }
+      }
+    },
+    {
+      "id": "tray-soil",
+      "mesh": {
+        "castShadow": false,
+        "color": "soil",
+        "family": "felt",
+        "shape": "box",
+        "size": {
+          "x": 4,
+          "y": 0.02,
+          "z": 2.6
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.01,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "tray-rim-north",
+      "recipe": {
+        "recipe": "windowsill.tray-rim",
+        "seed": 1
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": -0.85
+        }
+      }
+    },
+    {
+      "id": "tray-rim-south",
+      "recipe": {
+        "recipe": "windowsill.tray-rim",
+        "seed": 2
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 1.85
+        }
+      }
+    },
+    {
+      "id": "tray-rim-west",
+      "recipe": {
+        "recipe": "windowsill.tray-rim-side",
+        "seed": 3
+      },
+      "transform": {
+        "position": {
+          "x": -2.05,
+          "y": 0,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "tray-rim-east",
+      "recipe": {
+        "recipe": "windowsill.tray-rim-side",
+        "seed": 4
+      },
+      "transform": {
+        "position": {
+          "x": 2.05,
+          "y": 0,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "tray-grass",
+      "grassField": {
+        "height": 0.22,
+        "seed": 9,
+        "size": {
+          "x": 3.9,
+          "y": 2.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "pot-1",
+      "recipe": {
+        "recipe": "windowsill.pot",
+        "seed": 11
+      },
+      "transform": {
+        "position": {
+          "x": -6.5,
+          "y": 0,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-1-body",
+      "collider": {
+        "shape": {
+          "height": 0.8,
+          "kind": "cylinder",
+          "radius": 0.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -6.5,
+          "y": 0.4,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-1-plant",
+      "recipe": {
+        "recipe": "flower.cluster",
+        "seed": 11
+      },
+      "transform": {
+        "position": {
+          "x": -6.5,
+          "y": 0.8,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-2",
+      "recipe": {
+        "recipe": "windowsill.pot-small",
+        "seed": 12
+      },
+      "transform": {
+        "position": {
+          "x": -5.2,
+          "y": 0,
+          "z": 2.1
+        }
+      }
+    },
+    {
+      "id": "pot-2-body",
+      "collider": {
+        "shape": {
+          "height": 0.55,
+          "kind": "cylinder",
+          "radius": 0.35
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -5.2,
+          "y": 0.275,
+          "z": 2.1
+        }
+      }
+    },
+    {
+      "id": "pot-2-plant",
+      "recipe": {
+        "recipe": "cactus.barrel",
+        "seed": 12
+      },
+      "transform": {
+        "position": {
+          "x": -5.2,
+          "y": 0.55,
+          "z": 2.1
+        }
+      }
+    },
+    {
+      "id": "pot-3",
+      "recipe": {
+        "recipe": "windowsill.pot",
+        "seed": 13
+      },
+      "transform": {
+        "position": {
+          "x": -2.8,
+          "y": 0,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-3-body",
+      "collider": {
+        "shape": {
+          "height": 0.8,
+          "kind": "cylinder",
+          "radius": 0.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -2.8,
+          "y": 0.4,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-3-plant",
+      "recipe": {
+        "recipe": "fern.clump",
+        "seed": 13
+      },
+      "transform": {
+        "position": {
+          "x": -2.8,
+          "y": 0.8,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-4",
+      "recipe": {
+        "recipe": "windowsill.pot",
+        "seed": 14
+      },
+      "transform": {
+        "position": {
+          "x": 2.9,
+          "y": 0,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-4-body",
+      "collider": {
+        "shape": {
+          "height": 0.8,
+          "kind": "cylinder",
+          "radius": 0.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 2.9,
+          "y": 0.4,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-4-plant",
+      "recipe": {
+        "recipe": "cactus.column",
+        "seed": 14
+      },
+      "transform": {
+        "position": {
+          "x": 2.9,
+          "y": 0.8,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-5",
+      "recipe": {
+        "recipe": "windowsill.pot-small",
+        "seed": 15
+      },
+      "transform": {
+        "position": {
+          "x": 2.6,
+          "y": 0,
+          "z": 2.1
+        }
+      }
+    },
+    {
+      "id": "pot-5-body",
+      "collider": {
+        "shape": {
+          "height": 0.55,
+          "kind": "cylinder",
+          "radius": 0.35
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 2.6,
+          "y": 0.275,
+          "z": 2.1
+        }
+      }
+    },
+    {
+      "id": "pot-5-plant",
+      "recipe": {
+        "recipe": "flower.cluster",
+        "seed": 15
+      },
+      "transform": {
+        "position": {
+          "x": 2.6,
+          "y": 0.55,
+          "z": 2.1
+        }
+      }
+    },
+    {
+      "id": "pot-6",
+      "recipe": {
+        "recipe": "windowsill.pot",
+        "seed": 16
+      },
+      "transform": {
+        "position": {
+          "x": 5.8,
+          "y": 0,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-6-body",
+      "collider": {
+        "shape": {
+          "height": 0.8,
+          "kind": "cylinder",
+          "radius": 0.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 5.8,
+          "y": 0.4,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-6-plant",
+      "recipe": {
+        "recipe": "bush.clump",
+        "seed": 16
+      },
+      "transform": {
+        "position": {
+          "x": 5.8,
+          "y": 0.8,
+          "z": -1.9
+        }
+      }
+    },
+    {
+      "id": "pot-7",
+      "recipe": {
+        "recipe": "windowsill.pot-small",
+        "seed": 17
+      },
+      "transform": {
+        "position": {
+          "x": 6.6,
+          "y": 0,
+          "z": 2.1
+        }
+      }
+    },
+    {
+      "id": "pot-7-body",
+      "collider": {
+        "shape": {
+          "height": 0.55,
+          "kind": "cylinder",
+          "radius": 0.35
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 6.6,
+          "y": 0.275,
+          "z": 2.1
+        }
+      }
+    },
+    {
+      "id": "pot-7-plant",
+      "recipe": {
+        "recipe": "mushroom.small-cluster",
+        "seed": 17
+      },
+      "transform": {
+        "position": {
+          "x": 6.6,
+          "y": 0.55,
+          "z": 2.1
+        }
+      }
+    },
+    {
+      "id": "pebbles",
+      "recipe": {
+        "recipe": "windowsill.pebbles",
+        "seed": 21,
+        "size": {
+          "x": 18,
+          "y": 0.8
+        }
+      },
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 2.6
+        }
+      }
+    },
+    {
+      "id": "windowsill-gear-1",
+      "$prefab": "prefab.gear",
+      "transform": {
+        "position": {
+          "x": -4.5,
+          "y": 0.6,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "windowsill-gear-2",
+      "$prefab": "prefab.gear",
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.6,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "windowsill-gear-3",
+      "$prefab": "prefab.gear",
+      "transform": {
+        "position": {
+          "x": 4.5,
+          "y": 0.6,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "windowsill-key",
+      "$prefab": "prefab.windup-key",
+      "transform": {
+        "position": {
+          "x": 7.8,
+          "y": 0.6,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "windowsill-home",
+      "$prefab": "prefab.portal",
+      "levelPortal": {
+        "level": "level.tabletop"
+      },
+      "transform": {
+        "position": {
+          "x": 8.6,
+          "y": 1,
+          "z": -1.7
+        }
+      }
+    },
+    {
+      "id": "spawn-default",
+      "spawnPoint": {
+        "name": "default"
+      },
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 0.5,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "player",
+      "$prefab": "prefab.windup-player",
+      "characterController": {
+        "movement": {
+          "mode": "topDown"
+        }
+      },
+      "fallRespawn": {
+        "point": {
+          "x": -8,
+          "y": 0.5,
+          "z": 0.5
+        }
+      },
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 0.5,
+          "z": 0.5
+        }
+      }
+    },
+    {
+      "id": "camera",
+      "camera": {
+        "follow": "player",
+        "rig": "auto"
+      },
+      "groupCamera": {
+        "keepInFrame": "push"
+      }
+    }
+  ],
+  "name": "windowsill",
+  "script": "windowsill",
+  "settings": {
+    "perspective": "topDown",
+    "style": {
+      "blend": {
+        "diorama": 1
+      },
+      "overrides": {
+        "mood": "bright-noon"
+      }
+    }
+  }
+}

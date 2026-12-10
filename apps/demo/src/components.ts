@@ -1,6 +1,7 @@
 /**
- * The demo's Game Components: Gear, GearGate and FallRespawn (M02 contract §11.3, M04 §14.7). The
- * wind-up mouse's Component lives with its Systems in `src/enemies/`.
+ * The demo's Game Components: Gear, GearGate, FallRespawn (M02 contract §11.3, M04 §14.7) and, since
+ * M22 (§17), WindupKey, the final pickup of the windowsill. The wind-up mouse's Component lives with
+ * its Systems in `src/enemies/`.
  *
  * Components are plain data. The Systems in `src/systems/` give them behaviour, and the Level and
  * Prefab documents in `content/` place them.
@@ -43,9 +44,21 @@ export const FallRespawn = defineComponent("fallRespawn", {
   },
 });
 
+/** The lost wind-up key: the last pickup of the demo, which ends it with "Thanks for playing". */
+export const WindupKey = defineComponent("windupKey", {
+  doc:
+    "The lost wind-up key on a sensor collider (layer pickup): a Player Character touching it finds it (progress.windupKeyFound) and the HUD thanks the Player for playing.",
+  fields: {
+    found: field.boolean({
+      doc: "Set in the Tick a Player Character touches it, so a second touch counts once.",
+    }),
+  },
+});
+
 declare module "@toyart/engine" {
   interface ComponentTypes {
     gear: ComponentData<typeof Gear>;
+    windupKey: ComponentData<typeof WindupKey>;
     gearGate: ComponentData<typeof GearGate>;
     fallRespawn: ComponentData<typeof FallRespawn>;
   }

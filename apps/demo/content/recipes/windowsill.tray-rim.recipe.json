@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.windowsill-tray-rim",
+  "doc": "One side of the seed tray's wooden rim.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "windowsill.tray-rim",
+  "params": {
+    "bevel": 0.04,
+    "family": "wood",
+    "shape": "roundedBox",
+    "size": {
+      "x": 4.2,
+      "y": 0.22,
+      "z": 0.14
+    },
+    "slot": "light-wood"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "tray",
+    "decor"
+  ]
+}

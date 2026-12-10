@@ -26,9 +26,9 @@ export const BONK_COOLDOWN_S = 1;
  * tick, before `physics.sync`: for every mouse whose cooldown has passed, the first Player
  * Character (an Entity with `playerInput`) within {@link BONK_REACH} (XZ) and
  * {@link BONK_MAX_HEIGHT_DIFFERENCE} gets `applyKnockback` away at {@link BONK_AWAY_SPEED} and up at
- * {@link BONK_UP_SPEED} for {@link BONK_STUN_S}; both toys get the animator trigger `bonked` (their
- * hurt clip; visual only) and the mouse turns around and waits {@link BONK_COOLDOWN_S} before its
- * next bonk.
+ * {@link BONK_UP_SPEED} for {@link BONK_STUN_S}; both toys get the animator trigger `hurt` (the Toy
+ * Figure graph's hurt clip and face; visual only) and the mouse turns around and waits
+ * {@link BONK_COOLDOWN_S} before its next bonk.
  */
 export const mouseBonk = defineSystem({
   doc: "A wind-up mouse touching the Player knocks it back (a bonk) and turns around.",
@@ -60,8 +60,8 @@ export const mouseBonk = defineSystem({
           y: BONK_UP_SPEED,
           z: awayZ * BONK_AWAY_SPEED,
         }, BONK_STUN_S);
-        fireAnimatorTrigger(world, player.id, "bonked");
-        fireAnimatorTrigger(world, mouse.id, "bonked");
+        fireAnimatorTrigger(world, player.id, "hurt");
+        fireAnimatorTrigger(world, mouse.id, "hurt");
         mouse.windupMouse.returning = !mouse.windupMouse.returning;
         mouse.windupMouse.pauseEndTick = -1;
         mouse.windupMouse.bonkCooldownTick = time.tick +

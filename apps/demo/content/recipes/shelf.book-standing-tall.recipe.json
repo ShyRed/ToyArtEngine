@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.shelf-book-standing-tall",
+  "doc": "A tall paper-covered book standing upright on the shelf.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "shelf.book-standing-tall",
+  "params": {
+    "bevel": 0.04,
+    "family": "paper",
+    "shape": "roundedBox",
+    "size": {
+      "x": 0.45,
+      "y": 2.4,
+      "z": 1.5
+    },
+    "slot": "mint"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "book",
+    "decor"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.windowsill-pot",
+  "doc": "A terracotta flower pot with a bevelled rim.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "windowsill.pot",
+  "params": {
+    "bevel": 0.06,
+    "family": "clay",
+    "shape": "cylinder",
+    "size": {
+      "x": 1,
+      "y": 0.8,
+      "z": 1
+    },
+    "slot": "coral"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "pot",
+    "decor"
+  ]
+}

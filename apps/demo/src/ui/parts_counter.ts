@@ -1,5 +1,5 @@
 /**
- * The HUD parts counter: "4 parts of 11" (German "4 Teile von 11") in the top-right Overlay Slot.
+ * The HUD parts counter: "4 parts of 14" (German "4 Teile von 14") in the top-right Overlay Slot.
  * `hudCounter` re-reads `progress` once per Frame and writes the text only when the count or the
  * language changed, so collecting a gear costs one DOM write.
  *

@@ -106,7 +106,7 @@ Deno.test("the Language stepper switches the menu and the HUD to German and back
     assertEquals(game.settings.value.locale, "de", "persisted");
     assertEquals(byId(document, "demo-resume").textContent, "Weiter");
     assertEquals(menu.querySelector("h1")?.textContent, "Pause");
-    assertEquals(byId(document, "parts-counter").textContent, "0 Teile von 11");
+    assertEquals(byId(document, "parts-counter").textContent, "0 Teile von 14");
     const value = menu.querySelectorAll(".toy-stepper__value")[1];
     assertEquals([value.textContent, value.getAttribute("lang")], ["Deutsch", "de"]);
     tap(game, "menuRight"); // wraps to System language: follow the browser again

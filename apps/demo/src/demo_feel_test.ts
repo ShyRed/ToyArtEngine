@@ -115,7 +115,7 @@ Deno.test("a collected gear bursts, plays its pickup squash and despawns 16 Tick
   game.stop();
 });
 
-Deno.test("every footstep of the walking toy kicks up runDust at its feet (animation events)", async () => {
+Deno.test("every stride of the walking toy kicks up runDust at its feet", async () => {
   const { game, seen } = await startRecorded();
   game.input.setAxis("move", { x: 1, y: 0 }, { ticks: 50 }); // the start floor, before the gap
   game.step(50);

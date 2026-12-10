@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.playroom-block-small",
+  "doc": "A small glossy building block.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "playroom.block-small",
+  "params": {
+    "bevel": 0.06,
+    "family": "glossyPlastic",
+    "shape": "roundedBox",
+    "size": {
+      "x": 0.45,
+      "y": 0.45,
+      "z": 0.45
+    },
+    "slot": "sunflower"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "toy",
+    "decor"
+  ]
+}
