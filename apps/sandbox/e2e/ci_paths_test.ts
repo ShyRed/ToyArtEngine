@@ -186,15 +186,21 @@ Deno.test("the import graph walks deno info's module graph and keeps e2e-folder 
 
 Deno.test("the plan reads the changed files and summarises the selection", () => {
   assertEquals(parseChangedFiles("a.ts\n\n b.md ,c.ts\n"), ["a.ts", "b.md", "c.ts"]);
-  const none = planSummary({ shards: [], selectedBy: new Map(), changedFiles: ["docs/x.md"] });
+  const none = planSummary({
+    shards: [],
+    tier: "pr",
+    selectedBy: new Map(),
+    changedFiles: ["docs/x.md"],
+  });
   assert(none.includes("No e2e shard selected for these paths"), none);
   const music = ALL.filter((shard) => shard.name === "music");
   const some = planSummary({
     shards: music,
+    tier: "full",
     selectedBy: new Map([["music", "apps/sandbox/e2e/music_page.ts"]]),
     changedFiles: ["apps/sandbox/e2e/music_page.ts"],
   });
   assert(some.includes("| music | `apps/sandbox/e2e/music_page.ts` |"), some);
-  const all = planSummary({ shards: ALL, selectedBy: new Map(), changedFiles: null });
+  const all = planSummary({ shards: ALL, tier: "full", selectedBy: new Map(), changedFiles: null });
   assert(all.includes("no path selection"), all);
 });
