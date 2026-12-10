@@ -238,6 +238,10 @@ Implementation note (C, D2, integration): `packages/procgen/src/cache/cache_name
 derives `GenerationCacheNamespace` from it. IndexedDB `toyart-generation` goes from version 2 to 3
 once, and that upgrade creates both the `portrait` (§15.2) and the `thumbnail` (§10) stores.
 
+Implementation note (review): the history's command labels live in
+`packages/editor/src/commands/command_labels.ts` (with `command_labels_test.ts`), not
+`history/command_labels.ts` as note (B) of §2 implied.
+
 ### 2.2 Exports
 
 `@toyart/ui` adds: `TOKEN_TIERS`, `SEMANTIC_TOKENS`, `COMPONENT_TOKENS`, `ANIMATED_TOKENS`,
@@ -273,6 +277,14 @@ extension's tab icon is checked against the sprite at compile time. `HostToolPan
 `string` as in §12.1; the editor maps it with `asIconName`, and an unknown name shows the title
 only. The engine's `dev/studio_seam.ts` imports `studioThemeCss`, `iconHref` and `ICON_NAMES` from
 `@toyart/ui` directly.
+
+Implementation note (review): `STUDIO_THEME`, `studioThemeCss`, `StudioVariant`, `STUDIO_SCOPE` and
+`StudioPalette` are exported from the new subpath `@toyart/ui/studio` (`packages/ui/studio.ts`), not
+from the main entry of `@toyart/ui`. A bundler emits the `new URL(..., import.meta.url)` WOFF2 files
+of every module in its graph, even one tree-shaking drops, so the Studio Theme must not be reachable
+from the main entry (§2.3). The engine's `dev/studio_seam.ts` and the editor's `ui/ui_imports.ts`
+import it from `@toyart/ui/studio`, which is in the Client import map and the base template client
+`deno.json`.
 
 ### 2.3 Bundle
 
@@ -333,6 +345,16 @@ chunks. `automation_ui.ts` now loads `ui_case_states.ts` behind the literal buil
 `editor_loader.ts` (dev or automation builds only), so plain production builds do not contain it.
 The sandbox has no margin left under the target; P measured further splits (dialog Screen ~0.9 kB,
 group framing ~1.0 kB, input recording ~2.8 kB, open-world runtime ~3.4 kB, glyph shapes ~1.8 kB).
+
+Implementation note (review): `check_production_bundle.ts` fails when a plain build emits a file
+whose name starts with `inter-`, `jetbrains-mono-` or `studio_font_faces`
+(`STUDIO_FONT_ASSET_PREFIXES`), or a chunk named after `tool_dock` or `profiler_panel` (added to
+`DEV_PANEL_MODULES`).
+
+Implementation note (review): a browser Game waits for the `ui-modules` Work Queue before Frame 1
+for at most `UI_MODULES_WAIT_S` = 3 s (TUNED, the same value as `FONT_LOAD_WAIT_S`;
+`glue/ui_modules_wait.ts`) and logs once at info when the limit is hit. A module that arrives later
+re-localizes or restyles in place.
 
 ## 3. Design tokens (UI-19)
 
@@ -602,6 +624,18 @@ Implementation note (P): the loading Screen now waits for the `fonts` Work Queue
 at most `FONT_LOAD_WAIT_S` (`engine/src/glue/loading_source.ts`); fonts loading on their own (a
 readable-font switch, the Studio Theme) never show it.
 
+Implementation note (review): the editor shell and the Tool Dock call `ui.fonts.load(["ui",
+"mono"])` when they mount (the editor through the optional `EditorUi.fonts`), so `check`, `failed`,
+TAE2026 and the `fonts` Work Queue cover the Studio roles. `studioThemeCss()` still carries the
+Studio `@font-face` rules; the same files are referenced twice, which is harmless. The fonts part's
+`dispose` (Game stop) removes the `<style>`/`<link>` elements it inserted into `document.head`, and
+a load that settles after dispose inserts nothing.
+
+Implementation note (review): Studio roles (`ui`, `mono`) load the file table that
+`studioThemeCss()` registers (internal `registerStudioFontFiles`); `ui_fonts.ts` never imports
+`studio_font_faces.g.ts`. Until the Studio Theme CSS is built, a Studio role keeps its fallback
+face.
+
 ### 4.5 Layout shift
 
 `fonts.e2e.ts` (new, in the `capture-hello-quality` smoke shard) opens the sandbox title with the
@@ -817,6 +851,21 @@ Binding Context of `@toyart/input` (they were its only undeclared editor Actions
 `engine.action.*` names in `packages/ui/strings/en` and `de`; this supersedes the last sentence of
 note (B).
 
+Implementation note (review): the built-in `terrain` and `debug` layouts (built by `focusedLayout`)
+set `hidden` to every built-in panel (`BUILT_IN_PANEL_NAMES`) their groups do not name, so they
+resolve to the documented groups only. Game extension panels are not hidden and still join their
+home dock. Hidden panels come back through their 'Show <panel>' palette command or a tool hotkey.
+
+Implementation note (review): `resolveLayout` clamps each dock's size to 120-900 px on every
+resolve, so a stored out-of-range size is clamped rather than reported as TAE9615.
+`readWorkspaceState` likewise clamps `assets.tile` to 64-160 px.
+
+Implementation note (review): `EditorPanel.minSize`: while the panel is the active tab of a group in
+a dock, the resolved dock size is at least its `minSize` (capped at 900 px). A resize below it is
+stored as dragged, but the dock still shows at `minSize`. Group shares along the dock are
+unaffected, since `minSize` is 'across its dock'. `PanelSlot` gains the optional `minSize`, and
+`clampDockSize(size, minPx?)` gains the optional lower bound.
+
 ## 8. Viewport toolbar and status bar (EDT-29)
 
 ### 8.1 Viewport toolbar
@@ -898,6 +947,12 @@ Implementation note (B): see §2.3 for the extra `IconButton` props.
 Implementation note (B): 'Reset Component' is one icon button per section, not a menu. The colour
 popover reuses the field's text input as its hex input.
 
+Implementation note (review): on a multi-Entity selection, Add Component adds only to the Entities
+that lack the Component (`addComponentCommand` in `inspector/mixed_values.ts`). A single add is
+labelled 'Add <Component>' (it was 'Set <Component>'), several are labelled 'Add <Component> to <n>
+Entities'. A quat axis edit and list '+' compute each Entity's value from its own data. List '×' is
+disabled while the selected Entities' lists differ, and the list legend shows '(mixed)'.
+
 ## 10. Asset browser grid (EDT-31)
 
 - A grid of tiles (thumbnail, name, type icon) with a list toggle; tile size 64–160 px (slider,
@@ -927,6 +982,12 @@ Implementation note (C): the engine's `thumbnailCache` is the Generation Cache n
 
 Implementation note (H): no texture thumbnails are rendered either; the grid renders mesh, Prefab
 and Recipe thumbnails (`assets_panel/thumbnail_cache.ts`), and the docs describe that.
+
+Implementation note (review): the persistent thumbnail key is `<hash>[+<16-hex digest of sorted
+transitive dependency hashes>][+<generator>@<version>]:<THUMBNAIL_VERSION>`. Prefabs fold in their
+manifest dependencies and Recipe Assets their Generator (the pinned `generatorVersion`, else the
+registered version). `assetThumbnailKey` gains an optional second argument, with the new exports
+`thumbnailDependencies` and `recipeGeneratorTag` in `thumbnail_cache.ts`.
 
 ## 11. Labelled undo history (EDT-32)
 
@@ -963,6 +1024,14 @@ export interface CommandStack {
 
 Implementation note (B): the History panel's first row, 'Opened <Level>', uses
 `session.base.value.id`.
+
+Implementation note (review): the palette's Undo/Redo entries are titled 'Undo <label>' / 'Redo
+<label>' through `withHistoryTitles` (`palette/builtin_commands.ts`). New `commandLabels`
+formatters: `revertPrefab` ('Revert <prefab> Overrides'), `createPrefab` ('Create Prefab <name>'),
+`groupSelection` ('Group <n> Entities'), `mergeLevel` ('Merge Level <id>'), `resizeCollider`
+('Resize Collider'), `changeStyle`, `levelRecipeOverride` ('Set Level Recipe <key>') and
+`recipeOverride` ('Set Recipe Override <key>'). No Stable ID appears in a label.
+`command_labels_test.ts` enumerates every formatter.
 
 ## 12. Engine tools in the editor shell (EDT-33)
 
@@ -1030,6 +1099,10 @@ stays true while the profiler tab is open, even when another tab is shown. TUNED
 is 8 px, 32 with Shift. While the dock shows, its own CSS stretches the dev layer with `:has()`.
 `glue/dev_keys.ts` routes the hotkeys only outside Edit Mode and leaves the event alone in Edit
 Mode, so nothing toggles twice.
+
+Implementation note (review): tool panel hotkeys (`HostToolPanel.hotkey`) are `@toyart/input`
+shortcut bindings: `F2`, `F3`, `Shift+F2` and `Backquote`. UIs show them through `shortcutLabel`, so
+the console reads "`".
 
 ### 12.4 Themed
 
@@ -1113,6 +1186,25 @@ backdrop (`src/ui/title_backdrop.ts`, orbiting at 4°/s through `renderer.curren
 internal to `@toyart/engine/screens`; its `toy-title` CSS lives in `apps/demo/index.html`. Exporting
 them is open.
 
+Implementation note (review): while a `holdStill()` hold is taken, the browser loop also works a
+Frame for gamepad activity. Each animation frame it polls `navigator.getGamepads()`
+(`frame_rate/gamepad_activity.ts`, allocation-free): a button pressed, an axis more than 0.2 from
+where it rested when the pad appeared, or a change (connect, disconnect, release) counts as
+activity. While the ui is busy (a toast shows or waits) the held-still loop works at most
+`BACKGROUND_FPS` (30), so toasts and Server Notices expire. `FrameRateControl` itself is unchanged;
+`FrameRateHost` gains an optional `uiBusy()` and the controller an internal `heldStill` getter.
+
+Implementation note (review): `resolveTitleBackdrop(requested, quality, canRender, reduceMotion =
+false)`: `live` becomes `still` at `low` Quality and under Reduce motion (`ui.reduceMotion`). A live
+backdrop holds its orbit angle while Reduce motion is turned on after the title opened
+(`TitleBackdropHost.reduceMotion?()`). The demo's own `apps/demo/src/ui/title_backdrop.ts` does not
+follow this yet (open issue).
+
+Implementation note (review): the title plate is at least 40 % of the view and widens to 20 rem ×
+Text Scale (no `max-width` cap). Its soft gradient stays opaque to the end of the content box (100 %
+− `--toy-space-6`) and fades only in the right padding, so title text keeps its panel contrast
+pairs.
+
 ### 13.3 Pause, settings, loading
 
 - **Pause:** the world dims through `--toy-color-backdrop`; at `medium` and above a 6 px
@@ -1172,6 +1264,10 @@ existing test requires it). The stepper arrows stay text glyphs (they meet the t
 and Leave Room use the `door-open` icon (the sprite has no log-out icon). The Overlay root carries
 `data-toy-quality` (written by the engine) for the pause blur.
 
+Implementation note (review): `FOCUS_RING_CSS` reads `--toy-focus-ring-width`,
+`--toy-focus-ring-color` and `--toy-focus-ring-offset` (no hard-coded colour or 3 px offset), the
+same as `BASE_CSS`.
+
 ### 13.5 Menu repeat
 
 `MenuRepeat` reads the delay and interval from settings (§13.6) instead of the constants
@@ -1218,6 +1314,20 @@ Implementation note (D2): `HudWidgetOptions.icon` accepts `IconName | UiNode`. `
 sprite's heart is a stroke. On Frames without real time (headless `game.step`) count-up and the
 typewriter show their final value at once. 'Reduce flashing' reaches ui through the new seam
 `UiRuntimeInternal.setReduceFlashing`, which writes `data-toy-reduce-flashing` on the Overlay root.
+
+Implementation note (review): the selected Game `.toy-tab` (filled with `--toy-color-primary`) draws
+`--toy-color-on-primary`, not `--toy-tab-active-fg` (§3.1). `--toy-tab-active-fg` is the Studio tab
+label token (an unfilled tab on the panel); its pair on the primary fill would be unchecked.
+
+Implementation note (review): a one-shot HUD motion of the same kind is not restarted within
+`HUD_PULSE_MS` of real time, so a value changing every Frame pulses once per window; a different
+kind still plays. New internal seam `UiRuntimeInternal.realTimeS()`: the seconds of real time the
+flushes have seen.
+
+Implementation note (review): `hudBar` writes `aria-valuenow`, `--toy-bar-value` and
+`--toy-hud-fill` from one integer-percent Bound, and `hudHearts` formats its label only when halves,
+max or the locale change (PERF-05). `packages/ui/src/widgets/hud/hud_alloc_test.ts` is part of `deno
+task test:alloc`.
 
 ## 15. Dialogue and toasts v2, UI sounds (UI-24)
 
@@ -1282,6 +1392,10 @@ with TAE2005 while the figure is not generated; `game.figures` waits for figures
 and does not cache a failed or empty result. Headless still resolves to "". This supersedes the
 first sentence of note (D2) above.
 
+Implementation note (review): stopping a Game revokes the portrait object URLs from
+`game.figures.portrait` (`GameFiguresInternal.dispose`, also when the lazy load is still in flight).
+After stop, `portrait()` resolves to "".
+
 ### 15.3 Toasts and UI sounds
 
 - Toasts: an icon per kind through `<toy-icon>` (`check-circle`, `alert-triangle`, `x-circle`,
@@ -1315,6 +1429,10 @@ Implementation note (D2): the UI sound emit points are one-line calls in `screen
 dependency); `confirm` for buttons comes from an Overlay click listener (`listenForUiConfirm`), so
 pointer, keyboard and gamepad all emit it. The four new roles bump the Style Preset document to
 `formatVersion` 4 with a v3 → v4 migration and a fixture.
+
+Implementation note (review): a Choice Stepper registers a value-control step
+(`registerValueControl`). `menuLeft`/`menuRight` on a value control is one `move` per Frame;
+`menuConfirm` on a Choice Stepper is exactly one `confirm`.
 
 ## 16. Showcase starters (DIST-14)
 
@@ -1373,6 +1491,16 @@ and seed are unchanged, so `garden_walkable.json` is too.
 
 Implementation note (E1, E2): only `en` String Tables exist in the starters, so no `de` keys were
 added.
+
+Implementation note (review): a giant mushroom's `capRadius` is the ledge width / 2 + 0.1 m (the cap
+spans the collider and overhangs it by at most 0.15 m per side), with `height` set so the cap top
+(`height - 0.05 * capHeight`) meets the collider top.
+
+Implementation note (review): `DEFAULT_REMOTE_STRIP` (M09 §10.3) is now `["playerInput",
+"characterIntent", "characterController", "atSpawnPoint", "styleAnchor"]`. Default Remote Copies
+drop the Style Anchor, so Style Zones follow only the own Player Character (no TAE4008 'several' in
+multiplayer); `grassBender` stays, so remote Players still bend grass. This supersedes the list in
+`docs/architecture/m09-runtime-api.md` §10.3.
 
 ## 17. Showcase demo (DEV-26)
 
@@ -1448,6 +1576,25 @@ eager code. `DownloadReport` has an extra optional `missing` (paths with no dist
 job's 10-minute timeout is pinned); CI uploads `download-report-<template>`. Measured values are not
 recorded yet: the demo shard and the template step have not run.
 
+Implementation note (review): the demo smoke e2e measures two cold loads
+(`apps/demo/e2e/download_loads.ts`). One is at `quality=low` (the route page), written to
+`download-report-low.json`. The other is at `quality=high` in a fresh browser context (full asset
+variants, the desktop download), written to `download-report.json`, which `perf:check --download`
+reads. Both must stay within `limits.download.firstPlayableGzipBytes`. Record both totals on the
+milestone page once the demo shard has run.
+
+Implementation note (review): `checkDownloadBudget` first throws TAE9732 'First Playable Set not
+measurable' (factory `toolchainErrors.downloadMeasurementIncomplete`, params app and paths) when a
+missing path of the report is a static asset (`isStaticAssetPath`, exported from
+`tools/perf/download_budget.ts`): the document, `.html`, scripts, styles, fonts, svg, wasm, models,
+images and textures, audio, or JSON under `content/`. Only paths without a static-asset extension
+(API calls) may be missing and count nothing. `DownloadReport` has an optional `missing: string[]`
+field.
+
+Implementation note (review): measured First Playable Set values (§18) and the probe:fps results
+(§21.1) are still pending; the milestone page records them as pending rows under 'Measured results'
+until the demo shard, the template download step and a real-GPU probe run produce them.
+
 ## 19. UI visual baselines, pseudo-locale and the overflow probe (QA-23)
 
 ### 19.1 Visual cases
@@ -1496,6 +1643,11 @@ Implementation note (D1): `?locale=` works in every build; `qps` is accepted onl
 are allowed and also appears in the Language tab of dev builds. A locale set from the URL may be
 saved like a Player's choice.
 
+Implementation note (review): `pseudoLocalize` accents and counts the case bodies of
+`plural`/`selectordinal`/`select` arguments (the longest case counts toward the +40 % padding). It
+keeps argument names, types, case keywords, `#`, simple placeholders and quoted literals verbatim,
+and recurses into nested choices.
+
 ### 19.3 Overflow probe
 
 `apps/sandbox/e2e/ui_overflow_probe.ts` runs in every `ui-*` case before capture and fails the case
@@ -1512,17 +1664,18 @@ controls).
 
 ## 20. Errors
 
-| Code    | Where               | Message (summary)                                                                 |
-| ------- | ------------------- | --------------------------------------------------------------------------------- |
-| TAE2026 | `@toyart/ui` fonts  | A font file failed to load; the fallback stays (file, role)                       |
-| TAE2027 | `@toyart/ui` icons  | Unknown icon name (name, nearest match)                                           |
-| TAE9053 | engine figures      | Portrait requested for an Entity without a `toyFigure` Component                  |
-| TAE9615 | editor workspace    | Stored Workspace State is invalid; defaults restored (path, problem)              |
-| TAE9616 | editor workspace    | An Editor Extension's Workspace Layout is invalid or its name clashes             |
-| TAE9728 | `ui:vendor --check` | Vendored fonts, licences or generated font files are out of date                  |
-| TAE9729 | `ui:vendor --check` | Icon sprite out of date, an engine icon lacks its licence header, or a name clash |
-| TAE9730 | download budget     | First Playable Set over budget (app, total, limit, the five largest resources)    |
-| TAE9731 | UI overflow probe   | A UI element clips or leaves the safe viewport (case, selector, sizes)            |
+| Code    | Where               | Message (summary)                                                                         |
+| ------- | ------------------- | ----------------------------------------------------------------------------------------- |
+| TAE2026 | `@toyart/ui` fonts  | A font file failed to load; the fallback stays (file, role)                               |
+| TAE2027 | `@toyart/ui` icons  | Unknown icon name (name, nearest match)                                                   |
+| TAE9053 | engine figures      | Portrait requested for an Entity without a `toyFigure` Component                          |
+| TAE9615 | editor workspace    | Stored Workspace State is invalid; defaults restored (path, problem)                      |
+| TAE9616 | editor workspace    | An Editor Extension's Workspace Layout is invalid or its name clashes                     |
+| TAE9728 | `ui:vendor --check` | Vendored fonts, licences or generated font files are out of date                          |
+| TAE9729 | `ui:vendor --check` | Icon sprite out of date, an engine icon lacks its licence header, or a name clash         |
+| TAE9730 | download budget     | First Playable Set over budget (app, total, limit, the five largest resources)            |
+| TAE9731 | UI overflow probe   | A UI element clips or leaves the safe viewport (case, selector, sizes)                    |
+| TAE9732 | download budget     | A static asset of the First Playable Set has no file in the measured `dist/` (app, paths) |
 
 Each gets an entry in `docs/errors.md` and the errors catalog test.
 
