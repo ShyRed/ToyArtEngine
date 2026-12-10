@@ -146,7 +146,9 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   program count with the number of TAE2013 rebuilds, as HTML in the Overlay. F4 toggles the physics
   debug view.
 - **Automation** (DEV-17): `game.automation` in every Game and `window.__toyart` in browser Games
-  with automation on. JSON in and out: state, pause/resume/step, find/get/entity/set, input
+  with automation on. Since M24 it loads from a lazy entry: `game.automation` is `null` until
+  `await game.loadAutomation()`; browser Games with automation on and `createTestWorld()` load it
+  for you ([upgrade page](../../docs/upgrading/m24-automation.md)). JSON in and out: state, pause/resume/step, find/get/entity/set, input
   injection, recording and replay, `stateHash`, `raycast`, `physicsDebug`, `haptics.lastPlay`,
   capture with pixel stats, the System table, registry snapshot, logs and errors. M03 adds
   `style()` / `setStyle(spec, options?)`, `quality()` / `setQuality(level)`, `renderInfo()` (backend,

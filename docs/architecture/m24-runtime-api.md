@@ -147,6 +147,9 @@ How to read the signatures (same rules as M06–M21):
   moved from `packages/net/src/testing/` without behaviour changes except §6.1.
 - `@toyart/net/realtime` (new sub-export): `createRealtimeClient` and the replication Plugin
   implementation (§5.2). `@toyart/net` keeps the protocol types, `createNetClient` and the shell.
+  - Implementation note (C): `@toyart/net/realtime` exports `createRealtimeClient` only; the
+    replication Plugin stays in `@toyart/net`, which adds `createDeferredRealtimeClient`,
+    `DeferredRealtimeClient` and `RealtimeImplementation` (the shell, §5.2).
 - `ToyArtEngine.Testing`: `NetworkConditions`, `FixturePlayer.Received<T>()`,
   `FixturePlayer.ReceivedTick<T>()`.
 
@@ -476,6 +479,12 @@ interface GameHandle {
 - A headless Game loads it on the first `loadAutomation()`; `createTestWorld` awaits it.
 - `builtin_commands.ts`, `apps/sandbox/main.ts` and the type-map fixtures use `loadAutomation()`.
 - Upgrade page `docs/upgrading/m24-automation.md`.
+- Implementation note (C): measured saving of §5.1: eager growth 89.5 → 82.1 kB (sandbox) and
+  86.9 → 79.5 kB (demo), −7.4 kB each. `automation/load_automation.ts` re-exports
+  `createAutomation`; `GameHandle.loadAutomation()` imports it once (a failed import may be
+  retried). The browser Game starts the import at the top of `start()` and awaits it where it
+  installed `window.__toyart` before, so the install still happens before the first Level loads.
+  `check:bundle` fails when the entry's marker (`haptics.lastPlay`) is in an eager chunk.
 
 ### 5.2 Net code used only after a Room join
 
@@ -488,10 +497,43 @@ interface GameHandle {
   message.
 - `createRealtimeClient` moves from `@toyart/net` to `@toyart/net/realtime` (upgrade page).
 - `game.room` members keep their signatures; state getters report `idle` until the code is loaded.
+- Implementation note (C): only the realtime client's implementation moved; that was enough for
+  the target (§2.3). Measured saving: eager growth 82.1 → 75.7 kB (sandbox) and 79.5 → 73.0 kB
+  (demo), −6.4 kB and −6.5 kB. The deviations:
+  - **The shell is a deferred client.** `@toyart/net` exports `createDeferredRealtimeClient(options,
+    load?)` returning a `DeferredRealtimeClient` (`RealtimeClient` plus `loaded` and `load()`) and
+    the `RealtimeImplementation` type (`src/realtime/deferred_realtime_client.ts`). It validates
+    `serverUrl` at once (TAE8006 stays at `createGame`), is idle with empty stand-ins until loaded,
+    moves earlier listeners (`on`, `onStatus`, `onEvent`, `localPlayers.onChange`,
+    `registerCriticalData`) and the declared Components, encoding and simulation settings to the
+    loaded client, forwards every Promise member after the load, and fails `send`,
+    `sendEntityMessage` and `sendLevelReady` with TAE8111 before it. `createRealtimeGlue` uses it,
+    so `game.room.realtime` is the deferred client.
+  - **When it loads.** `RealtimeGlue.begin()` (realtime start after the first Level, §11.3 of
+    M09) loads it alongside `realtime_authority.ts`, before `game.room` connects, so the engine's
+    first message still waits for one stage of `import()` as before; a connect or Room request
+    before that loads it too.
+  - **Replication stays eager.** The `net` Plugin's Systems (send/receive, owned updates,
+    corrections, interpolation, Snapshot apply) stay in `@toyart/net`; `@toyart/net/realtime`
+    exports `createRealtimeClient` only. The replication Plugin re-reads `client.critical` and
+    `client.chunks` on every status change, so its Resource views follow the loaded client's
+    stores (the deferred client's stand-ins before). Moving the replication Systems as well
+    is a larger refactor and was not needed for the target.
+  - **Eager leftovers.** The stand-in `client.chunks` is a real `RealtimeChunks` (about 2.8 kB
+    gzip of eager code, measured with a stub) so its type stays a class; `realtime_url.ts` is
+    shared with the lazy chunk (a small chunk of its own). `DEFAULT_GAME_ACTION_TIMEOUT_MS` moved
+    to `src/realtime/realtime_defaults.ts` so the `@toyart/net` re-export no longer pulls
+    `realtime_gameplay.ts` into the eager chunks (1.5 kB).
+  - `check:bundle` fails when the entry's marker (the client's failed-`accessToken` warning) is
+    in an eager chunk.
 
 ### 5.3 Style resolution
 
 Only if §5.1 and §5.2 leave either app above the target:
+
+- Implementation note (C): not needed. After §5.2 the growth was 75.7 kB (sandbox) and 73.0 kB
+  (demo), at or under the 76 kB target, so Style resolution stays eager, TAE4017 stays unused and
+  there is no `@toyart/style/resolve` and no `docs/upgrading/m24-style-resolve.md`.
 
 - `resolveStyleSpec`, `completeStylePreset`, `resolveStyle` and `expandMood` move to
   `@toyart/style/resolve`, loaded by the style Plugin during `start()` before the first Level loads.
@@ -502,6 +544,9 @@ Only if §5.1 and §5.2 leave either app above the target:
 
 Only if the target is still missed: record the growth and stop; the owner decides (milestone page
 risk "Synchronous APIs become asynchronous"). The cap is not raised.
+
+- Implementation note (C): not reached. `ENTRY_GROWTH_CAP_BYTES` is 80 kB again; the bundle
+  baselines were re-accepted (eager 399.7 kB sandbox, 387.1 kB demo, gzip) in their own commit.
 
 ## 6. Headless network tests (QA-25)
 
