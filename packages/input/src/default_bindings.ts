@@ -68,7 +68,8 @@ export const MENU_ACTIONS = [
 ] as const;
 
 /**
- * The editor Actions and their default Bindings (M08 contract §16.2), context "editor". Modifier
+ * The editor Actions and their default Bindings (M08 contract §16.2; the Workspace Layout switches
+ * of M22 §7.2), context "editor". Modifier
  * prefixes follow §16.1 (`bindings/shortcut.ts`).
  */
 export const EDITOR_DEFAULT_BINDINGS: {
@@ -90,6 +91,9 @@ export const EDITOR_DEFAULT_BINDINGS: {
   readonly editorToggleSnap: ["KeyG"];
   readonly editorRename: ["F2"];
   readonly editorDeselect: ["Escape"];
+  readonly editorWorkspaceLevel: ["Control+Digit1"];
+  readonly editorWorkspaceTerrain: ["Control+Digit2"];
+  readonly editorWorkspaceDebug: ["Control+Digit3"];
 } = {
   editorUndo: ["Control+KeyZ"],
   editorRedo: ["Control+Shift+KeyZ", "Control+KeyY"],
@@ -109,6 +113,10 @@ export const EDITOR_DEFAULT_BINDINGS: {
   editorToggleSnap: ["KeyG"],
   editorRename: ["F2"],
   editorDeselect: ["Escape"],
+  // M22 §7.2 (TUNED): switch to the built-in Workspace Layouts `level`, `terrain` and `debug`.
+  editorWorkspaceLevel: ["Control+Digit1"],
+  editorWorkspaceTerrain: ["Control+Digit2"],
+  editorWorkspaceDebug: ["Control+Digit3"],
 };
 
 /** The editor Action names, in the order of {@link EDITOR_DEFAULT_BINDINGS} (context "editor"). */

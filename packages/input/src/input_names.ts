@@ -64,6 +64,12 @@ export interface InputActions {
   editorRename: true;
   /** Clear the Selection. */
   editorDeselect: true;
+  /** Since M22 (§7.2): switch to the Workspace Layout `level`. */
+  editorWorkspaceLevel: true;
+  /** Since M22 (§7.2): switch to the Workspace Layout `terrain`. */
+  editorWorkspaceTerrain: true;
+  /** Since M22 (§7.2): switch to the Workspace Layout `debug`. */
+  editorWorkspaceDebug: true;
 }
 /** Axis names with their dimension. */
 export interface InputAxes {

@@ -140,6 +140,27 @@
     },
     {
       "bindings": [
+        "Control+Digit3"
+      ],
+      "kind": "button",
+      "name": "editorWorkspaceDebug"
+    },
+    {
+      "bindings": [
+        "Control+Digit1"
+      ],
+      "kind": "button",
+      "name": "editorWorkspaceLevel"
+    },
+    {
+      "bindings": [
+        "Control+Digit2"
+      ],
+      "kind": "button",
+      "name": "editorWorkspaceTerrain"
+    },
+    {
+      "bindings": [
         "KeyE",
         "Gamepad.West",
         "Touch.ButtonB"
