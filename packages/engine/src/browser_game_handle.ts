@@ -59,6 +59,7 @@ import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
 import { FrameRateController, holdsPause } from "./frame_rate/frame_rate_controller.ts";
 import { DisplayRateEstimator } from "./frame_rate/display_rate_estimator.ts";
 import { installTouchGlue, type TouchGlue } from "./touch/touch_lazy.ts";
+import { writeQualityAttribute } from "./quality_attribute.ts";
 import { attachRenderEngineSeams } from "./glue/render_engine_seams.ts";
 import { WorkFrames } from "./work/work_frames.ts";
 
@@ -98,6 +99,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #detachRenderSeams: (() => void) | null = null;
   /** The lazy touch controls (M18 §12.3). */
   #touchGlue: TouchGlue | null = null;
+  /** Stops writing `data-toy-quality` on the Overlay root (M22). */
+  #stopQualityAttribute: (() => void) | null = null;
   #frameRequest: number | null = null;
   #lastFrameTime: number | null = null;
   /** The display rate from every animation frame (M18 §6). */
@@ -298,6 +301,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // M22 §19.2: `?locale` requests a locale like a Player's choice (qps in dev builds only).
     const urlLocale = this.#resolved.locale ?? null;
     if (urlLocale !== null) this.ui.localization.setLocale(urlLocale);
+    // M22 §1 invariant 5: the Quality on the Overlay root (no pause blur at `low`).
+    this.#stopQualityAttribute = writeQualityAttribute(this.ui, () => this.renderer.quality);
 
     // M18 §12.3: touch controls load lazily once they become visible; §12.6: sticky aim projects
     // Assist Targets through the renderer.
@@ -498,6 +503,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#devKeys = null;
     this.#touchGlue?.dispose();
     this.#touchGlue = null;
+    this.#stopQualityAttribute?.();
+    this.#stopQualityAttribute = null;
     this.#detachRenderSeams?.();
     this.#detachRenderSeams = null;
     this.targetAssist.view = null;

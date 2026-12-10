@@ -18,9 +18,19 @@ import type { ScreenDefinition, ScreenHandle, UiElement, UiRuntime } from "@toya
 import { linkedGame } from "../game_link.ts";
 import type { GameRoom } from "../net/game_room.ts";
 import { addOptInStrings } from "../opt_in_strings.ts";
+import type { FrameRateControl } from "../frame_rate/frame_rate_controller.ts";
 import type { PlatformService } from "../platform/platform_service.ts";
 import type { SettingsStore } from "../settings/settings_store.ts";
 import type { DefaultScreenName } from "./default_screens.ts";
+import type { TitleBackdropMode } from "./title_backdrop.ts";
+
+/**
+ * The renderer members the default Screens read: the Quality for the settings Screen and, since
+ * M22 (§13.2), the View Override and render clock for the title backdrop.
+ */
+export type DefaultScreensRenderer =
+  & Pick<Renderer, "quality" | "autoQuality">
+  & Partial<Pick<Renderer, "currentView" | "setViewOverride" | "time">>;
 
 /** The `game.room` members the default Screens use. */
 export type DefaultScreensRoom = Pick<
@@ -46,7 +56,9 @@ export interface DefaultScreensHost {
   readonly net: { readonly auth: NetAuth } | null;
   readonly localPlayers: Pick<LocalPlayers, "player" | "leave">;
   /** Browser Games: the Quality the settings Screen shows while the Player has not chosen one. */
-  readonly renderer?: Pick<Renderer, "quality" | "autoQuality">;
+  readonly renderer?: DefaultScreensRenderer;
+  /** Since M22 (§13.2): `game.frameRate`, for the still title backdrop. */
+  readonly frameRate?: Pick<FrameRateControl, "holdStill" | "requestFrame">;
   /** Since M18 (§14): fullscreen for the Graphics tab; absent: no Fullscreen row. */
   readonly platform?: Pick<PlatformService, "capabilities" | "fullscreen">;
   /** Default: `globalThis`. */
@@ -60,8 +72,12 @@ export interface ScreensContext {
   readonly screens: Partial<Record<DefaultScreenName, ScreenDefinition<void>>>;
   /** The settings tabs shown, in order. */
   readonly settingsTabs: readonly SettingsTabName[];
-  /** The main menu's title key and Play action. */
-  readonly mainMenu: { readonly titleKey: string; readonly onPlay: () => void | Promise<void> };
+  /** The main menu's title key, Play action and requested backdrop (default `live`). */
+  readonly mainMenu: {
+    readonly titleKey: string;
+    readonly onPlay: () => void | Promise<void>;
+    readonly backdrop?: TitleBackdropMode;
+  };
   /** Handles of default Screens opened through the context (closed together after a join). */
   readonly opened: Set<ScreenHandle>;
 }
@@ -107,7 +123,8 @@ export function hostOfGame(
     readonly room: DefaultScreensRoom;
     readonly net: { readonly auth: NetAuth } | null;
     readonly localPlayers: Pick<LocalPlayers, "player" | "leave">;
-    readonly renderer?: Pick<Renderer, "quality" | "autoQuality">;
+    readonly renderer?: DefaultScreensRenderer;
+    readonly frameRate?: Pick<FrameRateControl, "holdStill" | "requestFrame">;
     readonly platform?: Pick<PlatformService, "capabilities" | "fullscreen">;
   },
 ): DefaultScreensHost {
@@ -120,6 +137,7 @@ export function hostOfGame(
     net: game.net,
     localPlayers: game.localPlayers,
     renderer: game.renderer,
+    frameRate: game.frameRate,
     platform: game.platform,
   };
 }

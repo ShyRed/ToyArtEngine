@@ -9,10 +9,22 @@
  * Switching tabs disposes the previous tab's controls and builds the next one's. With a single tab
  * the strip is left out.
  *
+ * Since M22 (§13.3) the Screen is a side panel (`toy-settings toy-settings--side`) that leaves the
+ * right 45 % of the view undimmed, so graphics changes show live, and a preview card under the
+ * tabs (`settings_preview.ts`) shows a HUD counter, a dialogue line and a button in the current
+ * text and colour settings. On phones the panel is full width and the card collapses into a
+ * toggle (the Screens CSS).
+ *
  * @module
  */
 
-import { defineScreen, type ScreenDefinition, tabStrip, type UiElement } from "@toyart/ui";
+import {
+  defineScreen,
+  ensureScreensCss,
+  type ScreenDefinition,
+  tabStrip,
+  type UiElement,
+} from "@toyart/ui";
 import type { LocalPlayerSlot } from "@toyart/input";
 import {
   screenElement,
@@ -25,6 +37,7 @@ import { audioTab } from "./audio_tab.ts";
 import { controlsTab } from "./controls_tab.ts";
 import { graphicsTab } from "./graphics_tab.ts";
 import { languageTab } from "./language_tab.ts";
+import { settingsPreview } from "./settings_preview.ts";
 import type { SettingsTabBuilder, SettingsTabContent, SettingsTabHost } from "./settings_tab.ts";
 
 /** One tab of the settings Screen. */
@@ -89,7 +102,10 @@ export const SETTINGS_SCREEN: ScreenDefinition = defineScreen({
       else panel.setAttribute("aria-label", ui.localization.t(TAB_KEYS[tab]));
     };
 
+    ensureScreensCss(ui);
+    host.element.classList.add("toy-settings", "toy-settings--side");
     host.element.append(screenTitle(ui, "engine.settings.title"));
+    const preview = settingsPreview(ui);
     if (tabs.length >= 2) {
       strip = tabStrip<SettingsTab>(ui, {
         tabs: tabs.map((id) => ({ id, labelKey: TAB_KEYS[id] })),
@@ -99,13 +115,14 @@ export const SETTINGS_SCREEN: ScreenDefinition = defineScreen({
       host.element.append(strip.element);
       host.focusGroup(strip.element, { orientation: "horizontal" });
     }
-    host.element.append(panel);
+    host.element.append(preview.element, panel);
     host.focusGroup(panel);
     if (tabs.length > 0) show(tabs[0]);
     return {
       dispose() {
         content?.dispose();
         strip?.dispose();
+        preview.dispose();
       },
     };
   },
