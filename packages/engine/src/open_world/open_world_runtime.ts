@@ -157,6 +157,11 @@ export interface OpenWorldRuntime {
   /** Simulate-ring Chunks frozen bodies belong to. */
   readonly frozen: Map<EntityId, string>;
   readonly waiters: Array<{ resolve: () => void; reject: (error: Error) => void }>;
+  /**
+   * `whenIdle()` waiters of the `open-world-chunks` Work Queue: resolved once
+   * {@link pendingChunkBuilds} is 0 (low-detail Chunks included, unlike `whenSettled`).
+   */
+  readonly idleWaiters: Array<() => void>;
   readonly listeners: Set<(info: OpenWorldChunkInfo) => void>;
   /** The sea Entity (§10.1), or null. */
   sea: Entity | null;
@@ -198,6 +203,7 @@ export function openWorldRuntimeOf(world: World): OpenWorldRuntime {
       spawnHeld: new Map(),
       frozen: new Map(),
       waiters: [],
+      idleWaiters: [],
       listeners: new Set(),
       sea: null,
       unknownRecipes: new Set(),
@@ -313,6 +319,11 @@ export function isSettled(runtime: OpenWorldRuntime): boolean {
 /**
  * Chunks not yet built at their desired state: the `open-world-chunks` Work Queue's `pending()`
  * (M24 §3.4), plus 1 for a teleport not applied yet. 0 while inactive. Allocation-free.
+ *
+ * Every desired state counts, low detail and unloading included: each of those builds changes
+ * `chunkBuilds` (the queue's `completed()`), so a settled Game builds no ring-6 terrain and tears
+ * nothing down during a measurement. A low-detail Chunk the server refused (outside the Game
+ * World) is not pending: nothing arrives for it until the ring centre moves.
  */
 export function pendingChunkBuilds(runtime: OpenWorldRuntime): number {
   if (!runtime.active) return 0;
@@ -320,8 +331,9 @@ export function pendingChunkBuilds(runtime: OpenWorldRuntime): number {
   const order = runtime.order;
   for (let i = 0; i < order.length; i++) {
     const record = order[i];
-    if (record.desired !== "simulate" && record.desired !== "render") continue;
-    if (builtStateOf(record) !== record.desired) pending++;
+    const desired = record.desired;
+    if (desired === "lowDetail" && record.data === "refused") continue;
+    if (builtStateOf(record) !== desired) pending++;
   }
   return pending;
 }
@@ -340,10 +352,14 @@ function countChunkBuilds(runtime: OpenWorldRuntime): void {
 
 /**
  * Resolves every `whenSettled` waiter once settled (or when the Open World is inactive). Also
- * counts built-state changes for the `open-world-chunks` Work Queue (every streaming Frame).
+ * counts built-state changes for the `open-world-chunks` Work Queue and resolves its `whenIdle`
+ * waiters once nothing is pending (every streaming Frame).
  */
 export function resolveSettled(runtime: OpenWorldRuntime): void {
   countChunkBuilds(runtime);
+  if (runtime.idleWaiters.length > 0 && pendingChunkBuilds(runtime) === 0) {
+    for (const resolve of runtime.idleWaiters.splice(0)) resolve();
+  }
   if (runtime.waiters.length === 0) return;
   if (runtime.active && !isSettled(runtime)) return;
   for (const waiter of runtime.waiters.splice(0)) waiter.resolve();

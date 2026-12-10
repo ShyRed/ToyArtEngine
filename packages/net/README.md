@@ -53,9 +53,10 @@ net.dispose();
 | `netInfo`                                | Package info.                                                                                                 |
 | generated protocol                       | Types in `protocol.g.ts`; codecs in `protocol_codec.g.ts`, loaded by `import()` on connect (M18 §2.3).        |
 
-- **`createNetClient({ serverUrl?, fetch? })`**: `serverUrl` must be an absolute http(s) URL; it
-  defaults to `location.origin` and is TAE8006 where there is none (Deno, workers). Nothing is sent
-  until a method is called.
+- **`createNetClient({ serverUrl?, fetch?, clock? })`**: `serverUrl` must be an absolute http(s)
+  URL; it defaults to `location.origin` and is TAE8006 where there is none (Deno, workers). Nothing
+  is sent until a method is called. `clock` (`wallClock`, `timers`) is a test seam for the
+  session's Access Token expiry and background refresh (a Test Room passes its fake clock).
 - **`auth`**: `version` bumps on every sign-in, sign-out and Account change; `restore()` resolves
   null when there is no session (it never throws for that: the server answers 204 when no refresh
   cookie arrives, 401 TAE8608 for an unusable one); `upgrade()` needs a signed-in guest; `logout()`

@@ -5,7 +5,8 @@
  * one Room of a fake realtime server on one fake clock, with seeded network conditions. Its C#
  * half is `RoomFixture` in the `ToyArtEngine.Testing` package.
  *
- * Tests only: `check:bundle` fails a production chunk that contains it (M24 §2.3).
+ * Tests only: every Test World carries {@link ENGINE_TESTING_MARKER}, and `check:bundle` fails a
+ * production chunk that contains it (M24 §2.3).
  *
  * Guide: docs/game-testing.md.
  *

@@ -96,11 +96,14 @@ Deno.test("createTestRoom: latency delays a client's messages on the shared cloc
   }
 });
 
-/** The wall-clock reads (stacks) made while `run` runs. */
+/** The wall-clock reads (stacks, up to 64 frames) made while `run` runs. */
 async function wallClockReads(run: () => Promise<void>): Promise<string[]> {
   const reads: string[] = [];
   const performanceNow = performance.now;
   const dateNow = Date.now;
+  const errors = Error as unknown as { stackTraceLimit: number }; // V8's stack depth
+  const stackTraceLimit = errors.stackTraceLimit;
+  errors.stackTraceLimit = 64;
   performance.now = () => {
     reads.push(new Error("performance.now").stack ?? "");
     return performanceNow.call(performance);
@@ -114,12 +117,52 @@ async function wallClockReads(run: () => Promise<void>): Promise<string[]> {
   } finally {
     performance.now = performanceNow;
     Date.now = dateNow;
+    errors.stackTraceLimit = stackTraceLimit;
   }
   return reads;
 }
 
 /** Code on the network path: the net package, the engine's net glue and the Test Room itself. */
 const NETWORK_PATH = /packages[\\/]net[\\/]|engine[\\/]src[\\/]net[\\/]|create_test_room/;
+
+/**
+ * Where a caller chain stops being the reader's: the Tick driver (the loop running Systems) and
+ * the physics step, whose timing and profiling reads are diagnostics. Everything below them (the
+ * Test Room stepping the Game) only drives the Tick.
+ */
+const TICK_DRIVER = /packages[\\/]core[\\/]src[\\/](loop|profiling)[\\/]|packages[\\/]physics[\\/]/;
+
+/**
+ * True when network-path code made the read: a {@link NETWORK_PATH} frame comes before any
+ * {@link TICK_DRIVER} frame, below the trap. Every frame counts, so a read through a helper in
+ * another package (or a library) is still the network path's.
+ */
+function readByNetworkPath(stack: string): boolean {
+  for (const frame of stack.split("\n").slice(2)) {
+    if (TICK_DRIVER.test(frame)) return false;
+    if (NETWORK_PATH.test(frame)) return true;
+  }
+  return false;
+}
+
+Deno.test("readByNetworkPath: direct and indirect network readers; Tick-driven diagnostics", () => {
+  const trap = "Error: Date.now\n    at Date.now (file:///r/packages/engine/src/testing/t.ts:1:1)";
+  const at = (path: string) => `\n    at f (file:///r/packages/${path}:1:1)`;
+  assert(readByNetworkPath(trap + at("net/src/session.ts")), "direct");
+  assert(readByNetworkPath(trap + at("core/src/math/clock.ts") + at("net/src/session.ts")));
+  assert(
+    !readByNetworkPath(
+      trap + at("physics/src/backend/rapier_backend.ts") + at("core/src/loop/simulation.ts") +
+        at("engine/src/testing/create_test_room.ts"),
+    ),
+  );
+  assert(
+    readByNetworkPath(
+      trap + at("engine/src/net/realtime_glue.ts") + at("core/src/loop/simulation.ts"),
+    ),
+    "a network System",
+  );
+});
 
 Deno.test("createTestRoom: nothing on the network path reads performance.now() or Date.now()", async () => {
   const room = await createTestRoom({
@@ -138,8 +181,10 @@ Deno.test("createTestRoom: nothing on the network path reads performance.now() o
     });
     assertEquals(a.game.room.status, "connected", "the drop resumed while trapped");
     assert(reads.length > 0, "the trap sees reads (physics step timing, profiling)");
-    // The reader is the frame below the trap; physics step timing and profiling are diagnostics.
-    const network = reads.filter((stack) => NETWORK_PATH.test(stack.split("\n")[2] ?? ""));
+    // Physics step timing and profiling under the Tick driver are diagnostics. Clocks captured by
+    // reference before the trap are not seen here: the Test Room passes its fake clock instead
+    // (realtime client, deferred client and HTTP session; net_glue_test.ts).
+    const network = reads.filter(readByNetworkPath);
     assertEquals(network, [], `${network.length} wall-clock reads on the network path`);
   } finally {
     await room.dispose();

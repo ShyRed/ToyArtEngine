@@ -306,6 +306,11 @@ Headless Games register only the queues whose owners exist there.
   over the registered `GENERATION_QUEUES` until settled. The Level Pipeline Warm-up keeps the M21
   wait (`whenContentIdle()`), as `level-warm-up` is itself a queue; `__toyart.generation.whenIdle`
   no longer waits for `renderer.bakes` separately (`texture-bakes` is one of its queues).
+- Implementation note (engine fix): `open-world-chunks` counts every desired state, `lowDetail`
+  and `unloaded` included (each such build changes its `completed()`), except a `lowDetail` Chunk
+  the server refused (nothing arrives until the ring centre moves). Its `whenIdle` has its own
+  waiters, resolved on the streaming Frame that leaves `pending()` at 0; the runtime's settled
+  waiters (`game.openWorld.whenSettled()`) still look at the simulate and render rings only.
 
 ### 3.5 Consumers (binding)
 
@@ -352,6 +357,12 @@ interface TestWorld {
   settle(options?: SettleOptions & { readonly maxTicks?: number }): Promise<SettleReport>;
 }
 ```
+
+- Implementation note (engine fix): "one Tick at a time" is one Tick per quiet Frame (§3.2 step 4).
+  While a queue is pending, settle awaits its `whenIdle()` and steps no Tick, so a queue that moves
+  forward only on Ticks does not settle under `TestWorld.settle()` (TAE9051, "0 Ticks stepped",
+  after `timeoutMs`); tests step such work with `step()`. Stepping while busy was rejected: an
+  asynchronous queue (a worker job, an Asset load) would burn `maxTicks` in milliseconds.
 
 ## 4. Per-pass draw report (PERF-17)
 
@@ -633,6 +644,14 @@ export function createTestRoom(options?: TestRoomOptions): Promise<TestRoom>;
   (`"toyart-net-testing"`, the fakes' `Symbol.toStringTag`, in `check:bundle`'s
   `FORBIDDEN_STRINGS`). Invalid `clients`, `tickRateHz`, `step(ticks)` or client indices throw
   `RangeError` (no TAE code: test-kit misuse).
+- Implementation note (engine fix): the HTTP session captured `Date.now` and `setTimeout`, which a
+  trap on the globals cannot see. `NetClientOptions.clock` (`wallClock`, `timers`) now times the
+  session's Access Token expiry and background refresh, and a headless Game fills it from
+  `net.realtime` (`wallClock`, `timers`), so a Test Room's sessions run on its fake clock. The trap
+  test walks every frame of a read's stack: a read is the network path's when a network-path frame
+  comes before the Tick driver (`packages/core/src/loop/`, `profiling/`, `packages/physics/`), so
+  a read through a helper of another package counts too. The engine test kit's own bundle marker
+  is described in §2.3.
 
 ### 6.3 `RoomFixture` network (C#)
 

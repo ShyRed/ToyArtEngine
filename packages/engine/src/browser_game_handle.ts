@@ -529,6 +529,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
    */
   #startLoop(pageDocument: Document): void {
     const onVisibilityChange = () => {
+      this.#workFrames.visibilityChanged(); // M24 §3.2: the hidden-page fallback of settle
       if (pageDocument.visibilityState !== "visible") return;
       this.#lastFrameTime = null;
       this.#displayRate.reset();

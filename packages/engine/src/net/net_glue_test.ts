@@ -1,8 +1,9 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { isToyArtError, type World } from "@toyart/core";
 import { type NetClient, netErrors } from "@toyart/net";
-import { createFakeServer } from "@toyart/net/testing";
+import { createFakeRealtimeClock, createFakeServer } from "@toyart/net/testing";
 import { createGame } from "../create_game.ts";
+import type { HeadlessGameOptions } from "../game_options.ts";
 import type { SettingsStoreInternal } from "../settings/settings_store.ts";
 import { createGameNetClient, installNetGlue } from "./net_glue.ts";
 import { effectiveNetFragment } from "./realtime_glue.ts";
@@ -19,6 +20,21 @@ Deno.test("createGameNetClient: browser on by default, headless only on request"
     "headless",
   );
   assertEquals(headless?.serverUrl, "http://localhost:5080");
+});
+
+Deno.test("createGameNetClient: a headless Game's realtime clock seams time the HTTP session too", async () => {
+  const server = createFakeServer();
+  const clock = createFakeRealtimeClock();
+  const client = createGameNetClient({
+    headless: true,
+    serverUrl: server.url,
+    account: { enabled: true },
+    net: { fetch: server.fetch, realtime: { wallClock: clock.wallClock, timers: clock.timers } },
+  } as HeadlessGameOptions, "headless")!;
+  await client.auth.guest({ displayName: "Tester" });
+  assertEquals(clock.pendingTimers, 1, "the token refresh is on the fake clock (M24 §6.2)");
+  client.dispose();
+  assertEquals(clock.pendingTimers, 0);
 });
 
 Deno.test("createGameNetClient: an explicit request without a usable URL throws TAE8006", () => {
