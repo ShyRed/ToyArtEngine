@@ -63,7 +63,7 @@ Status: M08 "Editor v1", with the M22 Studio polish
   search and collapsible sections.
 - **Asset grid** (M22 §10): grid or list, tile size, type chips and tags; thumbnails of meshes,
   Prefabs and Recipes cached through `EditorHost.thumbnailCache`.
-- **History panel** (M22 §11): human command labels (`history/command_labels.ts`), a jump to any
+- **History panel** (M22 §11): human command labels (`commands/command_labels.ts`), a jump to any
   row (`CommandStack.entries`, `position`, `undoLabel`, `redoLabel`, `jumpTo`; one call is one
   history move), undo and redo tooltips.
 - **Tool panels** (M22 §12.1): `EditorHost.toolPanels` dock as panels with "Open …" palette

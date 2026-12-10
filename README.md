@@ -42,8 +42,10 @@ flashes and assists, with performance budgets checked in CI. Scenes look finishe
 download: environment light and haze, light shafts, baked surface detail, dense grass that bends
 around Characters, distant Impostors and generated Toy Figures, at up to an opt-in `ultra`
 Quality. Tests wait for the engine's own work queues to settle, and CI runs only the browser
-tests a change can reach. Next are M22 (UI and showcase polish) and M23 (performance hardening),
-then M19, the 1.0 release candidate. What each milestone delivered is on its roadmap page.
+tests a change can reach. M22 (UI and showcase polish) is built and in review: design tokens,
+bundled fonts and icons, a docking editor workspace in a dark or light studio theme, reworked menus,
+HUD and dialogue, and showcase starters and demo under a 3 MB first download. Next are M23
+(performance hardening), then M19, the 1.0 release candidate. What each milestone delivered is on its roadmap page.
 
 ## Make a Game
 
