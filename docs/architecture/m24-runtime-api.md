@@ -850,6 +850,11 @@ export function selectShards(
   gate does) and the benchmarks from `<artifacts>/bench-results/bench.json`; a Timing Budget
   measured by several shards keeps its largest value. The table's `Nights` column counts the
   Nights in the 30-night window that measured the value (the drift minimum).
+- Implementation note (fix tools-ci): "the latest completed scheduled run" is read as the newest
+  earlier scheduled run that left a `timing-history` artifact. `tools/ci/previous_history.ts`
+  (`previousRunCandidates`, `downloadPreviousHistory`) lists the last 30 completed scheduled runs,
+  passes over cancelled ones and tries each in turn, so a run that skipped the job, crashed in
+  `ci:history` or failed its upload does not reset the chain; TAE9727 means no listed run has one.
 
 ## 10. Errors
 

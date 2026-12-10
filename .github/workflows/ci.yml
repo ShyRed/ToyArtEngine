@@ -749,8 +749,8 @@ jobs:
       - name: deno task template:smoke --mode docker
         run: deno task template:smoke --mode docker
 
-  # QA-27 (M24 §9): the nightly Timing History. Chains the previous scheduled run's
-  # `timing-history` artifact (found through gh api; missing starts a new history, TAE9727) with
+  # QA-27 (M24 §9): the nightly Timing History. Chains the newest earlier scheduled run's
+  # `timing-history` artifact (tools/ci/previous_history.ts; none starts a new history, TAE9727) with
   # this run's timing.jsonl, shard durations and bench-results; advisory in the gate.
   timing-history:
     name: Timing history
@@ -768,13 +768,11 @@ jobs:
         with:
           deno-version: v2.9.5
 
+      # tools/ci/previous_history.ts: the newest earlier scheduled run (cancelled ones passed over)
+      # that left a `timing-history` artifact, so one night without it does not reset the chain.
       - name: Download the previous Timing History
         continue-on-error: true
-        run: |
-          previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&status=completed&per_page=20" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].id // empty")
-          if [ -n "$previous" ]; then
-            gh run download "$previous" --repo "$GITHUB_REPOSITORY" -n timing-history -D timing-history-previous || echo "run $previous left no timing-history artifact"
-          fi
+        run: deno run --allow-read --allow-write --allow-env --allow-run=gh tools/ci/previous_history.ts --out timing-history-previous
         env:
           GH_TOKEN: ${{ github.token }}
 
