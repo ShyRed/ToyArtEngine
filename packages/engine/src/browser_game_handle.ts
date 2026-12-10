@@ -45,7 +45,9 @@ import { uiRuntimeInternal } from "@toyart/ui";
 import { levelWiringOf } from "./level_wiring.ts";
 import { createLevelFade, type FadeElement, type LevelFade } from "./glue/level_fade.ts";
 import { createUiProjector } from "./glue/ui_projector.ts";
-import { attachUiWiring, type DevKeys, installDevKeys, type UiWiring } from "./glue/ui_wiring.ts";
+import { attachUiWiring, type UiWiring } from "./glue/ui_wiring.ts";
+import { type DevKeys, installDevKeys } from "./glue/dev_keys.ts";
+import { toolDockStorageKey } from "./dev/tool_dock_state.ts";
 import { installToyartGlobals, removeToyartGlobals } from "./toyart_global.ts";
 import type { LogBook } from "./log_book.ts";
 import { isTouchDevice, type ResolvedBrowser, resolveStartLevel } from "./resolve_options.ts";
@@ -169,14 +171,18 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     if (resolved.profile !== false) {
       void this.profiler.enable({ marks: resolved.profile === "marks" });
     }
+    // M22 §12.2: the profiler starts hidden; a stored Tool Dock with its tab shows it again.
     this.debug = createDebugHandle(
       overlayRef,
-      resolved.debug,
+      false,
       this.world.resource("debugDraw"),
       this.world.resource("physics"),
       this.renderer,
     );
-    this.#editor = createBrowserEditor(this, options, () => this.#hot);
+    this.#editor = createBrowserEditor(this, options, () => this.#hot, {
+      // M22 §12: the engine tool panels load with the dev panels (dev and automation builds).
+      toolPanels: () => this.#devKeys?.toolPanels() ?? Promise.resolve([]),
+    });
     this.editor = this.#editor.control;
   }
 
@@ -331,8 +337,9 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     });
     if (this.isStopped) return;
 
-    this.#overlayRef.current = createDebugOverlay(
-      ui.layer("dev") as unknown as HTMLElement,
+    // M22 §12.2: the profiler switch (F3 lives with the dev keys, F4 here) and its rows' source.
+    const overlay = createDebugOverlay(
+      view,
       {
         world: this.world,
         time: this.time,
@@ -342,9 +349,11 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         rebuilds: () => this.logBook.codeCount("TAE2013"),
         room: this.room,
         profiler: this.profiler,
+        work: this.work,
       },
       { visible: this.debug.overlay, bindDebugKeys: this.#resolved.debug },
     );
+    this.#overlayRef.current = overlay;
 
     this.#fade = createLevelFade(this.world, ui.layer("fade") as unknown as FadeElement);
     const realtime = realtimeGlueOf(this.world);
@@ -363,14 +372,24 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       );
     }
     if (this.#resolved.debug) {
-      // Backquote and F2; the panels load on the first press (gated inside, §15.2).
+      // Backquote, F2, Shift+F2 and F3 (M22 §12.3); the panels and the Tool Dock load on the
+      // first press, or at once to restore a stored Tool Dock (gated inside, §15.2).
+      const project = this.#options.project?.name ?? "game";
+      const storage = pageStorage(view);
       this.#devKeys = installDevKeys(this.world, {
         keyboard: view,
+        editing: () => this.editor.mode === "edit",
+        overlay,
+        restore: () => readStorage(storage, toolDockStorageKey(project)) !== null,
         host: () => ({
           game: this,
           devLayer: ui.layer("dev"),
           exitPointerLock: () => ui.exitPointerLock(),
           stylePresets: stylePresetIds(this.#options),
+          overlay,
+          project,
+          storage,
+          prefersLight: () => view.matchMedia?.("(prefers-color-scheme: light)").matches ?? false,
         }),
       });
     }
@@ -600,6 +619,24 @@ function resolveContainer(container: HTMLElement | string): HTMLElement {
     throw engineErrors.containerNotFound({ container });
   }
   return element;
+}
+
+/** The page's localStorage, or null where reading it throws (blocked storage). */
+function pageStorage(view: Window): Storage | null {
+  try {
+    return view.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** `storage.getItem(key)`, null when it throws. */
+function readStorage(storage: Storage | null, key: string): string | null {
+  try {
+    return storage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Style Preset ids the dev tools panel offers: the shipped ones and the Game's own. */

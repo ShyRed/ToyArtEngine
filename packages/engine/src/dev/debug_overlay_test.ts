@@ -1,191 +1,105 @@
 /**
- * The debug overlay's rows (DEV-08, §8.4 of the M01 contract, §10.4 of the M02 contract) and its
- * keys (F3 overlay, F4 physics debug view), plus the M03 rows (quality, style, programs; §12.6)
- * and the M09 network rows (§11.5). The DOM part is covered by
- * `apps/sandbox/e2e/hello.e2e.ts`, which reads `[data-toyart-overlay-backend]`.
- *
- * @module
+ * The eager profiler switch (M22 §12.2): `update()` counts the Ticks of the last Frame and
+ * refreshes registered panels at most 4 times per second; `visible` tells its listeners only on a
+ * change; F4 toggles the physics debug view (F3 is the dev keys'), and nothing is bound without
+ * `bindDebugKeys`.
  */
 
-import { assert, assertEquals } from "@std/assert";
-import type { NetClient } from "@toyart/net";
-import { createFakeRealtimeRig } from "@toyart/net/testing";
-import { offlineGameRoom, RealtimeGameRoom } from "../net/game_room.ts";
-import { debugKey } from "./debug_overlay.ts";
+import { assertEquals } from "@std/assert";
 import {
-  backendLabel,
-  netRows,
-  overlayNet,
-  overlayRows,
-  type OverlaySnapshot,
-  passesLabel,
-  profileLabel,
-  qualityLabel,
-  styleLabel,
-} from "./debug_overlay_panel.ts";
+  createDebugOverlay,
+  OVERLAY_WRITE_INTERVAL_MS,
+  type OverlaySource,
+} from "./debug_overlay.ts";
 
-const snapshot: OverlaySnapshot = {
-  fps: 59.6,
-  frameMs: 16.78,
-  ticksLastFrame: 1,
-  droppedTicks: 0,
-  backend: "webgl2",
-  entities: 9,
-  drawCalls: 14,
-  triangles: 10725,
-  passes: [
-    { name: "scene", drawCalls: 9, triangles: 9000, materials: 4 },
-    { name: "shadow[0]", drawCalls: 4, triangles: 1700, materials: 1 },
-    { name: "post", drawCalls: 1, triangles: 25, materials: 1 },
-  ],
-  physics: { bodies: 203, awakeBodies: 12, characters: 2, stepMs: 0.4249 },
-  heapMb: 10.06,
-  quality: { level: "high", auto: true, switching: false },
-  style: { blend: { diorama: 0.7, storybook: 0.3 }, layers: 2, transitioning: true },
-  programs: 38,
-  rebuilds: 0,
-  net: null,
-  profile: null,
-};
-
-Deno.test("the overlay shows the §8.4 values in order", () => {
-  assertEquals(overlayRows(snapshot), [
-    { key: "fps", label: "FPS", value: "60" },
-    { key: "frame-ms", label: "Frame", value: "16.8 ms" },
-    { key: "ticks", label: "Ticks", value: "1" },
-    { key: "dropped", label: "Dropped", value: "0" },
-    { key: "backend", label: "Backend", value: "WebGL2" },
-    { key: "entities", label: "Entities", value: "9" },
-    { key: "draw-calls", label: "Draw calls", value: "14" },
-    { key: "triangles", label: "Triangles", value: "10725" },
-    { key: "passes", label: "Passes", value: "scene 9 · shadow[0] 4 · post 1" },
-    { key: "bodies", label: "Bodies", value: "12 / 203" },
-    { key: "characters", label: "Characters", value: "2" },
-    { key: "physics-ms", label: "Physics", value: "0.42 ms" },
-    { key: "heap", label: "JS heap", value: "10.1 MB" },
-    { key: "quality", label: "Quality", value: "high (auto)" },
-    {
-      key: "style",
-      label: "Style",
-      value: "diorama 0.70 · storybook 0.30 · 2 layers · transitioning",
+/** A source with just enough for the switch (a Tick counter and a physics debug view). */
+function fakeSource(time: { tick: number }, physics: { debugView: boolean }): OverlaySource {
+  return {
+    time: {
+      get tick() {
+        return time.tick;
+      },
     },
-    { key: "programs", label: "Programs", value: "38 programs · 0 rebuilds" },
-    { key: "profile", label: "Profile", value: "profile off" },
-  ]);
-});
+    physics,
+  } as unknown as OverlaySource;
+}
 
-Deno.test("M18 §5.2: the profile line while profiling", () => {
-  const profile = { simulationMs: 1.23, renderCpuMs: 3.36, gpuMs: 5.6, scale: 0.8, quality: "low" };
-  assertEquals(
-    overlayRows({ ...snapshot, profile: profile as never }).at(-1)?.value,
-    "sim 1.2 · render 3.4 · gpu 5.6 ms · res 0.8 · low",
-  );
-  assertEquals(
-    profileLabel({ ...profile, gpuMs: null, scale: 1, quality: "high" }),
-    "sim 1.2 · render 3.4 · gpu – ms · res 1.0 · high",
-  );
-});
-
-Deno.test("M03 rows: quality while switching, a plain style, rebuilds (§12.6)", () => {
-  assertEquals(
-    qualityLabel({ level: "medium", auto: false, switching: true }),
-    "medium · switching",
-  );
-  assertEquals(qualityLabel({ level: "low", auto: false, switching: false }), "low");
-  assertEquals(
-    styleLabel({ blend: { storybook: 1 }, layers: 0, transitioning: false }),
-    "storybook 1.00",
-  );
-  assertEquals(
-    styleLabel({ blend: { diorama: 1 }, layers: 1, transitioning: false }),
-    "diorama 1.00 · 1 layer",
-  );
-  const rows = overlayRows({ ...snapshot, style: null, programs: 77, rebuilds: 3 });
-  assertEquals(rows.map((row) => row.key).includes("style"), false);
-  assertEquals(rows.at(-2), {
-    key: "programs",
-    label: "Programs",
-    value: "77 programs · 3 rebuilds",
-  });
-});
-
-Deno.test("the physics rows exist only with a physics Resource", () => {
-  const keys = overlayRows({ ...snapshot, physics: null }).map((row) => row.key);
-  assertEquals(keys.includes("bodies"), false);
-  assertEquals(keys.includes("physics-ms"), false);
-});
-
-Deno.test("F3 toggles the overlay, F4 the physics debug view; other keys are ignored", () => {
-  assertEquals(debugKey({ code: "F3", key: "F3" }), "F3");
-  assertEquals(debugKey({ code: "F4" }), "F4");
-  assertEquals(debugKey({ key: "F4" }), "F4");
-  assertEquals(debugKey({ code: "KeyF", key: "f" }), null);
-});
-
-Deno.test("the heap row exists only where performance.memory does", () => {
-  const rows = overlayRows({ ...snapshot, heapMb: null });
-  assertEquals(rows.map((row) => row.key).includes("heap"), false);
-});
-
-Deno.test("backend labels", () => {
-  assertEquals(backendLabel("webgpu"), "WebGPU");
-  assertEquals(backendLabel("webgl2"), "WebGL2");
-  assertEquals(backendLabel("none"), "none");
-});
-
-Deno.test("M09 §11.5: the net rows follow the M03 rows only with a realtime client", () => {
-  assertEquals(overlayRows(snapshot).some((row) => row.key === "net"), false);
-  const net = {
-    status: "connected",
-    encoding: "msgpack",
-    joinCode: "AB2C",
-    players: 2,
-    rttMs: 34.4,
-    jitterMs: 3.2,
-    inBytesPerSecond: 1234,
-    outBytesPerSecond: 812,
-    lossPercent: 2,
+/** A keyboard stand-in with keydown listeners. */
+function fakeKeyboard() {
+  const listeners = new Set<(event: Event) => void>();
+  return {
+    listeners,
+    addEventListener: (_type: string, listener: (event: Event) => void) =>
+      void listeners.add(listener),
+    removeEventListener: (_type: string, listener: (event: Event) => void) =>
+      void listeners.delete(listener),
+    press(code: string) {
+      const event = { code, defaultPrevented: false, preventDefault: () => {} };
+      event.preventDefault = () => void (event.defaultPrevented = true);
+      for (const listener of [...listeners]) listener(event as never);
+      return event;
+    },
   };
-  const rows = overlayRows({ ...snapshot, net });
-  assertEquals(rows.slice(-5, -1), [
-    { key: "net", label: "Net", value: "connected · msgpack · AB2C · 2 Players" },
-    { key: "rtt", label: "RTT", value: "34 ± 3 ms" },
-    { key: "bandwidth", label: "Bandwidth", value: "1.2 in / 0.8 out kB/s" },
-    { key: "loss", label: "Loss", value: "2.0 %" },
-  ]);
-  assertEquals(
-    netRows({ ...net, status: "connecting", joinCode: null, players: 0, rttMs: Number.NaN })
-      .slice(0, 2).map((row) => row.value),
-    ["connecting · msgpack · no Room", "–"],
-  );
-  assertEquals(netRows({ ...net, players: 1 })[0].value, "connected · msgpack · AB2C · 1 Player");
-});
+}
 
-Deno.test("M09 §11.5: an offline game.room has no realtime client, so no net rows", async () => {
-  assertEquals(overlayNet(undefined), null);
-  assertEquals(overlayNet(offlineGameRoom()), null);
-  const room = new RealtimeGameRoom({
-    client: createFakeRealtimeRig().client(),
-    join: "manual",
-    joinCode: null,
-    currentLevel: () => "level.room",
+Deno.test("update() counts Ticks and refreshes panels at most 4 times per second", async () => {
+  const time = { tick: 0 };
+  const overlay = createDebugOverlay(null, fakeSource(time, { debugView: false }), {
+    visible: false,
+    bindDebugKeys: false,
   });
-  assert(overlayNet(room) !== null, "rows while the client may still connect");
-  // No Game server answered the restore: the room goes offline (begin() reads no net then).
-  await room.begin({} as NetClient, Promise.resolve("unavailable"));
-  assertEquals(room.status, "offline");
-  assertEquals(room.realtime, null);
-  assertEquals(overlayNet(room), null);
-  room.dispose();
+  time.tick = 3;
+  overlay.update();
+  assertEquals(overlay.ticksLastFrame, 3);
+  let refreshes = 0;
+  const stop = overlay.onRefresh(() => refreshes++);
+  overlay.update();
+  overlay.update();
+  assertEquals([refreshes, overlay.ticksLastFrame], [1, 0], "one refresh per interval");
+  await new Promise((resolve) => setTimeout(resolve, OVERLAY_WRITE_INTERVAL_MS + 20));
+  overlay.update();
+  assertEquals(refreshes, 2);
+  stop();
+  await new Promise((resolve) => setTimeout(resolve, OVERLAY_WRITE_INTERVAL_MS + 20));
+  overlay.update();
+  assertEquals(refreshes, 2, "an unregistered panel is not refreshed");
+  overlay.dispose();
 });
 
-Deno.test("M24 §4.3: the pass row lists passes largest first, or none", () => {
-  assertEquals(passesLabel([]), "none");
-  assertEquals(
-    passesLabel([
-      { name: "scene", drawCalls: 140, triangles: 0, materials: 0 },
-      { name: "outline", drawCalls: 12, triangles: 0, materials: 0 },
-    ]),
-    "scene 140 · outline 12",
-  );
+Deno.test("visible tells its listeners once per change", () => {
+  const overlay = createDebugOverlay(null, fakeSource({ tick: 0 }, { debugView: false }), {
+    visible: false,
+    bindDebugKeys: false,
+  });
+  const seen: boolean[] = [];
+  overlay.onVisibleChange((visible) => seen.push(visible));
+  overlay.visible = true;
+  overlay.visible = true;
+  overlay.visible = false;
+  assertEquals(seen, [true, false]);
+  overlay.dispose();
+  overlay.visible = true;
+  assertEquals(seen, [true, false], "dispose removes the listeners");
+});
+
+Deno.test("F4 toggles the physics debug view; F3 is left to the dev keys", () => {
+  const physics = { debugView: false };
+  const keyboard = fakeKeyboard();
+  const overlay = createDebugOverlay(keyboard, fakeSource({ tick: 0 }, physics), {
+    visible: false,
+    bindDebugKeys: true,
+  });
+  assertEquals(keyboard.press("F4").defaultPrevented, true);
+  assertEquals(physics.debugView, true);
+  assertEquals(keyboard.press("F3").defaultPrevented, false);
+  assertEquals(overlay.visible, false);
+  overlay.dispose();
+  assertEquals(keyboard.listeners.size, 0);
+
+  const unbound = createDebugOverlay(keyboard, fakeSource({ tick: 0 }, physics), {
+    visible: false,
+    bindDebugKeys: false,
+  });
+  assertEquals(keyboard.listeners.size, 0, "no keys without debug");
+  unbound.dispose();
 });

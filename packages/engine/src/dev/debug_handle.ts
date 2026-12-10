@@ -1,10 +1,12 @@
 /**
- * `game.debug` of browser Games (§8.4 of docs/architecture/m01-runtime-api.md): the debug overlay
- * switch and debug drawing.
+ * `game.debug` of browser Games (§8.4 of docs/architecture/m01-runtime-api.md): the profiler switch
+ * (the debug overlay until M22) and debug drawing.
  *
- * The overlay can be toggled two ways, with F3 (handled inside the overlay) and with
- * `game.debug.overlay`. The overlay itself is the source of truth while it exists, so the getter
- * always reports what the panel shows.
+ * The profiler panel (M22 §12.2) can be toggled two ways, with F3 (the dev keys) and with
+ * `game.debug.overlay`. The profiler switch is the source of truth while it exists, so the getter
+ * always reports what the Tool Dock shows. It starts hidden; dev and automation builds restore a
+ * stored Tool Dock with the profiler tab open. Production builds have no profiler panel: the
+ * value is only remembered there.
  *
  * Internal module.
  *
@@ -19,7 +21,7 @@ import type { DebugOverlay } from "./debug_overlay.ts";
  * `wireframe` the renderer's wireframe mode; `draw` is the Resource "debugDraw".
  */
 export interface DebugHandle {
-  /** Whether the debug overlay is shown. Setting it shows or hides the panel (like F3). */
+  /** Whether the profiler panel is open. Setting it opens or closes the panel (like F3). */
   overlay: boolean;
   /** Mirrors physics.debugView (F4 toggles it when debug is on). */
   physics: boolean;
@@ -61,7 +63,7 @@ export function createDebugHandle(
     },
     get overlay() {
       const overlay = overlayRef.current;
-      if (overlay !== null) remembered = overlay.visible; // F3 toggles the overlay directly
+      if (overlay !== null) remembered = overlay.visible; // F3 toggles the switch directly
       return remembered;
     },
     set overlay(visible: boolean) {

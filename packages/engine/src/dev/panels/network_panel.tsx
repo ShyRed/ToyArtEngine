@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 /**
- * The "Network" panel of the F2 Dev Tools (NET-20, M09 contract §11.5): number inputs for the
+ * The Network panel (NET-20, M09 contract §11.5; its own engine tool panel since M22 §12.2,
+ * Shift+F2, Studio-themed without inline style): number inputs for the
  * network simulator's latency, jitter and loss (`data-toyart-net-sim="latencyMs|jitterMs|
  * lossPercent"`), the JSON debug encoding toggle (`data-toyart-net-json`), a Drop connection button
  * (`data-toyart-net-drop`), a table of bytes/s and messages/s per message type and direction, and
@@ -18,12 +19,6 @@ import type { NetworkSimulationSettings, RealtimeClient } from "@toyart/net";
 import { useBound, useUi } from "@toyart/ui/preact";
 import { useState } from "preact/hooks";
 import type { BrowserGame } from "../../game.ts";
-
-/** Inline layout (the dev layer has no stylesheet of its own). */
-const PANEL_STYLE = { display: "grid", gap: "6px", maxWidth: "min(22rem, 90vw)" };
-const ROW_STYLE = { display: "flex", justifyContent: "space-between", gap: "12px" };
-const NUMBER_STYLE = { width: "5rem" };
-const TABLE_STYLE = { fontSize: "0.8em", borderCollapse: "collapse" as const };
 
 /** The simulator inputs: setting key, label key and the input's maximum. */
 const SIMULATION_FIELDS: readonly {
@@ -92,14 +87,14 @@ interface SimulationInputProps {
 function SimulationInput({ client, field, label, value }: SimulationInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
-    <label style={ROW_STYLE}>
+    <label class="tae-row">
       <span>{label}</span>
       <input
+        class="tae-field"
         type="number"
         min="0"
         max={String(field.max)}
         step="1"
-        style={NUMBER_STYLE}
         value={draft ?? String(value)}
         data-toyart-net-sim={field.key}
         onInput={(event) => {
@@ -140,13 +135,11 @@ export function NetworkPanel({ game }: NetworkPanelProps) {
 
   return (
     <section
-      class="toy-panel toy-dev-tools toy-dev-network"
+      class="tae-section toy-dev-panel toy-dev-network"
       data-toyart-dev-panel="network"
       aria-label={t("engine.net.panel.title")}
-      style={PANEL_STYLE}
     >
-      <h2 class="toy-dev-tools__title">{t("engine.net.panel.title")}</h2>
-      <div style={ROW_STYLE}>
+      <div class="tae-row">
         <span>{t("engine.net.panel.status")}</span>
         <output data-toyart-net-status="">{status}</output>
       </div>
@@ -163,7 +156,7 @@ export function NetworkPanel({ game }: NetworkPanelProps) {
                 value={simulation[field.key] ?? 0}
               />
             ))}
-            <label style={ROW_STYLE}>
+            <label class="tae-row">
               <span>{t("engine.net.panel.json")}</span>
               <input
                 type="checkbox"
@@ -175,11 +168,16 @@ export function NetworkPanel({ game }: NetworkPanelProps) {
                   ).catch((error) => game.log.warn(`setEncoding failed: ${String(error)}`))}
               />
             </label>
-            <button type="button" data-toyart-net-drop="" onClick={() => client.dropConnection()}>
+            <button
+              type="button"
+              class="tae-button"
+              data-toyart-net-drop=""
+              onClick={() => client.dropConnection()}
+            >
               {t("engine.net.panel.drop")}
             </button>
             {criticalRow === null ? null : (
-              <div style={ROW_STYLE}>
+              <div class="tae-row">
                 <span>{t("engine.net.panel.criticalData")}</span>
                 <output data-toyart-net-critical="">
                   {`r${criticalRow.revision}, ${
@@ -188,7 +186,7 @@ export function NetworkPanel({ game }: NetworkPanelProps) {
                 </output>
               </div>
             )}
-            <table style={TABLE_STYLE} data-toyart-net-traffic="">
+            <table class="toy-dev-network__table" data-toyart-net-traffic="">
               <thead>
                 <tr>
                   <th>{t("engine.net.panel.message")}</th>

@@ -6,7 +6,7 @@
  * 2. pause, inject the `move` Axis for 60 Ticks and `step(60)`;
  * 3. the toy moved exactly as it does in a headless Game (4 m, bit-identical transform);
  * 4. `__toyart.capture()` and `game.renderer.capture()` both give a non-blank PNG;
- * 5. no error was logged, and the debug overlay names the backend;
+ * 5. no error was logged, and the profiler panel (F3) names the backend;
  * 6. the caller's `afterScenario` checks run on the same page (M03: no TAE2013, the zero-recompile
  *    check on WebGPU).
  *
@@ -193,6 +193,9 @@ export async function runHelloScenario(
       `blank capture: ${JSON.stringify(result.stats)}`,
     );
     assertEquals(result.errors.filter((e) => e.level === "error"), []);
+    // M22 §12.2: F3 opens the profiler panel in the Tool Dock (it starts closed).
+    await page.keyboard.press("F3");
+    await page.waitForSelector("[data-toyart-overlay-backend]");
     const overlayBackend = await page.textContent("[data-toyart-overlay-backend]");
     const label = backend === "webgpu" ? "WebGPU" : "WebGL2";
     assert(overlayBackend?.includes(label), `overlay backend label: ${overlayBackend}`);
