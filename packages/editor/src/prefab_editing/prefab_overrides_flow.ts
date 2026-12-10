@@ -13,10 +13,11 @@
 import { formatDocument } from "@toyart/assets";
 import type { World } from "@toyart/core";
 import type { EntityDocument, PrefabDocument } from "@toyart/world";
+import { commandLabels } from "../commands/command_labels.ts";
 import type { CommandFactories, PrefabTools } from "../save/content_tools.ts";
 import type { EditorCommandLike, ProjectDocumentsClient } from "../save/seams.ts";
 import { pathSegments } from "../save/conflict.ts";
-import { liveEntity } from "./create_prefab.ts";
+import { liveEntity, prefabDisplayName } from "./create_prefab.ts";
 
 /** The note the confirmation shows before a Prefab is written by Apply. */
 export const APPLY_IS_NOT_UNDOABLE =
@@ -107,9 +108,9 @@ export function revertInstanceCommand(
   const transform = liveEntity(world, instanceUid)?.transform;
   if (prefabId === undefined || transform === undefined) return null;
   const entry = { id: instanceUid, $prefab: prefabId, transform } as unknown as EntityDocument;
-  return tools.compositeCommand(`Revert ${instanceUid}`, [
+  return tools.compositeCommand(commandLabels.revertPrefab(prefabDisplayName(prefabId)), [
     tools.despawnEntitiesCommand([instanceUid]),
-    tools.spawnEntitiesCommand([entry], `Respawn ${instanceUid}`),
+    tools.spawnEntitiesCommand([entry], commandLabels.spawn(1)),
   ]);
 }
 

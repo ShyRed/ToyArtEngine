@@ -133,7 +133,7 @@ export function grassPointerDown(
   strokes.delete(context.session);
   if (hit.field !== null) {
     const stroke: GrassStroke = {
-      gesture: context.session.commands.beginGesture(erase ? "Erase Grass" : "Paint Grass"),
+      gesture: context.session.commands.beginGesture(commandLabels.paintGrass(erase)),
       uid: hit.field.uid,
       erase,
       lastX: hit.field.x,
@@ -163,7 +163,7 @@ async function createFieldAt(
   if (!yes) return;
   const world = context.host.world;
   const uid = contentTools().allocateStableId(world, "grass", reservedIds(context));
-  const gesture = context.session.commands.beginGesture("Paint Grass");
+  const gesture = context.session.commands.beginGesture(commandLabels.paintGrass(false));
   try {
     context.session.commands.run(
       contentTools().spawnEntitiesCommand(

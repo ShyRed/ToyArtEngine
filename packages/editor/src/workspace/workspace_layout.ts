@@ -51,10 +51,14 @@ export const MAX_DOCK_PX = 900;
 /** TUNED (M22 §7.2): the smallest group along its dock's long axis, in px. */
 export const MIN_GROUP_PX = 80;
 
-/** `size` rounded and clamped to the dock limits. */
-export function clampDockSize(size: number): number {
-  if (!Number.isFinite(size)) return MIN_DOCK_PX;
-  return Math.round(Math.max(MIN_DOCK_PX, Math.min(MAX_DOCK_PX, size)));
+/**
+ * `size` rounded and clamped to the dock limits; `minPx` raises the lower limit (the largest
+ * `EditorPanel.minSize` shown in the dock), never above {@link MAX_DOCK_PX}.
+ */
+export function clampDockSize(size: number, minPx: number = MIN_DOCK_PX): number {
+  const min = Math.min(MAX_DOCK_PX, Math.max(MIN_DOCK_PX, Number.isFinite(minPx) ? minPx : 0));
+  if (!Number.isFinite(size)) return min;
+  return Math.round(Math.max(min, Math.min(MAX_DOCK_PX, size)));
 }
 
 /** Every panel name a layout's groups hold, in dock and group order. */

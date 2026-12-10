@@ -11,8 +11,8 @@ import { createData, type FieldDef, type RegisteredComponent } from "@toyart/cor
 import type { VNode } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { commandLabels } from "../commands/command_labels.ts";
-import { writeFieldCommand } from "./mixed_values.ts";
-import { fieldAtPath, parseFieldPath } from "../commands/field_path.ts";
+import { writeEachFieldCommand, writeFieldCommand } from "./mixed_values.ts";
+import { fieldAtPath, parseFieldPath, valueAtPath } from "../commands/field_path.ts";
 import type { EditorContext } from "../extensions/define_extension.ts";
 import { parseNumberInput, validateFieldInput } from "./field_input.ts";
 import type { FieldWidget } from "./inspector_model.ts";
@@ -61,6 +61,28 @@ export function commit(props: FieldProps, path: string, value: unknown): string 
   return null;
 }
 
+/**
+ * Like {@link commit}, but each inspected Entity gets a value computed from its own value at
+ * `path` (`valueFor`), so a partial edit keeps the rest of each Entity's value (M22 §9).
+ */
+export function commitEach(
+  props: FieldProps,
+  path: string,
+  valueFor: (current: unknown) => unknown,
+): string | null {
+  const datas = targetDatas(props);
+  const steps = parseFieldPath(path) ?? [];
+  for (const data of datas) {
+    const value = valueFor(valueAtPath(data, steps));
+    const problems = validateFieldInput(props.component, data, path, value);
+    if (problems.length > 0) return problems[0].message;
+  }
+  props.context.session.commands.run(
+    writeEachFieldCommand(targetUids(props), datas, props.component.name, path, valueFor),
+  );
+  return null;
+}
+
 /** The field definition at a concrete path. */
 export function defAt(props: FieldProps, path: string): FieldDef | null {
   const steps = parseFieldPath(path);
@@ -88,6 +110,11 @@ export function TextInput(
     readonly ariaLabel: string;
     /** Since M22 (§9): the Entities' values differ (shown empty with an em dash placeholder). */
     readonly mixed?: boolean;
+    /**
+     * Each Entity's new value from the parsed one and its own current value (default: the parsed
+     * value for every Entity); used by edits of part of a value, such as one rotation axis.
+     */
+    readonly eachValue?: (parsed: unknown, current: unknown) => unknown;
   },
 ): VNode {
   const [draft, setDraft] = useState<string | null>(null);
@@ -115,7 +142,12 @@ export function TextInput(
           setError("TAE1003: not a valid value");
           return;
         }
-        setError(commit(props, props.path, parsed.value));
+        const each = props.eachValue;
+        setError(
+          each === undefined
+            ? commit(props, props.path, parsed.value)
+            : commitEach(props, props.path, (current) => each(parsed.value, current)),
+        );
       }}
       onBlur={() => {
         gesture.current?.end();

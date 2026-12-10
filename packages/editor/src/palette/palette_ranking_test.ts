@@ -8,10 +8,22 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { EDITOR_ACTIONS } from "../shortcuts/editor_actions.ts";
-import { builtInCommands } from "./builtin_commands.ts";
+import { builtInCommands, withHistoryTitles } from "./builtin_commands.ts";
 import { workspaceCommands } from "./workspace_commands.ts";
 import { BUILT_IN_WORKSPACE_LAYOUTS } from "../workspace/built_in_layouts.ts";
 import { fuzzyMatch, rankCommands, RECENT_COMMANDS, rememberCommand } from "./palette_ranking.ts";
+
+Deno.test("the palette's Undo and Redo entries name the step they act on", () => {
+  const titles = (undo: string | null, redo: string | null) =>
+    withHistoryTitles(builtInCommands(), {
+      undoLabel: { value: undo },
+      redoLabel: { value: redo },
+    }).filter((command) => command.id === "editor.undo" || command.id === "editor.redo")
+      .map((command) => command.title);
+  assertEquals(titles("Move 3 Entities", "Add light"), ["Undo Move 3 Entities", "Redo Add light"]);
+  assertEquals(titles(null, null), ["Undo", "Redo"]);
+  assert(fuzzyMatch("undo", titles("Move 3 Entities", null)[0]) !== null);
+});
 
 Deno.test("fuzzyMatch finds subsequences and scores start plus gaps", () => {
   assertEquals(fuzzyMatch("sv", "Save"), { positions: [0, 2], score: 1 });

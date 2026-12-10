@@ -18,12 +18,12 @@ import {
   targetUids,
   TextInput,
 } from "./field_edit.tsx";
-import { eulerDegToQuat, parseNumberInput, quatToEulerDeg } from "./field_input.ts";
+import { parseNumberInput, quatToEulerDeg } from "./field_input.ts";
 import type { NamedWidget } from "./inspector_model.ts";
 import { ColorField } from "./color_field.tsx";
 import { CollectionField, CustomField } from "./collection_field.tsx";
 import { ResetButton, ScrubLabel } from "./field_row.tsx";
-import { isMixed, writeFieldCommand } from "./mixed_values.ts";
+import { isMixed, quatWithAxis, writeQuatAxisCommand } from "./mixed_values.ts";
 import type { ScrubSpec } from "./scrub.ts";
 
 export type { FieldProps } from "./field_edit.tsx";
@@ -114,6 +114,7 @@ export function FieldView(props: FieldProps): VNode {
     case "quat": {
       const euler = quatToEulerDeg(value as { x: number; y: number; z: number; w: number });
       const uids = targetUids(props);
+      // Each Entity keeps its own other two axes (M22 §9): an edit of Y never copies X and Z.
       return row(
         <div class="tae-vector">
           {(["x", "y", "z"] as const).map((axis) =>
@@ -128,10 +129,9 @@ export function FieldView(props: FieldProps): VNode {
                 mixed={mixed}
                 parse={(input) => {
                   const degrees = parseNumberInput(input);
-                  return degrees === null
-                    ? null
-                    : { value: eulerDegToQuat({ ...euler, [axis]: degrees }) };
+                  return degrees === null ? null : { value: degrees };
                 }}
+                eachValue={(degrees, current) => quatWithAxis(current, axis, Number(degrees))}
               />,
               <ScrubLabel
                 field={props}
@@ -139,11 +139,13 @@ export function FieldView(props: FieldProps): VNode {
                 spec={{ integer: false, step: 1 }}
                 start={euler[axis]}
                 write={(degrees) =>
-                  writeFieldCommand(
+                  writeQuatAxisCommand(
                     uids,
+                    targetDatas(props),
                     props.component.name,
                     path,
-                    eulerDegToQuat({ ...euler, [axis]: degrees }),
+                    axis,
+                    degrees,
                   )}
               >
                 {axis.toUpperCase()}

@@ -88,8 +88,9 @@ A **Workspace Layout** is a named arrangement. The built-ins:
 | `terrain` | Ctrl+2   | Hierarchy                 | Terrain; Inspector                 | Assets; World Map         |
 | `debug`   | Ctrl+3   | (collapsed)               | Dev Tools, Network; Profiler       | Console, Problems         |
 
-Panels a session does not have (no Game server, no dev tools, no Open World) are left out. The
-layout switcher in the toolbar and the palette commands "Workspace: Level", … switch layouts, and
+Panels a session does not have (no Game server, no dev tools, no Open World) are left out.
+`terrain` and `debug` show only the panels listed; open any other one with its "Show <panel>"
+palette command. The layout switcher in the toolbar and the palette commands "Workspace: Level", … switch layouts, and
 each layout keeps its own arrangement. **Reset Workspace Layout** (`editorWorkspaceReset`) puts the
 active layout back to its definition.
 
@@ -523,7 +524,8 @@ export default defineEditorExtension({
   `overlay` in the gizmo layer and, with `capturesAltDrag`, Alt + left drags.
 - Address Entities by Stable ID, never by EntityId.
 - A panel may name an `icon` (an `IconName` of the sprite, checked at compile time) for its tab
-  and a `minSize` in px. Build panel UI from the Studio primitives `Icon` and `IconButton` and the
+  and a `minSize` in px (while it is a dock's shown tab, the dock does not shrink below it). Build
+  panel UI from the Studio primitives `Icon` and `IconButton` and the
   shared `tae-*` classes, and colour it with Design Tokens only, so it follows the Studio Theme
   in dark and light ([ui-design.md](ui-design.md)).
 - `workspaceLayouts` adds the Game's own Workspace Layouts next to the built-ins (switcher and

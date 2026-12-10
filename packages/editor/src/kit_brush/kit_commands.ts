@@ -7,6 +7,7 @@
  * @module
  */
 
+import { commandLabels } from "../commands/command_labels.ts";
 import type { World } from "@toyart/core";
 import { validateKitCells } from "@toyart/procgen/generators";
 import type { EntityDocument } from "@toyart/world";
@@ -31,7 +32,7 @@ function gridOf(world: World, uid: string): { cells: KitCell[] } {
 
 /** Adds and removes cells of `uid`'s Kit Grid; merges with later edits of the same grid. */
 class SetKitCellsCommand implements MergeableCommand {
-  readonly label = "Paint Kit Pieces";
+  readonly label = commandLabels.paintKitPieces();
   readonly mergeKey: string;
   readonly #edits: CellEdit[];
   /** The cells before the first `do` (captured at `do` time, E5). */

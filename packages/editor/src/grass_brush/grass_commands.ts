@@ -8,6 +8,7 @@
  * @module
  */
 
+import { commandLabels } from "../commands/command_labels.ts";
 import type { World } from "@toyart/core";
 import {
   decodeGrassDensity,
@@ -67,7 +68,7 @@ class PaintGrassCommand implements MergeableCommand {
   constructor(readonly uid: string, dabs: readonly GrassDab[]) {
     this.mergeKey = `grassDensity:${uid}`;
     this.#dabs = dabs.map((dab) => ({ ...dab }));
-    this.label = dabs.every((dab) => dab.strength < 0) ? "Erase Grass" : "Paint Grass";
+    this.label = commandLabels.paintGrass(dabs.every((dab) => dab.strength < 0));
   }
 
   do(world: World): void {

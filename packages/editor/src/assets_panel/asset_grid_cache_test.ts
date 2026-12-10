@@ -14,9 +14,11 @@ import { allAssetTags, type AssetListItem, filterAssetGrid } from "./asset_list.
 import {
   assetThumbnailKey,
   createThumbnailLoader,
+  recipeGeneratorTag,
   recipeThumbnailKey,
   THUMBNAIL_VERSION,
   type ThumbnailCodec,
+  thumbnailDependencies,
   thumbnailTarget,
 } from "./thumbnail_cache.ts";
 
@@ -115,6 +117,79 @@ Deno.test("keys carry the content hash or the Recipe version and seed, plus the 
     seed: 0,
   });
   assertEquals(thumbnailTarget({ id: "recipe.gone", type: "recipe" }, named), null);
+});
+
+/** A manifest where `prefab.crate` uses a mesh, which uses a texture (hashes by id). */
+function crateManifest(hashes: Record<string, string>) {
+  const deps: Record<string, string[]> = {
+    "prefab.crate": ["mesh.crate"],
+    "mesh.crate": ["texture.wood"],
+    "texture.wood": [],
+  };
+  return {
+    dependencies: (id: string, options: { readonly transitive?: boolean } = {}) => {
+      const direct = deps[id] ?? [];
+      if (!options.transitive) return direct;
+      const all = new Set<string>();
+      const visit = (from: string) => {
+        for (const next of deps[from] ?? []) {
+          if (all.has(next)) continue;
+          all.add(next);
+          visit(next);
+        }
+      };
+      visit(id);
+      return [...all].sort();
+    },
+    entry: (id: string) => ({ hash: hashes[id] }) as never,
+  };
+}
+
+Deno.test("a re-imported dependency of a Prefab renders its thumbnail again", async () => {
+  const crate: AssetListItem = { ...CAR, id: "prefab.crate", type: "prefab", hash: "sha256-p" };
+  const keyWith = (texture: string) =>
+    assetThumbnailKey(
+      crate,
+      thumbnailDependencies(
+        crate,
+        crateManifest({ "mesh.crate": "sha256-m", "texture.wood": texture }),
+      ),
+    );
+  const cache = fakeCache();
+  const renderer = countingRenderer();
+  const target = { prefab: crate.id };
+  await createThumbnailLoader({ renderer, cache, codec: TEXT_CODEC }).load(target, keyWith("t1"));
+  await settle();
+  // A reload with the same dependencies reads the stored picture.
+  await createThumbnailLoader({ renderer, cache, codec: TEXT_CODEC }).load(target, keyWith("t1"));
+  assertEquals(renderer.rendered.length, 1);
+  // The texture two levels down was re-imported: the Prefab's own hash is the same, its key not.
+  assertEquals(keyWith("t1") === keyWith("t2"), false);
+  assertEquals(keyWith("t1").startsWith("sha256-p+"), true);
+  await createThumbnailLoader({ renderer, cache, codec: TEXT_CODEC }).load(target, keyWith("t2"));
+  assertEquals(renderer.rendered.length, 2);
+});
+
+Deno.test("a Recipe Asset's key carries its Generator Version", () => {
+  const oak: AssetListItem = { ...CAR, id: "recipe.oak", type: "recipe", hash: "sha256-r" };
+  const manifest = crateManifest({});
+  const key = (version: number) =>
+    assetThumbnailKey(oak, thumbnailDependencies(oak, manifest, () => `tree@${version}`));
+  assertEquals(key(1), `sha256-r+tree@1:${THUMBNAIL_VERSION}`);
+  assertEquals(key(1) === key(2), false);
+  // A mesh depends on nothing beyond its own content.
+  assertEquals(thumbnailDependencies(CAR, manifest), {});
+  const library = {
+    get: (name: string) => {
+      if (name === "tree.oak") return { generator: "tree", generatorVersion: null } as never;
+      if (name === "pinned") return { generator: "tree", generatorVersion: 1 } as never;
+      throw new Error("unknown");
+    },
+  };
+  const generators = { get: () => ({ version: 3 }) as never };
+  assertEquals(recipeGeneratorTag(library, generators, "tree.oak"), "tree@3");
+  assertEquals(recipeGeneratorTag(library, generators, "pinned"), "tree@1");
+  assertEquals(recipeGeneratorTag(library, generators, "gone"), null);
 });
 
 Deno.test("the grid filters by type chips and by tag (aliases and folder)", () => {

@@ -16,7 +16,7 @@ import {
   migrateLegacyLayout,
   migrateWorkspaceState,
 } from "./workspace_migrations.ts";
-import { defaultWorkspaceState, type WorkspaceState } from "./workspace_state.ts";
+import { clampAssetTile, defaultWorkspaceState, type WorkspaceState } from "./workspace_state.ts";
 import { workspaceStateProblem } from "./workspace_validate.ts";
 
 /** Storage as far as the workspace uses it (window.localStorage satisfies it). */
@@ -71,7 +71,13 @@ export function readWorkspaceState(
   if (migration.kind === "invalid") return invalid(migration.path, migration.problem);
   const problem = workspaceStateProblem(migration.value);
   if (problem !== null) return invalid(problem.path, problem.problem);
-  return { state: migration.value as WorkspaceState, writable: true };
+  const state = migration.value as WorkspaceState;
+  // A hand-edited tile size outside 64–160 px is clamped on read (dock sizes: `resolveLayout`).
+  const tile = clampAssetTile(state.assets.tile);
+  return {
+    state: tile === state.assets.tile ? state : { ...state, assets: { ...state.assets, tile } },
+    writable: true,
+  };
 }
 
 /** The M08 layout migrated into a fresh state (stored under the new key, old key deleted). */

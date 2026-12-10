@@ -41,6 +41,23 @@ function focusVisible(element: Element | null): boolean {
   }
 }
 
+/**
+ * Esc on a button with a tooltip (WCAG 1.4.13: dismissible without moving focus): `dismiss` closes
+ * it and cancels a pending one. An open tooltip takes the key (it stops propagating); with none
+ * open the editor's own Esc handling (cancel a drag, deselect) still gets it.
+ */
+export function dismissTooltipOnEscape(
+  event: Pick<KeyboardEvent, "key" | "preventDefault" | "stopPropagation">,
+  open: boolean,
+  dismiss: () => void,
+): void {
+  if (event.key !== "Escape") return;
+  dismiss();
+  if (!open) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 /** An icon-only button with a tooltip. */
 export function IconButton(props: IconButtonProps): VNode {
   const bindingOf = useContext(BindingLabels);
@@ -78,6 +95,11 @@ export function IconButton(props: IconButtonProps): VNode {
         if (focusVisible(event.currentTarget as Element)) setOpen(true);
       }}
       onBlur={() => setOpen(false)}
+      onKeyDown={(event) =>
+        dismissTooltipOnEscape(event, open, () => {
+          stop();
+          setOpen(false);
+        })}
     >
       <Icon name={props.icon} />
       <Tooltip id={id} text={text} open={open} />

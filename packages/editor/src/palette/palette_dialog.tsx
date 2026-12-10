@@ -11,6 +11,7 @@ import type { VNode } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { SessionInternals } from "../session/editor_state.ts";
 import { shortcutLabel } from "@toyart/input";
+import { withHistoryTitles } from "./builtin_commands.ts";
 import { rankCommands, rememberCommand } from "./palette_ranking.ts";
 
 /** The palette (rendered while `ui.paletteOpen`). */
@@ -21,7 +22,8 @@ export function PaletteDialog({ internals }: { readonly internals: SessionIntern
   const input = useRef<HTMLInputElement>(null);
   // On commit, not after paint: keys typed right after the shortcut must reach the search field.
   useLayoutEffect(() => input.current?.focus(), []);
-  const ranked = rankCommands(internals.commands(), query.value, ui.recentCommands.value);
+  const commands = withHistoryTitles(internals.commands(), internals.session.commands);
+  const ranked = rankCommands(commands, query.value, ui.recentCommands.value);
   const close = () => {
     ui.paletteOpen.value = false;
   };

@@ -263,7 +263,11 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
     ...workspacePersistence(host),
     project: host.projectId,
     log: host.log,
-    panels: extensions.panels.map((panel) => ({ name: panel.name, dock: panel.dock })),
+    panels: extensions.panels.map((panel) => ({
+      name: panel.name,
+      dock: panel.dock,
+      ...(panel.minSize === undefined ? {} : { minSize: panel.minSize }),
+    })),
     extensionLayouts: gameLayouts,
   });
   const internals: SessionInternals = {

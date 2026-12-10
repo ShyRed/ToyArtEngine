@@ -16,6 +16,13 @@ import {
   spawnEntitiesCommand,
 } from "./entity_commands.ts";
 import { setComponentCommand, setFieldCommand } from "./field_commands.ts";
+import { paintGrassCommand } from "../grass_brush/grass_commands.ts";
+import {
+  addComponentCommand,
+  writeFieldCommand,
+  writeQuatAxisCommand,
+} from "../inspector/mixed_values.ts";
+import { setKitCellsCommand } from "../kit_brush/kit_commands.ts";
 
 /** One command from each built-in factory (labels are fixed when the command is made). */
 function everyFactory(): EditorCommand[] {
@@ -73,6 +80,70 @@ Deno.test("every label helper produces words, singular and plural", () => {
     commandLabels.paintGrass(false),
   ];
   assertEquals(helpers.filter(isIdentifierLike), []);
+});
+
+/** Each formatter with sample arguments; the test fails when a new formatter is not listed. */
+const FORMATTER_SAMPLES: { readonly [K in keyof typeof commandLabels]: () => string } = {
+  transform: () => commandLabels.transform("move", 3),
+  spawn: () => commandLabels.spawn(1),
+  duplicate: () => commandLabels.duplicate(2),
+  despawn: () => commandLabels.despawn(4),
+  rename: () => commandLabels.rename("Crate"),
+  reparent: () => commandLabels.reparent(true),
+  reorder: () => commandLabels.reorder(),
+  levelSettings: () => commandLabels.levelSettings(),
+  setField: () => commandLabels.setField("transform", "position", 2),
+  resetField: () => commandLabels.resetField("light", "intensity"),
+  setComponent: () => commandLabels.setComponent("light"),
+  removeComponent: () => commandLabels.removeComponent("light"),
+  addComponent: () => commandLabels.addComponent("light"),
+  placeAsset: () => commandLabels.placeAsset("tree.round-oak"),
+  addKitGrid: () => commandLabels.addKitGrid(),
+  paintKitPieces: () => commandLabels.paintKitPieces(),
+  addGrassField: () => commandLabels.addGrassField(),
+  paintGrass: () => commandLabels.paintGrass(true),
+  revertPrefab: () => commandLabels.revertPrefab("lamp-red"),
+  createPrefab: () => commandLabels.createPrefab("big-crate"),
+  groupSelection: () => commandLabels.groupSelection(2),
+  mergeLevel: () => commandLabels.mergeLevel("yard"),
+  resizeCollider: () => commandLabels.resizeCollider(),
+  changeStyle: () => commandLabels.changeStyle(),
+  levelRecipeOverride: () => commandLabels.levelRecipeOverride("terrain.height"),
+  recipeOverride: () => commandLabels.recipeOverride("decor.density"),
+};
+
+Deno.test("every formatter in commandLabels produces words", () => {
+  assertEquals(
+    Object.keys(FORMATTER_SAMPLES).sort(),
+    Object.keys(commandLabels).sort(),
+    "every formatter has a sample",
+  );
+  const labels = Object.values(FORMATTER_SAMPLES).map((sample) => sample());
+  assertEquals(labels.filter(isIdentifierLike), []);
+  assertEquals(FORMATTER_SAMPLES.revertPrefab(), "Revert lamp-red Overrides");
+  assertEquals(FORMATTER_SAMPLES.groupSelection(), "Group 2 Entities");
+});
+
+Deno.test("brush, multi-Entity and Add Component commands are labelled by the formatters", () => {
+  const commands = [
+    writeFieldCommand(["a", "b"], "transform", "position.x", 1),
+    writeQuatAxisCommand(["a", "b"], [{}, {}], "transform", "rotation", "y", 5),
+    addComponentCommand(["a", "b"], [{}, {}], "light")!,
+    addComponentCommand(["a", "b"], [{ light: {} }, {}], "light")!,
+    setKitCellsCommand("grid", [], []),
+    paintGrassCommand("field", [{ x: 0, z: 0, radius: 1, strength: 1 }]),
+    paintGrassCommand("field", [{ x: 0, z: 0, radius: 1, strength: -1 }]),
+  ];
+  assertEquals(commands.map((command) => command.label), [
+    "Set transform.position.x on 2 Entities",
+    "Set transform.rotation on 2 Entities",
+    "Add light to 2 Entities",
+    "Add light",
+    "Paint Kit Pieces",
+    "Paint Grass",
+    "Erase Grass",
+  ]);
+  assertEquals(commands.map((command) => command.label).filter(isIdentifierLike), []);
 });
 
 Deno.test("identifier-like labels are recognised", () => {

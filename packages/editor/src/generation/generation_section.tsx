@@ -9,6 +9,7 @@
  * @module
  */
 
+import { commandLabels } from "../commands/command_labels.ts";
 import type { VNode } from "preact";
 import { useRef } from "preact/hooks";
 import type { GeneratorRegistry } from "@toyart/procgen";
@@ -54,7 +55,9 @@ function RowInput(props: {
   const { row, context, write } = props;
   const gesture = useRef<{ end(): void } | null>(null);
   const begin = () => {
-    gesture.current ??= context.session.commands.beginGesture(`Level Recipe ${row.key}`);
+    gesture.current ??= context.session.commands.beginGesture(
+      commandLabels.levelRecipeOverride(row.key),
+    );
   };
   const end = () => {
     gesture.current?.end();

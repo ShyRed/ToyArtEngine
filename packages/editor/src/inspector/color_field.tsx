@@ -33,6 +33,33 @@ export function resolvedColor(
   return Object.hasOwn(slots, value) ? slots[value] : null;
 }
 
+/** The keys of an open slot list a handler sees (a subset of `KeyboardEvent`). */
+export type SlotListKey = Pick<
+  KeyboardEvent,
+  "key" | "target" | "preventDefault" | "stopPropagation"
+>;
+
+/**
+ * Keys in the Palette Slot list: arrows move between `items`, Esc calls `close`. Esc stops
+ * propagating, so the editor's own Esc on `document` (deselect) does not run as well.
+ */
+export function slotListKeyDown(
+  event: SlotListKey,
+  items: readonly HTMLElement[],
+  close: () => void,
+): void {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const at = items.indexOf(event.target as HTMLElement);
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    items[(at + step + items.length) % items.length]?.focus();
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  }
+}
+
 /** Props of {@link ColorField}. */
 export interface ColorFieldProps {
   readonly field: FieldProps;
@@ -48,6 +75,7 @@ export function ColorField(props: ColorFieldProps): VNode {
   const { field, path, value, mixed } = props;
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLUListElement>(null);
+  const swatch = useRef<HTMLButtonElement>(null);
   const slots = props.paletteSlots ? paletteSlots(field) : {};
   const resolved = mixed ? null : resolvedColor(value, slots);
   const choose = (next: string) => {
@@ -74,6 +102,7 @@ export function ColorField(props: ColorFieldProps): VNode {
         }`}
         aria-expanded={props.paletteSlots ? open : undefined}
         disabled={!props.paletteSlots}
+        ref={swatch}
         style={resolved === null ? undefined : { background: resolved }}
         onClick={() => setOpen(!open)}
       />
@@ -85,20 +114,15 @@ export function ColorField(props: ColorFieldProps): VNode {
             class="tae-slot-list"
             role="listbox"
             aria-label="Palette Slots"
-            onKeyDown={(event) => {
-              const items = [
-                ...(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? []),
-              ];
-              const at = items.indexOf(event.target as HTMLElement);
-              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                const step = event.key === "ArrowDown" ? 1 : -1;
-                items[(at + step + items.length) % items.length]?.focus();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                setOpen(false);
-              }
-            }}
+            onKeyDown={(event) =>
+              slotListKeyDown(
+                event,
+                [...(list.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])],
+                () => {
+                  setOpen(false);
+                  swatch.current?.focus();
+                },
+              )}
           >
             {Object.entries(slots).map(([slot, hex]) => (
               <li
