@@ -11,6 +11,10 @@
  * - The optional Preact binding as the subpath `@toyart/ui/preact` (Games use
  *   `@toyart/engine/preact`).
  *
+ * - M22: Design Tokens in three tiers, the Studio Theme of the engine tools, the bundled fonts
+ *   (`ui.fonts`) and the icon sprite with `<toy-icon>` (docs/architecture/m22-runtime-api.md
+ *   §3–§6).
+ *
  * The binding API contract is docs/architecture/m05-runtime-api.md §3–§12 and §14.
  *
  * @module
@@ -44,6 +48,31 @@ export { themeVariables, UI_THEME_VARIABLES } from "./src/theme/theme_variables.
 // M18 §13.3 (A11Y-03): Text Scale limits. The High Contrast variant and the per-mode Player
 // Colours load lazily inside the UI Theme and are not exported (§2.3).
 export { UI_TEXT_SCALE_MAX, UI_TEXT_SCALE_MIN } from "./src/theme/theme_accessibility.ts";
+// M22 §3 (UI-19): the Design Token tiers, the contrast rules and the semantic/component CSS.
+export type { AnimatedToken, TokenTier } from "./src/theme/tokens.ts";
+export {
+  ANIMATED_TOKENS,
+  COMPONENT_TOKENS,
+  SEMANTIC_TOKENS,
+  TOKEN_TIERS,
+} from "./src/theme/tokens.ts";
+export { tokensCss } from "./src/theme/tokens_css.ts";
+export type { TokenContrastPair } from "./src/theme/token_contrast.ts";
+export { contrastRatio, TOKEN_CONTRAST_PAIRS } from "./src/theme/token_contrast.ts";
+// M22 §6 (EDT-27): the Studio Theme of the engine tools (load it only with the editor or dev tools).
+export type { StudioPalette, StudioVariant } from "./src/theme/studio_theme.ts";
+export { STUDIO_THEME, studioThemeCss } from "./src/theme/studio_theme.ts";
+export { STUDIO_SCOPE } from "./src/theme/studio_components_css.ts";
+// M22 §4 (UI-20): bundled fonts (`ui.fonts`).
+export type { FontFaceFile, FontRole } from "./src/fonts/font_types.ts";
+export type { UiFonts } from "./src/fonts/ui_fonts.ts";
+export { FONT_LOAD_WAIT_S } from "./src/fonts/ui_fonts.ts";
+export { FONT_FAMILIES, fontStack } from "./src/fonts/font_families.ts";
+// M22 §5 (UI-21): the icon sprite and <toy-icon>.
+export type { IconName } from "./src/icons/icon_names.g.ts";
+export { ICON_NAMES } from "./src/icons/icon_names.g.ts";
+export { ICON_SPRITE_URL, iconHref } from "./src/icons/icon_sprite.ts";
+export { defineToyIcon, toyIcon } from "./src/icons/toy_icon_element.ts";
 // M18 §12.5 (INP-10): the Touch Controls style sheet (its rules load on demand), mounted by the
 // engine's touch glue.
 export { mountTouchCss } from "./src/overlay/mount_touch_css.ts";

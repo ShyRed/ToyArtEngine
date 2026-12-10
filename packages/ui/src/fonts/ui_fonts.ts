@@ -1,0 +1,207 @@
+/**
+ * `ui.fonts` (UI-20, M22 contract §4.4): inserts the `@font-face` rules of the bundled fonts once
+ * per family, preloads their Latin files and tracks the loads.
+ *
+ * - `load(roles)` inserts one `<style data-toyart-fonts="<family>">` per family (the vendored
+ *   subsets with their `unicode-range`, plus the metric-matched fallback face) and a
+ *   `<link rel="preload" as="font" type="font/woff2" crossorigin>` for each preload (Latin) file,
+ *   then asks `document.fonts.load` for the family with a Latin sample. Studio roles (`ui`,
+ *   `mono`) import their file table on demand, so the Player bundle never references Inter or
+ *   JetBrains Mono (§2.3).
+ * - A failed load logs TAE2026 once per file and keeps the fallback face; the file is listed in
+ *   `failed`.
+ * - The fonts part follows `ui.theme.readableFont`: the readable role loads in the first write
+ *   pass it is on (one boolean read per Frame, nothing allocated).
+ * - Its {@link UiFontsPart.queue} counts family loads in flight; the engine registers it as the
+ *   Work Queue `fonts` (M24 §3).
+ * - Headless (no `document.fonts`): `load` resolves at once and `check` returns false.
+ *
+ * @module
+ */
+
+import { getLogger, type WorkQueue } from "@toyart/core";
+import type { UiFramePart } from "../bindings/flush.ts";
+import { uiAssetErrors } from "../ui_asset_errors.ts";
+import { fontFacesCss } from "./font_face_css.ts";
+import { PLAYER_FONT_FILES } from "./font_faces.g.ts";
+import { FONT_FAMILIES } from "./font_families.ts";
+import type { FontFaceFile, FontRole } from "./font_types.ts";
+
+/** How long the loading Screen and the first playable Frame wait for the fonts, s (TUNED, §4.4). */
+export const FONT_LOAD_WAIT_S = 3;
+
+/** The Latin sample `load` and `check` ask for. */
+const LATIN_SAMPLE = "Aa";
+
+/** The fonts control (`ui.fonts`). */
+export interface UiFonts {
+  /** Inserts the @font-face rules for `roles` (once) and starts loading their preload files. */
+  load(roles: readonly FontRole[]): Promise<void>;
+  /** `document.fonts.check` for a role's family at 16 px with a Latin sample. */
+  check(role: FontRole): boolean;
+  /** Files of loaded roles whose load failed (the fallback stays in use). */
+  readonly failed: readonly string[];
+}
+
+/** The part of `document.fonts` the loader uses. */
+export interface FontFaceSetLike {
+  load(font: string, text?: string): Promise<readonly { readonly status?: string }[]>;
+  check(font: string, text?: string): boolean;
+}
+
+/** The elements the loader inserts (real `HTMLStyleElement` / `HTMLLinkElement` satisfy it). */
+interface FontHeadElement {
+  setAttribute(name: string, value: string): void;
+  textContent: string | null;
+}
+
+/** The part of `document` the loader uses; every member is optional so fakes and headless work. */
+export interface FontDocument {
+  readonly head?: { append(node: never): void } | null;
+  createElement?(tagName: string): FontHeadElement;
+  readonly fonts?: FontFaceSetLike;
+}
+
+/** The fonts part of the ui runtime. */
+export interface UiFontsPart extends UiFramePart {
+  readonly fonts: UiFonts;
+  /** Family loads in flight: the engine registers it as the Work Queue `fonts`. */
+  readonly queue: WorkQueue;
+}
+
+/** What {@link createUiFonts} needs. */
+export interface UiFontsDeps {
+  /** The container's document, a fake, or null headless. */
+  readonly document: FontDocument | null;
+  /** Read once per Frame: the readable role loads when it turns on. */
+  readableFont(): boolean;
+  /** The Studio file table; default a dynamic import of `studio_font_faces.g.ts`. */
+  readonly studioFiles?: () => Promise<readonly FontFaceFile[]>;
+}
+
+const STUDIO_ROLES: readonly FontRole[] = ["ui", "mono"];
+
+/** The default Studio file table: a separate chunk, loaded only for Studio roles. */
+const importStudioFiles = (): Promise<readonly FontFaceFile[]> =>
+  import("./studio_font_faces.g.ts").then((module) => module.STUDIO_FONT_FILES);
+
+/** Creates the fonts part of one runtime. */
+export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
+  const document = deps.document;
+  const studioFiles = deps.studioFiles ?? importStudioFiles;
+  /** Family -> its load (inserted once). */
+  const families = new Map<string, Promise<void>>();
+  const failed: string[] = [];
+  const reported = new Set<string>();
+  let pending = 0;
+  let completed = 0;
+  let idleWaiters: (() => void)[] = [];
+  let readableRequested = false;
+
+  const settleOne = () => {
+    pending -= 1;
+    completed += 1;
+    if (pending > 0) return;
+    const waiters = idleWaiters;
+    idleWaiters = [];
+    for (const resolve of waiters) resolve();
+  };
+
+  const insert = (family: string, files: readonly FontFaceFile[]) => {
+    const head = document?.head ?? null;
+    const create = document?.createElement;
+    if (head === null || create === undefined) return;
+    const style = create.call(document, "style");
+    style.setAttribute("data-toyart-fonts", family);
+    style.textContent = fontFacesCss(files, [family]);
+    head.append(style as never);
+    for (const file of files) {
+      if (file.family !== family || !file.preload) continue;
+      const link = create.call(document, "link");
+      link.setAttribute("rel", "preload");
+      link.setAttribute("as", "font");
+      link.setAttribute("type", "font/woff2");
+      link.setAttribute("crossorigin", "");
+      link.setAttribute("href", file.url);
+      head.append(link as never);
+    }
+  };
+
+  const markFailed = (
+    family: string,
+    role: FontRole,
+    files: readonly FontFaceFile[],
+    reason: string,
+  ) => {
+    for (const file of files) {
+      if (file.family !== family || !file.preload || reported.has(file.url)) continue;
+      reported.add(file.url);
+      failed.push(file.url);
+      getLogger("ui").warn(uiAssetErrors.fontFileFailed({ file: file.url, role, reason }));
+    }
+  };
+
+  const loadFamily = (role: FontRole, filesFor: () => Promise<readonly FontFaceFile[]>) => {
+    const family = FONT_FAMILIES[role];
+    const existing = families.get(family);
+    if (existing !== undefined) return existing;
+    pending += 1;
+    const loading = (async () => {
+      const files = await filesFor();
+      insert(family, files);
+      const set = document?.fonts;
+      if (set === undefined) return;
+      try {
+        const faces = await set.load(`16px "${family}"`, LATIN_SAMPLE);
+        if (faces.some((face) => face.status === "error")) {
+          markFailed(family, role, files, "the font face reported an error");
+        }
+      } catch (error) {
+        markFailed(family, role, files, error instanceof Error ? error.message : String(error));
+      }
+    })().catch((error) => {
+      getLogger("ui").warn(`fonts: ${family} could not load: ${String(error)}`);
+    }).finally(settleOne);
+    families.set(family, loading);
+    return loading;
+  };
+
+  const fonts: UiFonts = {
+    async load(roles) {
+      const loads = roles.map((role) =>
+        loadFamily(
+          role,
+          STUDIO_ROLES.includes(role) ? studioFiles : () => Promise.resolve(PLAYER_FONT_FILES),
+        )
+      );
+      await Promise.all(loads);
+    },
+    check(role) {
+      const set = document?.fonts;
+      const family = FONT_FAMILIES[role];
+      if (set === undefined || !families.has(family)) return false;
+      return set.check(`16px "${family}"`, LATIN_SAMPLE);
+    },
+    get failed() {
+      return failed;
+    },
+  };
+
+  const queue: WorkQueue = {
+    name: "fonts",
+    pending: () => pending,
+    completed: () => completed,
+    whenIdle: () =>
+      pending === 0 ? Promise.resolve() : new Promise<void>((resolve) => idleWaiters.push(resolve)),
+  };
+
+  return {
+    fonts,
+    queue,
+    write() {
+      if (readableRequested || !deps.readableFont()) return;
+      readableRequested = true;
+      void fonts.load(["readable"]);
+    },
+  };
+}
