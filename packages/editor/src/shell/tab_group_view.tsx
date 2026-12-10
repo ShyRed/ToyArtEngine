@@ -71,6 +71,7 @@ export function TabGroupView(props: TabGroupViewProps): VNode | null {
               class="tae-tab"
               aria-selected={panel === current}
               data-panel-tab={panel.name}
+              title={panel.title}
               onPointerDown={(event) => followTabPress(event, panel.name, workspace, props.drag)}
               onClick={() => workspace.dispatch({ type: "activate", panel: panel.name })}
               onKeyDown={(event) => {

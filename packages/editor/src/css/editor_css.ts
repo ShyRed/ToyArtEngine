@@ -138,15 +138,23 @@ const EDITOR_SHELL_CSS = `
   padding-right: 32px;
   background: var(--toy-color-surface-sunken);
   border-bottom: 1px solid var(--toy-panel-border);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
 [data-toyart-editor] .tae-tab {
   display: inline-flex;
+  flex: 0 1 auto;
   gap: var(--toy-space-1);
   align-items: center;
   white-space: nowrap;
+  min-width: 0;
   min-height: 28px;
 }
+[data-toyart-editor] .tae-tab[aria-selected="true"] { flex-shrink: 0; }
+[data-toyart-editor] .tae-tab > svg,
+[data-toyart-editor] .tae-tabs > :not(.tae-tab) { flex: none; }
+[data-toyart-editor] .tae-tab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 [data-toyart-editor] .tae-dock-body { flex: 1; min-height: 0; overflow: auto; padding: var(--toy-space-1); }
 [data-toyart-editor] .tae-tab-menu { position: absolute; z-index: 2; }
 [data-toyart-editor] .tae-splitter {

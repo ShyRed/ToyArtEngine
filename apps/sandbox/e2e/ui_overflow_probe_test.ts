@@ -55,6 +55,24 @@ Deno.test("clipped content under hidden or clip fails; scrolling, ellipsis and f
   assert(findings[0].sizes.includes("scroll 140×20 in client 100×20"), findings[0].sizes);
 });
 
+Deno.test("a visually hidden 1 × 1 box clips its text on purpose and passes", () => {
+  const hidden = { left: 0, top: 0, right: 1, bottom: 1 };
+  const findings = overflowFindings(facts([
+    element({
+      selector: "div.toy-visually-hidden[data-toy-announce]",
+      overflowX: "hidden",
+      overflowY: "hidden",
+      scrollWidth: 107,
+      clientWidth: 1,
+      scrollHeight: 22,
+      clientHeight: 1,
+      box: hidden,
+    }),
+    element({ selector: "wide", overflowX: "hidden", scrollWidth: 140 }),
+  ]));
+  assertEquals(findings.map((finding) => finding.selector), ["wide"]);
+});
+
 Deno.test("content outside the viewport minus the safe-area insets fails", () => {
   const insets = { top: 47, right: 0, bottom: 34, left: 0 };
   const findings = overflowFindings(facts([

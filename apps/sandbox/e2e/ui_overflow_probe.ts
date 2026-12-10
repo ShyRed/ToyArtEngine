@@ -11,7 +11,9 @@
  * Scrollable regions (`overflow: auto | scroll`) are allowed: their descendants may extend past the
  * viewport (they scroll into view). The `world` layer (anchored labels follow 3D points) is left
  * out, and so is a single-line text deliberately cut with `text-overflow: ellipsis` (editor rows
- * show long names that way). The page gathers plain facts ({@link gatherOverflowFacts}); the
+ * and tabs show long names that way). So is a box of at most 1×1 px: the visually hidden pattern
+ * (`.toy-visually-hidden`, live regions and the dialogue's full line for screen readers) clips its
+ * text on purpose and shows nothing. The page gathers plain facts ({@link gatherOverflowFacts}); the
  * decision ({@link overflowFindings}) is pure, so it is unit-tested headless.
  *
  * Not a test file.
@@ -72,6 +74,9 @@ export interface OverflowFinding {
 /** Tolerance of every comparison, px (sub-pixel layout rounding). */
 export const OVERFLOW_SLACK_PX = 1;
 
+/** The largest box, px, the visually hidden pattern draws (it shows nothing). */
+export const VISUALLY_HIDDEN_MAX_PX = 1;
+
 const CLIPPING = new Set(["hidden", "clip"]);
 
 function round(value: number): number {
@@ -88,6 +93,11 @@ export function overflowFindings(facts: OverflowFacts): OverflowFinding[] {
     bottom: facts.viewport.height - facts.insets.bottom,
   };
   for (const element of facts.elements) {
+    const box = element.box;
+    if (
+      box.right - box.left <= VISUALLY_HIDDEN_MAX_PX &&
+      box.bottom - box.top <= VISUALLY_HIDDEN_MAX_PX
+    ) continue;
     const clipsX = CLIPPING.has(element.overflowX) && element.textOverflow !== "ellipsis" &&
       element.scrollWidth > element.clientWidth + OVERFLOW_SLACK_PX;
     const clipsY = CLIPPING.has(element.overflowY) &&
@@ -102,7 +112,6 @@ export function overflowFindings(facts: OverflowFacts): OverflowFinding[] {
       continue;
     }
     if (!element.content || element.inScroller) continue;
-    const box = element.box;
     const outside = box.left < safe.left - OVERFLOW_SLACK_PX ||
       box.top < safe.top - OVERFLOW_SLACK_PX ||
       box.right > safe.right + OVERFLOW_SLACK_PX ||
