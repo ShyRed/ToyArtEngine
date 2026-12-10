@@ -770,8 +770,12 @@ Deno.test("M24 §9: the timing-history job runs nightly after e2e and bench, adv
   assert(history.includes("if: github.event_name == 'schedule' && !cancelled()"), "schedule only");
   assert(history.includes("needs: [e2e, bench]"));
   assert(/permissions:\s+contents: read\s+actions: read/.test(history), "actions: read");
-  assert(history.includes("gh api"), "finds the previous scheduled run");
-  assert(history.includes("-n timing-history -D timing-history-previous"));
+  assert(
+    history.includes(
+      "--allow-run=gh tools/ci/previous_history.ts --out timing-history-previous",
+    ),
+    "downloads the newest earlier scheduled run's timing-history artifact",
+  );
   assert(
     history.includes(
       "deno task ci:history --previous timing-history-previous --artifacts ci-artifacts --out timing-history",
