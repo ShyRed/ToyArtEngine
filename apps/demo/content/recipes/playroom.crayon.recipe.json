@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.playroom-crayon",
+  "doc": "A fat wax crayon standing on its end.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "playroom.crayon",
+  "params": {
+    "bevel": 0.05,
+    "family": "vinyl",
+    "shape": "pill",
+    "size": {
+      "x": 0.18,
+      "y": 0.7,
+      "z": 0.18
+    },
+    "slot": "bubblegum"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "toy",
+    "decor"
+  ]
+}

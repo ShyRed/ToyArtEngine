@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.playroom-train-car",
+  "doc": "A toy train car: a rounded painted-metal box.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "playroom.train-car",
+  "params": {
+    "bevel": 0.1,
+    "family": "paintedMetal",
+    "shape": "roundedBox",
+    "size": {
+      "x": 1.3,
+      "y": 0.55,
+      "z": 0.75
+    },
+    "slot": "sky-blue"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "toy",
+    "train"
+  ]
+}

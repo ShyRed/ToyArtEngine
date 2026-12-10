@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.playroom-train-chimney",
+  "doc": "The toy train engine's chimney.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "playroom.train-chimney",
+  "params": {
+    "bevel": 0.04,
+    "family": "paintedMetal",
+    "shape": "cylinder",
+    "size": {
+      "x": 0.3,
+      "y": 0.45,
+      "z": 0.3
+    },
+    "slot": "ink"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "toy",
+    "train"
+  ]
+}

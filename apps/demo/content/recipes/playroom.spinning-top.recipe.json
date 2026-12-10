@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.playroom-spinning-top",
+  "doc": "A lathed vinyl spinning top lying about on the play table.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "playroom.spinning-top",
+  "params": {
+    "bevel": 0.03,
+    "family": "vinyl",
+    "shape": "lathe",
+    "size": {
+      "x": 0.5,
+      "y": 0.55,
+      "z": 0.5
+    },
+    "slot": "tomato"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "toy",
+    "decor"
+  ]
+}

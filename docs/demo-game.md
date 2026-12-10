@@ -1,6 +1,6 @@
 # Demo game: "Windup Playroom" (working title)
 
-**Status:** accepted (owner, 2026-11-27); M05 slice playable · **Code:** `apps/demo/` · grows with every milestone from M02
+**Status:** accepted (owner, 2026-11-27); M22 showcase slice playable · **Code:** `apps/demo/` · grows with every milestone from M02
 
 The demo is a small, complete, original game built on ToyArtEngine the way a Game Developer would
 build one: it imports only the public engine API, `@toyart/engine` and its public subpaths
@@ -32,8 +32,11 @@ the neutral terms of the art-style docs.
 
 ## Scope
 
-About 15 to 30 minutes of play: the hub, 3 to 4 shelf levels, one boss. Collectibles per level
-(main parts plus optional bonus buttons) give a reason to replay.
+The 1.0 showcase (M22) is three Levels with a beginning and an end: the Tabletop, Shelf One and the
+Windowsill, about 5 to 10 minutes of play that close with a "Thanks for playing" banner. The full
+design, about 15 to 30 minutes with the hub, 3 to 4 shelf levels and one boss, is the
+[v1.x list](#v1x-after-the-showcase). Collectibles per level (main parts plus optional bonus
+buttons) give a reason to replay.
 
 | Rule              | Decision                                                                                                                           |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -65,11 +68,12 @@ shapes, flat colors) until the milestone that brings the matching feature.
 | M13       | The Tabletop grows into the whole playroom floor as a small shared Open World                                                                                                                                                                                                                                                                                                       |
 | M14       | Toy sound effects (wind-up clicks, boings, felt thumps) and spatial audio                                                                                                                                                                                                                                                                                                           |
 | M15       | Adaptive procedural music per area                                                                                                                                                                                                                                                                                                                                                  |
-| M16       | Shelf 3 and 4 and the toy-box boss, built with the Gameplay Kit; default screens                                                                                                                                                                                                                                                                                                    |
+| M16       | Moved to v1.x: Shelf 3 and 4 and the toy-box boss, built with the Gameplay Kit                                                                                                                                                                                                                                                                                                      |
 | M17       | Deployable demo (Docker image, deploy guide)                                                                                                                                                                                                                                                                                                                                        |
 | M18       | Touch controls, mobile `low` preset, accessibility options                                                                                                                                                                                                                                                                                                                          |
-| M19       | Polish; the demo is the 1.0 showcase                                                                                                                                                                                                                                                                                                                                                |
+| M19       | Polish of the M22 showcase for 1.0                                                                                                                                                                                                                                                                                                                                                  |
 | M20       | Done: local co-op for two (`localPlayers: { max: 2 }`): a face button on a second gamepad drops Player 2 in beside Player 1; one Group Camera on both Levels (push on the Tabletop, catch-up along +X on Shelf 1); a parts counter per Player in their HUD panel; a fall respawns beside the other Player; landing rumble on that Player's pad; "Player 2 leaves" in the pause menu |
+| M22       | Done: the showcase: Tabletop and Shelf One at the playroom scale under the Look Target rules, the new Windowsill Level with the closing wind-up key, the Player and the mice as Toy Figures, the Screens v2 title over a live backdrop, HUD kit v2 and a dialogue-style play hint                                                                                                   |
 
 ## The M02 slice
 
@@ -171,6 +175,60 @@ choices on the Account whenever the demo is served by a ToyArtEngine server. Und
 `deno task dev:demo` there is no server: the restore finds nothing (TAE8001, one warning) and the
 demo runs on its Local Settings as before. The account Screen lives in the sandbox; the demo gets
 its first server (and the Guest Account flow) with M07's template and its Saves with M10.
+
+## M22 additions: the showcase
+
+M22 turns the demo into the engine's showcase (contract `docs/architecture/m22-runtime-api.md`
+§17): three finished Levels, a closing beat and the current look.
+
+- **Playroom scale and Looks.** The Tabletop (Diorama, Lighting Mood `warm-afternoon`) and Shelf
+  One (Storybook, `golden-backlight`) keep every gear, portal, lane, rail and mouse path at its
+  Stable ID and position, so the route and its tests replay as before. They gain contact shadows
+  under blocks, stacks, lanes and books and decor from the demo's own Recipes in
+  `content/recipes/` (`toyPrimitive@2` and `decorScatter` steps): a toy train (engine, chimney,
+  two cars) on the rails, a spinning top, table clutter of crayons, marbles and small blocks, ten
+  standing books and a potted fern on the shelf.
+- **The Windowsill** (`content/levels/windowsill.level.json`, `level.windowsill`, `topDown`,
+  Diorama with the Mood `bright-noon`): Shelf One's exit portal now leads here. A sunlit sill
+  20 m × 6 m with a window behind it, seven clay pots with Nature Recipes v2 plants (flower
+  clusters, cacti, ferns, a bush, mushrooms), a seed tray holding a Grass Field and a pebble
+  scatter. A short route of three gears (`windowsill-gear-1` to `-3`) leads east to the wind-up key
+  (`prefab.windup-key`, Component `windupKey`): picking it up sets `progress.windupKeyFound`,
+  plays the burst, sound and `victory`, and the thanks banner (`src/ui/thanks_banner.ts`, keys
+  `end.thanks` and `end.found`) reads "Thanks for playing!". A portal behind the key goes back to
+  the Tabletop. The demo now has 14 gears.
+- **Toy Figures.** The Player (`prefab.windup-player`) is a humanoid `toyFigure` in the hero
+  slots with a beanie, button eyes and a smile; the mice are `critter` figures. Each carries a
+  spinning wind-up key child Entity on its back. Both use the engine's figure graph
+  `anim.toy-figure`: a bonk fires `hurt`, the last gear of a Level fires `victory`, and footstep
+  puffs follow the distance walked (Component `footsteps`, one puff per 0.7 m stride) since the
+  figure clips carry no footstep events.
+- **Screens v2 title.** The title menu sits on a plate over the left of the view
+  (`toy-title`, styled with the UI tokens in `index.html`), Play carries
+  `data-toy-default-focus`, and the Tabletop behind it is a live backdrop: the camera slowly circles
+  its floor point at 4°/s on real time through the renderer's `currentView` / `setViewOverride`
+  (`src/ui/title_backdrop.ts`); at `low` Quality one settled still Frame is held instead.
+- **HUD kit v2 and dialogue v2.** The parts counter shows the engine's cog icon on the HUD plate;
+  the play hint is laid out as a dialogue box (a key portrait, the speaker plate "Windup" and the
+  hint line).
+- **Level names.** The String Tables add `level.tabletop`, `level.shelf-one` and
+  `level.windowsill` in English and German, which the engine reads as each Level's display name.
+- **Size.** `src/demo_level_size_test.ts` keeps each Level with every Recipe it reaches
+  (transitively, from the demo and the engine presets) within 150 kB gzip.
+- **Tests.** `demo_levels_test.ts` gains the windowsill route headless (three gears, the key, the
+  portal home); `demo_smoke_test.ts` plays the journey through all three Levels and checks the Toy
+  Figures; `title_backdrop_test.ts`, `thanks_banner_test.ts` and `demo_level_size_test.ts` are
+  new.
+
+## v1.x: after the showcase
+
+These parts of the design wait until after 1.0:
+
+- **More shelves:** Shelf 2 to 4 (book gaps, drawers and one-way edges with the Gameplay Kit's
+  Spawners and platformer enemies: paper planes and a bouncing spinning top).
+- **The toy-box boss:** the large clockwork toy with telegraphed patterns.
+- **The hub:** the Tabletop as the hub that collected parts open, then the whole playroom floor as
+  a small shared Open World, and the generated "toy chest" challenge Level.
 
 ## Controls (keyboard / gamepad)
 

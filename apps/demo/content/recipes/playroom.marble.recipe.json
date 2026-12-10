@@ -1,0 +1,29 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.playroom-marble",
+  "doc": "A glass marble, a little lumpy, rolled into a corner.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "playroom.marble",
+  "params": {
+    "bevel": 0.1,
+    "family": "glassMarble",
+    "noise": 0.04,
+    "shape": "blob",
+    "size": {
+      "x": 0.28,
+      "y": 0.28,
+      "z": 0.28
+    },
+    "slot": "sky-blue"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "toy",
+    "decor"
+  ]
+}

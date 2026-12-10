@@ -10,6 +10,7 @@
   "componentVersions": {
     "camera": 1,
     "collider": 1,
+    "contactShadow": 1,
     "cutoutMotion": 1,
     "fallRespawn": 1,
     "groupCamera": 1,
@@ -18,11 +19,12 @@
     "paperCutout": 1,
     "parallaxLayer": 1,
     "platformPath": 1,
+    "recipe": 1,
     "spawnPoint": 1,
     "transform": 1,
     "windupMouse": 1
   },
-  "doc": "Shelf 1 (side-scroller, Storybook): book gaps, sloped spines, sliding drawers, one-way shelf edges, 5 gears, two wind-up mice and the goal portal back to the Tabletop.",
+  "doc": "Shelf 1 (side-scroller, Storybook, Mood golden-backlight): book gaps, sloped spines, sliding drawers, one-way shelf edges, standing books and a potted fern, 5 gears, two wind-up mice and the goal portal on to the windowsill.",
   "entities": [
     {
       "id": "bookend-left",
@@ -717,6 +719,7 @@
           }
         }
       },
+      "contactShadow": {},
       "mesh": {
         "size": {
           "x": 5,
@@ -772,6 +775,7 @@
           }
         }
       },
+      "contactShadow": {},
       "mesh": {
         "color": "sunflower",
         "size": {
@@ -801,6 +805,7 @@
           }
         }
       },
+      "contactShadow": {},
       "mesh": {
         "color": "mint",
         "family": "paper",
@@ -919,6 +924,7 @@
           }
         }
       },
+      "contactShadow": {},
       "mesh": {
         "size": {
           "x": 7,
@@ -1049,6 +1055,7 @@
           }
         }
       },
+      "contactShadow": {},
       "mesh": {
         "size": {
           "x": 8,
@@ -1061,6 +1068,174 @@
           "x": 56,
           "y": 1.5,
           "z": 0
+        }
+      }
+    },
+    {
+      "id": "book-standing-1",
+      "recipe": {
+        "recipe": "shelf.book-standing",
+        "seed": 1
+      },
+      "transform": {
+        "position": {
+          "x": -1.6,
+          "y": 0,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "book-standing-2",
+      "recipe": {
+        "recipe": "shelf.book-standing-tall",
+        "seed": 2
+      },
+      "transform": {
+        "position": {
+          "x": -1.15,
+          "y": 0,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "book-standing-3",
+      "recipe": {
+        "recipe": "shelf.book-standing",
+        "seed": 3
+      },
+      "transform": {
+        "position": {
+          "x": -0.75,
+          "y": 0,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "book-standing-4",
+      "recipe": {
+        "recipe": "shelf.book-standing",
+        "seed": 4
+      },
+      "transform": {
+        "position": {
+          "x": 14.3,
+          "y": 0,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "book-standing-5",
+      "recipe": {
+        "recipe": "shelf.book-standing-tall",
+        "seed": 5
+      },
+      "transform": {
+        "position": {
+          "x": 14.75,
+          "y": 0,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "book-standing-6",
+      "recipe": {
+        "recipe": "shelf.book-standing",
+        "seed": 6
+      },
+      "transform": {
+        "position": {
+          "x": 22.6,
+          "y": 1.5,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "book-standing-7",
+      "recipe": {
+        "recipe": "shelf.book-standing-tall",
+        "seed": 7
+      },
+      "transform": {
+        "position": {
+          "x": 35.3,
+          "y": 0,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "book-standing-8",
+      "recipe": {
+        "recipe": "shelf.book-standing",
+        "seed": 8
+      },
+      "transform": {
+        "position": {
+          "x": 35.75,
+          "y": 0,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "book-standing-9",
+      "recipe": {
+        "recipe": "shelf.book-standing-tall",
+        "seed": 9
+      },
+      "transform": {
+        "position": {
+          "x": 59.2,
+          "y": 4,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "book-standing-10",
+      "recipe": {
+        "recipe": "shelf.book-standing",
+        "seed": 10
+      },
+      "transform": {
+        "position": {
+          "x": 59.65,
+          "y": 4,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "fern-pot",
+      "recipe": {
+        "recipe": "windowsill.pot-small",
+        "seed": 1
+      },
+      "transform": {
+        "position": {
+          "x": 6.5,
+          "y": 0,
+          "z": -0.9
+        }
+      }
+    },
+    {
+      "id": "fern",
+      "recipe": {
+        "recipe": "fern.clump",
+        "seed": 4
+      },
+      "transform": {
+        "position": {
+          "x": 6.5,
+          "y": 0.55,
+          "z": -0.9
         }
       }
     },
@@ -1123,7 +1298,7 @@
       "id": "shelf-goal",
       "$prefab": "prefab.portal",
       "levelPortal": {
-        "level": "level.tabletop"
+        "level": "level.windowsill"
       },
       "transform": {
         "position": {
@@ -1242,6 +1417,13 @@
   "script": "shelfOne",
   "settings": {
     "perspective": "sideScroller",
-    "style": "storybook"
+    "style": {
+      "blend": {
+        "storybook": 1
+      },
+      "overrides": {
+        "mood": "golden-backlight"
+      }
+    }
   }
 }

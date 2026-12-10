@@ -12,7 +12,13 @@ import { createGame, type Entity, type HeadlessGame, type Plugin, type Vec3 } fr
 import { demoProject } from "../../toyart.project.ts";
 
 /** The demo's Level Asset IDs. */
-export type DemoLevelId = "level.tabletop" | "level.shelf-one";
+export type DemoLevelId = "level.tabletop" | "level.shelf-one" | "level.windowsill";
+
+/**
+ * Index of the `action` layer (hurt, victory, interact, talk) in `animatorPose.layers` of the
+ * engine's Toy Figure graph `anim.toy-figure` (layers: locomotion, carry, action).
+ */
+export const TOY_FIGURE_ACTION_LAYER = 2;
 
 /**
  * A headless demo Game on `demoProject`, started on `level` (its documents loaded from
