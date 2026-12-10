@@ -5,16 +5,29 @@
  * Style Preset). Each control writes its `accessibility.*` field (the UI Theme writes `theme`).
  * Since M18 (§14) the M18 rows follow: Text size, Colour vision, High contrast, Reduce flashing,
  * Hold to toggle (only when the Game names `input.toggleActions`), Game speed (disabled in a
- * Room), Jump assist and Aim assist.
+ * Room), Jump assist and Aim assist. Since M22 (§13.6) two sliders set the menu repeat delay
+ * (250–1000 ms) and interval (60–300 ms) of settings v5.
  *
  * @module
  */
 
 import type { Input } from "@toyart/input";
 import { COLOR_VISION_MODES, type ColorVisionMode } from "@toyart/style";
-import { choiceStepper, type HudWidget, toggleControl } from "@toyart/ui";
+import {
+  choiceStepper,
+  type HudWidget,
+  sliderControl,
+  toggleControl,
+  type UiRuntime,
+} from "@toyart/ui";
 import { isRoomStatusOnline } from "../../settings/apply_accessibility_settings.ts";
-import { SUBTITLE_SIZES } from "../../settings/settings_format.ts";
+import {
+  SETTINGS_MENU_REPEAT_DELAY_MAX_S,
+  SETTINGS_MENU_REPEAT_DELAY_MIN_S,
+  SETTINGS_MENU_REPEAT_INTERVAL_MAX_S,
+  SETTINGS_MENU_REPEAT_INTERVAL_MIN_S,
+  SUBTITLE_SIZES,
+} from "../../settings/settings_format.ts";
 import {
   percentSlider,
   type SettingsTabBuilder,
@@ -100,7 +113,7 @@ export const accessibilityTab: SettingsTabBuilder = (host) => {
       onChange: (theme) => settings.update({ theme }),
     }));
   }
-  widgets.push(...m18Rows(host));
+  widgets.push(...m18Rows(host), ...menuRepeatRows(host));
   return widgetContent(widgets);
 };
 
@@ -184,4 +197,57 @@ function m18Rows(host: SettingsTabHost): HudWidget[] {
     ),
   );
   return rows;
+}
+
+/** Menu repeat delay sliders move in steps of this many milliseconds (TUNED). */
+const MENU_REPEAT_DELAY_STEP_MS = 50;
+/** Menu repeat interval sliders move in steps of this many milliseconds (TUNED). */
+const MENU_REPEAT_INTERVAL_STEP_MS = 20;
+
+/** A slider in whole milliseconds over a setting in seconds. */
+function millisecondSlider(
+  ui: UiRuntime,
+  options: {
+    readonly labelKey: string;
+    readonly minS: number;
+    readonly maxS: number;
+    readonly stepMs: number;
+    readonly value: () => number;
+    readonly onChange: (seconds: number) => void;
+  },
+): HudWidget {
+  return sliderControl(ui, {
+    labelKey: options.labelKey,
+    min: Math.round(options.minS * 1000),
+    max: Math.round(options.maxS * 1000),
+    step: options.stepMs,
+    value: () => Math.round(options.value() * 1000),
+    format: (ms) => ui.localization.t("engine.settings.milliseconds", { value: ms }),
+    onChange: (ms) => options.onChange(ms / 1000),
+  });
+}
+
+/** The M22 rows (§13.6): menu repeat delay and interval. */
+function menuRepeatRows(host: SettingsTabHost): HudWidget[] {
+  const { ui, settings } = host;
+  const a11y = () => settings.value.accessibility;
+  return [
+    millisecondSlider(ui, {
+      labelKey: "engine.settings.menuRepeatDelay",
+      minS: SETTINGS_MENU_REPEAT_DELAY_MIN_S,
+      maxS: SETTINGS_MENU_REPEAT_DELAY_MAX_S,
+      stepMs: MENU_REPEAT_DELAY_STEP_MS,
+      value: () => a11y().menuRepeatDelayS,
+      onChange: (menuRepeatDelayS) => settings.update({ accessibility: { menuRepeatDelayS } }),
+    }),
+    millisecondSlider(ui, {
+      labelKey: "engine.settings.menuRepeatInterval",
+      minS: SETTINGS_MENU_REPEAT_INTERVAL_MIN_S,
+      maxS: SETTINGS_MENU_REPEAT_INTERVAL_MAX_S,
+      stepMs: MENU_REPEAT_INTERVAL_STEP_MS,
+      value: () => a11y().menuRepeatIntervalS,
+      onChange: (menuRepeatIntervalS) =>
+        settings.update({ accessibility: { menuRepeatIntervalS } }),
+    }),
+  ];
 }
