@@ -13,8 +13,8 @@ deno task build        # builds the sandbox and the demo (apps/demo/dist, conten
 Controls: WASD / arrows / left stick move, Space / South jumps (Shelf 1), Shift / R1 dashes
 (Tabletop), Escape / Start opens the pause menu (on phones: the pause button top right). In menus,
 arrows / D-pad / left stick move, left / right change a setting, Enter / South confirms, Escape /
-East goes back. F3 toggles the debug overlay and F4 the physics debug view in dev builds; Backquote
-opens the dev console and F2 the dev tools panel.
+East goes back. Dev builds add the developer tools: F2 (Dev Tools), F3 (profiler), Shift+F2
+(Network) and Backquote (console) toggle panels in the Tool Dock, and F4 the physics debug view.
 
 ## Menus, HUD and languages (M05)
 

@@ -157,8 +157,8 @@ The Entity a client shows for another Player's Player Character is a Remote Copy
 it from the Prefab the Owner reported (`prefabInstance.prefab`, else `multiplayer.playerPrefab`),
 else as a clone of the local Player Character's Components. Then it:
 
-- removes `playerInput`, `characterIntent`, `characterController` and `atSpawnPoint`, plus your
-  `remoteStrip` names;
+- removes `playerInput`, `characterIntent`, `characterController`, `atSpawnPoint` and `styleAnchor`
+  (Style Zones follow only the own Player Character), plus your `remoteStrip` names;
 - replaces a removed Character Controller with a kinematic rigid body and a capsule collider of the
   same height, radius and layer, so the copy still blocks and triggers;
 - adds `netEntity` (net id, Owner, Prefab) and the marker `netRemote`.

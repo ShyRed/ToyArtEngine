@@ -89,12 +89,16 @@ export interface ReplicatedEntityInfo {
   readonly rotation: Quat;
 }
 
-/** Components removed from default Remote Copies (local-only control and spawn placement). */
+/**
+ * Components removed from default Remote Copies: local-only control, spawn placement and the
+ * Style Anchor (Style Zones follow the own Player Character, never another Player's copy).
+ */
 export const DEFAULT_REMOTE_STRIP: readonly string[] = Object.freeze([
   "playerInput",
   "characterIntent",
   "characterController",
   "atSpawnPoint",
+  "styleAnchor",
 ]);
 
 /** Components replicated by default besides `transform`. */
