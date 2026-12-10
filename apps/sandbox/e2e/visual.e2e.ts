@@ -204,7 +204,10 @@ async function runUiCase(
   try {
     console.log(
       `visual timing ${visualCase.id}: ${
-        JSON.stringify({ totalMs: Math.round(performance.now() - started) })
+        JSON.stringify({
+          totalMs: Math.round(performance.now() - started),
+          ...captured.stepsMs,
+        })
       }`,
     );
     const key = backendKey(captured.render.backend, captured.render.adapter);

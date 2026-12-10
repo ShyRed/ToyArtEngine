@@ -58,6 +58,8 @@ export interface UiCaseCapture {
     readonly drawCalls: number;
   };
   readonly consoleErrors: readonly string[];
+  /** Milliseconds of each step, for the `visual timing` log line and the shard weights. */
+  readonly stepsMs: Readonly<Record<string, number>>;
   /** The page, still open: the caller reads its guard warnings, then closes the context. */
   readonly page: Page;
   readonly context: BrowserContext;
@@ -139,6 +141,13 @@ export async function captureUiCase(
   const ui = visualCase.ui;
   if (ui === undefined) throw new Error(`${visualCase.id} is not a UI case`);
   const context = await uiContext(browser, ui);
+  const stepsMs: Record<string, number> = {};
+  let mark = performance.now();
+  const step = (name: string) => {
+    const now = performance.now();
+    stepsMs[name] = Math.round(now - mark);
+    mark = now;
+  };
   try {
     const { page, consoleErrors } = await openSandbox(
       context,
@@ -151,11 +160,17 @@ export async function captureUiCase(
         `visual ${visualCase.id}: safe-area insets by ${await injectSafeArea(page, context)}`,
       );
     }
+    step("openMs");
     await settlePage(page, { timeoutMs: caseReadyTimeoutMs(visualCase) });
+    step("settleMs");
     await openUiState(page, ui);
+    step("stateMs");
     await waitFrames(page, UI_SETTLE_FRAMES);
+    step("framesMs");
     await settlePage(page, { timeoutMs: caseReadyTimeoutMs(visualCase) });
+    step("settleAgainMs");
     const probe = await runOverflowProbe(page, visualCase.id);
+    step("probeMs");
     const { first, second, render } = await measureUnchanged(
       page,
       `visual ${visualCase.id}`,
@@ -167,7 +182,8 @@ export async function captureUiCase(
         return { first, second, render };
       },
     );
-    return { first, second, probe, render, consoleErrors, page, context };
+    step("capturesMs");
+    return { first, second, probe, render, consoleErrors, stepsMs, page, context };
   } catch (error) {
     await context.close();
     throw error;
