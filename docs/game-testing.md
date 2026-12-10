@@ -209,7 +209,8 @@ ownership, Game Actions, Edit ops, Critical Data, Open World Chunks; `drop(playe
 Player's socket for a resume), `createFakeRealtimeRig` (the three together), `createFakeServer`
 (the HTTP API: guest sign-in, sessions, settings, Project documents) and `netTransformAt` (an
 Entity's transform on the fake server). Like `@toyart/engine/testing`, it is for tests only:
-`check:bundle` fails a production build that contains either.
+`check:bundle` fails a production build that contains a Test World, a fake server or the fake
+clock (each carries a marker string).
 
 ## Room Fixture
 

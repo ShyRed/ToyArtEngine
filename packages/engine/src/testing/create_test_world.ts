@@ -33,6 +33,7 @@ import type { HeadlessGame } from "../game.ts";
 import type { HeadlessGameOptions } from "../game_options.ts";
 import { kitErrors } from "../kit/kit_errors.ts";
 import type { ProjectDefinition } from "../project.ts";
+import { ENGINE_TESTING_MARKER } from "./engine_testing_marker.ts";
 import { EventCapture } from "./event_capture.ts";
 import { TestInputInjector } from "./input_injection.ts";
 
@@ -178,6 +179,11 @@ class TestWorldHandle implements TestWorld {
 
   get world(): World {
     return this.game.world;
+  }
+
+  /** The test kit's bundle marker (M24 §2.3): `check:bundle` fails a chunk that contains it. */
+  get [Symbol.toStringTag](): string {
+    return ENGINE_TESTING_MARKER;
   }
 
   step(ticks = 1): void {

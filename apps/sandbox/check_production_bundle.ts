@@ -63,8 +63,8 @@ export const ADDON_MARKERS: Readonly<Record<string, string>> = {
  * Strings no production chunk may contain: the dev content channel, the console install and the
  * importer (D15); the dev console, dev tools panel and M09 Network panel markers and the `teleport`
  * built-in's doc, which stands for the built-in Console Commands module (M05 §19.5, I13); the
- * marker of the net test fakes (`NET_TESTING_MARKER` of `@toyart/net/testing`, which
- * `@toyart/engine/testing` imports too; M24 §2.3).
+ * marker of the net test fakes (`NET_TESTING_MARKER` of `@toyart/net/testing`) and of the engine
+ * test kit (`ENGINE_TESTING_MARKER` of `@toyart/engine/testing`, on every Test World; M24 §2.3).
  */
 export const FORBIDDEN_STRINGS: readonly string[] = [
   "toyart:content-changed",
@@ -77,6 +77,7 @@ export const FORBIDDEN_STRINGS: readonly string[] = [
   "data-toyart-dev-panel",
   "Teleports the Player Character",
   "toyart-net-testing",
+  "toyart-engine-testing",
 ];
 
 /** Module names of the lazily imported dev panels; no plain production chunk is named after one. */
