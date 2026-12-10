@@ -117,7 +117,10 @@ export function toyartWorkerPlugin(): Plugin {
  * `mod.ts` re-exports but only lazy code uses: procgen's Mesh Detail, Generation Cache, Toy Rig,
  * Bake Recipe table and error catalog (the Generation Pool and the generators entry use them), the
  * Toy Figure clip keyframes (the figure glue loads them), and render's Style Binding tables (the
- * backend reads them). Every listed module is data and functions without top-level effects.
+ * backend reads them), and since M22 (§2.3) the Input Recording format and checks that
+ * `@toyart/input` re-exports (`parseInputRecording`) while the on-demand recording code
+ * (`recording_loader.ts`) uses them. Every listed module is data and functions without top-level
+ * effects.
  */
 export const SIDE_EFFECT_FREE_MODULES: readonly string[] = [
   "/net/src/generated/protocol_codec.g.ts",
@@ -144,6 +147,9 @@ export const SIDE_EFFECT_FREE_MODULES: readonly string[] = [
   "/render/src/particles/vfx_bindings.ts",
   "/render/src/post/post_bindings.ts",
   "/render/src/sky/sky_bindings.ts",
+  "/input/src/recording/input_recording.ts",
+  "/input/src/recording/recording_checks.ts",
+  "/input/src/recording/recording_streams.ts",
 ];
 
 /**

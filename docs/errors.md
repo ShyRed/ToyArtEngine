@@ -737,7 +737,8 @@ game.input.press("jump"); // After
 - Raised by: `startRecording`, `stopRecording` or `replay` in the wrong state (recording and replay are
   exclusive). Since M20 (§7.4) also `replay` of a recording with Local Player streams that cannot
   be satisfied: no Local Player driver (`localPlayers.max` 1), a stream slot at or above `max`, or
-  a stream slot already held by a live Player
+  a stream slot already held by a live Player. Since M22 (§2.3) also `startRecording`, `replay` or
+  `checkReplay` before `game.start()` resolved, while the on-demand recording code still loads
 
 <a id="tae3008"></a>
 

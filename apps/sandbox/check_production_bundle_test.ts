@@ -118,7 +118,19 @@ Deno.test("M24 §5, I5: the automation and realtime entries fail in an eager chu
       "realtime-r.js: the lazy @toyart/net/realtime entry is in an eager chunk (M24 §5)",
     ],
   );
-  assertEquals(Object.keys(LAZY_ENTRY_MARKERS).sort(), ["@toyart/net/realtime", "automation"]);
+  assertEquals(Object.keys(LAZY_ENTRY_MARKERS).sort(), [
+    "@toyart/net/realtime",
+    "automation",
+    "input recording",
+  ]);
+  const recording = new Map([[
+    "recording_code-c.js",
+    'p(o,a,"flags 0..7 (1 held, 2 pressed, 4 released)",f)',
+  ]]);
+  assertEquals(lazyEntryProblems(recording, new Set(["index-a.js"])), []);
+  assertEquals(lazyEntryProblems(recording, new Set(["recording_code-c.js"])), [
+    "recording_code-c.js: the lazy input recording entry is in an eager chunk (M24 §5)",
+  ]);
 });
 
 Deno.test("dev content machinery strings are problems in any chunk", () => {

@@ -346,6 +346,19 @@ chunks. `automation_ui.ts` now loads `ui_case_states.ts` behind the literal buil
 The sandbox has no margin left under the target; P measured further splits (dialog Screen ~0.9 kB,
 group framing ~1.0 kB, input recording ~2.8 kB, open-world runtime ~3.4 kB, glyph shapes ~1.8 kB).
 
+Implementation note (bundle split): the Input Recording code (recorder, replayer and the recording
+checks) left the eager chunks: `@toyart/input`'s `recording/recording_loader.ts` loads
+`recording_code.ts` with `import()`. The input Plugin starts the load when it is created and awaits
+it in its Plugin `load`, so `game.start()` (and `createTestWorld`) resolve only once
+`input.startRecording()`, `input.replay()` and `input.checkReplay()` run synchronously as before; a
+call before that throws TAE3007 ("still loading its recording code"). The format constants moved to
+`recording/recording_format.ts` (the Local Player stream replayer needs only those), and
+`toyartVite()` marks `input_recording.ts`, `recording_checks.ts` and `recording_streams.ts` free of
+side effects, since `mod.ts` re-exports `parseInputRecording` and a re-export alone otherwise makes
+Rolldown put them in a chunk shared with eager code. `check:bundle` guards it with an `input
+recording` entry in `LAZY_ENTRY_MARKERS`. Measured (gzip, eager growth since M05): sandbox +76.5 kB
+(was +78.7 kB) and demo +74.4 kB (was +76.6 kB), under the 78 kB target.
+
 Implementation note (review): `check_production_bundle.ts` fails when a plain build emits a file
 whose name starts with `inter-`, `jetbrains-mono-` or `studio_font_faces`
 (`STUDIO_FONT_ASSET_PREFIXES`), or a chunk named after `tool_dock` or `profiler_panel` (added to

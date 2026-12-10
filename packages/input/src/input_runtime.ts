@@ -15,7 +15,8 @@
  *
  * The types live in `input_state.ts`, the raw device state in `input_runtime_devices.ts`, the slot
  * model and view updates in `input_slots.ts`, the modifier counters in `action_timing.ts`,
- * recording and replay in `recording/`; this file wires them into the poll and the latch.
+ * recording and replay in `recording/` (loaded on demand through `recording_loader.ts`); this file
+ * wires them into the poll and the latch.
  *
  * Internal module: the input Plugin creates the runtime; engine reads it through `getGameInput`.
  *
@@ -51,9 +52,10 @@ import type {
   PhaseSource,
   VectorControl,
 } from "./input_state.ts";
-import { findMetaProblems, type InputRecording } from "./recording/input_recording.ts";
-import { InputRecorder } from "./recording/recorder.ts";
-import { createReplayer, type InputReplayer } from "./recording/replayer.ts";
+import type { InputRecording } from "./recording/input_recording.ts";
+import type { InputRecorder } from "./recording/recorder.ts";
+import type { InputReplayer } from "./recording/replayer.ts";
+import { type InputRecordingCode, loadedInputRecordingCode } from "./recording/recording_loader.ts";
 import type { RecordingStreamHost } from "./recording/stream_host.ts";
 import type { ResolvedInputOptions } from "./resolve_input_options.ts";
 import type { BindingContextsRuntime } from "./contexts/binding_contexts.ts";
@@ -353,11 +355,12 @@ export class InputRuntime implements GameInput {
 
   startRecording(meta: InputRecording["meta"] = {}): void {
     this.#assertIdle("input.startRecording()");
-    const problems = findMetaProblems(meta);
+    const code = this.#recordingCode("input.startRecording()");
+    const problems = code.findMetaProblems(meta);
     if (problems.length > 0) {
       throw inputErrors.invalidInputRecording({ site: "input.startRecording(meta)" }, problems);
     }
-    this.#recorder = new InputRecorder(this.#actions, this.#axes, this.#clock.tickRate, meta);
+    this.#recorder = new code.InputRecorder(this.#actions, this.#axes, this.#clock.tickRate, meta);
     this.#streams?.startRecording();
   }
 
@@ -377,7 +380,7 @@ export class InputRuntime implements GameInput {
 
   replay(recording: InputRecording): void {
     this.#assertIdle("input.replay()");
-    const replayer = this.#createReplayer(recording);
+    const replayer = this.#createReplayer(recording, "input.replay()");
     const streams = recording.localPlayers ?? [];
     if (streams.length > 0) {
       if (this.#streams === null) {
@@ -403,7 +406,7 @@ export class InputRuntime implements GameInput {
    * starting it. Internal: the Local Player driver checks the extra Players' streams with it.
    */
   checkReplay(recording: unknown): void {
-    this.#createReplayer(recording);
+    this.#createReplayer(recording, "input.checkReplay()");
   }
 
   /** Installs (or removes) the Local Player driver's recording streams. Internal (M20 §7.3). */
@@ -411,8 +414,23 @@ export class InputRuntime implements GameInput {
     this.#streams = host;
   }
 
-  #createReplayer(recording: unknown): InputReplayer {
-    return createReplayer(recording, {
+  /**
+   * The Input Recording code (loaded on demand, M22 §2.3); TAE3007 for `method` while it is still
+   * loading. The input Plugin's load awaits it, so once `game.start()` resolves it is always there.
+   */
+  #recordingCode(method: string): InputRecordingCode {
+    const code = loadedInputRecordingCode();
+    if (code === null) {
+      throw inputErrors.inputRecordingConflict({
+        method,
+        state: "still loading its recording code (it is ready once game.start() resolves)",
+      });
+    }
+    return code;
+  }
+
+  #createReplayer(recording: unknown, method: string): InputReplayer {
+    return this.#recordingCode(method).createReplayer(recording, {
       actionsByName: this.#actionsByName,
       axesByName: this.#axesByName,
       tickRate: this.#clock.tickRate,

@@ -2,6 +2,10 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import { isToyArtError, type ToyArtError } from "@toyart/core";
 import { createTestInput } from "../testing/fakes.ts";
 import { INPUT_RECORDING_FORMAT, parseInputRecording } from "./input_recording.ts";
+import { loadInputRecordingCode } from "./recording_loader.ts";
+
+// The recording code loads on demand (M22 §2.3); the input Plugin load awaits it in Games.
+await loadInputRecordingCode();
 
 function thrown(fn: () => unknown): ToyArtError {
   const error = assertThrows(fn);
