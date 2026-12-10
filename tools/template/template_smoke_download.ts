@@ -7,8 +7,9 @@
  *    build embeds) never holds an automation build.
  * 2. `vite preview` of that folder on a free port: the production files as a real load fetches
  *    them, without the Game server (the First Playable Frame needs no Room).
- * 3. SwiftShader Chromium opens `/?automation=1`, waits for `__toyart.loadReport()` (non-null from
- *    the first playable Frame on), and {@link recordDownloadReport} measures the paths against the
+ * 3. SwiftShader Chromium opens `/?automation=1&quality=high` (pinned: `auto` may pick `low` on
+ *    SwiftShader and measure only the smaller `low` asset variants), waits for
+ *    `__toyart.loadReport()` (non-null from the first playable Frame on), and {@link recordDownloadReport} measures the paths against the
  *    build, writes `download-report.json` ({@link downloadReportPath}) and throws TAE9730 above
  *    `limits.download.firstPlayableGzipBytes`.
  *
@@ -141,7 +142,7 @@ async function firstPlayablePaths(origin: string, deadline: number): Promise<str
     const page = await chrome.newPage({ viewport: { width: 640, height: 360 } });
     const timeout = timeoutWithin(deadline, Date.now(), FIRST_PLAYABLE_TIMEOUT_MS);
     page.setDefaultTimeout(timeout);
-    await page.goto(`${origin}/?automation=1`, { timeout });
+    await page.goto(`${origin}/?automation=1&quality=high`, { timeout });
     const handle = await page.waitForFunction(
       () =>
         (globalThis as unknown as { __toyart?: { loadReport(): PageLoadReport | null } }).__toyart
