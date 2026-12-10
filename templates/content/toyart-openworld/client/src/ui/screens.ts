@@ -5,7 +5,8 @@
  * tips of the Game's own between the engine's.
  *
  * `connectOnline` (`../online.ts`) passes these options to `installDefaultScreens`. A headless Game
- * (tests, `createTestWorld`) gets no title, so it starts playing at once.
+ * (tests, `createTestWorld`) gets no title, so it starts playing at once, and neither does a page
+ * opened on a given Level (`?level=…`, the links the editor and the tools use).
  *
  * @module
  */
@@ -22,12 +23,23 @@ export const LOADING_TIPS: readonly string[] = [
   "engine.tip.2",
 ];
 
-/** The default Screens options for a Game of this `kind`. */
-export function screensOptions(kind: Game["kind"]): DefaultScreensOptions {
+/** True when the page opens the start Level (no `?level=` in `search`): only then the title shows. */
+export function showsTitle(search: string): boolean {
+  return !new URLSearchParams(search).has("level");
+}
+
+/**
+ * The default Screens options for a Game of this `kind` on a page with the query string `search`
+ * (default `location.search`).
+ */
+export function screensOptions(
+  kind: Game["kind"],
+  search: string = globalThis.location?.search ?? "",
+): DefaultScreensOptions {
   return {
     // Play only closes the title: the Game joins the glade's Room by itself (`multiplayer.join:
     // "quick"` in toyart.project.ts), so the default Play (another quick join) is not wanted.
-    mainMenu: kind === "browser"
+    mainMenu: kind === "browser" && showsTitle(search)
       ? { titleKey: "game.title", backdrop: "live", onPlay: () => {} }
       : false,
     loadingTips: LOADING_TIPS,

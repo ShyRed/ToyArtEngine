@@ -6,7 +6,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { levelTitleKey, MEADOW_LEVELS } from "../meadows.ts";
-import { LOADING_TIPS, screensOptions } from "./screens.ts";
+import { LOADING_TIPS, screensOptions, showsTitle } from "./screens.ts";
 
 const STRINGS = new URL("../../content/strings/en.strings.json", import.meta.url);
 
@@ -21,6 +21,12 @@ Deno.test("the browser Game opens the title over a live backdrop; a headless Gam
   assertEquals(menu.backdrop, "live");
   assertEquals(screensOptions("headless").mainMenu, false);
   assertEquals(browser.loadingTips, LOADING_TIPS);
+});
+
+Deno.test("a page opened on a given Level (?level=) skips the title", () => {
+  assertEquals(screensOptions("browser", "?level=level.x").mainMenu, false);
+  assertEquals(showsTitle("?automation=1"), true);
+  assertEquals(showsTitle("?level=level.x&automation=1"), false);
 });
 
 Deno.test("Play only closes the title: the Game joins its Room by itself", async () => {
