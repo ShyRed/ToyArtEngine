@@ -1,6 +1,44 @@
 # M22 UI and Showcase Polish
 
-**Status:** planned · **Depends on:** [M21](m21-visual-fidelity.md) (showcase track only), [M18](m18-performance-mobile-accessibility.md), [M24](m24-ci-measurement-and-bundle.md) · **Features:** 17 · [Roadmap](README.md)
+**Status:** in progress (built; measurements and review open, see below) · **Depends on:** [M21](m21-visual-fidelity.md) (showcase track only), [M18](m18-performance-mobile-accessibility.md), [M24](m24-ci-measurement-and-bundle.md) · **Features:** 17 · [Roadmap](README.md)
+
+## Delivered
+
+All 17 features are built on the integration branch; the milestone stays `in progress` until the
+measured exit criteria below are recorded and the Art Review is approved.
+
+- **Design system (UI-19, UI-20, UI-21).** Design Tokens in three tiers (`--toy-p-*` primitives,
+  `--toy-color-*` semantics, component tokens) with the UI Theme and the Studio Theme as two
+  sources, a literal colour lint (`tools/ui/literal_colors.ts`) and a WCAG contrast test over every
+  token pair. Bundled WOFF2 variable fonts (Nunito, Atkinson Hyperlegible Next, Inter, JetBrains
+  Mono) with metric-matched fallbacks, the `fonts` Work Queue and a font budget in `perf:check`.
+  One SVG icon sprite with `<toy-icon>` and the editor's `Icon`. `deno task ui:vendor` rebuilds
+  fonts, sprite and generated tables from `tools/ui/` and checks them in `ci:static`.
+- **Engine tools (EDT-27 to EDT-33).** The Studio Theme (dark and light) on the editor shell, every
+  panel and the dev tools; drag docking with tab groups and Workspace Layouts (`Level`, `Terrain`,
+  `Debug`, Game-defined) kept per Project in the Workspace State; a viewport icon toolbar and a
+  status bar; Inspector v2 (sections, scrub fields, mixed values, Palette Slot colours, reset,
+  search); the asset grid with cached thumbnails; labelled undo with a History panel
+  (`packages/editor/src/commands/command_labels.ts`); Dev Tools, the profiler, the network panel
+  and the console as editor panels or in the Tool Dock outside Edit Mode.
+- **Player-facing UI (UI-22, UI-23, UI-24).** Default Screens v2 (title over a live backdrop,
+  pause, settings with live preview, loading with progress and tips), default focus on push and
+  pop with `inert` layers below, a focus ring by input device and menu repeat in settings v5; HUD
+  kit v2; dialogue box v2 with Toy Figure portraits and typewriter text, toasts v2 and UI sounds on
+  the `ui` Bus (Style Preset v4 roles).
+- **Showcase (DIST-14, DEV-26, PERF-13).** The three Starter Templates on their Look Targets with
+  Toy Figures and the new Screens and HUD; the demo with its rebuilt Levels plus the `windowsill`
+  showcase Level; the First Playable download budget (`limits.download.firstPlayableGzipBytes`,
+  `__toyart.loadReport()`, `perf:check --download`, TAE9730) checked by the demo shard and the
+  `download` step of `template:smoke --mode run`.
+- **Checks (QA-23).** UI visual cases for Screens, HUD, dialogue and the editor shell at 100 % and
+  200 % text scale and in the Pseudo-locale `qps`, with a DOM overflow probe; `fonts.e2e.ts` and
+  `screens_focus.e2e.ts`.
+
+Guides: [ui-design.md](../ui-design.md), [editor.md](../editor.md),
+[accessibility.md](../accessibility.md), [mobile.md](../mobile.md); upgrade page
+[m22-ui-polish.md](../upgrading/m22-ui-polish.md). The binding contract with every deviation is
+[m22-runtime-api.md](../architecture/m22-runtime-api.md); ADRs 0137–0141 record the decisions.
 
 ## Goal
 
@@ -145,6 +183,36 @@ Figures.
   and `TOYART_E2E=1 deno task e2e` passes on all shards.
 - **Art Review:** `deno task art:sheet` output covers the starters, the demo, the default Screens
   and the editor shell. It is attached to the pull request and approved by the project owner.
+
+## Measured results
+
+**Eager growth since M05** (gzip, after the wave 2 merges, contract §2 implementation note): sandbox
++78.0 kB (402.0 kB total) and demo +75.9 kB (390.1 kB), within the 80 kB cap and at or under the
+78 kB target; `perf:check` passes (sandbox eager +0.6 %, demo +0.8 % over their baselines).
+
+| Measurement (exit criterion)                               | How                                             | Result      |
+| ---------------------------------------------------------- | ----------------------------------------------- | ----------- |
+| First Playable Set, demo (≤ 3 MB gzip)                     | `download-report.json` of the `demo` e2e shard  | **pending** |
+| First Playable Set, `toyart-game`                          | `download` step of `template:smoke --mode run`  | **pending** |
+| First Playable Set, `toyart-sidescroller`                  | `download` step of `template:smoke --mode run`  | **pending** |
+| First Playable Set, `toyart-topdown`                       | `download` step of `template:smoke --mode run`  | **pending** |
+| First Playable Set, `toyart-openworld`                     | `download` step of `template:smoke --mode run`  | **pending** |
+| PERF-01 at `high`, demo and each starter                   | `deno task probe:fps --url <game url>`          | **pending** |
+| 30 fps at `low` in the mobile proxy, demo and each starter | `deno task probe:fps --mobile --url <game url>` | **pending** |
+| M18 probe row "PERF-01 per Starter Template"               | the `high` runs above, copied into the M18 page | **pending** |
+
+## Open issues
+
+- **Measurements not recorded yet.** The demo shard and the template `download` step have not run
+  on CI, and no `probe:fps` run of the showcase games exists, so the rows above and the M18
+  pending probe row for the starters stay **pending**.
+- **Art Review.** The `art:sheet` output for the starters, the demo, the default Screens and the
+  editor shell is not attached and approved yet.
+- **Baselines and full CI.** The QA-23 visual cases need accepted baselines, and a dispatched full
+  CI run (every shard) has to pass.
+- **Bundle headroom.** The sandbox sits at the 78 kB target with no margin; further splits measured
+  in the contract (dialog Screen, group framing, input recording, open-world runtime, glyph shapes)
+  are the next cuts.
 
 ## Demo
 
