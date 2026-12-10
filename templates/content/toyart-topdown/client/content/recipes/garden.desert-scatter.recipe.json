@@ -1,0 +1,101 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.garden-desert-scatter",
+  "doc": "The desert behind the gate (LT-4): sparse clusters of column and barrel cacti, then pebbles, flat stones and toy bones between them.",
+  "extends": null,
+  "generator": null,
+  "generatorVersion": null,
+  "name": "garden.desert-scatter",
+  "params": {},
+  "seed": 41,
+  "steps": [
+    {
+      "id": "cacti",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [],
+        "points": null
+      },
+      "params": {
+        "clumpScale": 7,
+        "clumping": 0.7,
+        "density": 0.6,
+        "margin": 1,
+        "minDistance": 1.8
+      },
+      "place": [
+        {
+          "recipe": "cactus.column",
+          "variants": 3,
+          "variation": {
+            "scale": 0.25,
+            "yawDegrees": 180
+          },
+          "weight": 2
+        },
+        {
+          "recipe": "cactus.barrel",
+          "variants": 3,
+          "variation": {
+            "scale": 0.25,
+            "yawDegrees": 180
+          },
+          "weight": 3
+        }
+      ],
+      "side": "cosmetic"
+    },
+    {
+      "id": "pebbles",
+      "generator": "decorScatter",
+      "generatorVersion": 1,
+      "input": {
+        "avoid": [
+          "cacti"
+        ],
+        "points": null
+      },
+      "params": {
+        "clumpScale": 5,
+        "clumping": 0.5,
+        "density": 0.6,
+        "margin": 0.5,
+        "minDistance": 1.2
+      },
+      "place": [
+        {
+          "recipe": "rock.pebble-cluster",
+          "variants": 3,
+          "variation": {
+            "yawDegrees": 180
+          },
+          "weight": 4
+        },
+        {
+          "recipe": "rock.flat-stone",
+          "variants": 3,
+          "variation": {
+            "yawDegrees": 180
+          },
+          "weight": 1
+        },
+        {
+          "recipe": "bones.toy",
+          "variants": 3,
+          "variation": {
+            "yawDegrees": 180
+          },
+          "weight": 1
+        }
+      ],
+      "side": "cosmetic"
+    }
+  ],
+  "tags": [
+    "garden",
+    "decor"
+  ]
+}

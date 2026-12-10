@@ -5,11 +5,12 @@
   "id": "prefab.flower",
   "componentVersions": {
     "collectible": 1,
-    "mesh": 1,
     "networked": 1,
+    "parent": 1,
+    "recipe": 1,
     "transform": 1
   },
-  "doc": "A flower to pick: a Gameplay Kit collectible (item flower), validated by the server in a Room (built-in Game Action PickUp) like the key. Networked with simulation server. Instances set transform.position.",
+  "doc": "A flower to pick: a Gameplay Kit collectible (item flower), validated by the server in a Room (built-in Game Action PickUp) like the key. Networked with simulation server. Its look is the child bloom: the shipped Recipe flower.daisy, taller and with coral petals, standing on the ground 0.3 m below the root. Instances set transform.position.",
   "entities": [
     {
       "id": "root",
@@ -17,18 +18,34 @@
         "item": "flower",
         "magnetRadiusM": 1
       },
-      "mesh": {
-        "color": "coral",
-        "family": "felt",
-        "shape": "sphere",
-        "size": {
-          "x": 0.35,
-          "y": 0.35,
-          "z": 0.35
-        }
-      },
       "networked": {
         "simulation": "server"
+      },
+      "transform": {}
+    },
+    {
+      "id": "bloom",
+      "parent": {
+        "entity": "root",
+        "position": {
+          "x": 0,
+          "y": -0.3,
+          "z": 0
+        }
+      },
+      "recipe": {
+        "overrides": {
+          "accentSlot": {
+            "kind": "string",
+            "value": "coral"
+          },
+          "height": {
+            "kind": "number",
+            "value": 0.5
+          }
+        },
+        "recipe": "flower.daisy",
+        "seed": 5
       },
       "transform": {}
     }
