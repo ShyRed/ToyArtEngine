@@ -166,16 +166,16 @@ Playwright Chromium with SwiftShader); the CI record follows the table.
 
 ### Exit criteria and their tests
 
-| Exit criterion                                                                      | Tests                                                                                                                                                         |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| QA-06: every message encodes in TS and decodes in C# and back                       | `protocol_fixtures_test.ts`, `ProtocolFixtureTests.cs` on `schemas/fixtures/protocol/messages.json`; `codegen:check` keeps the fixtures current               |
-| `--clients 2`: separate guests in one Room, each sees the other move without jitter | `rooms.e2e.ts` step 1 (two `#tab-guest` pages of one context: same `roomId`, different `playerId`; judged by `rooms_jitter.ts`); `tools/dev/dev_test.ts`      |
-| With 150 ms RTT and 2 % loss the own character responds on the next frame           | `rooms.e2e.ts` (`simulate({ latencyMs: 75, lossPercent: 2 })`: x changes within 2 animation frames)                                                           |
-| Non-owned updates dropped and logged; teleport corrected; limits; foreign Origin    | xUnit `OwnershipValidationTests` (TAE8906), `SanityCheckTests` (teleport and speed), `DecodeLimitTests` (1009 TAE8904, 1008 TAE8905), `OriginTests` (TAE8901) |
-| Closing a socket reconnects with backoff and resumes within the grace window        | `reconnect_test.ts`; xUnit `ResumeTests`; `rooms.e2e.ts` `dropConnection()` (same `playerId` and Room within 5 s)                                             |
-| A protocol version mismatch shows the version screen with a reload button           | `rooms.e2e.ts` (`context.routeWebSocket` answers `Refused{ versionMismatch }`); xUnit `HandshakeTests` (version 999, TAE8902)                                 |
-| A Game-defined Component with no C# type replicates as an opaque blob (≤ 4 KB)      | `rooms.e2e.ts` (`toyBadge` on A appears on B's copy); xUnit `ComponentBlobTests` (4096 bytes forwarded identically, 4097 rejected, TAE8912)                   |
-| A headless `@toyart/net` client in `deno test` joins a Room and receives Snapshots  | `headless_client_test.ts` (fake Room server, ≥ 3 Snapshots); two headless clients in `rooms.e2e.ts` against the DevHost                                       |
+| Exit criterion                                                                      | Tests                                                                                                                                                             |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| QA-06: every message encodes in TS and decodes in C# and back                       | `protocol_fixtures_test.ts`, `ProtocolFixtureTests.cs` on `schemas/fixtures/protocol/messages.json`; `codegen:check` keeps the fixtures current                   |
+| `--clients 2`: separate guests in one Room, each sees the other move without jitter | `rooms.e2e.ts` step 1 (two `#tab-guest` pages of one context: same `roomId`, different `playerId`; judged by `rooms_jitter.ts`); `tools/dev/dev_test.ts`          |
+| With 150 ms RTT and 2 % loss the own character responds on the next frame           | `rooms.e2e.ts` until M24; now `test_room_rooms_test.ts` (`createTestRoom`, 120 ms and 5 % loss: x changes in the first Tick of the input)                         |
+| Non-owned updates dropped and logged; teleport corrected; limits; foreign Origin    | xUnit `OwnershipValidationTests` (TAE8906), `SanityCheckTests` (teleport and speed), `DecodeLimitTests` (1009 TAE8904, 1008 TAE8905), `OriginTests` (TAE8901)     |
+| Closing a socket reconnects with backoff and resumes within the grace window        | `reconnect_test.ts`; xUnit `ResumeTests`; `rooms.e2e.ts` `dropConnection()` (same `playerId` and Room; the 5 s budget moved to `create_test_room_test.ts` in M24) |
+| A protocol version mismatch shows the version screen with a reload button           | `rooms.e2e.ts` (`context.routeWebSocket` answers `Refused{ versionMismatch }`); xUnit `HandshakeTests` (version 999, TAE8902)                                     |
+| A Game-defined Component with no C# type replicates as an opaque blob (≤ 4 KB)      | `rooms.e2e.ts` (`toyBadge` on A appears on B's copy); xUnit `ComponentBlobTests` (4096 bytes forwarded identically, 4097 rejected, TAE8912)                       |
+| A headless `@toyart/net` client in `deno test` joins a Room and receives Snapshots  | `headless_client_test.ts` (fake Room server, ≥ 3 Snapshots); two headless clients in `rooms.e2e.ts` against the DevHost                                           |
 
 The two tabs of the `--clients` criterion are pages of one browser context opened at
 `/?level=platformerCourse&quality=low&renderer=webgl2#tab-guest` (contract §15.3 Implementation

@@ -128,7 +128,10 @@ realtime.simulation.set({ latencyMs: 75, lossPercent: 2 }); // development only
 - **Diagnostics**: `stats` counts bytes and messages per type and direction (2 s window, before
   the simulator) and the simulated loss; `simulation` delays messages in both directions
   (`latencyMs`, `jitterMs`, `lossPercent`: a lost message arrives 200 ms late, order is kept,
-  seeded so tests repeat).
+  seeded so tests repeat). Since M24 the seed is chosen per client with
+  `RealtimeClientOptions.simulationSeed` (default `SIMULATION_SEED`, 0x7e7), which the client passes
+  to its internal `NetworkSimulator` (`src/realtime/network_simulation.ts`; `reset()` restarts the
+  same sequence). `simulation.set()` changes the settings and keeps the sequence.
 - Every timer and clock is injectable (`timers`, `now`, `wallClock`), and so is the socket
   (`webSocket`); the global `WebSocket` of Deno makes the client work headless.
 
@@ -288,6 +291,19 @@ and `docs/errors.md`.
   APIs.
 
 ## Testing
+
+Since M24 the fakes below are public through the sub-export **`@toyart/net/testing`**
+(`testing.ts`; QA-25, contract
+[m24-runtime-api.md §6](../../docs/architecture/m24-runtime-api.md#6-headless-network-tests-qa-25)):
+`createFakeServer`, `createFakeRealtimeClock`, `createFakeRealtimeServer`, `createFakeRealtimeRig`,
+the fake WebSocket pair, the small test Game protocol and their types. Import them from there, not
+from `src/testing/`. It is for tests only: no eager module imports it, and `check:bundle` fails a
+production chunk that contains its marker `NET_TESTING_MARKER` (`"toyart-net-testing"`, the fakes'
+`Symbol.toStringTag`). M24 adds `FakeRealtimeServer.drop(playerId)` (closes one Player's socket with
+1006, so the client resumes), `createFakeRealtimeClock({ settle })` (the turn `advance()` waits
+for; a Test Room passes a `MessageChannel` turn, as `setTimeout(0)` costs about 15 ms per turn on
+Windows) and `netTransformAt` (places an Entity on the fake server). `createTestRoom` in
+`@toyart/engine/testing` builds on them ([docs/game-testing.md](../../docs/game-testing.md#test-room)).
 
 `src/testing/fake_server.ts` is an in-memory fake of the §9.7 routes (guest, register, login,
 refresh with rotation and reuse detection, logout, upgrade, the Account and its settings) with

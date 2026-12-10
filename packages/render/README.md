@@ -23,7 +23,8 @@ draw and deterministic capture. M04 adds the `model` Component for imported glTF
 (`render.skinning`) and the checker toy block Placeholder (REN-28, AST-03, AST-04, AST-13). M21
 adds the `ultra` Quality, SMAA, the render clock, environment light, light shafts, cascaded and
 PCSS shadows, shaped contact shadows, the Pipeline Warm-up, Texture Bakes, Grass Fields, Impostors
-and the Toy Figure draw (REN-33 to REN-41; [below](#visual-fidelity-m21)).
+and the Toy Figure draw (REN-33 to REN-41; [below](#visual-fidelity-m21)). M24 adds the per-pass
+draw report and the renderer's Work Queues ([below](#per-pass-draw-report-and-work-queues-m24)).
 
 ## Responsibilities
 
@@ -425,6 +426,32 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   `TOY_FIGURE_MODELS_RESOURCE`); a model slot whose asset is `mesh.toy-figure`
   (`TOY_FIGURE_MESH_ASSET`) draws it as a `SkinnedMesh` with skinned hulls and a Face Decal on a
   curved head grid, its expression a uniform cell index.
+
+## Per-pass draw report and Work Queues (M24)
+
+Contract: [docs/architecture/m24-runtime-api.md](../../docs/architecture/m24-runtime-api.md) §3.4
+and §4; guide [docs/performance.md](../../docs/performance.md#per-pass-draw-report).
+
+- **Render Pass Report (PERF-17).** `RenderStats.passes` (`RenderPassReport`) holds the last
+  worked Frame's draw calls, triangles and distinct materials per `RenderPassName` (`scene`,
+  `outline`, `impostor`, `grass`, `decal`, `environment`, `post`, `debug`, `bake`, `other`) and
+  one entry per shadow-map render (`shadowMaps`, with the draw calls of tagged objects in
+  `tagged`). `installRenderPassCounter` (`src/backend/passes/`) wraps the renderer's
+  `info.update`, `info.reset`, `render` and the backend's `draw` once per renderer: a draw inside a
+  `Shadow Map` render counts to that map, else to its object's tag, else to the enclosing render
+  call's kind (`userData.toyRenderKind`, set with the internal `markRenderKind` on the main,
+  debug, environment sky and bake scenes; the post pipeline and the environment regeneration are
+  scopes). The passes and shadow maps sum exactly to `drawCalls` and `triangles`; the report is
+  written in place and allocates nothing once warm (`render_pass_counter_alloc_test.ts`). three
+  has no per-draw pipeline, so pipelines stay a Frame total.
+- **`tagRenderPass(object, "outline" | "impostor" | "grass" | "decal")`** marks an object's draws
+  as that pass (`userData.toyRenderPass`). Hulls, Impostor cards, Grass Field meshes and decal
+  meshes are tagged where they are created; Plugin meshes of those kinds should be too.
+- **Work Queues (QA-24).** The renderer registers its asynchronous work in the Game's Work Queue
+  Registry: `generated-content`, `scene-compiles` and `quality-switch`
+  (`src/backend/work/render_work_queues.ts`), and `texture-bakes` (drains: deferred bakes render at
+  once), `impostor-bakes` (drains) and `grass-heights` (drains), registered where those parts are
+  created. `__toyart.settle()` waits on them.
 
 ## Later milestones
 
