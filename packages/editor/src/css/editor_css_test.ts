@@ -29,3 +29,11 @@ Deno.test("font sizes are at least 12 px", () => {
   assert(sizes.length > 0);
   assertEquals(sizes.filter((size) => size < 12), []);
 });
+
+Deno.test("the editor CSS reads Design Tokens only: no literal colour, no --editor-* variable", () => {
+  const literal = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color)\(/g;
+  assertEquals(EDITOR_CSS.match(literal) ?? [], []);
+  assertEquals(EDITOR_CSS.match(/--editor-[a-z-]+/g) ?? [], []);
+  const named = /:\s*(?:[^;{}]*\s)?(black|white|red|green|blue|gray|grey|orange|yellow)\b/g;
+  assertEquals([...EDITOR_CSS.matchAll(named)].map((match) => match[1]), []);
+});
