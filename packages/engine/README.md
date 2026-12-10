@@ -139,12 +139,13 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   `?quality=auto|low|medium|high` and `?style=<id>` or `?style=diorama:0.7,storybook:0.3` (overrides
   `createGame({ style })`, keeps `styleOverrides`; ids must be shipped or in `stylePresets`).
   Invalid values log TAE9004 and are ignored.
-- **Debug overlay** (DEV-08, F3 or `game.debug.overlay`): FPS, frame ms, Ticks, dropped Ticks,
-  backend, Entities, draw calls, triangles, physics bodies (awake / total), Character Controllers,
-  the last physics step's ms and JS heap, and since M03 the Quality Preset ("high (auto)",
-  "switching"), the style ("diorama 0.70 · storybook 0.30 · 2 layers", "transitioning") and the
-  program count with the number of TAE2013 rebuilds, as HTML in the Overlay. F4 toggles the physics
-  debug view.
+- **Profiler panel** (DEV-08, F3 or `game.debug.overlay`; the compact top-right debug overlay
+  until M22): FPS, frame ms, Ticks, dropped Ticks, backend, Entities, draw calls, triangles,
+  physics bodies (awake / total), Character Controllers, the last physics step's ms and JS heap,
+  and since M03 the Quality Preset ("high (auto)", "switching"), the style ("diorama 0.70 ·
+  storybook 0.30 · 2 layers", "transitioning") and the program count with the number of TAE2013
+  rebuilds, since M22 the pending Work Queues. Since M22 (§12.2) it is an engine tool panel in the
+  Tool Dock (dev and automation builds) and starts closed; F4 toggles the physics debug view.
 - **Automation** (DEV-17): `game.automation` in every Game and `window.__toyart` in browser Games
   with automation on. Since M24 it loads from a lazy entry: `game.automation` is `null` until
   `await game.loadAutomation()`; browser Games with automation on and `createTestWorld()` load it
@@ -168,8 +169,8 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   `createGame` on, so widgets and Screens can be set up before `start()` (mounts and pushes are
   queued). Right after the Overlay root exists, `start()` attaches the ui runtime's layers into it,
   sets the `UiProjector` over the renderer (world-anchored UI), passes the `touch` layer and a
-  `KeyboardScope` over the `modal` and `dev` layers to the devices, mounts the F3 panel in `dev`
-  and drives the Level fade on the `fade` layer (`--toy-fade`). F3/F4 are reserved in
+  `KeyboardScope` over the `modal` and `dev` layers to the devices and drives the Level fade on
+  the `fade` layer (`--toy-fade`). F3/F4 are reserved in
   `input.bindings` while `debug` is on (F1 with `editor`), and pointer-lock exits the Player
   caused, fullscreen exits and window blur feed `ui.screens.openOn`. Level loads after `start()`
   show the loading screen (`level.progress`); the start-up load never does. Schedule: `ui.flush`
@@ -193,15 +194,23 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   `level`, `physicsDebug`, `wireframe`, `locale`, `bind`, `resetBindings`, `toast`) are registered
   behind the literal dev gate `import.meta.env?.DEV !== false || import.meta.env?.VITE_TOYART_AUTOMATION === "true"`,
   so dev and automation builds and Deno tests have them and a plain production build ships none.
-- **Dev console and Dev Tools Panel (M05, DEV-13, DEV-20).** With `debug` on, Backquote opens the
-  console (it holds the `blocked` Binding Context, exits pointer lock without opening a pause
-  Screen and restores focus when closed) and F2 the Dev Tools Panel (pause/resume/step, time scale,
-  Quality Preset, Style Preset with a 2 s transition, physics debug, wireframe, F3 overlay, locale,
-  UI Theme, gamepad Glyph style; every control carries `data-toyart-dev-tool="<name>"`). Both are
-  Preact components under `src/dev/panels/`, loaded by one dynamic import behind the same literal
-  gate the first time a dev key is pressed, mounted in the Overlay's `dev` layer and labelled
-  through `engine.dev.*` String Table keys. `game.debug.wireframe` switches the renderer's
-  wireframe mode (`renderInfo().wireframe`).
+- **Engine tool panels and the Tool Dock (M05, DEV-13, DEV-20; M22 §12).** With `debug` on,
+  Backquote toggles the console (while it is the shown tab it holds the `blocked` Binding Context,
+  exits pointer lock without opening a pause Screen and restores focus when closed), F2 the Dev
+  Tools panel (pause/resume/step, time scale, Quality Preset, Style Preset with a 2 s transition,
+  physics debug, wireframe, profiler, locale, UI Theme, gamepad Glyph style; every control carries
+  `data-toyart-dev-tool="<name>"`), Shift+F2 the Network panel and F3 the profiler. Outside Edit
+  Mode they open in the **Tool Dock**, a Studio-themed dock on the right of the Overlay's `dev`
+  layer (tab strip, resize edge, `data-toyart-tool-dock`, `data-toyart-studio` from the editor's
+  Workspace State theme), whose open panels and width persist in
+  `localStorage["toyart.<project>.tooldock"]`; in Edit Mode the keys are the editor's and the
+  panels dock there through `EditorHost.toolPanels`. A panel is mounted in one host at a time.
+  The panels (`src/dev/panels/`) and the dock (`src/dev/tool_dock.ts`) load by one dynamic import
+  behind the same literal gate, are labelled through `engine.dev.*` String Table keys and use only
+  Design Tokens and the Studio classes (no inline style). `game.debug.wireframe` switches the
+  renderer's wireframe mode (`renderInfo().wireframe`). The Editor Host also carries `status`
+  (fps, Quality, connection, pending Work Queues) and `thumbnailCache` (Generation Cache namespace
+  `thumbnail`).
 - **`@toyart/engine/preact`** (M05, UI-03): the subpath Games import for the Preact binding
   (`UiProvider`, `useUi`, `useBound`, `boundSignal`, `mountPreact`, the `<toy-glyph>` JSX type),
   re-exported unchanged from `@toyart/ui/preact`. `mod.ts` never imports it, so a Game that does

@@ -215,7 +215,8 @@ export interface BrowserGame extends GameBase {
   /** The renderer: backend, canvas, stats and capture. Exists from creation; draws after start(). */
   readonly renderer: Renderer;
   /**
-   * `overlay`: the F3 debug panel is shown (setting it shows/hides it). `physics` mirrors
+   * `overlay`: the F3 profiler panel is open (setting it opens/closes it; since M22 it lives in
+   * the Tool Dock of dev and automation builds and starts closed). `physics` mirrors
    * physics.debugView (F4 toggles it when `debug` is on). `wireframe` (since M05, DEV-20):
    * wireframe on every toy material. `draw`: debug drawing.
    */

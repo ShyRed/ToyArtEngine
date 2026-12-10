@@ -1,31 +1,26 @@
 /**
- * The rows of the DEV-08 debug overlay (§8.4 of the M01 contract, §10.4 of the M02 contract): a small HTML
- * panel in the Overlay's `dev` layer (M05 §4.1, a content-sized stack at the top right), toggled with F3 or `game.debug.overlay`. It shows FPS, frame ms, Ticks
- * in the last Frame, dropped Ticks, the renderer backend, the Entity count, draw calls, triangles,
- * physics bodies (awake / total), Character Controllers and the last physics step's ms, JS heap
- * MB (where `performance.memory` exists), and M03's rows (§12.6): the Quality Preset, the style
- * (base blend, layer count, a running transition) and the live GPU programs with the recompile
- * guard's rebuild count (TAE2013), M09's network rows (§11.5) while the Game has a realtime
- * client: `net` (status, encoding, Join Code, Players), `rtt` (RTT ± jitter), `bandwidth` (in / out
- * kB/s) and `loss` (the simulated loss), and M18's profile line (§5.2: simulation, render CPU and
- * GPU ms, the resolution scale and the Quality, or "profile off"), and M24's pass row (§4.3: the
- * render passes and shadow maps with draw calls, largest first). It writes the DOM at most 4 times per second. F4 toggles
- * the physics debug view (`physics.debugView`, also `game.debug.physics`).
+ * The rows of the profiler panel (M22 §12.2; the DEV-08 debug overlay of the M01 contract §8.4 and
+ * M02 §10.4 until M22): FPS, frame ms, Ticks in the last Frame, dropped Ticks, the renderer
+ * backend, the Entity count, draw calls, triangles, M24's pass row (§4.3: the render passes and
+ * shadow maps with draw calls, largest first), physics bodies (awake / total), Character
+ * Controllers and the last physics step's ms, JS heap MB (where `performance.memory` exists),
+ * M03's rows (§12.6): the Quality Preset, the style (base blend, layer count, a running
+ * transition) and the live GPU programs with the recompile guard's rebuild count (TAE2013), M09's
+ * network rows (§11.5) while the Game has a realtime client: `net` (status, encoding, Join Code,
+ * Players), `rtt` (RTT ± jitter), `bandwidth` (in / out kB/s) and `loss` (the simulated loss),
+ * M18's profile line (§5.2: simulation, render CPU and GPU ms, the resolution scale and the
+ * Quality, or "profile off"), and since M22 the Work Queues with pending work (M24 §3).
  *
- * The frame-time graph and Chunk states arrive with the features they display (owner decision,
- * §17).
- *
- * This module holds the rows, their labels and the DOM writes. `debug_overlay.ts` owns the panel
- * element, its visibility, F3/F4 and the Tick count, and loads this module with `import()` the
- * first time the overlay shows, so a Game whose overlay stays hidden never loads it (M24 §5,
- * PERF-21).
+ * This module holds the rows, their labels and the snapshot they are computed from; it has no
+ * DOM. `panels/profiler_panel.ts` writes them (at most 4 times per second) and
+ * `debug_overlay.ts` counts the Ticks.
  *
  * Internal module.
  *
  * @module
  */
 
-import type { TimeControl, World } from "@toyart/core";
+import type { TimeControl, WorkQueues, World } from "@toyart/core";
 import type { PhysicsWorld } from "@toyart/physics";
 import type { QualityLevel, Renderer } from "@toyart/render";
 import type { StyleState } from "@toyart/style";
@@ -88,6 +83,8 @@ export interface OverlaySnapshot {
   readonly net: OverlayNet | null;
   /** The profile line (M18 §5.2), or null while profiling is off. */
   readonly profile: OverlayProfile | null;
+  /** Since M22: the Work Queues with pending items (M24 §3). */
+  readonly work: readonly OverlayWork[];
 }
 
 /** The profile part of an overlay refresh (M18 §5.2): means over the profiler's window. */
@@ -165,6 +162,7 @@ export function overlayRows(snapshot: OverlaySnapshot): OverlayRow[] {
   });
   if (snapshot.net !== null) rows.push(...netRows(snapshot.net));
   rows.push({ key: "profile", label: "Profile", value: profileLabel(snapshot.profile) });
+  rows.push({ key: "work", label: "Work", value: workLabel(snapshot.work) });
   return rows;
 }
 
@@ -222,24 +220,6 @@ export function styleLabel(style: NonNullable<OverlaySnapshot["style"]>): string
   return parts.join(" · ");
 }
 
-const PANEL_CSS = `
-[data-toyart-debug-overlay] {
-  position: relative;
-  align-self: flex-end;
-  min-width: 150px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: rgba(43, 36, 32, 0.78);
-  color: #fffaf0;
-  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  pointer-events: none;
-  user-select: none;
-}
-[data-toyart-debug-overlay][hidden] { display: none; }
-[data-toyart-debug-overlay] .toyart-overlay-row { display: flex; justify-content: space-between; gap: 12px; }
-[data-toyart-debug-overlay] .toyart-overlay-label { opacity: 0.7; }
-`;
-
 /** What the overlay reads. `physics` is optional so the panel also works without physics. */
 export interface OverlaySource {
   readonly world: World;
@@ -254,88 +234,74 @@ export interface OverlaySource {
   readonly room?: GameRoom;
   /** `game.profiler` (M18 §5.2); the profile line reads its report while enabled. */
   readonly profiler?: GameProfiler;
+  /** `game.work` (M24 §3); the work row lists the queues with pending items. */
+  readonly work?: Pick<WorkQueues, "list">;
 }
 
-/** The rows of an overlay panel, written on demand. */
-export interface OverlayPanel {
-  /** Reads the sources and writes every row that changed. */
-  write(): void;
+/** The pending Work Queues of a refresh (M24 §3): name and pending items, in registration order. */
+export interface OverlayWork {
+  readonly name: string;
+  readonly pending: number;
 }
 
 /**
- * Fills `panel` (the overlay's element in the `dev` layer) with the panel CSS and, on each
- * `write()`, the rows of {@link overlayRows}. `ticksLastFrame` is the overlay's Tick count.
+ * Reads every source into one snapshot (allocates: the panel calls it at most 4 times per
+ * second). `ticksLastFrame` is the overlay's Tick count.
  */
-export function createOverlayPanel(
-  panel: HTMLElement,
-  source: OverlaySource,
-  ticksLastFrame: () => number,
-): OverlayPanel {
-  const document = panel.ownerDocument;
-  const style = document.createElement("style");
-  style.textContent = PANEL_CSS;
-  panel.append(style);
-  const values = new Map<string, HTMLElement>();
-
-  const snapshot = (): OverlaySnapshot => {
-    const stats = source.renderer.stats;
-    const memory = (performance as { memory?: { usedJSHeapSize?: number } }).memory;
-    return {
-      fps: stats.fps,
-      frameMs: stats.frameMs,
-      ticksLastFrame: ticksLastFrame(),
-      droppedTicks: source.time.droppedTicks,
-      backend: source.renderer.backend,
-      entities: source.world.size,
-      drawCalls: stats.drawCalls,
-      triangles: stats.triangles,
-      passes: renderPassEntries(stats.passes),
-      physics: source.physics === undefined ? null : {
-        bodies: source.physics.stats.bodies,
-        awakeBodies: source.physics.stats.awakeBodies,
-        characters: source.physics.stats.characters,
-        stepMs: source.physics.stats.stepMs,
-      },
-      heapMb: typeof memory?.usedJSHeapSize === "number"
-        ? memory.usedJSHeapSize / (1024 * 1024)
-        : null,
-      quality: {
-        level: source.renderer.quality,
-        auto: source.renderer.autoQuality,
-        switching: source.renderer.qualitySwitching,
-      },
-      style: source.style === undefined ? null : {
-        blend: source.style.base.blend,
-        layers: source.style.layers().length,
-        transitioning: source.style.transitioning,
-      },
-      programs: stats.programs,
-      rebuilds: source.rebuilds?.() ?? 0,
-      net: overlayNet(source.room),
-      profile: overlayProfile(source),
-    };
+export function overlaySnapshot(source: OverlaySource, ticksLastFrame: number): OverlaySnapshot {
+  const stats = source.renderer.stats;
+  const memory = (performance as { memory?: { usedJSHeapSize?: number } }).memory;
+  return {
+    fps: stats.fps,
+    frameMs: stats.frameMs,
+    ticksLastFrame,
+    droppedTicks: source.time.droppedTicks,
+    backend: source.renderer.backend,
+    entities: source.world.size,
+    drawCalls: stats.drawCalls,
+    triangles: stats.triangles,
+    passes: renderPassEntries(stats.passes),
+    physics: source.physics === undefined ? null : {
+      bodies: source.physics.stats.bodies,
+      awakeBodies: source.physics.stats.awakeBodies,
+      characters: source.physics.stats.characters,
+      stepMs: source.physics.stats.stepMs,
+    },
+    heapMb: typeof memory?.usedJSHeapSize === "number"
+      ? memory.usedJSHeapSize / (1024 * 1024)
+      : null,
+    quality: {
+      level: source.renderer.quality,
+      auto: source.renderer.autoQuality,
+      switching: source.renderer.qualitySwitching,
+    },
+    style: source.style === undefined ? null : {
+      blend: source.style.base.blend,
+      layers: source.style.layers().length,
+      transitioning: source.style.transitioning,
+    },
+    programs: stats.programs,
+    rebuilds: source.rebuilds?.() ?? 0,
+    net: overlayNet(source.room),
+    profile: overlayProfile(source),
+    work: pendingWorkQueues(source.work),
   };
+}
 
-  const write = () => {
-    for (const row of overlayRows(snapshot())) {
-      let value = values.get(row.key);
-      if (value === undefined) {
-        const line = document.createElement("div");
-        line.className = "toyart-overlay-row";
-        const label = document.createElement("span");
-        label.className = "toyart-overlay-label";
-        label.textContent = row.label;
-        value = document.createElement("span");
-        value.setAttribute(`data-toyart-overlay-${row.key}`, "");
-        line.append(label, value);
-        panel.append(line);
-        values.set(row.key, value);
-      }
-      if (value.textContent !== row.value) value.textContent = row.value;
-    }
-  };
+/** The Work Queues with pending items (none without `work`). */
+export function pendingWorkQueues(work: Pick<WorkQueues, "list"> | undefined): OverlayWork[] {
+  const pending: OverlayWork[] = [];
+  for (const queue of work?.list() ?? []) {
+    const count = queue.pending();
+    if (count > 0) pending.push({ name: queue.name, pending: count });
+  }
+  return pending;
+}
 
-  return { write };
+/** "texture-bakes 3 · toy-figures 1", or "idle" when no queue has pending work. */
+export function workLabel(work: readonly OverlayWork[]): string {
+  if (work.length === 0) return "idle";
+  return work.map((queue) => `${queue.name} ${queue.pending}`).join(" · ");
 }
 
 /**

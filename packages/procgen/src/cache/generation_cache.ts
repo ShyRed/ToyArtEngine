@@ -12,8 +12,9 @@
  * @module
  */
 
-/** What a cache entry holds (`job`: a Generation Pool result; `portrait`: a Toy Figure portrait PNG, M22 §15.2). */
-export type GenerationCacheNamespace = "bake" | "impostor" | "figure" | "job" | "portrait";
+import type { GenerationCacheNamespace } from "./cache_namespaces.ts";
+
+export type { GenerationCacheNamespace } from "./cache_namespaces.ts";
 
 /** Hit, miss, size and failure counters of a Generation Cache. */
 export interface GenerationCacheStats {
