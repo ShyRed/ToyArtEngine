@@ -677,6 +677,10 @@ public sealed partial class FixturePlayer
 
 - `rooms` step 1 replaces `waitForTimeout(1_500)` and the 2,000 ms hold with Tick waits
   (`waitTicks(page, n)` on the owner page: settle 30 Ticks, hold 40 Ticks); its jitter check stays.
+- Implementation note (fix-apps): 30 and 40 reproduce the old waits only in 20 Hz server Ticks;
+  `waitTicks` counts the page's 60 Hz client Ticks, so step 1 settles 90 Ticks on each page (B
+  too, so a compile stall on B is waited out) and holds the walk for 120 of A's Ticks, and the walk
+  thresholds stay 5 m (`apps/sandbox/e2e/rooms_walk.ts`).
 - No `checkTimingBudget` call remains in `world_edits.e2e.ts`; the resume budget in `rooms` goes.
 - A check's e2e assertion is removed only in the same change that adds its headless test.
 - The stream records the full e2e inventory (file, check, stays or moves, test name) as an
@@ -687,7 +691,7 @@ public sealed partial class FixturePlayer
 
   | File                 | Check                                                             | Stays or moves | Test                                                                                                                    |
   | -------------------- | ----------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
-  | `rooms.e2e.ts`       | 1. two tab guests in one Room; A walks; B's copy jitter check     | stays (smoke)  | Tick waits on A: settle 30, walk 40; the walk thresholds are 2 m for the shorter hold                                   |
+  | `rooms.e2e.ts`       | 1. two tab guests in one Room; A walks; B's copy jitter check     | stays (smoke)  | Tick waits: settle 90 on each page, walk 120 on A (60 Hz client Ticks, `rooms_walk.ts`); the walk thresholds stay 5 m   |
   | `rooms.e2e.ts`       | 1. interpolation without step-backs under latency and jitter      | moves          | `test_room_rooms_test.ts` "B's Remote Copy of A never steps back under 80 ms ± 20 ms"                                   |
   | `rooms.e2e.ts`       | 2. `toyBadge` replicates as an opaque blob                        | stays          | —                                                                                                                       |
   | `rooms.e2e.ts`       | 3. prediction under 150 ms RTT and 2 % loss                       | moves          | `test_room_rooms_test.ts` "A's own Player Character responds at once under 120 ms and 5 % loss"                         |

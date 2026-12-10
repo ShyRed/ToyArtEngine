@@ -7,7 +7,9 @@
  * @module
  */
 
-import { assert } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
+import { ROOMS_MIN_WALK_M, ROOMS_SETTLE_TICKS, ROOMS_WALK_TICKS } from "./rooms_walk.ts";
+import { TICKS_PER_SECOND } from "./simulation_waits.ts";
 
 /** The source of an e2e file next to this test. */
 function source(name: string): string {
@@ -21,8 +23,16 @@ Deno.test("rooms.e2e.ts: no Timing Budget for the resume, Tick waits in step 1",
   assert(!rooms.includes("waitForTimeout(1_500)"), "the settle is a Tick wait");
   assert(!rooms.includes("waitForTimeout(2_000)"), "the walk is a Tick wait");
   assert(rooms.includes("waitTicks(a.page, SETTLE_TICKS)"));
+  assert(rooms.includes("waitTicks(b.page, SETTLE_TICKS)"), "B settles on its own Ticks too");
   assert(rooms.includes("waitTicks(a.page, WALK_TICKS)"));
+  assert(rooms.includes("startX + ROOMS_MIN_WALK_M") && rooms.includes("> ROOMS_MIN_WALK_M"));
   assert(rooms.includes("dropConnection()"), "one real-socket resume stays");
+});
+
+Deno.test("rooms.e2e.ts step 1 simulates the old waits: a 1.5 s settle and a 2 s walk of 5 m", () => {
+  assertEquals(ROOMS_SETTLE_TICKS / TICKS_PER_SECOND, 1.5);
+  assertEquals(ROOMS_WALK_TICKS / TICKS_PER_SECOND, 2);
+  assertEquals(ROOMS_MIN_WALK_M, 5);
 });
 
 Deno.test("world_edits.e2e.ts: no Timing Budget; quota and request limits live in server tests", () => {

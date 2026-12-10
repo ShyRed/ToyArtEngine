@@ -5,8 +5,8 @@
  *
  * 1. `--clients 2`: two pages of one browser context (shared cookies, like two tabs) open
  *    `/?level=platformerCourse…#tab-guest`; both are separate guests (different `playerId`) in one
- *    Room (same `roomId`). Both pages settle for 30 of A's Ticks, then page A walks right for 40
- *    Ticks (held key); page B samples A's Remote Copy every Frame: x never decreases by more than
+ *    Room (same `roomId`). Both pages settle for 90 of their own Ticks (1.5 s), then page A walks
+ *    right for 120 Ticks (2 s, held key; `rooms_walk.ts`); page B samples A's Remote Copy every Frame: x never decreases by more than
  *    1 mm (except a correction after a stall of A's page, within the extrapolation limit; logged),
  *    and no Tick step exceeds 3× the median step after the first 300 ms. A smoke test of the real
  *    socket: interpolation under latency and jitter is judged headless (M24 §6.4,
@@ -63,13 +63,14 @@ import { jitterProblems } from "./rooms_jitter.ts";
 import { describeMainThread, startMainThreadLog } from "./main_thread_log.ts";
 import { checkNetworkPanel } from "./rooms_network_panel.ts";
 import { waitTicks } from "./simulation_waits.ts";
+import { ROOMS_MIN_WALK_M, ROOMS_SETTLE_TICKS, ROOMS_WALK_TICKS } from "./rooms_walk.ts";
 
 /** How long the resume wait runs before the test fails as hung, ms. */
 const RESUME_HANG_GUARD_MS = 60_000;
-/** Step 1: A's Ticks both pages settle for before the walk (M24 §6.4). */
-const SETTLE_TICKS = 30;
+/** Step 1: the Ticks each page settles for before the walk (M24 §6.4). */
+const SETTLE_TICKS = ROOMS_SETTLE_TICKS;
 /** Step 1: A's Ticks the walk right is held for (M24 §6.4). */
-const WALK_TICKS = 40;
+const WALK_TICKS = ROOMS_WALK_TICKS;
 
 /** Steps 1–4 on two tab-scoped guests. */
 async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
@@ -106,8 +107,9 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
     );
     // A materializes B's copy too (a first mesh compiles shaders under SwiftShader); let both
     // pages settle before the walk, so a compile stall does not slow A's simulation mid-walk.
+    // Each page counts its own Ticks: a page stalled on a compile simulates none.
     await remoteCopyOf(a.page, stateB.playerId!);
-    await waitTicks(a.page, SETTLE_TICKS);
+    await Promise.all([waitTicks(a.page, SETTLE_TICKS), waitTicks(b.page, SETTLE_TICKS)]);
     await startMainThreadLog(a.page);
     await startMainThreadLog(b.page);
     const ownA = await ownPlayerCharacter(a.page);
@@ -120,7 +122,7 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
     await a.page.keyboard.up("ArrowRight");
     const releasedAt = Date.now();
     const endX = await entityX(a.page, ownA);
-    assert(endX > startX + 2, `A walked right (from ${startX} to ${endX})`);
+    assert(endX > startX + ROOMS_MIN_WALK_M, `A walked right (from ${startX} to ${endX})`);
     await b.page.waitForTimeout(500);
     const samples = await stopSampling(b.page);
     const ownerSamples = await stopSampling(a.page);
@@ -142,7 +144,7 @@ ${await describeMainThread(a.page, "A")}
 ${await describeMainThread(b.page, "B")}`,
       );
     }
-    assert(travelled > 2, `B saw A's copy move ${travelled} m`);
+    assert(travelled > ROOMS_MIN_WALK_M, `B saw A's copy move ${travelled} m`);
 
     // 2. toyBadge: a Game Component with no C# type replicates as an opaque blob.
     await a.page.evaluate((id) => {
