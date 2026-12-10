@@ -778,6 +778,14 @@ public sealed partial class FixturePlayer
   (`CI_RENDERER` from the dispatch input). The visual runner reads `TOYART_VISUAL_COMPARE`
   through `visualCompareMode()`; `gatingFailures(cases)` returns no failures in `report` mode and
   logs each failing case, whose numbers and images stay in `report.json` and the artifacts.
+- Implementation note (fix tools-ci): `classifyAdapter` (`packages/render/src/backend/adapter_info.ts`)
+  classifies Mesa's CPU rasterizers (`llvmpipe`, `lavapipe`, `softpipe`) as `"swiftshader"`, the
+  software-rasterizer class, beside SwiftShader itself (M03 §8.3 named only SwiftShader). Without it
+  llvmpipe classified as `"gpu"`: the backend key `webgl2-gpu-linux` has no baselines, so the trial
+  compared nothing, and its Texture Bakes ran uncapped (`bakeSizeFor`) and its load allowances were
+  the real-GPU ones, biasing criterion 1. With it the trial bakes and is measured like SwiftShader,
+  and its reported comparisons run against the `webgl2-swiftshader-linux` baselines. A switch
+  re-accepts those baselines in its own pull request, as above.
 
 ## 8. Path-selected e2e shards (QA-26)
 

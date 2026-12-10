@@ -257,7 +257,8 @@ jobs:
       TOYART_VISUAL_SHARD: ${{ matrix.shard.visual }}
       # QA-04 (M03 contract §13.4): a missing baseline of this backend key is a new case (ADR 0130).
       TOYART_VISUAL_REQUIRE: webgl2-swiftshader-linux
-      # M24 §7.4: a `renderer: llvmpipe` dispatch reports its visual comparisons without failing.
+      # M24 §7.4: a `renderer: llvmpipe` dispatch reports its visual comparisons without failing
+      # (llvmpipe classifies as a software adapter, so they run against the SwiftShader baselines).
       TOYART_VISUAL_COMPARE: ${{ inputs.renderer == 'llvmpipe' && 'report' || '' }}
       # M18 §17 (apps/sandbox/e2e/e2e_browser.ts): the browser, forced WebGL2, headed (Firefox).
       TOYART_E2E_BROWSER: ${{ matrix.shard.browser }}
