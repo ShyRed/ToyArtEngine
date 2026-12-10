@@ -18,7 +18,6 @@
  * @module
  */
 
-import { chromium } from "playwright";
 import type { PageLoadReport } from "@toyart/engine";
 import { SWIFTSHADER_FLAGS } from "../../apps/sandbox/e2e/browser_flags.ts";
 import { type DownloadReport, recordDownloadReport } from "../perf/download_budget.ts";
@@ -134,6 +133,9 @@ export async function checkTemplateDownload(
 
 /** `__toyart.loadReport().resources` of a cold load of `origin` in SwiftShader Chromium. */
 async function firstPlayablePaths(origin: string, deadline: number): Promise<string[]> {
+  // Loaded here, not at the top: Playwright reads the home folder when imported, which the unit
+  // tests of this module (run without --allow-sys) must not need.
+  const { chromium } = await import("playwright");
   const chrome = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
   try {
     const page = await chrome.newPage({ viewport: { width: 640, height: 360 } });
