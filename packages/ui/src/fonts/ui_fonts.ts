@@ -7,8 +7,9 @@
  *   `<link rel="preload" as="font" type="font/woff2" crossorigin>` for each preload (Latin) file,
  *   then asks `document.fonts.load` for the family with a Latin sample. The Player file table and
  *   the `@font-face` writer load with the first `load` (`font_faces_lazy.ts`), and Studio roles
- *   (`ui`, `mono`) import their own table on demand, so none of them is eager JavaScript and the
- *   Player bundle never references Inter or JetBrains Mono (§2.3).
+ *   (`ui`, `mono`) use the table the Studio Theme registers ({@link registerStudioFontFiles}), so
+ *   none of them is eager JavaScript and the Player bundle never references Inter or JetBrains
+ *   Mono (§2.3).
  * - A failed load logs TAE2026 once per file and keeps the fallback face; the file is listed in
  *   `failed`.
  * - The fonts part follows `ui.theme.readableFont`: the readable role loads in the first write
@@ -80,7 +81,7 @@ export interface UiFontsDeps {
   readonly document: FontDocument | null;
   /** Read once per Frame: the readable role loads when it turns on. */
   readableFont(): boolean;
-  /** The Studio file table; default a dynamic import of `studio_font_faces.g.ts`. */
+  /** The Studio file table; default the table the Studio Theme registered (§2.3). */
   readonly studioFiles?: () => Promise<readonly FontFaceFile[]>;
 }
 
@@ -93,14 +94,30 @@ const importFaces = () => import("./font_faces_lazy.ts");
 const importPlayerFiles = (): Promise<readonly FontFaceFile[]> =>
   importFaces().then((module) => module.PLAYER_FONT_FILES);
 
-/** The default Studio file table: a separate chunk, loaded only for Studio roles. */
-const importStudioFiles = (): Promise<readonly FontFaceFile[]> =>
-  import("./studio_font_faces.g.ts").then((module) => module.STUDIO_FONT_FILES);
+/**
+ * The Studio file table the Studio Theme registered; empty until the editor or the dev tools build
+ * the Studio Theme CSS. A dynamic import of `studio_font_faces.g.ts` here would make every plain
+ * production build emit Inter and JetBrains Mono (§2.3), so the table comes from the Studio side.
+ */
+let registeredStudioFiles: readonly FontFaceFile[] = [];
+
+/**
+ * Internal (called by `studioThemeCss()`): registers the Studio file table that Studio roles
+ * (`ui`, `mono`) load through the default `studioFiles`. Before it, a Studio role keeps its
+ * fallback face.
+ */
+export function registerStudioFontFiles(files: readonly FontFaceFile[]): void {
+  registeredStudioFiles = files;
+}
+
+/** The default Studio file table: whatever the Studio Theme registered (no import of its own). */
+const registeredStudioTable = (): Promise<readonly FontFaceFile[]> =>
+  Promise.resolve(registeredStudioFiles);
 
 /** Creates the fonts part of one runtime. */
 export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
   const document = deps.document;
-  const studioFiles = deps.studioFiles ?? importStudioFiles;
+  const studioFiles = deps.studioFiles ?? registeredStudioTable;
   /** Family -> its load (inserted once). */
   const families = new Map<string, Promise<void>>();
   const failed: string[] = [];

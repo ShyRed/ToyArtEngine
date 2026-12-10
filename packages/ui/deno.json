@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "exports": {
     ".": "./mod.ts",
-    "./preact": "./preact/mod.ts"
+    "./preact": "./preact/mod.ts",
+    "./studio": "./studio.ts"
   }
 }

@@ -349,8 +349,10 @@ property `--toy-subtitle-bg-opacity`), `.toy-sound-cue`, `.toy-hint--keyboard`, 
 (shown only on that device), `.toy-focus-ring` and `.toy-visually-hidden`. Every rule is scoped to
 `[data-toyart-overlay]`, so nothing leaks into the host page or the editor.
 
-The **Studio Theme** (`STUDIO_THEME`, `studioThemeCss()`) is the dark and light theme of the
-editor and dev tools under `[data-toyart-studio="dark|light"]` (`STUDIO_SCOPE`). Its shared
+The **Studio Theme** (`STUDIO_THEME`, `studioThemeCss()` of the subpath `@toyart/ui/studio`) is the
+dark and light theme of the editor and dev tools under `[data-toyart-studio="dark|light"]`
+(`STUDIO_SCOPE`). It is a subpath of its own so a plain production build emits neither Inter nor
+JetBrains Mono: only the editor and the dev tools import it. Its shared
 classes: `.tae-panel`, `.tae-surface-raised`, `.tae-surface-sunken`, `.tae-icon`,
 `.tae-icon-button` (`--small`), `.tae-button` (`--primary`), `.tae-toolbar`, `.tae-separator`,
 `.tae-tooltip`, `.tae-kbd`, `.tae-tabs`, `.tae-tab`, `.tae-field` (`--mono`, `--mixed`), `.tae-row`
@@ -359,8 +361,8 @@ classes: `.tae-panel`, `.tae-surface-raised`, `.tae-surface-sunken`, `.tae-icon`
 ## Fonts and icons
 
 `ui.fonts` loads the vendored WOFF2 fonts (M22 §4): `load(roles)` adds the `@font-face` rules of
-those roles (`display`, `body`, `readable`, and the Studio `ui` and `mono`) with metric-matched
-fallback faces, `check(role)` says whether a role is ready, and `failed` lists files that did not
+those roles (`display`, `body`, `readable`, and the Studio `ui` and `mono`, whose files are known
+once `studioThemeCss()` ran) with metric-matched fallback faces, `check(role)` says whether a role is ready, and `failed` lists files that did not
 load (TAE2026, logged once per file). A browser Game preloads Nunito Latin and waits for the
 display and body roles at most `FONT_LOAD_WAIT_S` through the `fonts` Work Queue. `fontStack(role)`
 gives a role's CSS stack; `FONT_FAMILIES` names the families. Sizes are budgeted in `limits.fonts`

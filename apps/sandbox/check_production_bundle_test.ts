@@ -39,6 +39,7 @@ import {
   problemsIn,
   rapierProblems,
   staticImports,
+  studioFontAssetProblems,
 } from "./check_production_bundle.ts";
 import { NET_TESTING_MARKER } from "@toyart/net/testing";
 import { ENGINE_TESTING_MARKER } from "@toyart/engine/testing";
@@ -190,12 +191,36 @@ Deno.test("dev gate: a chunk named after a dev panel module is a problem", () =>
     "console_panel",
     "dev_tools_panel",
     "network_panel",
+    "tool_dock",
+    "profiler_panel",
   ]);
   assertEquals(devPanelChunkProblems(["index-a.js", "rapier-r.js", "three.core-c.js"]), []);
   assertEquals(devPanelChunkProblems(["index-a.js", "mount_dev_panels-x1.js"]), [
     "mount_dev_panels-x1.js: a dev panel chunk was emitted (the literal dev gate was not folded)",
   ]);
   assertEquals(devPanelChunkProblems(["console_panel-a.js", "dev_tools_panel-b.js"]).length, 2);
+  assertEquals(devPanelChunkProblems(["tool_dock-a.js", "profiler_panel-b.js"]).length, 2);
+});
+
+Deno.test("M22 §2.3: Inter, JetBrains Mono and the Studio font table fail a plain build", () => {
+  assertEquals(
+    studioFontAssetProblems([
+      "index-a.js",
+      "nunito-latin-wght-normal-x.woff2",
+      "atkinson-hyperlegible-next-latin-y.woff2",
+    ]),
+    [],
+  );
+  assertEquals(studioFontAssetProblems(["inter-latin-wght-normal-a1.woff2"]), [
+    "inter-latin-wght-normal-a1.woff2: a Studio font file was emitted (Studio fonts are editor-only, §2.3)",
+  ]);
+  assertEquals(
+    studioFontAssetProblems([
+      "jetbrains-mono-latin-wght-normal-b2.woff2",
+      "studio_font_faces.g-c3.js",
+    ]).length,
+    2,
+  );
 });
 
 Deno.test("dev gate: panel markers and the built-in Console Commands are forbidden in every chunk", () => {
@@ -301,7 +326,7 @@ Deno.test("the dev-gate, Preact and lazy entry rules hold on the real plain prod
     if (!(await plainBuildIn(app))) continue; // no dist, or the automation build of deno task e2e
     const { problems } = await checkApp(app);
     const devGate = problems.filter((problem) =>
-      /dev panel|data-toyart-dev|Teleports the Player Character|Preact|signals-core|editor|lazy/
+      /dev panel|data-toyart-dev|Teleports the Player Character|Preact|signals-core|editor|lazy|Studio font/
         .test(problem)
     );
     assertEquals(devGate, [], `${app}: ${devGate.join("; ")}`);
