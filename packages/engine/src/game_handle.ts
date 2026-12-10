@@ -59,7 +59,10 @@ import { realtimeGlueOf } from "./net/realtime_glue.ts";
 import { type UploadsManifestWatch, watchUploadsManifest } from "./net/uploads_manifest.ts";
 import { registerStyleDocuments } from "./glue/style_documents.ts";
 import { registerProjectRecipesOf } from "./generation/generation_wiring.ts";
-import { createGenerationFacade, type GenerationFacade } from "./generation/generation_facade.ts";
+import {
+  createGenerationFacade,
+  type GenerationFacadeInternal,
+} from "./generation/generation_facade.ts";
 import type { GenerationLoadReport } from "./generation/load_report.ts";
 import { createCriticalFacade, type GameCriticalFacade } from "./critical/critical_facade.ts";
 import { createOpenWorldFacade } from "./open_world/open_world_facade.ts";
@@ -91,7 +94,7 @@ export abstract class GameHandle implements GameBase {
   readonly haptics: Haptics;
   readonly localPlayers: LocalPlayersApi;
   readonly generators: GeneratorRegistry;
-  readonly generation: GenerationFacade;
+  readonly generation: GenerationFacadeInternal;
   readonly critical: GameCriticalFacade;
   readonly openWorld: GameOpenWorldFacade;
   readonly assets: AssetRegistry & GameAssetBundles;

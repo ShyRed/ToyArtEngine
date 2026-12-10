@@ -43,3 +43,21 @@ export function nextImpostorToBake<O extends ImpostorBakeOwner, S extends Impost
   }
   return null;
 }
+
+/**
+ * True when {@link nextImpostorToBake} would find work: an owner whose meshes are drawn and whose
+ * species is new, or not baked and not waiting for a cache answer (the `impostor-bakes` Work
+ * Queue, M24 §3.4). Unlike it, adds no species. Allocation-free.
+ */
+export function hasImpostorToBake<O extends ImpostorBakeOwner, S extends ImpostorBakeState>(
+  owners: readonly O[],
+  species: ReadonlyMap<string, S>,
+): boolean {
+  for (let i = 0; i < owners.length; i++) {
+    const owner = owners[i];
+    if (owner.meshes.length === 0) continue;
+    const state = species.get(owner.species);
+    if (state === undefined || (!state.baked && state.lookup !== "pending")) return true;
+  }
+  return false;
+}

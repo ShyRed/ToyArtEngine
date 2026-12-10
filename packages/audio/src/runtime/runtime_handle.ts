@@ -15,7 +15,7 @@
  */
 
 import type { AssetManifestEntry } from "@toyart/assets";
-import type { Logger, Query, World } from "@toyart/core";
+import type { Logger, Query, WorkQueue, World } from "@toyart/core";
 import type { SfxPreset } from "@toyart/procgen";
 import type { MixerApi, MusicApi } from "../audio_api.ts";
 import type { MusicChangeRecord, MusicNoteRecord } from "../music/music_stats.ts";
@@ -169,6 +169,11 @@ export interface AudioRuntimeHandle {
   readonly music: MusicApi;
   readonly sfx: SfxApi;
   readonly synth: SynthApi;
+  /**
+   * Since M24 (§3.4): the `sfx-renders` Work Queue (queued and in-flight SFX Variant renders); the
+   * `audio` Resource registers it when the runtime loads. Optional for test doubles.
+   */
+  readonly sfxRenders?: WorkQueue;
   stats(): AudioRuntimeStats;
   /** Engine glue, once per Frame in preRender after the camera (§7.2). */
   setListenerPose(pose: ListenerPose): void;

@@ -9,7 +9,14 @@
  * @module
  */
 
-import { getLogger, isToyArtError, type Logger, type Query, type World } from "@toyart/core";
+import {
+  createCountedQueue,
+  getLogger,
+  isToyArtError,
+  type Logger,
+  type Query,
+  type World,
+} from "@toyart/core";
 import { onClipDisposed } from "../assets/audio_loader.ts";
 import {
   MAX_VOICES,
@@ -68,6 +75,8 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
   readonly log: Logger;
   readonly mixer: Mixer;
   readonly music: RuntimeMusic;
+  /** Since M24 (§3.4): the `sfx-renders` Work Queue (SFX Variant renders in flight). */
+  readonly sfxRenders = createCountedQueue("sfx-renders");
   readonly #listener = new ListenerState();
   readonly #player: VoicePlayer;
   readonly #decode: DecodeCache;
@@ -120,7 +129,12 @@ export class AudioRuntime implements AudioRuntimeHandle, AudioRuntimeCore {
       feel: () => this.#feel,
       renderer: options.music?.noteRenderer ??
         lazyRenderer(() =>
-          new SfxRenderer({ context, log: this.log, useWorklet: options.synthWorklet ?? true })
+          new SfxRenderer({
+            context,
+            log: this.log,
+            useWorklet: options.synthWorklet ?? true,
+            work: this.sfxRenders,
+          })
         ),
       midi: { parseMidi, midiToScore },
       seams: options.music,

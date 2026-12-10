@@ -52,7 +52,10 @@ export interface WorkQueuesOptions {
 export interface WorkQueuesSeams {
   /** The Frame source of every later quiet Frame (browser: the loop's worked Frames). */
   setNextFrame(nextFrame: NextFrame): void;
-  /** `settle(options)` counting quiet Frames from `nextFrame` (`TestWorld.settle` steps a Tick). */
+  /**
+   * `settle(options)` counting quiet Frames from `nextFrame` (`TestWorld.settle` steps a Tick). A
+   * `nextFrame` promise that rejects ends the settle as not settled (no more Frames to work).
+   */
   settleWith(options: SettleOptions | undefined, nextFrame: NextFrame): Promise<SettleReport>;
   /** The Game is disposed: waiting and later settles reject with TAE1111. Idempotent. */
   dispose(): void;
@@ -151,12 +154,12 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
       if (left <= 0) return this.#report(false, start, rounds, waitedFor, selected);
       let end: WaitEnd;
       if (busy.length === 0) {
-        end = await this.#wait(nextFrame(), left);
+        end = await this.#wait(nextFrame(), left, "timeout"); // a rejected Frame ends it
         quiet = end === "done" && !anyPending(selected) ? quiet + 1 : 0;
       } else {
         quiet = 0;
         rounds++;
-        end = await this.#wait(Promise.all(busy.map((queue) => queue.whenIdle())), left);
+        end = await this.#wait(Promise.all(busy.map((queue) => queue.whenIdle())), left, "done");
       }
       if (end === "disposed") break;
       if (end === "timeout") return this.#report(false, start, rounds, waitedFor, selected);
@@ -177,7 +180,7 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
   }
 
   /** Waits for `work`, at most `ms`, and ends early when the registry is disposed. */
-  #wait(work: Promise<unknown>, ms: number): Promise<WaitEnd> {
+  #wait(work: Promise<unknown>, ms: number, onReject: WaitEnd): Promise<WaitEnd> {
     if (this.#disposed) return Promise.resolve("disposed");
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wake: (() => void) | undefined;
@@ -185,7 +188,7 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
       timer = setTimeout(() => resolve("timeout"), ms);
       wake = () => resolve("disposed");
       this.#disposeWaiters.add(wake);
-      work.then(() => resolve("done"), () => resolve("done"));
+      work.then(() => resolve("done"), () => resolve(onReject));
     });
     return ended.finally(() => {
       clearTimeout(timer);

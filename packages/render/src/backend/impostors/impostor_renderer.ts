@@ -27,7 +27,7 @@ import { IMPOSTOR_FADE_M, type ImpostorStats } from "../../impostors/impostor_ty
 import type { QualitySettings } from "../../quality.ts";
 import type { Any } from "../grass/grass_material.ts";
 import { IMPOSTOR_FADE_USER_DATA, ImpostorFadeValue } from "../materials/impostor_fade_term.ts";
-import { nextImpostorToBake } from "./impostor_bake_queue.ts";
+import { hasImpostorToBake, nextImpostorToBake } from "./impostor_bake_queue.ts";
 import { ImpostorBaker, type ImpostorLight } from "./impostor_baker.ts";
 import { ImpostorBatches, ImpostorCard } from "./impostor_batches.ts";
 import { type ImpostorAtlasStore, impostorCacheKey } from "./impostor_cache.ts";
@@ -47,6 +47,9 @@ import {
 
 /** Frames between looks for owners whose meshes are not found yet. */
 const MESH_SCAN_INTERVAL = 30;
+
+/** Drain rounds of {@link ImpostorRenderer.whenIdle} (a key light turn re-asks every species). */
+const MAX_IDLE_ROUNDS = 8;
 
 type MutableImpostorStats = { -readonly [K in keyof ImpostorStats]: ImpostorStats[K] };
 
@@ -75,6 +78,10 @@ export class ImpostorRenderer {
   readonly #used = new Set<string>();
   /** Generation Cache lookups on their way (awaited by {@link settle}). */
   readonly #loads = new Set<Promise<void>>();
+  /** Atlas readbacks and Generation Cache saves on their way (M24 §3.4). */
+  readonly #saves = new Set<Promise<void>>();
+  /** Lookups, bakes and saves finished (M24 §3.4). */
+  #completed = 0;
   readonly #options: ImpostorRendererOptions;
   #settings: QualitySettings;
   /**
@@ -235,6 +242,34 @@ export class ImpostorRenderer {
     this.bakePending();
   }
 
+  /**
+   * The `impostor-bakes` Work Queue's `whenIdle()` (M24 §3.4): drains through {@link settle}, then
+   * waits for the atlas readbacks and cache saves it started, until {@link pending} is 0.
+   */
+  async whenIdle(): Promise<void> {
+    for (let round = 0; round < MAX_IDLE_ROUNDS; round++) {
+      await this.settle();
+      while (this.#saves.size > 0) await Promise.allSettled(this.#saves);
+      if (this.pending === 0) return;
+    }
+  }
+
+  /**
+   * The `impostor-bakes` Work Queue's `pending()` (M24 §3.4): Generation Cache lookups and atlas
+   * readbacks in flight, plus 1 while a species whose meshes are drawn is not baked (its lookup
+   * missed, or it was not asked yet). A species no drawn mesh uses cannot bake and is not counted.
+   * Allocation-free.
+   */
+  get pending(): number {
+    const waiting = hasImpostorToBake(this.#owners.list, this.#species) ? 1 : 0;
+    return this.#loads.size + this.#saves.size + waiting;
+  }
+
+  /** Cache answers, GPU bakes and atlas saves finished since creation (M24 §3.4). */
+  get completed(): number {
+    return this.#completed;
+  }
+
   /** True when the owner's Entity is hidden (`hidden`, or by the editor): it draws no card. */
   #hidden(owner: ImpostorOwner): boolean {
     return this.#world.has(owner.entity, "hidden") ||
@@ -313,7 +348,11 @@ export class ImpostorRenderer {
       });
     });
     this.#loads.add(load);
-    void load.then(() => this.#loads.delete(load), () => this.#loads.delete(load));
+    const done = () => {
+      this.#loads.delete(load);
+      this.#completed++;
+    };
+    void load.then(done, done);
     return load;
   }
 
@@ -343,11 +382,17 @@ export class ImpostorRenderer {
       this.#batches.setSpecies(species.key, { texture: target.texture, radius: bounds.radius });
       if (cacheKey !== null) {
         const entry = { viewSize, offset: species.offset, radius: bounds.radius };
-        void readBackAtlas(this.#renderer, target, viewSize)
+        const save: Promise<void> = readBackAtlas(this.#renderer, target, viewSize)
           .then((pixels) => this.#options.store?.save(cacheKey, { ...entry, pixels }))
-          .catch(() => {}); // Best effort (I4): the GPU atlas stays in use.
+          .catch(() => {}) // Best effort (I4): the GPU atlas stays in use.
+          .finally(() => {
+            this.#saves.delete(save);
+            this.#completed++;
+          });
+        this.#saves.add(save);
       }
     }
+    this.#completed++;
     this.stats.bakedMs += performance.now() - started;
   }
 

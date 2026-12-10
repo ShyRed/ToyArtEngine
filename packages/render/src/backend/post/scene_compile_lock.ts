@@ -28,10 +28,16 @@
 export class SceneCompileLock {
   #tail: Promise<void> = Promise.resolve();
   #queued = 0;
+  #completed = 0;
 
   /** True while a compile runs or waits; `render.draw` keeps the last Frame then. */
   get busy(): boolean {
     return this.#queued > 0;
+  }
+
+  /** Compiles finished (failed ones included) since creation (M24 §3.4 `scene-compiles`). */
+  get completed(): number {
+    return this.#completed;
   }
 
   /** Runs `compile` after every earlier one has settled, starting in a new task. */
@@ -39,6 +45,7 @@ export class SceneCompileLock {
     this.#queued++;
     const result = this.#tail.then(nextTask).then(compile).finally(() => {
       this.#queued--;
+      this.#completed++;
     });
     this.#tail = result.catch(() => {}); // a failed compile never blocks the next
     return result;

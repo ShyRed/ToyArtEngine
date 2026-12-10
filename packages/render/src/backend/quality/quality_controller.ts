@@ -73,6 +73,8 @@ export class QualityController<P extends SwitchPipeline = SwitchPipeline>
   #level: QualityLevel;
   #switching = false;
   #pending: Pending | null = null;
+  #completed = 0;
+  #idleWaiters: (() => void)[] = [];
 
   /** `memory` keeps Adaptive Quality's once-per-Game steps across backends (device loss). */
   constructor(
@@ -109,6 +111,28 @@ export class QualityController<P extends SwitchPipeline = SwitchPipeline>
     return this.#switching || this.#pending !== null;
   }
 
+  /** Switch requests settled (applied, superseded no-ops and failures) since creation (M24 §3.4). */
+  get completed(): number {
+    return this.#completed;
+  }
+
+  /**
+   * Since M24 (§3.4 `quality-switch`): resolves once no switch waits or runs ({@link busy} false).
+   * A pending switch starts on the next Frame boundary, so this waits for Frames to be drawn.
+   */
+  whenIdle(): Promise<void> {
+    if (!this.busy) return Promise.resolve();
+    return new Promise((resolve) => this.#idleWaiters.push(resolve));
+  }
+
+  /** Wakes {@link whenIdle} waiters once nothing waits or runs. */
+  #notifyIdle(): void {
+    if (this.busy || this.#idleWaiters.length === 0) return;
+    const waiters = this.#idleWaiters;
+    this.#idleWaiters = [];
+    for (const resolve of waiters) resolve();
+  }
+
   /**
    * Switch at the next Frame boundary. Unknown level: TAE2009 (thrown). Same level with nothing
    * pending: resolves at once.
@@ -142,7 +166,10 @@ export class QualityController<P extends SwitchPipeline = SwitchPipeline>
     if (!this.#switching && this.#pending !== null) {
       const pending = this.#pending;
       this.#pending = null;
-      void this.#run(pending);
+      void this.#run(pending).finally(() => {
+        this.#completed++;
+        this.#notifyIdle();
+      });
       return;
     }
     if (this.#switching) return;

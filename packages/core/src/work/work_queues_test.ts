@@ -178,6 +178,15 @@ Deno.test("settleWith counts quiet Frames from its own Frame source", async () =
   assertEquals([report.settled, frames], [true, 4]);
 });
 
+Deno.test("a Frame source that rejects ends settleWith as not settled", async () => {
+  const work = createWorkQueues();
+  const report = await workQueuesSeams(work).settleWith(
+    { timeoutMs: 10_000 },
+    () => Promise.reject(new Error("no more Ticks")),
+  );
+  assertEquals([report.settled, report.rounds], [false, 0]);
+});
+
 Deno.test("every Simulation has the workQueues Resource; dispose rejects a waiting settle", async () => {
   const simulation = createSimulation();
   const work = simulation.world.resource("workQueues");

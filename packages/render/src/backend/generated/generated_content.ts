@@ -206,6 +206,19 @@ export class GeneratedContent implements GeneratedContentApi {
     return jobs + waiting + this.drawables.queue.pending;
   }
 
+  /**
+   * The `generated-content` Work Queue's `pending()` (M24 §3.4): {@link pending} plus 1 while the
+   * Static Batches rebuild. Allocation-free.
+   */
+  get workPending(): number {
+    return this.pending + (this.drawables.busy ? 1 : 0);
+  }
+
+  /** Results applied since creation (the `generated-content` queue's `completed()`). */
+  get completed(): number {
+    return this.drawables.queue.applied;
+  }
+
   stats(): GeneratedContentStats {
     const stats = { ...EMPTY_GENERATED_STATS };
     this.writeStats(stats);

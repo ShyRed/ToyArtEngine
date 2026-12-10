@@ -47,6 +47,7 @@ import { toyThree } from "./materials/toy_three.ts";
 import { createEdgeInkStage } from "./outline/edge_pass.ts";
 import { PostPipeline } from "./post/post_pipeline.ts";
 import { sceneCompileLock } from "./post/scene_compile_lock.ts";
+import { registerRenderWorkQueues } from "./work/render_work_queues.ts";
 import { watchVisibility } from "./quality/page_visibility.ts";
 import { QualityController } from "./quality/quality_controller.ts";
 import { createQualityTargets } from "./quality/quality_targets.ts";
@@ -138,6 +139,8 @@ export class BrowserRenderBackend implements RenderBackend {
   readonly #clock: RenderClock;
   /** Since M21: environment, bakes, grass and Impostors (`visual_members.ts`). */
   readonly #visual: VisualMembers;
+  /** Unregisters the render Work Queues (M24 §3.4). */
+  readonly #unregisterWork: () => void;
   /** Since M21 (§8.1): the key light's shadow mode (start, Quality switch, Level warm-up). */
   readonly #shadows: ShadowModeControl;
   /** Since M21 (§9.1): the Level warm-up's steps on this backend. */
@@ -370,6 +373,14 @@ export class BrowserRenderBackend implements RenderBackend {
       watchVisibility((visible) => this.#quality.pageVisible = visible),
     ];
     options.stats.scale = this.#effectiveScale();
+    // M24 §3.4: this backend's generated content, bakes, Impostors, grass heights, scene
+    // compiles and Quality switches are Work Queues until it is disposed.
+    this.#unregisterWork = registerRenderWorkQueues(world, {
+      generated: parts.generated,
+      visual: this.#visual,
+      compiles: sceneCompileLock(renderer),
+      quality: this.#quality,
+    });
   }
 
   get environment(): VisualMembers["environment"] {
@@ -722,6 +733,7 @@ export class BrowserRenderBackend implements RenderBackend {
   }
 
   dispose(): void {
+    this.#unregisterWork();
     for (const stop of this.#stopWatching) stop();
     this.#gpu.dispose();
     this.editor.dispose();

@@ -61,6 +61,7 @@ export function createSoundSourcesWith(
     log: core.log,
     useWorklet: options.synthWorklet,
     environment,
+    work: core.sfxRenders,
   });
   const cache = new SfxCache(presets, renderer, core.context.sampleRate);
   const synth = new LiveSynth(core, presets, environment, renderer.workletActive);

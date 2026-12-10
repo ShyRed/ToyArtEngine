@@ -10,7 +10,7 @@
  * @module
  */
 
-import type { RegistryView } from "@toyart/core";
+import type { RegistryView, WorkQueue } from "@toyart/core";
 import type { AssetId, AssetType } from "../asset_id.ts";
 import type { ContentChange } from "../dev/content_changes.ts";
 import type { AssetStatus } from "./asset_handle.ts";
@@ -35,6 +35,11 @@ export interface AssetRegistrySeams {
    * re-acquired (`loader.dispose`, budgets updated). Returns how many were disposed.
    */
   endFrame(): number;
+  /**
+   * Since M24 (§3.4): the `asset-loads` Work Queue (loads in flight); the assets Plugin registers
+   * it in the World's Work Queue Registry.
+   */
+  readonly loads: WorkQueue;
   /** Every manifest entry plus every acquired ID outside the manifest, sorted by ID. */
   assets(): readonly AssetLeaseInfo[];
   /**

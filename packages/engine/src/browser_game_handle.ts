@@ -27,7 +27,7 @@
  * @module
  */
 
-import { getLogger, isToyArtError, type Simulation } from "@toyart/core";
+import { getLogger, isToyArtError, type Simulation, workQueuesSeams } from "@toyart/core";
 import { attachDevices } from "@toyart/input";
 import { registerRenderAssetLoaders, type Renderer, type RenderPlugin } from "@toyart/render";
 import type { ContentHotChannel } from "@toyart/assets";
@@ -60,6 +60,7 @@ import { FrameRateController, holdsPause } from "./frame_rate/frame_rate_control
 import { DisplayRateEstimator } from "./frame_rate/display_rate_estimator.ts";
 import { installTouchGlue, type TouchGlue } from "./touch/touch_lazy.ts";
 import { attachRenderEngineSeams } from "./glue/render_engine_seams.ts";
+import { WorkFrames } from "./work/work_frames.ts";
 
 const engineLog = getLogger("engine");
 
@@ -122,6 +123,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #connectionScreens: ConnectionScreens | null = null;
   /** Stops showing Server Notices as toasts (M17 §5.3). */
   #stopNoticeToasts: (() => void) | null = null;
+  /** The quiet Frames of `game.work.settle()`: this loop's worked Frames (M24 §3.2). */
+  readonly #workFrames = new WorkFrames();
 
   constructor(
     simulation: Simulation,
@@ -150,6 +153,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#overlayRef = overlayRef;
     this.#prewarm = prewarm;
     this.#hotScripts = hotScripts;
+    workQueuesSeams(this.work).setNextFrame(this.#workFrames.next);
     // M18 §6, §7: the options were checked by createGame (TAE9047).
     this.platform.autoPause = options.platform?.autoPause ?? true;
     this.platform.orientationOption = options.platform?.orientation ?? "any";
@@ -420,7 +424,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#prewarm.attach(
       createLevelWarmUpRun(
         {
-          generationIdle: () => generation.whenIdle(),
+          // M24 §3.3: not generation.whenIdle(), which drains Texture Bakes and Impostors.
+          generationIdle: () => generation.whenContentIdle(),
           figuresIdle: () => figures.whenIdle(),
           // Cache hits only: misses render after the first playable Frame (M21 §11.2).
           bakesIdle: () => renderer.bakes.whenCached(),
@@ -541,6 +546,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         this.assetSeams.endFrame(); // AST-10: after render.draw
         this.#fade?.update();
         this.#hot?.applyPending(); // M08 §18: at a Frame boundary, never inside a Tick
+        this.#workFrames.worked(); // M24 §3.2: a quiet Frame of game.work.settle()
         if (this.#awaitingFirstPlayable) {
           this.#awaitingFirstPlayable = false;
           this.#firstPlayableMs = performance.now();

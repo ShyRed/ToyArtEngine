@@ -171,6 +171,19 @@ export class GrassRenderer {
     this.#sources.settleHeights();
   }
 
+  /**
+   * The `grass-heights` Work Queue's `pending()` (M24 §3.4): ground height rows not filled yet
+   * over every Grass Field; {@link settleHeights} fills them all. Allocation-free.
+   */
+  get pendingHeightRows(): number {
+    return this.#sources.pendingHeightRows;
+  }
+
+  /** Height rows filled since creation (the queue's `completed()`). */
+  get completedHeightRows(): number {
+    return this.#sources.completedHeightRows;
+  }
+
   /** Removes every draw and stops listening. */
   dispose(): void {
     for (const entry of this.#entries.values()) entry.draw.dispose();

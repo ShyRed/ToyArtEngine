@@ -15,6 +15,7 @@ import { singleRecipe, stepRecipe, TEST_GENERATORS } from "../recipes/test_recip
 import { SHIPPED_GENERATORS } from "../shipped_generators.ts";
 import type { GenerationJob, GenerationResult } from "./generation_job.ts";
 import { createGenerationPool, defaultGenerationPoolSize } from "./generation_pool.ts";
+import { generationPoolQueue } from "../procgen_plugin.ts";
 
 const generators = createGeneratorRegistry([...SHIPPED_GENERATORS, ...TEST_GENERATORS]);
 const library = createRecipeLibrary([
@@ -105,6 +106,29 @@ Deno.test("higher priority first, FIFO within a priority", async () => {
   await Promise.all([run(1, 0), run(2, 0), run(3, 5), run(4, 5), run(5, -1)]);
   // Job 1 starts at once (inline runs one at a time); the rest follow by priority.
   assertEquals(order, [1, 3, 4, 2, 5]);
+  pool.dispose();
+});
+
+Deno.test("completed counts settled jobs; the generation-pool queue reads the pool (M24 §3.4)", async () => {
+  const pool = createGenerationPool({ size: 0, generators });
+  const handle = { get: () => pool, started: true };
+  const queue = generationPoolQueue(handle);
+  assertEquals(queue.name, "generation-pool");
+  const controller = new AbortController();
+  const jobs = [pool.run(slowJob(1, 1)), pool.run(slowJob(1, 2), { signal: controller.signal })];
+  assertEquals([queue.pending(), queue.completed()], [2, 0]);
+  controller.abort();
+  await Promise.allSettled(jobs);
+  await queue.whenIdle();
+  assertEquals([queue.pending(), queue.completed(), pool.completed], [0, 2, 2]);
+  const notStarted = generationPoolQueue({
+    get: () => {
+      throw new Error("reading the queue must not start the pool");
+    },
+    started: false,
+  });
+  assertEquals([notStarted.pending(), notStarted.completed()], [0, 0]);
+  await notStarted.whenIdle();
   pool.dispose();
 });
 

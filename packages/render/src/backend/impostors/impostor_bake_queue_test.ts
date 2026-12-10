@@ -6,7 +6,11 @@
  */
 
 import { assertEquals } from "@std/assert";
-import { type ImpostorBakeState, nextImpostorToBake } from "./impostor_bake_queue.ts";
+import {
+  hasImpostorToBake,
+  type ImpostorBakeState,
+  nextImpostorToBake,
+} from "./impostor_bake_queue.ts";
 
 const owner = (species: string, meshes: number) => ({
   species,
@@ -44,4 +48,17 @@ Deno.test("a species waiting for its Generation Cache answer is skipped until it
   assertEquals(nextImpostorToBake(owners, species, create)?.species.key, "rock#2");
   species.set("oak#1", { key: "oak#1", baked: false, lookup: "missed" });
   assertEquals(nextImpostorToBake(owners, species, create)?.species.key, "oak#1", "a miss bakes");
+});
+
+Deno.test("hasImpostorToBake agrees with the queue and adds no species (M24 impostor-bakes)", () => {
+  const owners = [owner("oak#1", 1), owner("fern#3", 0)];
+  const species = new Map<string, ImpostorBakeState>();
+  assertEquals(hasImpostorToBake(owners, species), true, "a drawn species not seen yet");
+  assertEquals(species.size, 0);
+  species.set("oak#1", { key: "oak#1", baked: false, lookup: "pending" });
+  assertEquals(hasImpostorToBake(owners, species), false, "its lookup counts elsewhere");
+  species.set("oak#1", { key: "oak#1", baked: false, lookup: "missed" });
+  assertEquals(hasImpostorToBake(owners, species), true);
+  species.set("oak#1", { key: "oak#1", baked: true, lookup: "none" });
+  assertEquals(hasImpostorToBake(owners, species), false, "fern#3 has no drawn meshes");
 });

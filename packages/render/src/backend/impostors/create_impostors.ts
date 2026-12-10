@@ -33,6 +33,21 @@ export function createBackendImpostors(context: VisualMemberContext): BackendImp
     loadCached: () => impostors.loadCached(),
     bakePending: () => impostors.bakePending(),
     settle: () => impostors.settle(),
+    workQueue: {
+      name: "impostor-bakes",
+      pending: () => impostors.pending,
+      completed: () => impostors.completed,
+      // Drains: every drawn species bakes now, inside the recompile-guard exemption like the
+      // Level warm-up's bakes (M24 §3.4).
+      whenIdle: async () => {
+        context.parts.counters.beginQualitySwitch();
+        try {
+          await impostors.whenIdle();
+        } finally {
+          context.parts.counters.endQualitySwitch();
+        }
+      },
+    },
     setWarmUp(warmUp) {
       impostors.warmUp = warmUp;
     },

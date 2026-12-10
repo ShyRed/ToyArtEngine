@@ -117,3 +117,37 @@ Deno.test("GrassFieldSources: settleHeights refreshes every row at once, not one
   assert(source.heights.every((height) => height === 0.5), "every row refreshed");
   assert(source.heightsVersion > version, "the heights upload again");
 });
+
+Deno.test("GrassFieldSources: height rows are pending until each was refreshed once (M24 grass-heights)", () => {
+  const { world, sources } = setup(slopedGround());
+  world.spawn({
+    transform: { position: { x: 0, y: 0, z: 0 } },
+    grassField: { size: { x: 8, y: 8 } },
+  });
+  world.flush();
+  assertEquals(sources.pendingHeightRows, GRASS_HEIGHT_SAMPLES, "a new field waits for its rows");
+  sources.update(); // builds the field and refreshes one row
+  assertEquals(sources.pendingHeightRows, GRASS_HEIGHT_SAMPLES - 1);
+  assertEquals(sources.completedHeightRows, 1);
+  for (let frame = 0; frame < GRASS_HEIGHT_SAMPLES + 5; frame++) sources.update();
+  assertEquals(sources.pendingHeightRows, 0, "the first refresh cycle is done");
+  assertEquals(sources.completedHeightRows, GRASS_HEIGHT_SAMPLES);
+
+  world.spawn({
+    transform: { position: { x: 20, y: 0, z: 0 } },
+    grassField: { size: { x: 8, y: 8 } },
+  });
+  world.flush();
+  sources.update();
+  assert(sources.pendingHeightRows > 0);
+  sources.settleHeights(); // the queue's whenIdle drains this way
+  assertEquals(sources.pendingHeightRows, 0);
+});
+
+Deno.test("GrassFieldSources: without physics no height row is ever pending", () => {
+  const { world, sources } = setup();
+  world.spawn({ transform: {}, grassField: { size: { x: 8, y: 8 } } });
+  world.flush();
+  sources.update();
+  assertEquals([sources.pendingHeightRows, sources.completedHeightRows], [0, 0]);
+});

@@ -11,7 +11,8 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { generationPoolOf, recipesOf, sessionGenerationCacheOf } from "@toyart/procgen";
 import { hashGeneratedMesh, runRecipe } from "@toyart/procgen/generators";
-import { createGame, type HeadlessGame, isToyArtError } from "../../mod.ts";
+import { createCountedQueue, createGame, type HeadlessGame, isToyArtError } from "../../mod.ts";
+import { GENERATION_QUEUES } from "./generation_facade.ts";
 import { resolveProcgenOptions } from "../resolve_options.ts";
 import { ENGINE_VERSION } from "../engine_version.g.ts";
 import { toyFigureModelsOf } from "../figures/toy_figure_models.ts";
@@ -62,6 +63,34 @@ Deno.test("whenIdle() waits for the Toy Figures being generated (M21 §9.1)", as
     figures.finished();
     await waiting;
     assertEquals(idle, true);
+  } finally {
+    game.stop();
+  }
+});
+
+Deno.test("whenIdle() settles the registered generation queues only (M24 §3.3)", async () => {
+  const game = await startedGame();
+  try {
+    const bakes = createCountedQueue("texture-bakes");
+    const other = createCountedQueue("asset-loads-elsewhere");
+    game.work.register(bakes);
+    game.work.register(other);
+    other.started(); // not a generation queue: never waited for
+    bakes.started();
+    let idle = false;
+    const waiting = game.generation.whenIdle().then(() => idle = true);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assertEquals(idle, false, "a Texture Bake is pending");
+    bakes.finished();
+    await waiting;
+    assertEquals(idle, true);
+    assertEquals(GENERATION_QUEUES, [
+      "generation-pool",
+      "generated-content",
+      "toy-figures",
+      "texture-bakes",
+      "impostor-bakes",
+    ]);
   } finally {
     game.stop();
   }

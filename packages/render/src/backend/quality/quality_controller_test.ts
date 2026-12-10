@@ -98,6 +98,20 @@ function sample(intervalMs: number): AdaptiveFrameSample {
   };
 }
 
+Deno.test("whenIdle resolves after the switch and completed counts it (M24 quality-switch)", async () => {
+  const { controller } = harness();
+  await controller.whenIdle(); // nothing pending
+  const done = controller.request("low");
+  let idle = false;
+  const waiting = controller.whenIdle().then(() => idle = true);
+  assertEquals([controller.busy, controller.completed], [true, 0]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(idle, false, "a pending switch waits for its Frame boundary");
+  await settle(controller);
+  await Promise.all([done, waiting]);
+  assertEquals([idle, controller.busy, controller.completed], [true, false, 1]);
+});
+
 /** Runs Frames until the controller is idle. */
 async function settle(controller: QualityController<PostPipeline>) {
   for (let frame = 0; frame < 10 && controller.busy; frame++) {

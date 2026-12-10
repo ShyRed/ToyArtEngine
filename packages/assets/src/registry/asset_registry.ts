@@ -281,6 +281,7 @@ export function createAssetRegistry(options: AssetOptions = {}): AssetRegistry {
   let contentChain: Promise<void> = Promise.resolve();
   attachRegistrySeams(registry, {
     endFrame: () => store.endFrame(),
+    loads: store.loads,
     assets: () => {
       const ids = new Set([...store.view.ids(), ...store.records.keys()]);
       return [...ids].sort().map((id) => {
