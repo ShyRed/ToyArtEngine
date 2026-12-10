@@ -761,8 +761,8 @@
     },
     "borderWidth": 3,
     "depth": 4,
-    "fontDisplay": "\"Fredoka\", \"Baloo 2\", system-ui, sans-serif",
-    "fontBody": "\"Nunito\", system-ui, sans-serif",
+    "fontDisplay": "\"Nunito\", \"Nunito Fallback\", system-ui, sans-serif",
+    "fontBody": "\"Nunito\", \"Nunito Fallback\", system-ui, sans-serif",
     "colors": {
       "panel": "#FFFCF5",
       "border": "#2B2457",

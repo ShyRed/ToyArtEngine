@@ -33,7 +33,7 @@ function deltaE(first: string, second: string): number {
 }
 
 function contrast(values: Readonly<Record<string, string>>, label: string, fill: string): number {
-  return contrastRatio(values[`--toy-color-${label}`], values[`--toy-color-${fill}`]);
+  return contrastRatio(values[`--toy-p-${label}`], values[`--toy-p-${fill}`]);
 }
 
 /** Depth hexes the art doc states, by colour key ("`primary` `#..` ... toy depth `#..`"). */
@@ -87,7 +87,7 @@ Deno.test("every depth colour lies inside sRGB, keeps the hue and is darker by a
         assertLessOrEqual(Math.abs(Math.atan2(exact[2], exact[1]) - hue), 1e-6, `${key} hue`);
       }
       assertLessOrEqual(
-        deltaE(values[`--toy-color-${key}-depth`], oklabToHex(exact[0], exact[1], exact[2])),
+        deltaE(values[`--toy-p-${key}-depth`], oklabToHex(exact[0], exact[1], exact[2])),
         MAX_DELTA_E,
       );
     }
@@ -110,7 +110,7 @@ Deno.test("the art docs state the derived depth colours (OKLab ΔE <= 0.02)", as
     assertEquals([...documented.keys()].sort(), [...THEME_DEPTH_KEYS].sort(), preset.id);
     const values = themeVariables(preset.ui);
     for (const [key, hex] of documented) {
-      const derived = values[`--toy-color-${key}-depth`];
+      const derived = values[`--toy-p-${key}-depth`];
       assertLessOrEqual(
         deltaE(hex, derived),
         MAX_DELTA_E,

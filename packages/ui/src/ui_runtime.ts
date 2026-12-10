@@ -11,7 +11,7 @@
  * @module
  */
 
-import type { Entity, QuerySpec, World } from "@toyart/core";
+import type { Entity, QuerySpec, WorkQueue, World } from "@toyart/core";
 import {
   type Anchor,
   type AnchorOptions,
@@ -33,6 +33,13 @@ import {
   type MessageArgSelectors,
   type UiLocalizationPart,
 } from "./localization/localization.ts";
+import {
+  createUiFonts,
+  type FontDocument,
+  type UiFonts,
+  type UiFontsPart,
+} from "./fonts/ui_fonts.ts";
+import { defineToyIcon } from "./icons/toy_icon_element.ts";
 import { createOverlay, type UiOverlay } from "./overlay/overlay.ts";
 import type { OverlayLayerName, OverlaySlotName } from "./overlay/slot_names.ts";
 import { createScreens, type ScreenStack, type UiScreensPart } from "./screens/screen_stack.ts";
@@ -86,6 +93,7 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
   readonly #dialogs: UiDialogsPart;
   readonly #loading: UiLoadingPart;
   readonly #captions: UiCaptionWidgetsPart;
+  readonly #fonts: UiFontsPart;
   /** Flush order of the parts (evaluate, read and write passes each walk it). */
   readonly #frameParts: readonly UiFramePart[];
   #flushes = 0;
@@ -110,6 +118,10 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     this.#dialogs = createDialogs(deps);
     this.#loading = createLoadingScreen(deps);
     this.#captions = createCaptionWidgets(deps);
+    this.#fonts = createUiFonts({
+      document: context.document as FontDocument | null,
+      readableFont: () => this.#theme.theme.readableFont,
+    });
     this.#frameParts = [
       this.#bindings,
       this.#localization,
@@ -121,6 +133,7 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
       this.#dialogs,
       this.#loading,
       this.#captions,
+      this.#fonts,
       this.#overlay,
     ];
   }
@@ -246,6 +259,10 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     return this.#captions.soundCues;
   }
 
+  get fonts(): UiFonts {
+    return this.#fonts.fonts;
+  }
+
   // ------------------------------------------------------------------ internal seams (§20.2)
 
   attachOverlay(
@@ -254,6 +271,7 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
   ): void {
     if (this.#overlay.attached) return;
     this.#overlay.attach(root);
+    if (window !== null) defineToyIcon(window); // M22 §5.3: <toy-icon> once per window
     this.#glyphs.attach(root, window?.customElements ?? null);
     this.#screens.attachQueued();
     this.#overlay.attachQueuedMounts();
@@ -312,6 +330,10 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
 
   themeLoaded(): Promise<void> {
     return this.#theme.whenLoaded();
+  }
+
+  get fontsQueue(): WorkQueue {
+    return this.#fonts.queue;
   }
 
   dispose(): void {

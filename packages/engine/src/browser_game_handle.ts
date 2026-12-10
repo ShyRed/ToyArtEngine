@@ -45,6 +45,7 @@ import { uiRuntimeInternal } from "@toyart/ui";
 import { levelWiringOf } from "./level_wiring.ts";
 import { createLevelFade, type FadeElement, type LevelFade } from "./glue/level_fade.ts";
 import { createUiProjector } from "./glue/ui_projector.ts";
+import { attachFontWiring, type FontWiring } from "./glue/font_wiring.ts";
 import { attachUiWiring, type DevKeys, installDevKeys, type UiWiring } from "./glue/ui_wiring.ts";
 import { installToyartGlobals, removeToyartGlobals } from "./toyart_global.ts";
 import type { LogBook } from "./log_book.ts";
@@ -88,6 +89,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #fade: LevelFade | null = null;
   #disconnectContent: (() => void) | null = null;
   #uiWiring: UiWiring | null = null;
+  #fonts: FontWiring | null = null;
   #devKeys: DevKeys | null = null;
   /** registerRenderAssetLoaders ran (a retried start must not register twice, TAE7006). */
   #loadersRegistered = false;
@@ -268,6 +270,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       editor: this.editor.available,
     });
     this.#uiWiring = ui;
+    // M22 §4.4: the display and body fonts load now; the first playable Frame waits for them.
+    this.#fonts = attachFontWiring({ ui: this.ui, work: this.work });
 
     const canvas = this.renderer.canvas;
     if (canvas === null) throw new Error("the renderer started without a canvas");
@@ -447,6 +451,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // M06 §13.3: the Account's settings apply before Frame 1 (bounded by restoreTimeoutMs).
     await this.awaitAccountRestore();
     if (this.isStopped) return;
+    await this.#fonts?.ready(); // at most FONT_LOAD_WAIT_S, then the fallback shows
+    if (this.isStopped) return;
     this.#startLoop(view.document);
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
     await this.#prewarm.idle();
@@ -513,6 +519,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     void this.debug.overlay; // remember an F3 toggle before the overlay goes away
     this.#overlayRef.current?.dispose();
     this.#overlayRef.current = null;
+    this.#fonts?.detach();
+    this.#fonts = null;
     this.#uiWiring?.detach();
     this.#uiWiring = null;
     this.#overlayRoot?.remove();

@@ -16,6 +16,11 @@
   },
   "limits": {
     "compileHitchMs": 50,
+    "fonts": {
+      "playerLatinBytes": 80437,
+      "preloadBytes": 43041,
+      "studioLatinBytes": 97526
+    },
     "frame": {
       "desktopHigh": {
         "drawCalls": 300,

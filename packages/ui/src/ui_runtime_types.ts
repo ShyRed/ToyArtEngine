@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { Entity, QuerySpec, World } from "@toyart/core";
+import type { Entity, QuerySpec, WorkQueue, World } from "@toyart/core";
 import type { AssetRegistry } from "@toyart/assets";
 import type { LoadingProgress } from "./widgets/loading_screen.ts";
 import type { StyleState } from "@toyart/style";
@@ -17,6 +17,7 @@ import type { UiCell } from "./bindings/cell.ts";
 import type { UiSchedule, UiScheduleRuntime } from "./bindings/schedule.ts";
 import type { UiDocument, UiElement, UiNode } from "./dom/ui_dom.ts";
 import type { TextTarget, UiWriters } from "./dom/writers.ts";
+import type { UiFonts } from "./fonts/ui_fonts.ts";
 import type { UiGlyphs } from "./glyphs/ui_glyphs.ts";
 import type { Localization, MessageArgSelectors } from "./localization/localization.ts";
 import type { UiOverlay } from "./overlay/overlay.ts";
@@ -112,6 +113,8 @@ export interface UiRuntime extends UiWriters {
   readonly subtitles: SubtitlesWidget;
   /** Sound Cue Indicators in the `hud` layer (M14 §14.3); the widget code loads on the first `show`. */
   readonly soundCues: SoundCuesWidget;
+  /** The bundled fonts (M22 §4.4): `load(roles)`, `check(role)`, `failed`. */
+  readonly fonts: UiFonts;
 }
 
 /** The engine-facing seams of a runtime (M05 §20.2); not for Game code. */
@@ -139,6 +142,8 @@ export interface UiRuntimeInternal {
   captionWidgetsLoaded(): Promise<void>;
   /** Resolves once the UI Theme's lazy accessibility half (High Contrast, Player Colours) is ready. */
   themeLoaded(): Promise<void>;
+  /** Font loads in flight (M22 §4.4): the engine registers it as the Work Queue `fonts`. */
+  readonly fontsQueue: WorkQueue;
   /** Teardown: Screens, contexts, holds, Bound Values, the Overlay structure. */
   dispose(): void;
 }

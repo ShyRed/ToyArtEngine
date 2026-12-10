@@ -21,11 +21,19 @@
  *   edge would overflow and show scrollbars. 6 px of padding gives that growth room (a negative
  *   margin to cancel it would shrink the flex slot, and `max-height: 100%` would then clip).
  * - The root defines the Player Colours `--toy-player-1..4` (M20 §10.1).
+ * - Design Tokens (M22 §3): the root carries the Game's static primitives and the semantic and
+ *   component tiers (`tokensCss`); every rule here reads semantic or component tokens only and
+ *   holds no literal colour (§3.4). Display text uses weight 800 (§4.2). `<toy-icon>` is a 1em
+ *   square in `currentColor` (§5.3).
  *
  * @module
  */
 
 import { localPlayerColorDeclarations } from "../local/local_player_colors.ts";
+import { gamePrimitivesCss, tokensCss } from "../theme/tokens_css.ts";
+
+/** Font weight of display text: headings, buttons, HUD numbers (M22 §4.2, TUNED). */
+export const DISPLAY_FONT_WEIGHT = 800;
 
 /** The overlay prefix every rule starts with. */
 const O = "[data-toyart-overlay]";
@@ -45,16 +53,12 @@ const ROOT = `${O} {
   --toy-safe-left: env(safe-area-inset-left, 0px);
   --toy-gutter: 12px;
   --toy-touch-min: 48px;
-  --toy-text-boost: 0px;
   --toy-text-scale: 1;
   --toy-text-min: calc(max(16px, 1rem) * var(--toy-text-scale) + var(--toy-text-boost));
-  --toy-letter-spacing: normal;
-  --toy-font-readable: "Atkinson Hyperlegible", system-ui, sans-serif;
-  --toy-fade: #1b1a2a;
 ${localPlayerColorDeclarations()}  font-family: var(--toy-font-body, system-ui, sans-serif);
   font-size: var(--toy-text-min);
   letter-spacing: var(--toy-letter-spacing);
-  color: var(--toy-color-text, #2b2457);
+  color: var(--toy-color-text);
   overflow-wrap: anywhere;
   hyphens: auto;
 }
@@ -115,14 +119,14 @@ ${O} .toy-visually-hidden {
 `;
 
 const SURFACES = `${O} .toy-panel {
-  box-sizing: border-box; background: var(--toy-color-panel); color: var(--toy-color-text);
-  border: var(--toy-border-width, 3px) solid var(--toy-color-border);
+  box-sizing: border-box; background: var(--toy-panel-bg); color: var(--toy-panel-fg);
+  border: var(--toy-border-width, 3px) solid var(--toy-panel-border);
   border-radius: var(--toy-radius-l, 16px); box-shadow: var(--toy-shadow-soft); padding: 1rem;
 }
-${O} .toy-heading { font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: 700; font-size: calc(max(24px, 1.5rem) * var(--toy-text-scale)); margin: 0 0 0.75rem; }
+${O} .toy-heading { font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: ${DISPLAY_FONT_WEIGHT}; font-size: calc(max(24px, 1.5rem) * var(--toy-text-scale)); margin: 0 0 0.75rem; }
 ${O} .toy-text { font-size: var(--toy-text-min); line-height: 1.4; }
 ${O} .toy-hud-text {
-  font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: 700; color: var(--toy-color-panel);
+  font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: ${DISPLAY_FONT_WEIGHT}; color: var(--toy-color-panel);
   -webkit-text-stroke: 3px var(--toy-color-text); paint-order: stroke fill;
 }
 ${O} .toy-hud-text toy-glyph { color: var(--toy-color-text); -webkit-text-stroke: 0; }
@@ -130,7 +134,7 @@ ${O} .toy-list { list-style: none; margin: 0; padding: 0; display: flex; flex-di
 ${O} .toy-dialog__actions { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; }
 ${O} .toy-backdrop {
   position: absolute; inset: 0; pointer-events: auto;
-  background: color-mix(in srgb, var(--toy-color-text, #2b2457) 35%, transparent);
+  background: var(--toy-color-backdrop);
 }
 ${O} .toy-screen {
   position: relative; box-sizing: border-box; max-width: min(calc(32rem * var(--toy-text-scale)), 40rem, 100%); max-height: 100%;
@@ -157,9 +161,9 @@ ${O} .toy-loading__bar, ${O} .toy-bar {
   background: var(--toy-color-panel); border: var(--toy-border-width, 3px) solid var(--toy-color-border);
 }
 ${O} .toy-counter, ${O} .toy-hearts, ${O} .toy-timer, ${O} .toy-objective { display: inline-flex; align-items: center; gap: 0.4rem; }
-${O} .toy-hearts { filter: drop-shadow(0 2px 0 var(--toy-color-text, #2b2457)); }
+${O} .toy-hearts { filter: drop-shadow(0 2px 0 var(--toy-color-text)); }
 ${O} .toy-heart {
-  display: inline-block; width: 1.6em; height: 1.45em; --toy-heart-color: var(--toy-color-danger, #d94a5c);
+  display: inline-block; width: 1.6em; height: 1.45em; --toy-heart-color: var(--toy-color-danger);
   background: var(--toy-heart-color);
   -webkit-mask: ${HEART_MASK} center / contain no-repeat; mask: ${HEART_MASK} center / contain no-repeat;
 }
@@ -173,22 +177,24 @@ ${O}[data-toy-device="gamepad"] .toy-hint--keyboard, ${O}[data-toy-device="gamep
 ${O}[data-toy-device="touch"] .toy-hint--keyboard, ${O}[data-toy-device="touch"] .toy-hint--gamepad { display: none; }
 ${O} toy-glyph { display: inline-block; height: var(--toy-glyph-size, 1.5em); width: auto; vertical-align: middle; }
 ${O} toy-glyph > svg { height: 100%; width: auto; display: block; }
+${O} toy-icon { display: inline-block; width: 1em; height: 1em; flex: none; vertical-align: -0.125em; color: inherit; }
+${O} toy-icon > svg { display: block; width: 100%; height: 100%; }
 `;
 
 const CONTROLS =
   `${O} .toy-button, ${O} .toy-icon-button, ${O} .toy-stepper__previous, ${O} .toy-stepper__next {
   box-sizing: border-box; min-width: max(44px, var(--toy-touch-min));
   min-height: max(44px, var(--toy-touch-min), calc(2.75rem * var(--toy-text-scale)));
-  font: inherit; font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: 700;
+  font: inherit; font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: ${DISPLAY_FONT_WEIGHT};
   font-size: calc(max(20px, 1.25rem) * var(--toy-text-scale)); letter-spacing: var(--toy-letter-spacing); cursor: pointer;
-  border: var(--toy-border-width, 3px) solid var(--toy-color-border); border-radius: var(--toy-radius-m, 12px);
-  background: var(--toy-color-panel); color: var(--toy-color-text); padding: 0.25rem 1rem;
-  box-shadow: 0 var(--toy-depth, 4px) 0 var(--toy-color-panel-depth);
+  border: var(--toy-border-width, 3px) solid var(--toy-button-border); border-radius: var(--toy-radius-m, 12px);
+  background: var(--toy-button-bg); color: var(--toy-button-fg); padding: 0.25rem 1rem;
+  box-shadow: 0 var(--toy-depth, 4px) 0 var(--toy-button-depth);
   transition: transform 120ms ${BACK}, box-shadow 60ms ease-out;
 }
-${O} .toy-button--primary { background: var(--toy-color-primary); color: var(--toy-color-on-primary); box-shadow: 0 var(--toy-depth, 4px) 0 var(--toy-color-primary-depth); }
-${O} .toy-button--secondary { background: var(--toy-color-secondary); color: var(--toy-color-on-secondary); box-shadow: 0 var(--toy-depth, 4px) 0 var(--toy-color-secondary-depth); }
-${O} .toy-button--danger { background: var(--toy-color-danger); color: var(--toy-color-on-danger); box-shadow: 0 var(--toy-depth, 4px) 0 var(--toy-color-danger-depth); }
+${O} .toy-button--primary { --toy-button-bg: var(--toy-color-primary); --toy-button-fg: var(--toy-color-on-primary); --toy-button-depth: var(--toy-color-primary-depth); }
+${O} .toy-button--secondary { --toy-button-bg: var(--toy-color-secondary); --toy-button-fg: var(--toy-color-on-secondary); --toy-button-depth: var(--toy-color-secondary-depth); }
+${O} .toy-button--danger { --toy-button-bg: var(--toy-color-danger); --toy-button-fg: var(--toy-color-on-danger); --toy-button-depth: var(--toy-color-danger-depth); }
 ${O} .toy-button:hover, ${O} .toy-icon-button:hover { transform: scale(1.04); }
 ${O} .toy-button:active, ${O} .toy-icon-button:active { transform: translateY(var(--toy-depth, 4px)); box-shadow: none; transition-duration: 60ms; }
 ${O} .toy-icon-button { border-radius: 999px; padding: 0; display: inline-grid; place-items: center; }
@@ -209,9 +215,7 @@ ${O} .toy-stepper__value { flex: 1; text-align: center; font-weight: 700; }
   ${O} .toy-stepper { flex-wrap: wrap; justify-content: center; }
   ${O} .toy-stepper > .toy-text { flex-basis: 100%; margin-right: 0; }
 }
-${O} :focus-visible, ${O} .toy-focus-ring:focus { outline: 3px solid var(--toy-color-focus); outline-offset: 3px; transition: none; }
-${O}[data-toy-high-contrast="true"] :focus-visible, ${O}[data-toy-high-contrast="true"] .toy-focus-ring:focus { outline-width: 4px; }
-${O}[data-toy-high-contrast="true"] .toy-backdrop { background: color-mix(in srgb, var(--toy-color-text) 70%, transparent); }
+${O} :focus-visible, ${O} .toy-focus-ring:focus { outline: var(--toy-focus-ring-width) solid var(--toy-focus-ring-color); outline-offset: var(--toy-focus-ring-offset); transition: none; }
 `;
 
 /** Subtitles (`ui.subtitles`) and Sound Cue Indicators (`ui.soundCues`), M14 §14.2, §14.3. */
@@ -224,8 +228,8 @@ ${O} [data-toy-slot] > .toy-subtitles { pointer-events: none; }
 ${O} .toy-subtitles--small { --toy-subtitle-scale: 1; }
 ${O} .toy-subtitles--large { --toy-subtitle-scale: 1.75; }
 ${O} .toy-subtitles__line {
-  padding: 0.1em 0.5em; border-radius: var(--toy-radius-s, 6px); color: #fff; text-shadow: 0 1px 2px #000;
-  background: rgb(0 0 0 / var(--toy-subtitle-bg-opacity)); animation: toy-subtitle-in 180ms ease-out both;
+  padding: 0.1em 0.5em; border-radius: var(--toy-radius-s, 6px); color: var(--toy-color-caption-fg); text-shadow: 0 1px 2px var(--toy-color-caption-bg);
+  background: color-mix(in srgb, var(--toy-color-caption-bg) calc(var(--toy-subtitle-bg-opacity) * 100%), transparent); animation: toy-subtitle-in 180ms ease-out both;
 }
 ${O} .toy-subtitles__line--sound { font-style: italic; }
 ${O} .toy-subtitles__speaker { font-weight: 700; margin-right: 0.3em; }
@@ -239,8 +243,8 @@ ${O} .toy-sound-cue {
 ${O} .toy-sound-cue[data-toy-state="leaving"] { opacity: 0; }
 ${O} .toy-sound-cue__arrow {
   width: 0; height: 0; border: solid transparent; border-width: 0 0.7em 1.1em;
-  border-bottom-color: var(--toy-color-primary, #ff7b6b); transform: rotate(var(--toy-cue-angle, 0deg));
-  filter: drop-shadow(0 2px 0 var(--toy-color-text, #2b2457));
+  border-bottom-color: var(--toy-color-primary); transform: rotate(var(--toy-cue-angle, 0deg));
+  filter: drop-shadow(0 2px 0 var(--toy-color-text));
 }
 ${O} .toy-sound-cue__label {
   font-weight: 700; padding: 0.1em 0.5em; border-radius: 999px;
@@ -259,4 +263,5 @@ ${O}[data-toy-reduce-motion="true"] .toy-button, ${O}[data-toy-reduce-motion="tr
 `;
 
 /** The base style sheet of the Overlay (text of one `<style>` element). */
-export const BASE_CSS: string = ROOT + LAYERS + SURFACES + CONTROLS + CAPTIONS + REDUCED_MOTION;
+export const BASE_CSS: string = gamePrimitivesCss(O) + tokensCss(O) + ROOT + LAYERS + SURFACES +
+  CONTROLS + CAPTIONS + REDUCED_MOTION;

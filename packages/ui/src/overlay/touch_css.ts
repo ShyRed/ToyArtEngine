@@ -43,32 +43,32 @@ ${O} .toy-touch-stick, ${O} .toy-touch-button {
   box-sizing: border-box; border-radius: 999px; touch-action: none;
 }
 ${O} .toy-touch-stick {
-  background: color-mix(in srgb, var(--toy-color-panel, #fff7ea) 45%, transparent);
-  border: var(--toy-border-width, 3px) solid var(--toy-color-panel, #fff7ea);
+  background: color-mix(in srgb, var(--toy-color-panel) 45%, transparent);
+  border: var(--toy-border-width, 3px) solid var(--toy-color-panel);
 }
 ${O} .toy-touch-knob {
-  box-sizing: border-box; background: var(--toy-color-primary, #ff7b6b);
-  border: var(--toy-border-width, 3px) solid var(--toy-color-panel, #fff7ea);
+  box-sizing: border-box; background: var(--toy-color-primary);
+  border: var(--toy-border-width, 3px) solid var(--toy-color-panel);
 }
 ${O} .toy-touch-button {
   display: inline-grid; place-items: center; margin: 0; cursor: pointer;
   font: inherit; font-family: var(--toy-font-display, system-ui, sans-serif); font-weight: 700;
   font-size: calc(max(18px, 1.125rem) * var(--toy-text-scale, 1)); line-height: 1;
-  color: var(--toy-color-text, #2b2457); background: var(--toy-color-panel, #fff7ea);
-  border: var(--toy-border-width, 3px) solid var(--toy-color-border, #2b2457);
+  color: var(--toy-color-text); background: var(--toy-color-panel);
+  border: var(--toy-border-width, 3px) solid var(--toy-color-border);
   transition: scale 80ms ease-out;
 }
 ${O} .toy-touch-button[data-toy-active="true"] {
-  background: var(--toy-color-primary, #ff7b6b); color: var(--toy-color-on-primary, #2b2457); scale: 0.92;
+  background: var(--toy-color-primary); color: var(--toy-color-on-primary); scale: 0.92;
 }
-${O} .toy-touch-stick[data-toy-active="true"] { border-color: var(--toy-color-primary, #ff7b6b); }
+${O} .toy-touch-stick[data-toy-active="true"] { border-color: var(--toy-color-primary); }
 ${O} .toy-touch-button toy-glyph { --toy-glyph-size: 1.6em; }
 ${O} .toy-touch-zone { touch-action: none; }
 ${O} .toy-touch[data-toy-editing] .toy-touch-stick, ${O} .toy-touch[data-toy-editing] .toy-touch-button {
-  outline: var(--toy-border-width, 3px) dashed var(--toy-color-focus, #3e6fd0); outline-offset: 3px; cursor: move;
+  outline: var(--toy-border-width, 3px) dashed var(--toy-color-focus); outline-offset: 3px; cursor: move;
 }
 ${O} .toy-touch[data-toy-editing] .toy-touch-zone {
-  outline: var(--toy-border-width, 3px) dashed color-mix(in srgb, var(--toy-color-focus, #3e6fd0) 60%, transparent);
+  outline: var(--toy-border-width, 3px) dashed color-mix(in srgb, var(--toy-color-focus) 60%, transparent);
   outline-offset: -6px;
 }
 ${O}[data-toy-reduce-motion="true"] .toy-touch-button { transition: none; }
