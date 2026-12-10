@@ -311,3 +311,16 @@ Deno.test("pending counts lookups, deferred misses and the bake in flight (M24 t
   await bakes.whenIdle(); // drains: renders the deferred misses at once
   assertEquals([bakes.pending, bakes.completed, source.renders], [0, 4, 2]);
 });
+
+Deno.test("a miss first looked up after its Level's warm-up still renders in play", async () => {
+  // An Open World: the start-up warm-up has no bake to look up; Chunks bring theirs later.
+  const { runner: bakes, source } = runner({ levelName: () => "open-world" });
+  await bakes.whenCached();
+  bakes.startDeferred();
+  bakes.acquire(GRAIN, () => {});
+  await settle(); // the lookup misses and defers the bake
+  bakes.frame();
+  assertEquals(source.renders, 1, "the warm-up of this Level already let its misses go");
+  await settle();
+  assertEquals([bakes.pending, bakes.stats.resident], [0, 1]);
+});

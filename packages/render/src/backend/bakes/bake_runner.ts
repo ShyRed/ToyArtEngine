@@ -166,8 +166,13 @@ export class BakeRunner {
     if (this.#deferred.length > 0) this.#options.source?.warm();
   }
 
-  /** The Level warm-up is done: deferred bakes render from the next drawn Frame on. */
+  /**
+   * The Level warm-up is done: deferred bakes render from the next drawn Frame on. Records the
+   * warmed-up Level, so a miss first looked up later in the same Level (an Open World's Chunks
+   * bring their bakes after the start-up warm-up) does not hold the deferred bakes again.
+   */
   startDeferred(): void {
+    this.#startLevel();
     this.#open = true;
   }
 
