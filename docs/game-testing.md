@@ -317,7 +317,8 @@ Assert.Equal(ben.ReceivedTick<EditOps>(IsEdit) + 2, slow.ReceivedTick<EditOps>(I
   everything in the Tick that sent it.
 - The Player's own traffic goes through the line too: `MoveTo` and the first placement in `Join`,
   RTT reports, `CallAsync` (which waits for the delivered answer) and the `LevelReady` answer.
-  `Join` and `MoveTo` tick until the Room has their last update.
+  `Join` ticks until the Room has its update; `MoveTo` sends each step only once the Room applied
+  the one before, so jitter and loss never bunch steps into one Tick.
 - `player.Events(gameEvent)` and the other members keep reading what the Room sent, without the
   delay, as before.
 
