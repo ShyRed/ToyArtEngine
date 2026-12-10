@@ -43,9 +43,10 @@ There are no codemods yet: the changes so far are found by `deno task check`. A
 
 | Page                                       | What changes                                                                 |
 | ------------------------------------------ | ---------------------------------------------------------------------------- |
-| [0.1.0.md](0.1.0.md)                       | The release after 0.1.0-preview.1: the M24 changes below                     |
+| [0.1.0.md](0.1.0.md)                       | The release after 0.1.0-preview.1: the M24 and M22 changes below             |
 | [m24-automation.md](m24-automation.md)     | `game.automation` can be `null`; `game.loadAutomation()` loads it (M24 §5.1) |
 | [m24-net-realtime.md](m24-net-realtime.md) | `createRealtimeClient` is imported from `@toyart/net/realtime` (M24 §5.2)    |
+| [m22-ui-polish.md](m22-ui-polish.md)       | Token tiers, Screens v2 DOM, settings v5, Style Preset v4, workspace (M22)   |
 
 ## Template for `X.Y.Z.md`
 
