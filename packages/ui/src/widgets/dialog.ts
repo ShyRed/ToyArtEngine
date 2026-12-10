@@ -17,7 +17,8 @@ import { defineScreen, type ScreenHost } from "../screens/define_screen.ts";
 import { screensInternal } from "../screens/screens_internal.ts";
 import { uiErrors } from "../ui_errors.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
-import { createSpeechBubbles, type SpeechHandle, type SpeechOptions } from "./speech.ts";
+import { createLazySpeechBubbles } from "./lazy_speech.ts";
+import type { SpeechHandle, SpeechOptions } from "./speech.ts";
 
 /** One button of a dialog. */
 export interface DialogAction {
@@ -171,7 +172,7 @@ const dialogScreen = defineScreen<DialogProps>({
 
 /** Creates the dialogs part of one runtime. */
 export function createDialogs(deps: UiPartDeps): UiDialogsPart {
-  const bubbles = createSpeechBubbles(deps);
+  const bubbles = createLazySpeechBubbles(deps);
   const guard = (operation: string) => {
     const phase = deps.world.phase;
     if (phase === "preTick" || phase === "tick" || phase === "postTick") {
