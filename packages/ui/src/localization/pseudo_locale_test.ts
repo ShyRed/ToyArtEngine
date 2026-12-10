@@ -30,14 +30,34 @@ Deno.test("pseudoLocalize accents, pads by 40 % and wraps in brackets", () => {
   assertEquals(pseudoLocalize(text), pseudo, "deterministic");
 });
 
-Deno.test("placeholders, plural branches and Glyph arguments stay as they are", () => {
+Deno.test("placeholders and Glyph arguments stay as they are", () => {
   assertEquals(pseudoLocalize("{count}").slice(0, 8), "⟦{count}");
-  const plural = "{count, plural, one {# part} other {# parts}} of {max}";
-  const pseudo = pseudoLocalize(plural);
-  assert(pseudo.includes("{count, plural, one {# part} other {# parts}}"), pseudo);
-  assert(pseudo.includes(" óf {max}"), pseudo);
+  assert(pseudoLocalize("{n, number, integer} left").startsWith("⟦{n, number, integer} ļéfţ"));
   assert(pseudoLocalize("Press {action} to jump").includes("{action}"));
-  assertEquals(visibleLength(plural), 4, "only ' of ' counts toward the padding");
+  assertEquals(visibleLength("{max} of {count}"), 4, "only ' of ' counts toward the padding");
+});
+
+Deno.test("plural and select case bodies are accented and padded; keywords and # stay", () => {
+  const gears = "{count, plural, one {# gear} other {# gears}}";
+  const pseudo = pseudoLocalize(gears);
+  assert(pseudo.startsWith("⟦{count, plural, one {# ĝéáŕ} other {# ĝéáŕš}}"), pseudo);
+  // The longest case ("# gears", 7 characters) counts: at least 3 characters of padding.
+  assert(/ ~{3}⟧$/.test(pseudo), pseudo);
+  const nested = pseudoLocalize(
+    "{who, select, she {{n, plural, =0 {none} other {# for her}}} other {them}} of {max}",
+  );
+  assert(
+    nested.startsWith(
+      "⟦{who, select, she {{n, plural, =0 {ñóñé} other {# fóŕ ĥéŕ}}} other {ţĥém}} óf {max}",
+    ),
+    nested,
+  );
+});
+
+Deno.test("quoted braces and a malformed argument are kept as they are", () => {
+  assert(pseudoLocalize("'{literal}' it").startsWith("⟦'{literal}' íţ"));
+  assert(pseudoLocalize("{count, plural, one # gear}").startsWith("⟦{count, plural, one # gear}"));
+  assert(pseudoLocalize("open {brace").startsWith("⟦ópéñ {brace"));
 });
 
 Deno.test("qps is listed in dev builds and looks up every key through the en chain", async () => {
@@ -59,7 +79,7 @@ Deno.test("qps is listed in dev builds and looks up every key through the en cha
     assertEquals(ui.localization.locale, PSEUDO_LOCALE);
     assertEquals(ui.localization.t("menu.play"), pseudoLocalize("Play"));
     const parts = ui.localization.t("hud.parts", { count: 3 });
-    assert(parts.startsWith("⟦3 parts"), parts);
+    assertEquals(parts, "⟦3 páŕţš ~~~⟧", "the plural's text is accented and padded too");
     const engine = ui.localization.t("engine.loading.title");
     assert(engine.startsWith("⟦Ļóáðíñĝ"), `engine tables too: ${engine}`);
     ui.localization.setLocale("en");

@@ -3,7 +3,9 @@
  * a gamepad (`data-toy-input` on the Overlay root, `input_device_attribute.ts`) every focused
  * control shows the ring, also one focused by script (a Screen's default focus); with a pointer or
  * touch only `:focus-visible` does, so a click or a tap leaves no ring behind. The ring reads the
- * `--toy-color-focus` token; high contrast widens it (as in `BASE_CSS`).
+ * component tokens `--toy-focus-ring-width`, `--toy-focus-ring-color` and `--toy-focus-ring-offset`
+ * as `BASE_CSS` does, so a Game's token values and the Studio scope's own (its 1 px offset) apply
+ * with every input device; high contrast widens it (as in `BASE_CSS`).
  *
  * The Screens part adds one `<style data-toyart-focus-ring>` to the Overlay root when it attaches.
  *
@@ -16,7 +18,7 @@ import type { UiDocument, UiElement } from "../dom/ui_dom.ts";
 const O = "[data-toyart-overlay]";
 /** The ring itself. */
 const RING =
-  "outline: var(--toy-focus-ring-width, 3px) solid var(--toy-color-focus); outline-offset: 3px;";
+  "outline: var(--toy-focus-ring-width) solid var(--toy-focus-ring-color); outline-offset: var(--toy-focus-ring-offset);";
 
 /** The focus ring rules keyed on `data-toy-input`. */
 export const FOCUS_RING_CSS: string =

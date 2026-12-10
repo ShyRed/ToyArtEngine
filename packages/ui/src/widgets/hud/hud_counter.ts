@@ -17,7 +17,14 @@
 import type { Selector } from "../../bindings/bound.ts";
 import type { MessageArgSelectors } from "../../localization/localization.ts";
 import type { UiRuntime } from "../../ui_runtime.ts";
-import { bindCompact, coarsePointer, CountUp, HudMotion, isCompactHud } from "./hud_motion.ts";
+import {
+  bindCompact,
+  coarsePointer,
+  CountUp,
+  hudClock,
+  HudMotion,
+  isCompactHud,
+} from "./hud_motion.ts";
 import {
   hudPlate,
   type HudWidget,
@@ -55,8 +62,8 @@ export function hudCounter(
   const disposers: (() => void)[] = [];
 
   // The target count: a change pulses the value, a rise also bumps the icon (a pickup).
-  const valueMotion = new HudMotion(value);
-  const iconMotion = icon === null ? null : new HudMotion(icon);
+  const valueMotion = new HudMotion(value, hudClock(ui));
+  const iconMotion = icon === null ? null : new HudMotion(icon, hudClock(ui));
   const target = ui.bind(options.count, { label: `${label}.target` });
   target.watch((now, before) => {
     valueMotion.play("pulse");

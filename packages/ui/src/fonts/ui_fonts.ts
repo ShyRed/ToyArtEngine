@@ -16,6 +16,11 @@
  * - Its {@link UiFontsPart.queue} counts family loads in flight; the engine registers it as the
  *   Work Queue `fonts` (M24 §3).
  * - Headless (no `document.fonts`): `load` resolves at once and `check` returns false.
+ * - The inserted `<style>` and `<link>` elements belong to the runtime: `dispose` (Game stop)
+ *   removes them, so a page that creates another Game does not collect a second set.
+ * - The Studio roles load with the Studio Theme: the editor shell and the Tool Dock call
+ *   `ui.fonts.load(["ui", "mono"])` when they mount, so `check`, `failed` and the Work Queue
+ *   cover the Studio fonts too.
  *
  * @module
  */
@@ -51,6 +56,8 @@ export interface FontFaceSetLike {
 interface FontHeadElement {
   setAttribute(name: string, value: string): void;
   textContent: string | null;
+  /** Removes the element from the head (the part's `dispose`). */
+  remove?(): void;
 }
 
 /** The part of `document` the loader uses; every member is optional so fakes and headless work. */
@@ -102,6 +109,9 @@ export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
   let completed = 0;
   let idleWaiters: (() => void)[] = [];
   let readableRequested = false;
+  /** The `<style>` and `<link>` elements this runtime inserted (removed by `dispose`). */
+  const inserted: FontHeadElement[] = [];
+  let disposed = false;
 
   const settleOne = () => {
     pending -= 1;
@@ -115,11 +125,12 @@ export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
   const insert = (family: string, files: readonly FontFaceFile[], css: string) => {
     const head = document?.head ?? null;
     const create = document?.createElement;
-    if (head === null || create === undefined) return;
+    if (head === null || create === undefined || disposed) return;
     const style = create.call(document, "style");
     style.setAttribute("data-toyart-fonts", family);
     style.textContent = css;
     head.append(style as never);
+    inserted.push(style);
     for (const file of files) {
       if (file.family !== family || !file.preload) continue;
       const link = create.call(document, "link");
@@ -129,6 +140,7 @@ export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
       link.setAttribute("crossorigin", "");
       link.setAttribute("href", file.url);
       head.append(link as never);
+      inserted.push(link);
     }
   };
 
@@ -215,6 +227,11 @@ export function createUiFonts(deps: UiFontsDeps): UiFontsPart {
       if (readableRequested || !deps.readableFont()) return;
       readableRequested = true;
       void fonts.load(["readable"]);
+    },
+    dispose() {
+      // The host page outlives the Game: a Game created after this one inserts its own set.
+      disposed = true;
+      for (const element of inserted.splice(0)) element.remove?.();
     },
   };
 }

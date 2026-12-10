@@ -57,6 +57,8 @@ export function mountDevPanels(host: DevPanelsHost): DevPanels {
   const t = (key: string, args?: Readonly<Record<string, string>>) =>
     game.ui.localization.t(key, args);
 
+  // The Studio fonts load through `ui.fonts` with the Studio Theme (M22 §4.4).
+  void game.ui.fonts.load(["ui", "mono"]);
   let closeConsole = () => {};
   const panels = createToolPanelSet(toolPanelDefinitions({
     game,

@@ -88,15 +88,18 @@ export class ScreenNavigator {
     const direction = repeat.direction;
     if (direction !== null) {
       const focusedBefore = document.activeElement;
+      let stepped = false;
       for (let i = 0; i < repeat.moves && deps.top() === top; i++) {
         const item = focusedItem(document, top.root);
         const horizontal = direction === "left" || direction === "right";
         if (horizontal && item !== null && stepValueControl(item, direction === "left" ? -1 : 1)) {
+          stepped = true;
           continue;
         }
         moveFocus(top, item, direction);
       }
-      if (document.activeElement !== focusedBefore) deps.sound?.("move");
+      // One `move` per Frame: focus moved or a value control stepped (§15.3).
+      if (stepped || document.activeElement !== focusedBefore) deps.sound?.("move");
     }
     if (deps.top() !== top || top.root === null) return;
     if (deps.input.pressed("menuConfirm")) {

@@ -12,7 +12,7 @@
 import type { Selector } from "../../bindings/bound.ts";
 import type { MessageArgSelectors } from "../../localization/localization.ts";
 import type { UiRuntime } from "../../ui_runtime.ts";
-import { bindCompact, HudMotion } from "./hud_motion.ts";
+import { bindCompact, hudClock, HudMotion } from "./hud_motion.ts";
 import {
   hudPlate,
   type HudWidget,
@@ -38,7 +38,7 @@ export function hudObjective(
   prependHudIcon(ui, "hudObjective", element, options.icon);
   const label = widgetLabel(ui, "objective", options.label);
   const text = ui.text(value, messageSelector(ui, options.key, options.args), { label });
-  const motion = new HudMotion(element);
+  const motion = new HudMotion(element, hudClock(ui));
   const key = ui.bind(options.key, { label: `${label}.key` });
   key.watch((now) => {
     if (now !== null) motion.play("pulse");

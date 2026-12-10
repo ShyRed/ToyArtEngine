@@ -72,6 +72,37 @@ Deno.test("phones get the full-width layout and the collapsible preview", () => 
   );
 });
 
+/** The declarations of the first rule of `css` whose selector ends with `selector`. */
+function ruleBody(css: string, selector: string): string {
+  const start = css.indexOf(`${selector} {`);
+  assert(start >= 0, selector);
+  return css.slice(start, css.indexOf("}", start));
+}
+
+Deno.test("the title plate widens with the Text Scale: no max-width caps it at 40 %", () => {
+  const title = ruleBody(SCREENS_CSS, ".toy-screen.toy-title");
+  assert(title.includes("width: max(40%, min(calc(20rem * var(--toy-text-scale, 1)), 100%))"));
+  const maxWidth = /max-width:\s*([^;]+);/.exec(title);
+  assertEquals(maxWidth?.[1], "100%");
+});
+
+Deno.test("the title plate is opaque behind its content box; only the right padding fades", () => {
+  const title = ruleBody(SCREENS_CSS, ".toy-screen.toy-title");
+  assert(
+    title.includes(
+      "linear-gradient(90deg, var(--toy-color-panel) calc(100% - var(--toy-space-6, 24px)), transparent)",
+    ),
+  );
+  assert(title.includes("padding: var(--toy-space-8, 40px) var(--toy-space-6, 24px)"));
+});
+
+Deno.test("the keyboard and gamepad focus ring reads the focus ring tokens, as BASE_CSS does", () => {
+  const ring = FOCUS_RING_CSS.split("\n")[0];
+  assert(ring.includes("outline: var(--toy-focus-ring-width) solid var(--toy-focus-ring-color)"));
+  assert(ring.includes("outline-offset: var(--toy-focus-ring-offset)"));
+  assertEquals(ring.match(/--toy-color-focus|\d+px/g), null, "no hard-coded colour or size");
+});
+
 Deno.test("ensureScreensCss mounts the rules once on the Overlay root", () => {
   const test = createScreenTestUi();
   try {

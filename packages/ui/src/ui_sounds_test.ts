@@ -1,7 +1,8 @@
 /**
  * UI sound events (UI-24, M22 contract §15.3): push emits `open`, menu moves emit `move` only when
  * focus moved, menuConfirm and pointer clicks on a Screen control emit `confirm` once, menuBack
- * emits `back` and the pop `close`; unsubscribe and a throwing listener.
+ * emits `back` and the pop `close`; a stepped value control (Choice Stepper, slider) is one `move`
+ * and menuConfirm on a Choice Stepper one `confirm`; unsubscribe and a throwing listener.
  *
  * @module
  */
@@ -11,6 +12,8 @@ import { defineScreen } from "./screens/define_screen.ts";
 import { buttonList, createScreenTestUi, pressFor } from "./screens/screen_test_support.ts";
 import type { FakeUiElement } from "./testing/fake_dom.ts";
 import { createUiSounds, emitUiSound, type UiSoundEvent } from "./ui_sounds.ts";
+import { choiceStepper } from "./widgets/choice_stepper.ts";
+import { sliderControl } from "./widgets/slider_control.ts";
 
 const menu = defineScreen({
   name: "soundMenu",
@@ -34,6 +37,78 @@ Deno.test("menu navigation emits open, move, confirm, back and close", () => {
     assertEquals(heard, ["open", "move", "confirm"], "the click of menuConfirm is one confirm");
     pressFor(test, "menuBack");
     assertEquals(heard, ["open", "move", "confirm", "back", "close"]);
+  } finally {
+    test.game.stop();
+  }
+});
+
+/** A Screen whose only group item is a Choice Stepper over three choices (no wrap). */
+function stepperScreen(state: { value: string }) {
+  return defineScreen({
+    name: "soundStepper",
+    doc: "One Choice Stepper in a group.",
+    mount(host) {
+      const stepper = choiceStepper(host.ui, {
+        labelKey: "menu.language",
+        choices: [
+          { value: "a", key: "menu.resume" },
+          { value: "b", key: "menu.language" },
+          { value: "c", key: "menu.paused" },
+        ],
+        value: () => state.value,
+        onChange: (value) => (state.value = value),
+      });
+      host.element.append(stepper.element);
+      host.focusGroup(host.element);
+    },
+  });
+}
+
+Deno.test("a Choice Stepper: menuLeft/menuRight are one move, menuConfirm exactly one confirm", () => {
+  const test = createScreenTestUi();
+  try {
+    const state = { value: "a" };
+    test.ui.screens.push(stepperScreen(state));
+    test.game.step(1);
+    const heard: UiSoundEvent[] = [];
+    test.ui.sounds.on((event) => heard.push(event));
+    pressFor(test, "menuRight");
+    assertEquals([state.value, heard], ["b", ["move"]]);
+    pressFor(test, "menuLeft");
+    assertEquals([state.value, heard], ["a", ["move", "move"]]);
+    pressFor(test, "menuConfirm");
+    assertEquals([state.value, heard], ["b", ["move", "move", "confirm"]]);
+  } finally {
+    test.game.stop();
+  }
+});
+
+Deno.test("a slider: menuLeft/menuRight are one move each", () => {
+  const test = createScreenTestUi();
+  try {
+    const state = { value: 50 };
+    test.ui.screens.push(defineScreen({
+      name: "soundSlider",
+      doc: "One slider in a group.",
+      mount(host) {
+        const slider = sliderControl(host.ui, {
+          labelKey: "menu.language",
+          min: 0,
+          max: 100,
+          step: 10,
+          value: () => state.value,
+          onChange: (value) => (state.value = value),
+        });
+        host.element.append(slider.element);
+        host.focusGroup(host.element);
+      },
+    }));
+    test.game.step(1);
+    const heard: UiSoundEvent[] = [];
+    test.ui.sounds.on((event) => heard.push(event));
+    pressFor(test, "menuRight");
+    pressFor(test, "menuLeft");
+    assertEquals([state.value, heard], [50, ["move", "move"]]);
   } finally {
     test.game.stop();
   }

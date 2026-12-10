@@ -36,6 +36,9 @@ export function mountShell(internals: SessionInternals): () => void {
   const app = document.createElement("div");
   root.append(style, app);
   parent.append(root);
+  // The Studio fonts load through `ui.fonts`, so `check`, `failed` and the `fonts` Work Queue
+  // cover them (M22 §4.4); the Studio Theme's own @font-face rules use the same files.
+  void host.ui.fonts?.load(["ui", "mono"]);
   render(<EditorShell internals={internals} />, app);
 
   const cleanups: (() => void)[] = [connectContent(internals)];
