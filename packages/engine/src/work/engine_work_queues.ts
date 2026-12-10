@@ -38,8 +38,9 @@ export function toyFiguresQueue(world: World): WorkQueue {
 }
 
 /**
- * The `open-world-chunks` queue: `whenIdle` resolves with the runtime's settled waiters
- * (`game.openWorld.whenSettled()`), at once while the Open World is inactive.
+ * The `open-world-chunks` queue: `whenIdle` resolves on the streaming Frame that leaves no Chunk
+ * pending ({@link pendingChunkBuilds}, low-detail Chunks included), at once while nothing is
+ * pending or the Open World is inactive.
  */
 export function openWorldChunksQueue(world: World): WorkQueue {
   const runtime = openWorldRuntimeOf(world);
@@ -49,9 +50,7 @@ export function openWorldChunksQueue(world: World): WorkQueue {
     completed: () => runtime.chunkBuilds,
     whenIdle: () => {
       if (pendingChunkBuilds(runtime) === 0) return Promise.resolve();
-      return new Promise<void>((resolve) => {
-        runtime.waiters.push({ resolve, reject: () => resolve() });
-      });
+      return new Promise<void>((resolve) => runtime.idleWaiters.push(resolve));
     },
   };
 }

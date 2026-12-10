@@ -302,6 +302,11 @@ Headless Games register only the queues whose owners exist there.
   over the registered `GENERATION_QUEUES` until settled. The Level Pipeline Warm-up keeps the M21
   wait (`whenContentIdle()`), as `level-warm-up` is itself a queue; `__toyart.generation.whenIdle`
   no longer waits for `renderer.bakes` separately (`texture-bakes` is one of its queues).
+- Implementation note (engine fix): `open-world-chunks` counts every desired state, `lowDetail`
+  and `unloaded` included (each such build changes its `completed()`), except a `lowDetail` Chunk
+  the server refused (nothing arrives until the ring centre moves). Its `whenIdle` has its own
+  waiters, resolved on the streaming Frame that leaves `pending()` at 0; the runtime's settled
+  waiters (`game.openWorld.whenSettled()`) still look at the simulate and render rings only.
 
 ### 3.5 Consumers (binding)
 

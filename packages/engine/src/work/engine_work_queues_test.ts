@@ -12,11 +12,12 @@ import { ToyFigureModels } from "../figures/toy_figure_models.ts";
 import { createLevelPrewarm } from "../level_prewarm.ts";
 import {
   chunkRecordOf,
+  isSettled,
   openWorldRuntimeOf,
   resolveSettled,
 } from "../open_world/open_world_runtime.ts";
 import { levelWarmUpQueue, openWorldChunksQueue, toyFiguresQueue } from "./engine_work_queues.ts";
-import type { World } from "@toyart/core";
+import type { CriticalChunk, World } from "@toyart/core";
 
 /** Lets promise callbacks run. */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -75,5 +76,51 @@ Deno.test("open-world-chunks: Chunks not built at their desired state, a telepor
   assertEquals(queue.completed(), 1, "one built-state change counted");
   resolveSettled(runtime);
   assertEquals(queue.completed(), 1, "no change, no count");
+  simulation.dispose();
+});
+
+Deno.test("open-world-chunks: a low-detail Chunk is pending until its late summary is built", async () => {
+  const simulation = createSimulation();
+  const world = simulation.world;
+  const runtime = openWorldRuntimeOf(world);
+  const queue = openWorldChunksQueue(world);
+  runtime.active = true;
+  const near = chunkRecordOf(runtime, { x: 0, z: 0 });
+  near.desired = "render";
+  near.contentData = { revision: 1 } as unknown as CriticalChunk; // the render ring is built
+  const far = chunkRecordOf(runtime, { x: 6, z: 0 });
+  far.desired = "lowDetail";
+  far.data = "requested";
+  resolveSettled(runtime);
+  assertEquals(isSettled(runtime), true, "whenSettled looks at simulate and render only");
+  assertEquals(queue.pending(), 1, "the ring-6 summary is still on its way");
+  let idle = false;
+  const waiting = queue.whenIdle().then(() => idle = true);
+  resolveSettled(runtime);
+  await tick();
+  assertEquals(idle, false, "whenIdle waits for the low-detail build");
+  const before = queue.completed();
+  far.lowSummary = { revision: 1 } as unknown as CriticalChunk; // buildLowTerrain ran
+  resolveSettled(runtime);
+  await waiting;
+  assertEquals([queue.pending(), idle], [0, true]);
+  assertEquals(queue.completed(), before + 1, "the low-detail build is counted");
+  simulation.dispose();
+});
+
+Deno.test("open-world-chunks: unloading is pending, a refused low-detail Chunk is not", () => {
+  const simulation = createSimulation();
+  const world = simulation.world;
+  const runtime = openWorldRuntimeOf(world);
+  const queue = openWorldChunksQueue(world);
+  runtime.active = true;
+  const edge = chunkRecordOf(runtime, { x: 6, z: 0 });
+  edge.desired = "lowDetail";
+  edge.data = "refused"; // outside the Game World: nothing arrives until the centre moves
+  assertEquals(queue.pending(), 0);
+  const leaving = chunkRecordOf(runtime, { x: 1, z: 0 });
+  leaving.contentData = { revision: 1 } as unknown as CriticalChunk;
+  leaving.desired = "unloaded";
+  assertEquals(queue.pending(), 1, "the teardown still changes completed()");
   simulation.dispose();
 });
