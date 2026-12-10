@@ -2,7 +2,7 @@ import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { isToyArtError } from "../errors/toyart_error.ts";
 import { createSimulation } from "../loop/simulation.ts";
 import { createCountedQueue } from "./counted_queue.ts";
-import type { WorkQueue } from "./work_queue.ts";
+import type { SettleReport, WorkQueue } from "./work_queue.ts";
 import { createWorkQueues, workQueuesSeams } from "./work_queues.ts";
 
 /** A Frame source the test drives: `frames.next` resolves on the next `frames.work()`. */
@@ -196,4 +196,96 @@ Deno.test("every Simulation has the workQueues Resource; dispose rejects a waiti
   simulation.dispose();
   const error = await assertRejects(() => settling);
   assert(isToyArtError(error, "TAE1111"), String(error));
+});
+
+/** A queue pending until `finish()`, whose `whenIdle()` ends at once (resolves, or rejects). */
+function earlyIdleQueue(name: string, idle: "resolve" | "reject") {
+  let pending = 1;
+  let calls = 0;
+  const queue: WorkQueue = {
+    name,
+    pending: () => pending,
+    completed: () => 1 - pending,
+    whenIdle: () => {
+      calls++;
+      return idle === "resolve" ? Promise.resolve() : Promise.reject(new Error("lost"));
+    },
+  };
+  return {
+    queue,
+    finish: () => pending = 0,
+    get calls(): number {
+      return calls;
+    },
+  };
+}
+
+for (const idle of ["resolve", "reject"] as const) {
+  Deno.test(`a whenIdle() that ${idle}s while still pending lets timers run (no spin)`, async () => {
+    const work = createWorkQueues();
+    const early = earlyIdleQueue("grass-heights", idle);
+    work.register(early.queue);
+    setTimeout(early.finish, 5);
+    const report = await work.settle({ timeoutMs: 2_000 });
+    assertEquals([report.settled, report.waitedFor], [true, ["grass-heights"]]);
+    assert(report.rounds < 500, `rounds ${report.rounds}`);
+    assert(early.calls < 500, `whenIdle calls ${early.calls}`);
+  });
+}
+
+/** The next task. */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+Deno.test("a queue unregistered while settle waits on it is neither awaited nor reported", async () => {
+  const work = createWorkQueues();
+  const unregister = work.register(stuckQueue("lost"));
+  const settling = work.settle({ timeoutMs: 2_000 });
+  await nextTask();
+  unregister();
+  const report = await settling;
+  assertEquals([report.settled, report.waitedFor, report.pending], [true, ["lost"], {}]);
+});
+
+Deno.test("a named queue unregistered during settle is no longer awaited or reported", async () => {
+  const work = createWorkQueues();
+  work.register(createCountedQueue("asset-loads"));
+  const unregister = work.register(stuckQueue("texture-bakes"));
+  const settling = work.settle({ queues: ["asset-loads", "texture-bakes"], timeoutMs: 2_000 });
+  await nextTask();
+  unregister();
+  const report = await settling;
+  assertEquals([report.settled, report.pending], [true, {}]);
+});
+
+Deno.test("a queue registered while settle waits on another one is awaited and reported", async () => {
+  const work = createWorkQueues();
+  work.register(stuckQueue("texture-bakes"));
+  const settling = work.settle({ timeoutMs: 50 });
+  await nextTask();
+  work.register(stuckQueue("sfx-renders"));
+  const report = await settling;
+  assertEquals(report.settled, false);
+  assertEquals(report.waitedFor, ["texture-bakes", "sfx-renders"]);
+  assertEquals(report.pending, { "texture-bakes": 1, "sfx-renders": 1 });
+});
+
+Deno.test("a pending queue registered during quiet Frames resets the count", async () => {
+  const frames = manualFrames();
+  const work = createWorkQueues({ nextFrame: frames.next });
+  let report: SettleReport | null = null;
+  const settling = work.settle().then((result) => report = result);
+  await frames.work(); // quiet 1
+  const sfx = createCountedQueue("sfx-renders");
+  sfx.started();
+  work.register(sfx);
+  await frames.work(); // not quiet: the new queue is pending
+  sfx.finished();
+  await nextTask();
+  await frames.work();
+  assertEquals(report, null);
+  await frames.work();
+  await settling;
+  assertEquals([report!.settled, report!.waitedFor], [true, ["sfx-renders"]]);
 });

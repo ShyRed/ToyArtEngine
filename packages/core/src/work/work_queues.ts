@@ -9,7 +9,16 @@
  * 2. With none pending it waits for the next worked Frame and counts it quiet; a queue pending
  *    after that Frame resets the count. Settled after `quietFrames` quiet Frames in a row.
  * 3. With some pending it awaits all their `whenIdle()` (or the timeout), then goes to 1
- *    (`rounds++`).
+ *    (`rounds++`). When those calls settle but one of those queues is still pending (a
+ *    `whenIdle()` that resolved early, or one that rejected), it first waits for the next Frame of the Game's
+ *    own Frame source (at least the next task), so the timers, worker messages and Frames that
+ *    finish the work run instead of a rescan spinning on microtasks (§3.2 implementation note).
+ *
+ * The selection is read again every round (§3.2 implementation note): every registered queue by
+ * default, or the named queues registered at that moment (an unknown name fails with TAE1205 only
+ * when the settle starts). Registering or unregistering a queue wakes a round that waits on
+ * `whenIdle()`, so a settle sees a queue registered while it runs (a replacement render backend,
+ * the lazy audio runtime) and stops waiting for, and reporting, a queue that was unregistered.
  *
  * The Frame source is set by the engine ({@link WorkQueuesSeams.setNextFrame}): a browser Game's
  * worked Frames, a headless Game's next task. `TestWorld.settle()` passes its own source that steps
@@ -90,6 +99,8 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
   #disposed = false;
   /** Wakes every wait in progress when the registry is disposed. */
   readonly #disposeWaiters = new Set<() => void>();
+  /** Wakes every `whenIdle()` wait in progress when a queue is registered or unregistered. */
+  readonly #changeWaiters = new Set<() => void>();
 
   constructor(options: WorkQueuesOptions) {
     this.#nextFrame = options.nextFrame ?? nextTask;
@@ -106,9 +117,12 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
       });
     }
     this.#queues.push(queue);
+    this.#wakeChangeWaiters();
     return () => {
       const index = this.#queues.indexOf(queue);
-      if (index >= 0) this.#queues.splice(index, 1);
+      if (index < 0) return;
+      this.#queues.splice(index, 1);
+      this.#wakeChangeWaiters();
     };
   }
 
@@ -140,32 +154,39 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
     nextFrame: NextFrame,
   ): Promise<SettleReport> {
     this.#assertUsable();
-    const selected = this.#select(options.queues);
+    const names = options.queues;
+    this.#select(names, true); // TAE1205 for an unknown name, only at the start
     const timeoutMs = options.timeoutMs ?? SETTLE_TIMEOUT_MS;
     const quietFrames = Math.max(1, Math.floor(options.quietFrames ?? SETTLE_QUIET_FRAMES));
     const start = this.#now();
+    const left = () => timeoutMs - (this.#now() - start);
     const waitedFor: string[] = [];
     let rounds = 0;
     let quiet = 0;
     while (quiet < quietFrames) {
-      const busy = pendingQueues(selected);
+      const busy = pendingQueues(this.#select(names, false));
       for (const queue of busy) if (!waitedFor.includes(queue.name)) waitedFor.push(queue.name);
-      const left = timeoutMs - (this.#now() - start);
-      if (left <= 0) return this.#report(false, start, rounds, waitedFor, selected);
+      if (left() <= 0) return this.#report(false, start, rounds, waitedFor, names);
       let end: WaitEnd;
       if (busy.length === 0) {
-        end = await this.#wait(nextFrame(), left, "timeout"); // a rejected Frame ends it
-        quiet = end === "done" && !anyPending(selected) ? quiet + 1 : 0;
+        end = await this.#wait(nextFrame(), left(), "timeout"); // a rejected Frame ends it
+        quiet = end === "done" && !anyPending(this.#select(names, false)) ? quiet + 1 : 0;
       } else {
         quiet = 0;
         rounds++;
-        end = await this.#wait(Promise.all(busy.map((queue) => queue.whenIdle())), left, "done");
+        const idle = Promise.all(busy.map((queue) => queue.whenIdle()));
+        end = await this.#wait(idle, left(), "done", true);
+        // A queue still pending although its whenIdle() settled: let a Frame (at least a task) run
+        // before asking it again. A queue that turned pending meanwhile is asked at once.
+        if (end === "done" && stillPending(busy, this.#select(names, false))) {
+          end = await this.#wait(this.#gameFrame(), left(), "done");
+        }
       }
       if (end === "disposed") break;
-      if (end === "timeout") return this.#report(false, start, rounds, waitedFor, selected);
+      if (end === "timeout") return this.#report(false, start, rounds, waitedFor, names);
     }
     this.#assertUsable();
-    return this.#report(true, start, rounds, waitedFor, selected);
+    return this.#report(true, start, rounds, waitedFor, names);
   }
 
   dispose(): void {
@@ -179,36 +200,68 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
     if (this.#disposed) throw coreErrors.simulationDisposed({ method: "game.work.settle()" });
   }
 
-  /** Waits for `work`, at most `ms`, and ends early when the registry is disposed. */
-  #wait(work: Promise<unknown>, ms: number, onReject: WaitEnd): Promise<WaitEnd> {
+  /**
+   * Waits for `work`, at most `ms`, and ends early when the registry is disposed. With
+   * `onChange`, a queue registered or unregistered meanwhile also ends it (as `"done"`).
+   */
+  #wait(
+    work: Promise<unknown>,
+    ms: number,
+    onReject: WaitEnd,
+    onChange = false,
+  ): Promise<WaitEnd> {
     if (this.#disposed) return Promise.resolve("disposed");
+    if (ms <= 0) return Promise.resolve("timeout");
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wake: (() => void) | undefined;
+    let changed: (() => void) | undefined;
     const ended = new Promise<WaitEnd>((resolve) => {
       timer = setTimeout(() => resolve("timeout"), ms);
       wake = () => resolve("disposed");
       this.#disposeWaiters.add(wake);
+      if (onChange) {
+        changed = () => resolve("done");
+        this.#changeWaiters.add(changed);
+      }
       work.then(() => resolve("done"), () => resolve(onReject));
     });
     return ended.finally(() => {
       clearTimeout(timer);
       this.#disposeWaiters.delete(wake!);
+      if (changed !== undefined) this.#changeWaiters.delete(changed);
     });
   }
 
-  /** The queues `names` selects (every queue when absent); TAE1205 for an unknown name. */
-  #select(names: readonly string[] | undefined): readonly WorkQueue[] {
-    if (names === undefined) return [...this.#queues];
-    return names.map((name) => {
+  /** The next Frame of the Game's own Frame source; the next task when that source rejects. */
+  #gameFrame(): Promise<void> {
+    return this.#nextFrame().catch(nextTask);
+  }
+
+  /** Wakes the `whenIdle()` waits in progress: the set of queues changed. */
+  #wakeChangeWaiters(): void {
+    for (const wake of [...this.#changeWaiters]) wake();
+  }
+
+  /**
+   * The queues `names` selects now: every registered queue when absent (the live list, not a
+   * copy), else the named queues registered now in the order named. With `strict` an unregistered
+   * name fails with TAE1205 (the start of a settle); without it the name is skipped.
+   */
+  #select(names: readonly string[] | undefined, strict: boolean): readonly WorkQueue[] {
+    if (names === undefined) return this.#queues;
+    const selected: WorkQueue[] = [];
+    for (const name of names) {
       const queue = this.#queues.find((candidate) => candidate.name === name);
-      if (queue === undefined) {
+      if (queue !== undefined) {
+        selected.push(queue);
+      } else if (strict) {
         throw coreErrors.unknownWorkQueue({
           name,
           candidates: this.#queues.map((candidate) => candidate.name),
         });
       }
-      return queue;
-    });
+    }
+    return selected;
   }
 
   #report(
@@ -216,10 +269,10 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
     start: number,
     rounds: number,
     waitedFor: readonly string[],
-    selected: readonly WorkQueue[],
+    names: readonly string[] | undefined,
   ): SettleReport {
     const pending: Record<string, number> = {};
-    for (const queue of selected) {
+    for (const queue of this.#select(names, false)) {
       const count = queue.pending();
       if (count > 0) pending[queue.name] = count;
     }
@@ -232,6 +285,11 @@ function pendingQueues(queues: readonly WorkQueue[]): WorkQueue[] {
   const busy: WorkQueue[] = [];
   for (let i = 0; i < queues.length; i++) if (queues[i].pending() > 0) busy.push(queues[i]);
   return busy;
+}
+
+/** True when a queue of `waited` is still in `selected` and still has pending work. */
+function stillPending(waited: readonly WorkQueue[], selected: readonly WorkQueue[]): boolean {
+  return waited.some((queue) => queue.pending() > 0 && selected.includes(queue));
 }
 
 /**
