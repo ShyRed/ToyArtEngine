@@ -22,6 +22,7 @@ import {
   REFERENCE_CASE_READY_TIMEOUT_MS,
   seriesPopFailure,
   seriesPops,
+  UI_OVERFLOW_PROBE,
 } from "./visual_cases.ts";
 import { LOOK_READY_TIMEOUT_MS } from "./look_checks.ts";
 
@@ -123,4 +124,15 @@ Deno.test("the no-pop rule skips missing captures and fails a size change", asyn
   ]);
   const pops = await seriesPops(seriesManifest(), gap);
   assertEquals(pops.map((pop) => [pop.id, pop.previous]), [["fade-2", "fade-0"]]);
+});
+
+Deno.test("M22 §19.1: a UI case sets ui=1, its locale and frozen time, and checks the overflow probe", () => {
+  const qps = new URLSearchParams(caseQuery(manifest, find("ui-settings-qps")));
+  assertEquals([qps.get("ui"), qps.get("locale"), qps.get("frozen")], ["1", "qps", "12.5"]);
+  assertEquals([qps.get("level"), qps.get("quality")], ["referenceDiorama", "medium"]);
+  const plain = new URLSearchParams(caseQuery(manifest, find("ui-hud-100")));
+  assertEquals([plain.get("ui"), plain.get("locale")], ["1", null]);
+  assertEquals(new URLSearchParams(caseQuery(manifest, find("diorama-low"))).get("ui"), "0");
+  assertEquals(checkedProbeNames(find("ui-editor-dark-1280")), [UI_OVERFLOW_PROBE]);
+  assert(!needsReadabilityCapture(find("ui-title-200")));
 });

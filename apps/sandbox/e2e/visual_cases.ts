@@ -12,6 +12,7 @@ import type { RgbaImage } from "../../../tools/visual/rgba_image.ts";
 import {
   caseThresholds,
   frozenTimeS,
+  uiCaseQuery,
   type VisualCase,
   type VisualManifest,
 } from "../../../tools/visual/visual_manifest.ts";
@@ -20,10 +21,18 @@ import { LOOK_READY_TIMEOUT_MS } from "./look_checks.ts";
 /** How many times `maxMeanDeltaE` two consecutive captures of a series may differ (§17.2). */
 export const SERIES_POP_FACTOR = 2;
 
-/** The page query of a case: the M03 query plus `frozen=<capture.frozenTimeS>` for frozen cases. */
+/**
+ * The page query of a case: the M03 query plus `frozen=<capture.frozenTimeS>` for frozen cases. A
+ * UI case (M22 §19.1) sets `ui=1` (and its locale) instead of `ui=0` and always freezes render
+ * time: its page screenshot includes the live canvas behind the UI.
+ */
 export function caseQuery(manifest: VisualManifest, visualCase: VisualCase): string {
-  const query =
-    `level=${visualCase.level}&quality=${visualCase.quality}&renderer=webgl2&automation=1&paused=1&seed=1&ui=0`;
+  const base =
+    `level=${visualCase.level}&quality=${visualCase.quality}&renderer=webgl2&automation=1&paused=1&seed=1`;
+  if (visualCase.ui !== undefined) {
+    return `${base}&${uiCaseQuery(visualCase.ui)}&frozen=${frozenTimeS(manifest)}`;
+  }
+  const query = `${base}&ui=0`;
   return visualCase.frozen === true ? `${query}&frozen=${frozenTimeS(manifest)}` : query;
 }
 
@@ -53,15 +62,20 @@ export function pendingNote(visualCase: VisualCase): string | null {
 /** The probes that read the capture at the art-style reference size (1920 × 1080). */
 export const READABILITY_PROBES: readonly string[] = ["heroReadable", "gearReadable"];
 
+/** The probe every UI case (M22 §19.1) is held to: the overflow probe (`ui_overflow_probe.ts`). */
+export const UI_OVERFLOW_PROBE = "uiOverflow";
+
 /**
  * The checklist probes a case is held to: the M03 reference Levels carry the hero and the gear;
  * the Look Targets only a hero (their Toy Figure); the Toy Figure crowd has neither. A case with a
  * `viewpoint` is a dedicated crop of one pass (god rays, PCSS, a Style Zone blend, an Impostor fade
- * step): it keeps `noPureBlack`, and its Level's base case at that Quality checks the hero.
+ * step): it keeps `noPureBlack`, and its Level's base case at that Quality checks the hero. A UI
+ * case (M22 §19.1) is held to the overflow probe only.
  */
 export function checkedProbeNames(
-  visualCase: Pick<VisualCase, "level" | "viewpoint">,
+  visualCase: Pick<VisualCase, "level" | "viewpoint" | "ui">,
 ): readonly string[] {
+  if (visualCase.ui !== undefined) return [UI_OVERFLOW_PROBE];
   const level = visualCase.level;
   if (level === "referenceDiorama" || level === "referenceStorybook") {
     return ["noPureBlack", "heroReadable", "gearReadable"];
@@ -75,7 +89,7 @@ export function checkedProbeNames(
  * probe (on SwiftShader that capture costs as much as the two 640 × 360 captures together).
  */
 export function needsReadabilityCapture(
-  visualCase: Pick<VisualCase, "level" | "viewpoint">,
+  visualCase: Pick<VisualCase, "level" | "viewpoint" | "ui">,
 ): boolean {
   return checkedProbeNames(visualCase).some((name) => READABILITY_PROBES.includes(name));
 }
