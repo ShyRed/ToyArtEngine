@@ -52,3 +52,22 @@ Deno.test("an owner without meshes walks the scene only after the scene gained o
   owners.dispose();
   bench.content.dispose();
 });
+
+Deno.test("scanDue: true while an owner lacks meshes and the scene gained objects since the walk", async () => {
+  const bench = generatedBench();
+  const world = bench.sim.world;
+  const owners = new ImpostorOwners(world);
+  owners.start();
+  assertEquals(owners.scanDue, false, "no owner");
+  world.spawn({ transform: {}, recipe: { recipe: "tree.layered-oak", seed: 1 } });
+  world.flush();
+  assertEquals(owners.scanDue, true, "a new owner may already have meshes in the scene");
+  owners.findMeshes(bench.scene);
+  assertEquals(owners.scanDue, false, "walked: nothing new to find");
+  await bench.settle(); // the generated draws join the scene
+  assertEquals(owners.scanDue, true);
+  owners.findMeshes(bench.scene);
+  assertEquals(owners.scanDue, false, "the owner has its meshes");
+  owners.dispose();
+  bench.content.dispose();
+});

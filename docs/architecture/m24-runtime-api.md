@@ -322,6 +322,24 @@ Headless Games register only the queues whose owners exist there.
   the server refused (nothing arrives until the ring centre moves). Its `whenIdle` has its own
   waiters, resolved on the streaming Frame that leaves `pending()` at 0; the runtime's settled
   waiters (`game.openWorld.whenSettled()`) still look at the simulate and render rings only.
+- Implementation note (CI): work that a measurement itself awaits to completion is the
+  measurement's own step, not work that lands during it. A deterministic capture compiles the scene
+  pass in its warm-up (M21 §16), so every capture inside `measureSettled` bumped `scene-compiles`
+  and failed with TAE9052 (run 48534793040). `SceneCompileLock.run(compile, { queueWork: false })`
+  marks such a compile: it still serializes through the lock and holds the draw (`busy`), but
+  `scene-compiles` counts neither its `pending()` (`queuePending > 0 ? 1 : 0`) nor its
+  `completed()`. Only `capturePipelinePixels` passes it; Quality switch, Level warm-up and
+  post-load prewarm compiles keep counting. The capture's other steps are consistent with this
+  without a flag: `settleScene` drains only work its queues already count as pending
+  (`grass-heights`, `impostor-bakes`, `texture-bakes`), which the settle before the measurement
+  emptied, and its guard exemption (`counters.beginQualitySwitch`) is not the `quality-switch`
+  queue, whose `completed()` counts only `QualityController` switches.
+- Implementation note (fix): `impostor-bakes` also counts 1 while a mesh scan is due
+  (`ImpostorOwners.scanDue`: an owner lacks meshes and the scene gained objects since the last
+  walk). Play scans for an owner's meshes only every 30 Frames, so meshes that landed after a scan
+  (an Entity spawned or streamed after the Level warm-up) read as no work, the settle returned, and
+  the next play scan or a capture's `settleScene` started a lookup inside the measurement
+  (TAE9052). `whenIdle()` scans through `settle()`, which clears the flag.
 
 ### 3.5 Consumers (binding)
 
