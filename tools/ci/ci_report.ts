@@ -3,12 +3,21 @@
  * workflow run, built by the `CI gate` job from the run's jobs, every e2e shard's
  * `e2e-result.json`, timing records and new visual cases, and the logs of jobs that left no
  * result. Written as `failures.json` (for agents) and a Markdown job summary (for people).
+ * Version 2 (M24 §7.1) adds every e2e shard's duration (`shard_durations.ts`, TAE9725 on the
+ * nightly schedule) and notes a run whose plan selected no e2e shard (M24 §8).
  *
  * @module
  */
 
 import type { E2eFailure, E2eResult } from "./e2e_result.ts";
 import { firstFailureLine } from "./junit.ts";
+import {
+  type ShardDuration,
+  shardDurations,
+  shardDurationsMarkdown,
+  shardLimitMessage,
+  shardsFailingLimit,
+} from "./shard_durations.ts";
 
 /** One job of the run as the GitHub API lists it (the gate itself left out). */
 export interface CiJob {
@@ -19,6 +28,9 @@ export interface CiJob {
   readonly url: string;
   /** The name of the first step that failed, or null. */
   readonly failedStep: string | null;
+  /** ISO start and end of the job (M24 §7.1); absent or null when it did not run. */
+  readonly startedAt?: string | null;
+  readonly completedAt?: string | null;
 }
 
 /** A timing budget line of `timing.jsonl` (`apps/sandbox/e2e/timing_budget.ts`). */
@@ -74,7 +86,7 @@ export interface ReportedJob {
 
 /** `failures.json`. */
 export interface CiReport {
-  readonly version: 1;
+  readonly version: 2;
   readonly run: {
     readonly id: string;
     readonly url: string;
@@ -87,6 +99,12 @@ export interface CiReport {
   readonly tests: readonly ReportedTest[];
   readonly timingOverBudget: readonly TimingRecord[];
   readonly visualNew: readonly VisualNewRecord[];
+  /** Every e2e shard's job minutes and e2e seconds, longest first (M24 §7.1). */
+  readonly shards: readonly ShardDuration[];
+  /** The shards that fail the gate with TAE9725 (over the limit, not advisory, nightly only). */
+  readonly shardsFailingLimit: readonly string[];
+  /** The plan selected no e2e shard for the changed paths, so the `e2e` job was skipped (M24 §8). */
+  readonly noE2eShards: boolean;
 }
 
 /** The inputs of {@link buildCiReport}. */
@@ -97,6 +115,8 @@ export interface CiReportInput {
   readonly logs: readonly JobLog[];
   /** Job name prefixes whose failure is reported but does not fail the gate. */
   readonly advisory: readonly string[];
+  /** The `E2E plan` selected no shard (`any` was `"false"`): a skipped `e2e` job passes. */
+  readonly noE2eShards?: boolean;
 }
 
 const BAD_CONCLUSIONS = new Set(["failure", "cancelled", "timed_out", "startup_failure"]);
@@ -249,14 +269,19 @@ export function buildCiReport(input: CiReportInput): CiReport {
 
   const timing = input.shards.flatMap((report) => report.timing).filter((record) => record.over);
   const visualNew = input.shards.flatMap((report) => report.visualNew);
+  const shards = shardDurations(input.jobs, input.shards);
+  const overLimit = shardsFailingLimit(shards, input.run.event, isAdvisory);
   return {
-    version: 1,
+    version: 2,
     run: input.run,
-    verdict: jobs.some((job) => !job.advisory) ? "fail" : "pass",
+    verdict: jobs.some((job) => !job.advisory) || overLimit.length > 0 ? "fail" : "pass",
     jobs,
     tests,
     timingOverBudget: timing,
     visualNew,
+    shards,
+    shardsFailingLimit: overLimit.map((shard) => shard.name),
+    noE2eShards: input.noE2eShards ?? false,
   };
 }
 
@@ -268,10 +293,13 @@ function cell(text: string): string {
 export function reportMarkdown(report: CiReport): string {
   const out: string[] = [];
   const blocking = report.jobs.filter((job) => !job.advisory);
+  const overLimit = report.shards.filter((shard) => report.shardsFailingLimit.includes(shard.name));
+  const failures = [
+    ...(blocking.length > 0 ? [`${blocking.length} job${blocking.length === 1 ? "" : "s"}`] : []),
+    ...(overLimit.length > 0 ? [`${overLimit.length} shard(s) over the time limit`] : []),
+  ];
   out.push(
-    report.verdict === "pass"
-      ? `## CI gate: pass`
-      : `## CI gate: fail (${blocking.length} job${blocking.length === 1 ? "" : "s"})`,
+    report.verdict === "pass" ? `## CI gate: pass` : `## CI gate: fail (${failures.join(", ")})`,
   );
   out.push(
     "",
@@ -279,6 +307,8 @@ export function reportMarkdown(report: CiReport): string {
       report.run.sha.slice(0, 7)
     }, ${report.run.event}). Machine-readable: artifact \`ci-failures\` (\`failures.json\`).`,
   );
+  if (report.noE2eShards) out.push("", "No e2e shard selected for these paths.");
+  for (const shard of overLimit) out.push("", `**${shardLimitMessage(shard)}**`);
   if (report.jobs.length > 0) {
     out.push(
       "",
@@ -337,6 +367,7 @@ export function reportMarkdown(report: CiReport): string {
       );
     }
   }
+  out.push(...shardDurationsMarkdown(report.shards, report.run.event));
   if (report.visualNew.length > 0) {
     out.push(
       "",
@@ -371,6 +402,13 @@ export function annotations(report: CiReport, limit = 10): string[] {
     properties.push(`title=${escapeProperty(`${test.shard}: ${test.name}`)}`);
     const message = firstFailureLine(test.message).slice(0, 300);
     lines.push(`::error ${properties.join(",")}::${escapeData(message)}`);
+  }
+  for (const shard of report.shards.filter((s) => report.shardsFailingLimit.includes(s.name))) {
+    lines.push(
+      `::error title=${escapeProperty(`TAE9725 ${shard.name}`)}::${
+        escapeData(shardLimitMessage(shard))
+      }`,
+    );
   }
   const failedJobs = report.jobs.filter((job) => !job.advisory && shardOfJob(job.name) === null);
   for (const job of failedJobs) {

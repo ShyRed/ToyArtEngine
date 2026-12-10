@@ -45,19 +45,30 @@ Deno.test("timingMode reads TOYART_E2E_TIMING by default", async () => {
   await withEnv({ TOYART_E2E_TIMING: undefined }, () => assertEquals(timingMode(), "enforce"));
 });
 
-Deno.test("enforce mode throws over the limit, naming the budget, and passes at the limit", () => {
-  const budget = { name: "first playable Frame", measuredMs: 5_200, limitMs: 5_000 };
-  assertThrows(
-    () => checkTimingBudget({ ...budget, detail: "adapter swiftshader" }, { mode: "enforce" }),
-    Error,
-    "first playable Frame: 5200 ms > 5000 ms (adapter swiftshader)",
-  );
-  checkTimingBudget({ ...budget, measuredMs: 5_000 }, { mode: "enforce" });
-  assertThrows(
-    () => checkTimingBudget({ ...budget, measuredMs: Number.NaN }, { mode: "enforce" }),
-    Error,
-    "first playable Frame",
-  );
+Deno.test("enforce mode throws over the limit, naming the budget, and passes at the limit", async () => {
+  const reportDir = await Deno.makeTempDir();
+  const options = { mode: "enforce", reportDir, shard: "perf-e2e" } as const;
+  try {
+    const budget = { name: "first playable Frame", measuredMs: 5_200, limitMs: 5_000 };
+    assertThrows(
+      () => checkTimingBudget({ ...budget, detail: "adapter swiftshader" }, options),
+      Error,
+      "first playable Frame: 5200 ms > 5000 ms (adapter swiftshader)",
+    );
+    checkTimingBudget({ ...budget, measuredMs: 5_000 }, options);
+    assertThrows(
+      () => checkTimingBudget({ ...budget, measuredMs: Number.NaN }, options),
+      Error,
+      "first playable Frame",
+    );
+    // M24 §9: the nightly Timing History reads every enforced budget from timing.jsonl.
+    assertEquals(
+      reportLines(reportDir).map((line) => (line as { measuredMs: number }).measuredMs),
+      [5_200, 5_000, null],
+    );
+  } finally {
+    await Deno.remove(reportDir, { recursive: true });
+  }
 });
 
 Deno.test("report mode appends one JSON line per budget and never throws", async () => {
