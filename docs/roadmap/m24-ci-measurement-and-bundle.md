@@ -41,14 +41,14 @@ The rest of M23 (PERF-15, PERF-16, PERF-18, PERF-19 and PERF-22) stays after M22
 
 ## Scope
 
-| Area        | Feature IDs  | Notes                                                                                                                                                             |
-| ----------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Settle      | QA-24        | One `__toyart` call covering every async engine queue; captures, soak heap references and timing checks call it before and after                                  |
-| CI time     | PERF-20      | Every SwiftShader e2e shard under 8 minutes; a shard duration report and check; Generation Cache prewarm or small CI Levels (ADR); the llvmpipe decision          |
-| Fewer e2e   | QA-25        | Seeded latency, jitter and loss on a stepped clock for `createTestRoom` and `RoomFixture`; logic checks out of the browser; Tick-based timing checks              |
-| CI plan     | QA-26, QA-27 | The `E2E plan` job picks shards from the changed paths behind the CI gate; a nightly history of every Timing Budget and benchmark                                 |
-| Measurement | PERF-17      | Draw calls, triangles and pipelines per render pass in `__toyart.perf()` and `game.profiler`; the baseline table of the M21 Look Targets, starters and demo today |
-| Bundle      | PERF-21      | Eager growth since M05 back under 80 kB by moving Style v3 resolution, Component registration, automation members and post-join net code behind lazy entries      |
+| Area        | Feature IDs  | Notes                                                                                                                                                                      |
+| ----------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settle      | QA-24        | One `__toyart` call covering every async engine queue; captures, soak heap references and timing checks call it before and after                                           |
+| CI time     | PERF-20      | Every SwiftShader e2e shard under 8 minutes; a shard duration report and check; Generation Cache prewarm or small CI Levels (ADR); the llvmpipe decision                   |
+| Fewer e2e   | QA-25        | Seeded latency, jitter and loss on a stepped clock for `createTestRoom` and `RoomFixture`; logic checks out of the browser; Tick-based timing checks                       |
+| CI plan     | QA-26, QA-27 | The `E2E plan` job picks shards from the changed paths behind the CI gate; a nightly history of every Timing Budget and benchmark                                          |
+| Measurement | PERF-17      | Draw calls, triangles and distinct materials per render pass in `__toyart.perf()` and `game.profiler`; the baseline table of the M21 Look Targets, starters and demo today |
+| Bundle      | PERF-21      | Eager growth since M05 back under 80 kB by moving Style v3 resolution, Component registration, automation members and post-join net code behind lazy entries               |
 
 ## Deliverables
 
@@ -93,8 +93,8 @@ The rest of M23 (PERF-15, PERF-16, PERF-18, PERF-19 and PERF-22) stays after M22
     nights, so a slow drift shows before it fails.
 - **Measurement (PERF-17):**
   - A per-pass breakdown in `__toyart.perf()` and `game.profiler`: draw calls, triangles and
-    pipelines for the scene, each shadow cascade, outline hulls, Impostor cards, the Grass Field,
-    Decals and post, summing to the existing totals.
+    distinct materials for the scene, each shadow cascade, outline hulls, Impostor cards, the Grass
+    Field, Decals and post, summing to the existing totals (pipelines stay a Frame total).
   - `frame_budget.e2e.ts` prints the breakdown of every case and names the largest pass when a case
     fails.
   - A baseline table of today's Look Targets, starters and demo Levels at `low` and `high`,
