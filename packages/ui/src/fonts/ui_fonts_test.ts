@@ -1,7 +1,8 @@
 /**
  * `ui.fonts` (M22 contract §4.2–§4.4): the roles insert their family's `@font-face` rules once with
  * the fallback face, preload links for the Latin files, the Work Queue counts loads in flight, a
- * failed file logs TAE2026 once and stays listed in `failed`, Studio roles load their own table,
+ * failed file logs TAE2026 once and stays listed in `failed`, Studio roles load their own table
+ * (by default the one the Studio Theme registers, never an import of `ui_fonts.ts`),
  * the readable role follows `readableFont`, and headless `load` resolves at once.
  *
  * @module
@@ -12,7 +13,13 @@ import { captureLogs } from "@toyart/core";
 import { PLAYER_FONT_FILES } from "./font_faces.g.ts";
 import { fontStack } from "./font_families.ts";
 import { STUDIO_FONT_FILES } from "./studio_font_faces.g.ts";
-import { createUiFonts, type FontDocument, type FontFaceSetLike } from "./ui_fonts.ts";
+import { studioThemeCss } from "../theme/studio_theme.ts";
+import {
+  createUiFonts,
+  type FontDocument,
+  type FontFaceSetLike,
+  registerStudioFontFiles,
+} from "./ui_fonts.ts";
 
 interface FakeHeadElement {
   readonly tag: string;
@@ -153,4 +160,50 @@ Deno.test("the stacks name the family, its fallback face and system fonts (§4.2
     fontStack("mono"),
     '"JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, monospace',
   );
+});
+
+/** Preload links of `head` whose file is a Studio font. */
+function studioPreloads(head: readonly FakeHeadElement[]): number {
+  return head.filter((element) =>
+    element.tag === "link" &&
+    STUDIO_FONT_FILES.some((file) => file.url === element.attributes.get("href"))
+  ).length;
+}
+
+Deno.test("Studio roles use the table the Studio Theme registered, no import (§2.3)", async () => {
+  registerStudioFontFiles([]);
+  const before = fakeDocument();
+  const plain = createUiFonts({ document: before.document, readableFont: () => false });
+  const loadingPlain = plain.fonts.load(["ui", "mono"]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await before.releaseAll();
+  await loadingPlain;
+  assertEquals(studioPreloads(before.head), 0, "no Studio files before the Studio Theme");
+
+  studioThemeCss();
+  const after = fakeDocument();
+  const studio = createUiFonts({ document: after.document, readableFont: () => false });
+  const loadingStudio = studio.fonts.load(["ui", "mono"]);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await after.releaseAll();
+  await loadingStudio;
+  assertEquals(
+    studioPreloads(after.head),
+    STUDIO_FONT_FILES.filter((file) => file.preload).length,
+  );
+});
+
+Deno.test("ui_fonts.ts never imports the Studio file table (no Inter in plain builds)", async () => {
+  const source = await Deno.readTextFile(new URL("./ui_fonts.ts", import.meta.url));
+  assert(!source.includes('import("./studio_font_faces'), "a dynamic Studio font import");
+  assert(!source.includes('from "./studio_font_faces'), "a static Studio font import");
+});
+
+Deno.test("the main entry leaves the Studio Theme to @toyart/ui/studio (its fonts are emitted)", async () => {
+  // A bundler emits the `new URL(..., import.meta.url)` files of every module in the graph, even
+  // one tree-shaking drops, so the Studio Theme must not be reachable from `@toyart/ui` at all.
+  const main = await Deno.readTextFile(new URL("../../mod.ts", import.meta.url));
+  assert(!main.includes("studio_theme"), "mod.ts re-exports the Studio Theme");
+  const studio = await import("../../studio.ts");
+  assertEquals(typeof studio.studioThemeCss, "function");
 });

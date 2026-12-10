@@ -1,16 +1,18 @@
 /**
- * What the engine's tool panels and the Tool Dock take from `@toyart/ui`'s Studio Theme and icon
- * sprite (M22 §5.3, §6): `studioThemeCss()` (Studio primitives, the tokens and the shared `tae-`
- * component classes) and `iconHref(name)` (a `<use href>` into `toy-icons.svg`).
+ * What the engine's tool panels and the Tool Dock take from the Studio Theme (`@toyart/ui/studio`)
+ * and the icon sprite of `@toyart/ui` (M22 §5.3, §6): `studioThemeCss()` (Studio primitives, the
+ * tokens and the shared `tae-` component classes) and `iconHref(name)` (a `<use href>` into
+ * `toy-icons.svg`).
  *
  * Internal module (dev and automation builds: only the lazy dev panels import it).
  *
  * @module
  */
 
-import { ICON_NAMES, iconHref, type IconName, studioThemeCss } from "@toyart/ui";
+import { ICON_NAMES, iconHref, type IconName } from "@toyart/ui";
+import { studioThemeCss } from "@toyart/ui/studio";
 
-/** `studioThemeCss()` of `@toyart/ui`. */
+/** `studioThemeCss()` of `@toyart/ui/studio`. */
 export function studioCss(): string {
   return studioThemeCss();
 }

@@ -11,9 +11,9 @@
  * - The optional Preact binding as the subpath `@toyart/ui/preact` (Games use
  *   `@toyart/engine/preact`).
  *
- * - M22: Design Tokens in three tiers, the Studio Theme of the engine tools, the bundled fonts
- *   (`ui.fonts`) and the icon sprite with `<toy-icon>` (docs/architecture/m22-runtime-api.md
- *   §3–§6).
+ * - M22: Design Tokens in three tiers, the bundled fonts (`ui.fonts`) and the icon sprite with
+ *   `<toy-icon>` (docs/architecture/m22-runtime-api.md §3–§5); the Studio Theme of the engine
+ *   tools is the subpath `@toyart/ui/studio` (§6), imported only by the editor and the dev tools.
  *
  * The binding API contract is docs/architecture/m05-runtime-api.md §3–§12 and §14.
  *
@@ -59,10 +59,8 @@ export {
 export { tokensCss } from "./src/theme/tokens_css.ts";
 export type { TokenContrastPair } from "./src/theme/token_contrast.ts";
 export { contrastRatio, TOKEN_CONTRAST_PAIRS } from "./src/theme/token_contrast.ts";
-// M22 §6 (EDT-27): the Studio Theme of the engine tools (load it only with the editor or dev tools).
-export type { StudioPalette, StudioVariant } from "./src/theme/studio_theme.ts";
-export { STUDIO_THEME, studioThemeCss } from "./src/theme/studio_theme.ts";
-export { STUDIO_SCOPE } from "./src/theme/studio_components_css.ts";
+// M22 §6 (EDT-27): the Studio Theme of the engine tools is the subpath `@toyart/ui/studio`, so
+// a plain production build never emits its fonts (§2.3).
 // M22 §4 (UI-20): bundled fonts (`ui.fonts`).
 export type { FontFaceFile, FontRole } from "./src/fonts/font_types.ts";
 export type { UiFonts } from "./src/fonts/ui_fonts.ts";

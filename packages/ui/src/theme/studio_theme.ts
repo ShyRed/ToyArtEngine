@@ -23,6 +23,7 @@
 import { fontStack } from "../fonts/font_families.ts";
 import { fontFacesCss } from "../fonts/font_face_css.ts";
 import { STUDIO_FONT_FILES } from "../fonts/studio_font_faces.g.ts";
+import { registerStudioFontFiles } from "../fonts/ui_fonts.ts";
 import { depthHex } from "./theme_colors.ts";
 import { hexToOklab } from "@toyart/style";
 import { DERIVED_PRIMITIVE_KEYS, derivedPrimitives } from "./theme_derived.ts";
@@ -188,6 +189,7 @@ function declarations(values: StudioPalette | Readonly<Record<string, string>>):
  * shared Studio component CSS (`studio_components_css.ts`, classes `tae-*`).
  */
 export function studioThemeCss(): string {
+  registerStudioFontFiles(STUDIO_FONT_FILES); // `ui.fonts` loads Studio roles from it (§2.3)
   const variants = (["dark", "light"] as const).map((variant) =>
     `${STUDIO_SCOPE}[data-toyart-studio="${variant}"] {\n  color-scheme: ${variant};\n${
       declarations(STUDIO_THEME[variant])

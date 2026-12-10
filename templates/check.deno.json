@@ -51,6 +51,7 @@
     "@toyart/style": "../packages/style/mod.ts",
     "@toyart/ui": "../packages/ui/mod.ts",
     "@toyart/ui/preact": "../packages/ui/preact/mod.ts",
+    "@toyart/ui/studio": "../packages/ui/studio.ts",
     "@toyart/world": "../packages/world/mod.ts",
     "preact": "npm:preact@11.2.0",
     "three": "npm:three@0.187.0",
