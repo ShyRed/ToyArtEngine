@@ -29,7 +29,7 @@ re-renders it within one Frame.
   and "Press <Glyph> to start" (the Glyph follows the device; touch Players read "Tap Play").
   Escape and Start do nothing here (`dismissible: false`).
 - **HUD** (`src/ui/demo_ui_plugin.ts`): the parts counter top right (`#parts-counter`, "4 parts of
-  11", one DOM write per collected gear) and, for the first 10 s of play, a controls hint at the
+  14", with the cog icon (M22), one DOM write per collected gear) and, for the first 10 s of play, a controls hint at the
   bottom ("<Glyph> Move <Glyph> Dash" on the Tabletop, "... Jump" on Shelf 1).
 - **Pause menu** (`src/ui/pause_menu.ts`, Screen `demo.pause`): `ui.screens.openOn("pause", …)`
   opens it on Escape / Start (and the touch pause button). It holds Ticks and pushes the `menu`
@@ -56,21 +56,23 @@ code holds only what data cannot say: Components, Systems and two Level Scripts.
 - **Project.** `toyart.project.ts` exports `demoProject`: the Plugin `demo`, the Level Scripts and
   the first Level (`level.tabletop`). `main.ts` passes it to `createGame({ project })`; the headless
   tests, `deno task assets:import` and `deno task schemas` read the same object.
-- **Levels.** `content/levels/tabletop.level.json` (`level.tabletop`: top-down, Diorama) and
-  `shelf-one.level.json` (`level.shelf-one`: side-scroller, Storybook). Each entry has a Stable ID
+- **Levels.** `content/levels/tabletop.level.json` (`level.tabletop`: top-down, Diorama),
+  `shelf-one.level.json` (`level.shelf-one`: side-scroller, Storybook) and, since M22,
+  `windowsill.level.json` (`level.windowsill`: top-down, Diorama; potted plants, a Grass Field
+  tray, three gears and the closing wind-up key). Decor Recipes live in `content/recipes/`. Each entry has a Stable ID
   (`"id"`); most entries are Prefab instances (`"$prefab"`) that patch a position and a size.
   `$schema` points at the generated `content/schemas/`, so an editor completes and checks them.
 - **Prefabs.** `content/prefabs/`: `prefab.block` (a wooden toy block) with its variants
   `prefab.book` and `prefab.block-felt` (drawn only), `prefab.gear` and its upright variant,
   `prefab.portal` (sensor, `levelPortal`, pad and arch children), `prefab.shelf-board-moving` (a
   sliding drawer), `prefab.windup-player` and `prefab.windup-mouse`.
-- **Animated toys.** The Player is the skinned wind-up toy (`mesh.char-windup-player`, generated
-  by `deno task assets:generate`, imported by `deno task assets:import`) with the Animation Graph
-  `anim.windup-player`: idle / walk / run blended by speed, jump, fall, land, `hurt` on the trigger
-  `bonked` and `victory` on `won` (the last gear of a Level). Its walk and run clips carry
-  `footstep` events, which `demo.footstepPuffs` turns into `runDust` puffs.
+- **Toy Figures (M22).** The Player is a humanoid `toyFigure` and the mice are critters, each with
+  a spinning wind-up key child on its back; the engine generates their mesh and plays the figure
+  graph `anim.toy-figure` (`hurt` on a bonk, `victory` on the last gear of a Level).
+  `demo.footstepPuffs` puffs `runDust` every 0.7 m walked (Component `footsteps`). The older
+  skinned toys and `content/anim/` stay imported but are no longer placed.
 - **Wind-up mice.** `prefab.windup-mouse` (one on the Tabletop, two on Shelf 1) is a small
-  Character Controller with `anim.windup-mouse`, animated on twos (`steppingFps: 12`).
+  Character Controller.
   `demo.mousePatrol` rolls it between `windupMouse.from` and `.to`; `demo.mouseBonk` knocks a Player
   that comes within `BONK_REACH` back (`BONK_AWAY_SPEED` away, `BONK_UP_SPEED` up, tuned in
   `src/enemies/mouse_bonk.ts`) and plays `hurt` on both toys. A bonk costs nothing.
@@ -124,7 +126,7 @@ regenerates `content/schemas/`).
 | `main.ts`, `index.html`         | `createGame({ project })`, the UI Plugin, the title Screen, the static splash            |
 | `vite.config.ts`                | Vite with `toyartContentPlugin` (serves `content/` in dev, copies it on build)           |
 | `content/levels/`, `prefabs/`   | Level and Prefab documents                                                               |
-| `content/anim/`                 | Animation Graphs of the wind-up toy and the wind-up mouse                                |
+| `content/anim/`                 | Animation Graphs of the older skinned toys (no longer placed)                            |
 | `content/source/`, `imported/`  | Generated toy GLBs and their import output (do not edit)                                 |
 | `content/assets.manifest.json`  | Asset Manifest, written by `deno task assets:import` (do not edit)                       |
 | `content/schemas/`              | JSON Schemas of the demo's Level and Prefab files, written by `deno task codegen`        |
