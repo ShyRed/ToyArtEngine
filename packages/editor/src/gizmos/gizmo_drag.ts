@@ -19,6 +19,7 @@ import {
   type World,
 } from "@toyart/core";
 import type { CommandStack, EditorCommand } from "../commands/command.ts";
+import { commandLabels } from "../commands/command_labels.ts";
 import { entityByUid } from "../commands/entity_values.ts";
 import { setFieldCommand } from "../commands/field_commands.ts";
 import {
@@ -56,6 +57,8 @@ export interface GizmoDragOptions {
   readonly layerDepth?: number;
   /** World length of one handle (scale drags divide by it). Default 1. */
   readonly handleLength?: number;
+  /** Since M22 (§8.1): multiplies every snapping step (the viewport toolbar's step menu). Default 1. */
+  readonly snapScale?: number;
 }
 
 /** A running drag. */
@@ -172,9 +175,7 @@ export function startGizmoDrag(options: GizmoDragOptions): GizmoDrag {
   }
   const primaryUid = options.uids[options.uids.length - 1];
   const primary = poses.find((pose) => pose.uid === primaryUid) ?? poses[poses.length - 1];
-  const label = `${
-    handle.tool === "move" ? "Move" : handle.tool === "rotate" ? "Rotate" : "Scale"
-  } ${poses.length === 1 ? poses[0].uid : `${poses.length} Entities`}`;
+  const label = commandLabels.transform(handle.tool, poses.length);
   const gesture = commands.beginGesture(label);
   const space = options.space ?? "world";
   const axisOf = (axis: Axis) =>
@@ -201,7 +202,7 @@ export function startGizmoDrag(options: GizmoDragOptions): GizmoDrag {
     } else if (handle.tool === "rotate") {
       const axis = axisOf(handle.axis);
       let angle = ringDragAngle(options.ray, ray, pivot, axis);
-      if (snapping) angle = snap(angle, ROTATE_SNAP_DEG);
+      if (snapping) angle = snap(angle, ROTATE_SNAP_DEG * (options.snapScale ?? 1));
       const turn = quat.fromAxisAngle(identity(), axis, angle * Math.PI / 180);
       for (const pose of poses) {
         const offset = rotate({
@@ -218,7 +219,7 @@ export function startGizmoDrag(options: GizmoDragOptions): GizmoDrag {
       const axis = axisVector(handle.axis);
       const distance = axisDragDistance(options.ray, ray, pivot, axisOf(handle.axis));
       let factor = 1 + distance / (options.handleLength ?? 1);
-      if (snapping) factor = snap(factor, SCALE_SNAP);
+      if (snapping) factor = snap(factor, SCALE_SNAP * (options.snapScale ?? 1));
       for (const pose of poses) {
         const scaleAxis = (value: number, on: number) => (on === 1 ? value * factor : value);
         step.push(...poseCommands(world, pose.uid, {
@@ -260,11 +261,11 @@ function moveDelta(
     const distance = axisDragDistance(options.ray, ray, start, direction);
     const local = options.space === "local";
     if (local) {
-      const d = snapping ? snap(distance, MOVE_SNAP_M) : distance;
+      const d = snapping ? snap(distance, MOVE_SNAP_M * (options.snapScale ?? 1)) : distance;
       return { x: direction.x * d, y: direction.y * d, z: direction.z * d };
     }
     const target = start[axis] + distance;
-    const value = snapping ? snap(target, MOVE_SNAP_M) : target;
+    const value = snapping ? snap(target, MOVE_SNAP_M * (options.snapScale ?? 1)) : target;
     return { ...{ x: 0, y: 0, z: 0 }, [axis]: value - start[axis] };
   }
   const side = options.perspective === "sideScroller";
@@ -274,7 +275,7 @@ function moveDelta(
   if (delta === null) return null;
   const snapped = (key: Axis) => {
     const target = start[key] + delta[key];
-    return (snapping ? snap(target, MOVE_SNAP_M) : target) - start[key];
+    return (snapping ? snap(target, MOVE_SNAP_M * (options.snapScale ?? 1)) : target) - start[key];
   };
   return side
     ? { x: snapped("x"), y: snapped("y"), z: 0 }

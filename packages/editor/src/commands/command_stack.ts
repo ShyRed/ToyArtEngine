@@ -10,7 +10,7 @@
  * @module
  */
 
-import { computed, signal } from "@preact/signals";
+import { batch, computed, signal } from "@preact/signals";
 import type { World } from "@toyart/core";
 import { editorErrors } from "../editor_errors.ts";
 import { type CommandStack, compositeCommand, type EditorCommand, isMergeable } from "./command.ts";
@@ -134,6 +134,29 @@ export function createCommandStack(world: World, options: CommandStackOptions = 
           finishGesture(false);
         },
       };
+    },
+    entries: computed(() => {
+      void version.value;
+      return [...done, ...[...undone].reverse()].map((command, index) => ({
+        label: command.label,
+        position: index + 1,
+      }));
+    }),
+    position: computed(() => version.value >= 0 ? done.length : 0),
+    undoLabel: computed(() => version.value >= 0 ? done.at(-1)?.label ?? null : null),
+    redoLabel: computed(() => version.value >= 0 ? undone.at(-1)?.label ?? null : null),
+    jumpTo(position) {
+      if (gesture !== null) finishGesture(true);
+      const total = done.length + undone.length;
+      const target = Math.max(0, Math.min(total, Math.round(position)));
+      batch(() => {
+        while (done.length > target) {
+          if (!stack.undo()) break;
+        }
+        while (done.length < target) {
+          if (!stack.redo()) break;
+        }
+      });
     },
     canUndo: computed(() => version.value >= 0 && done.length > 0),
     canRedo: computed(() => version.value >= 0 && undone.length > 0),

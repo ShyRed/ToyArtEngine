@@ -16,6 +16,7 @@ import {
   type World,
 } from "@toyart/core";
 import type { EditorCommand, MergeableCommand } from "./command.ts";
+import { commandLabels } from "./command_labels.ts";
 import {
   captureData,
   captureField,
@@ -76,7 +77,7 @@ class SetFieldCommand implements MergeableCommand {
     value: unknown,
   ) {
     this.#value = copy(value);
-    this.label = `Set ${component}.${path}`;
+    this.label = commandLabels.setField(component, path);
     this.mergeKey = `field:${uid}:${component}:${path}`;
   }
 
@@ -157,7 +158,9 @@ export function setComponentCommand(
     else world.add(entity, name, value as never);
   };
   return {
-    label: data === undefined ? `Remove ${component}` : `Set ${component}`,
+    label: data === undefined
+      ? commandLabels.removeComponent(component)
+      : commandLabels.setComponent(component),
     do(world) {
       const entity = requireEntity(world, uid);
       const registered = requireComponent(world, component);
