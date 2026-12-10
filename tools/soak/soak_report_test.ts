@@ -5,6 +5,7 @@ import {
   formatSoakSummary,
   KB,
   liveGrowthOf,
+  liveHeapPeak,
   liveReferenceAtS,
   liveReferenceSettleS,
   MB,
@@ -192,7 +193,10 @@ Deno.test("the browser session checks heap, growth and console errors", () => {
     browser: {
       device: "mobile",
       heapBudgetMb: 256,
-      samples: [{ atS: 30, usedJSHeapSize: 100 * MB }, { atS: 120, usedJSHeapSize: 120 * MB }],
+      samples: [
+        { atS: 30, usedJSHeapSize: 100 * MB, liveBytes: 55 * MB },
+        { atS: 120, usedJSHeapSize: 120 * MB, liveBytes: 65 * MB },
+      ],
       liveHeap: [{ atS: 30, bytes: 60 * MB }, { atS: 120, bytes: 70 * MB }],
       consoleErrors: [],
     },
@@ -209,7 +213,10 @@ Deno.test("the browser session checks heap, growth and console errors", () => {
       browser: {
         device: "mobile",
         heapBudgetMb: 256,
-        samples: [{ atS: 30, usedJSHeapSize: 100 * MB }, { atS: 120, usedJSHeapSize: 300 * MB }],
+        samples: [
+          { atS: 30, usedJSHeapSize: 100 * MB, liveBytes: 60 * MB },
+          { atS: 120, usedJSHeapSize: 300 * MB, liveBytes: 270 * MB },
+        ],
         liveHeap: [{ atS: 30, bytes: 60 * MB }, { atS: 120, bytes: 90 * MB }],
         consoleErrors: ["boom"],
       },
@@ -232,4 +239,50 @@ Deno.test("a failed report becomes TAE9720 naming each failed check, and the tab
   assertStringIncludes(table, "pass  Server tick");
   assertStringIncludes(table, "Soak checks failed (TAE9720).");
   assertStringIncludes(table, "Soak: 2 bots, 120 s on level.open-world");
+});
+
+Deno.test("ADR 0136: the browser heap budget judges live samples after a collection, never raw peaks", () => {
+  const browser = (samples: { usedJSHeapSize: number; liveBytes: number | null }[]) =>
+    run({
+      browser: {
+        device: "desktop",
+        heapBudgetMb: 512,
+        samples: samples.map((sample, index) => ({ atS: 30 + 10 * index, ...sample })),
+        liveHeap: [{ atS: 30, bytes: 400 * MB }, { atS: 120, bytes: 405 * MB }],
+        consoleErrors: [],
+      },
+    });
+  // A raw reading holds garbage: 605 MB raw is fine when the live heap stays at 430 MB.
+  const garbage = browser([
+    { usedJSHeapSize: 527 * MB, liveBytes: 424 * MB },
+    { usedJSHeapSize: 605 * MB, liveBytes: 430 * MB },
+  ]);
+  const passedCheck = check(garbage, "Browser (desktop) heap");
+  assert(passedCheck.passed, passedCheck.detail);
+  assertStringIncludes(passedCheck.value, "live max 430.0 MB (raw 605.0)");
+  // A live sample over the budget fails, whatever the raw reading said.
+  const leak = check(
+    browser([{ usedJSHeapSize: 500 * MB, liveBytes: 520 * MB }]),
+    "Browser (desktop) heap",
+  );
+  assert(!leak.passed);
+  assertStringIncludes(leak.detail, "the live JS heap reached 520.0 MB after a full collection");
+  // The growth measurements are live heaps too and count for the peak.
+  assertEquals(liveHeapPeak(garbage.browser!), 430 * MB);
+  assertEquals(
+    liveHeapPeak({ ...garbage.browser!, samples: [], liveHeap: [{ atS: 1, bytes: 9 * MB }] }),
+    9 * MB,
+  );
+  // Without any live measurement the check fails rather than trusting raw readings.
+  const none = run({
+    browser: {
+      device: "mobile",
+      heapBudgetMb: 256,
+      samples: [{ atS: 30, usedJSHeapSize: 10 * MB, liveBytes: null }],
+      liveHeap: [],
+      consoleErrors: [],
+    },
+  });
+  assertEquals(liveHeapPeak(none.browser!), null);
+  assert(!check(none, "Browser (mobile) heap").passed);
 });
