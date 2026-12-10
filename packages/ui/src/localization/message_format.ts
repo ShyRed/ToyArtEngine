@@ -63,7 +63,7 @@ function collectArgs(parts: readonly MessagePart[], into: Record<string, string>
   }
 }
 
-const NO_ARGS: MessageArgs = Object.freeze({});
+const NO_ARGS: MessageArgs = /* @__PURE__ */ Object.freeze({});
 const DATE_STYLES = {
   dateShort: "short",
   dateMedium: "medium",

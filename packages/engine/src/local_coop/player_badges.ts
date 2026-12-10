@@ -12,7 +12,7 @@ import { type Anchor, localPlayerColorVariable } from "@toyart/ui";
 import { localPlayerCharacter } from "./local_player_characters.ts";
 
 /** Anchor offset (m): 0.4 m above the ui's default head height of 1.2 m. TUNED. */
-export const BADGE_OFFSET: Readonly<Vec3> = Object.freeze({ x: 0, y: 1.6, z: 0 });
+export const BADGE_OFFSET: Readonly<Vec3> = /* @__PURE__ */ Object.freeze({ x: 0, y: 1.6, z: 0 });
 
 /** One slot's badge. */
 interface Badge {

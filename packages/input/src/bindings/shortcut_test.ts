@@ -81,13 +81,30 @@ Deno.test("the editor Actions and their §16.2 defaults live in the editor conte
   const editor = resolved.contexts.find((context) => context.name === "editor");
   assertEquals(editor?.actions, Object.keys(EDITOR_DEFAULT_BINDINGS));
   assertEquals(editor?.below, "block");
-  assertEquals(DEFAULT_BINDING_CONTEXTS.editor.actions?.length, 18);
+  assertEquals(DEFAULT_BINDING_CONTEXTS.editor.actions?.length, 21);
   const bindings = new Map(resolved.actions.map((action) => [action.name, action.bindings]));
   assertEquals(bindings.get("editorRedo"), ["Control+Shift+KeyZ", "Control+KeyY"]);
   assertEquals(bindings.get("editorToolMove"), ["KeyW"]);
   assertEquals(bindings.get("editorDeselect"), ["Escape"]);
   const gameplay = resolved.contexts.find((context) => context.name === "gameplay");
   assertEquals(gameplay?.actions.some((name) => name.startsWith("editor")), false);
+});
+
+Deno.test("M22 §7.2: Ctrl+1/2/3 switch Workspace Layouts through editor-context Actions", () => {
+  const resolved = resolveInputOptions({});
+  const editor = resolved.contexts.find((context) => context.name === "editor");
+  const bindings = new Map(resolved.actions.map((action) => [action.name, action.bindings]));
+  const workspaces = [
+    ["editorWorkspaceLevel", "Control+Digit1"],
+    ["editorWorkspaceTerrain", "Control+Digit2"],
+    ["editorWorkspaceDebug", "Control+Digit3"],
+  ] as const;
+  for (const [action, chord] of workspaces) {
+    assert(editor?.actions.includes(action), action);
+    assertEquals(bindings.get(action), [chord]);
+    assert(matchesShortcut(key(chord.slice("Control+".length), { ctrlKey: true }), chord));
+  }
+  assertEquals(shortcutLabel("Control+Digit2"), "Ctrl+2");
 });
 
 Deno.test("keyboard: a chord presses its Action only with exactly its modifiers", () => {

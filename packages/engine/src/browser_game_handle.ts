@@ -38,6 +38,7 @@ import type { BrowserGame } from "./game.ts";
 import { GameHandle } from "./game_handle.ts";
 import type { BrowserGameOptions } from "./game_options.ts";
 import { createLevelWarmUpRun, createLoadingSource, type LevelPrewarm } from "./level_prewarm.ts";
+import { createGameLoadingSource } from "./glue/loading_source.ts";
 import type { GenerationLoadRecorder, GenerationLoadReport } from "./generation/load_report.ts";
 import { toyFigureModelsOf } from "./figures/toy_figure_models.ts";
 import { sessionGenerationCacheOf } from "@toyart/procgen";
@@ -479,6 +480,9 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     await this.awaitAccountRestore();
     if (this.isStopped) return;
     await this.#fonts?.ready(); // at most FONT_LOAD_WAIT_S, then the fallback shows
+    // M22 §2.3: the ui modules loading on demand (the German engine table, area style sheets of
+    // widgets built so far) arrive before Frame 1, so it shows their texts and styles.
+    await uiRuntimeInternal(this.ui).modulesQueue.whenIdle();
     if (this.isStopped) return;
     this.#startLoop(view.document);
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
@@ -488,9 +492,14 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // start-up load never shows the loading Screen (M05 §12.5).
     if (!this.isStopped) {
       const level = this.world.resource("level");
-      uiRuntimeInternal(this.ui).setLoadingSource(
-        createLoadingSource(() => level.progress, this.#prewarm),
-      );
+      const internal = uiRuntimeInternal(this.ui);
+      // M22 §4.4, §13.3: the Screen also waits for the fonts and names the Level when it can.
+      internal.setLoadingSource(createGameLoadingSource({
+        base: createLoadingSource(() => level.progress, this.#prewarm),
+        levelId: () => level.pending ?? level.currentId,
+        strings: this.ui.localization,
+        fonts: internal.fontsQueue,
+      }));
     }
   }
 

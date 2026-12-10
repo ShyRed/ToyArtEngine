@@ -26,10 +26,11 @@ export const MAX_WATER_SEGMENTS = 256;
 export const WATER_CELL_M = 2;
 
 /** Opacity of the shallowest and the deepest band (TUNED). */
-export const WATER_OPACITY: { readonly shallow: number; readonly deep: number } = Object.freeze({
-  shallow: 0.55,
-  deep: 0.92,
-});
+export const WATER_OPACITY: { readonly shallow: number; readonly deep: number } =
+  /* @__PURE__ */ Object.freeze({
+    shallow: 0.55,
+    deep: 0.92,
+  });
 
 /** Strength of the sky Fresnel reflection on `high` (TUNED). */
 export const WATER_REFLECTION_STRENGTH = 0.55;

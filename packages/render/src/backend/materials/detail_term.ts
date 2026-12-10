@@ -41,7 +41,10 @@ export interface DetailTerm {
 }
 
 /** The neutral detail term: no contribution. */
-export const NEUTRAL_DETAIL_TERM: DetailTerm = Object.freeze({ lightness: null, roughness: null });
+export const NEUTRAL_DETAIL_TERM: DetailTerm = /* @__PURE__ */ Object.freeze({
+  lightness: null,
+  roughness: null,
+});
 
 /** OKLab lightness a fully occluded vertex loses at `aoStrength` 1 (TUNED). */
 export const DETAIL_AO_L = 0.22;

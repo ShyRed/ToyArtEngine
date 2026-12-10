@@ -22,12 +22,13 @@ import { localPlayerCharacter } from "./local_player_characters.ts";
 import type { TickFraming } from "./tick_framing.ts";
 
 /** Offsets (m) tried around the anchor, in camera space (x right, z toward the camera). TUNED. */
-export const SPAWN_OFFSETS: readonly (readonly [number, number, number])[] = Object.freeze([
-  [1.2, 0, 0],
-  [-1.2, 0, 0],
-  [0, 0, 1.2],
-  [0, 0, -1.2],
-]);
+export const SPAWN_OFFSETS: readonly (readonly [number, number, number])[] = /* @__PURE__ */ Object
+  .freeze([
+    [1.2, 0, 0],
+    [-1.2, 0, 0],
+    [0, 0, 1.2],
+    [0, 0, -1.2],
+  ]);
 /** The ground ray starts this far above a candidate (m). */
 const RAY_START_ABOVE = 2;
 /** The ground ray's length (m). */

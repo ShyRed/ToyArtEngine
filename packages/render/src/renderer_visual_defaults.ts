@@ -58,7 +58,7 @@ export function createEnvironmentView(
 }
 
 /** Texture Bakes before start: nothing resident, idle. */
-export const DETACHED_BAKES: TextureBakes = Object.freeze({
+export const DETACHED_BAKES: TextureBakes = /* @__PURE__ */ Object.freeze({
   stats: Object.freeze({
     resident: 0,
     gpuBytes: 0,
@@ -72,11 +72,11 @@ export const DETACHED_BAKES: TextureBakes = Object.freeze({
 });
 
 /** Grass before start: nothing drawn. */
-export const DETACHED_GRASS: RenderGrass = Object.freeze({
+export const DETACHED_GRASS: RenderGrass = /* @__PURE__ */ Object.freeze({
   stats: Object.freeze({ blades: 0, cards: 0, tiles: 0, benders: 0 }),
 });
 
 /** Impostors before start: nothing baked. */
-export const DETACHED_IMPOSTORS: RenderImpostors = Object.freeze({
+export const DETACHED_IMPOSTORS: RenderImpostors = /* @__PURE__ */ Object.freeze({
   stats: Object.freeze({ species: 0, instances: 0, atlasBytes: 0, bakedMs: 0 }),
 });

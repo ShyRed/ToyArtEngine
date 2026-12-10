@@ -24,7 +24,7 @@ import type {
 } from "./caption_widget_types.ts";
 
 /** The subtitle options before any `configure` (settings defaults of M14 §15). */
-export const DEFAULT_SUBTITLE_OPTIONS: SubtitleOptions = Object.freeze({
+export const DEFAULT_SUBTITLE_OPTIONS: SubtitleOptions = /* @__PURE__ */ Object.freeze({
   size: "medium",
   background: 0.6,
   speech: true,

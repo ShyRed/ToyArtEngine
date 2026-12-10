@@ -24,7 +24,7 @@ export type { StyleBinding } from "./style_binding_type.ts";
 export { STYLE_CHANNELS_UNUSED_IN_M03 } from "./unused_channels.ts";
 
 /** Every Style Vector channel render consumes, and what it drives. */
-export const STYLE_BINDINGS: readonly StyleBinding[] = Object.freeze([
+export const STYLE_BINDINGS: readonly StyleBinding[] = /* @__PURE__ */ Object.freeze([
   ...MATERIAL_BINDINGS,
   ...OUTLINE_BINDINGS,
   ...POST_BINDINGS,

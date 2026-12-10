@@ -35,7 +35,7 @@ import { DEFAULT_SETTINGS, type SettingsDocument } from "./settings_format.ts";
 import { gameSpeedErrors } from "./game_speed_errors.ts";
 
 /** The Physics Assists while Jump Assist is on (M18 §13.6). */
-export const JUMP_ASSIST: PhysicsAssists = Object.freeze({
+export const JUMP_ASSIST: PhysicsAssists = /* @__PURE__ */ Object.freeze({
   coyoteTimeScale: 2,
   jumpBufferScale: 1.5,
 });

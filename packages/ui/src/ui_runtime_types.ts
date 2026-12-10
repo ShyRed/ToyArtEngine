@@ -29,8 +29,9 @@ import type { UiPluginOptions } from "./ui_plugin.ts";
 import type { SoundCuesWidget, SubtitlesWidget } from "./widgets/caption_widget_types.ts";
 import type { DialogOptions } from "./widgets/dialog.ts";
 import type { SpeechHandle, SpeechOptions } from "./widgets/speech.ts";
-import type { UiToasts } from "./widgets/toasts.ts";
+import type { UiToasts } from "./widgets/toast_types.ts";
 import type { UiSounds } from "./ui_sounds.ts";
+import type { UiModuleLoads } from "./ui_modules.ts";
 
 /** What every part factory receives (M05 §20.2). */
 export interface UiPartDeps {
@@ -50,6 +51,8 @@ export interface UiPartDeps {
    * Late-bound: call it from methods and flush hooks, never in a factory body.
    */
   readonly ui: UiRuntime;
+  /** M22 §2.3: counts the runtime's on-demand module loads (the Work Queue `ui-modules`). */
+  readonly modules: UiModuleLoads;
 }
 
 /** The deps of `createOverlay`, which every other part depends on. */
@@ -159,6 +162,11 @@ export interface UiRuntimeInternal {
   themeLoaded(): Promise<void>;
   /** Font loads in flight (M22 §4.4): the engine registers it as the Work Queue `fonts`. */
   readonly fontsQueue: WorkQueue;
+  /**
+   * On-demand ui modules in flight (M22 §2.3): the ui Plugin registers it as the Work Queue
+   * `ui-modules`; a browser Game waits for it before its first Frame.
+   */
+  readonly modulesQueue: WorkQueue;
   /** Teardown: Screens, contexts, holds, Bound Values, the Overlay structure. */
   dispose(): void;
 }

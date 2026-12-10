@@ -83,5 +83,5 @@ export function decalRotation(out: Quat, normal: Readonly<Vec3>, rotationDeg: nu
   return quat.multiply(out, arc, spin);
 }
 
-const X_AXIS: Readonly<Vec3> = Object.freeze({ x: 1, y: 0, z: 0 });
-const Y_AXIS: Readonly<Vec3> = Object.freeze({ x: 0, y: 1, z: 0 });
+const X_AXIS: Readonly<Vec3> = /* @__PURE__ */ Object.freeze({ x: 1, y: 0, z: 0 });
+const Y_AXIS: Readonly<Vec3> = /* @__PURE__ */ Object.freeze({ x: 0, y: 1, z: 0 });

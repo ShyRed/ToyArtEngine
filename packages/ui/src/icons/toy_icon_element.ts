@@ -3,7 +3,10 @@
  * `<svg aria-hidden="true" focusable="false"><use href="…#toy-icon-play"></use></svg>`, 1em square
  * in `currentColor` (the sizing is in `BASE_CSS` and the Studio CSS). With `label="…"` the element
  * becomes `role="img"` with that `aria-label`; without one it is hidden from assistive technology.
- * An unknown name renders nothing and logs TAE2027 once per name.
+ * An unknown name renders nothing and logs TAE2027 once per name: the name check
+ * (`icon_check.ts`) loads through `import()` with the first icon, so the element first renders the
+ * `<use>` of any name and clears it once the check finds the name unknown (an unknown symbol draws
+ * nothing in the meantime either).
  *
  * - {@link defineToyIcon} defines the element once per window (the Overlay mount calls it). The
  *   element class is created inside the call, so importing `@toyart/ui` never touches
@@ -14,11 +17,9 @@
  * @module
  */
 
-import { getLogger } from "@toyart/core";
 import type { UiDocument, UiElement } from "../dom/ui_dom.ts";
-import { uiAssetErrors } from "../ui_asset_errors.ts";
 import type { IconName } from "./icon_names.g.ts";
-import { iconHref, isIconName, nearestIconName } from "./icon_sprite.ts";
+import { iconHref } from "./icon_sprite.ts";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -27,15 +28,15 @@ export const TOY_ICON_TAG = "toy-icon";
 
 /**
  * Renders `<toy-icon>` content into `element`: the `<svg><use></svg>` of `name` and the
- * accessibility attributes for `label`. Returns false (and leaves the element empty) when `name`
- * is not an icon of the sprite.
+ * accessibility attributes for `label`; an empty or missing name leaves the element empty. Whether
+ * `name` is in the sprite is checked by {@link checkToyIcon}.
  */
 export function renderToyIcon(
   element: UiElement,
   document: UiDocument,
   name: string | null,
   label: string | null,
-): boolean {
+): void {
   if (label !== null && label !== "") {
     element.setAttribute("role", "img");
     element.setAttribute("aria-label", label);
@@ -45,23 +46,35 @@ export function renderToyIcon(
     element.removeAttribute("aria-label");
     element.setAttribute("aria-hidden", "true");
   }
-  if (name === null || !isIconName(name)) {
+  if (name === null || name === "") {
     element.replaceChildren();
-    return false;
+    return;
   }
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
   const use = document.createElementNS(SVG_NS, "use");
-  use.setAttribute("href", iconHref(name));
+  use.setAttribute("href", iconHref(name as IconName)); // checked later by checkToyIcon
   svg.append(use);
   element.replaceChildren(svg);
-  return true;
 }
 
-/** Logs TAE2027 for an unknown icon name. */
-function warnUnknownIcon(name: string): void {
-  getLogger("ui").warn(uiAssetErrors.unknownIcon({ name, nearest: nearestIconName(name) }));
+/**
+ * Loads the name check and, when `name` is not an icon of the sprite, empties `element` (if it
+ * still shows `name`) and logs TAE2027 once per name. Resolves to whether the name is known.
+ */
+export async function checkToyIcon(element: UiElement, name: string): Promise<boolean> {
+  const { isIconName, reportUnknownIcon } = await import("./icon_check.ts");
+  if (isIconName(name)) return true;
+  if (element.getAttribute("name") === name) element.replaceChildren();
+  reportUnknownIcon(name);
+  return false;
+}
+
+/** {@link checkToyIcon} without waiting (a failed load of the check only skips the warning). */
+function checkLater(element: UiElement, name: string | null): void {
+  if (name === null || name === "") return;
+  checkToyIcon(element, name).catch(() => {});
 }
 
 /**
@@ -76,7 +89,8 @@ export function toyIcon(
   const element = document.createElement(TOY_ICON_TAG);
   element.setAttribute("name", name);
   if (options?.label !== undefined) element.setAttribute("label", options.label);
-  if (!renderToyIcon(element, document, name, options?.label ?? null)) warnUnknownIcon(name);
+  renderToyIcon(element, document, name, options?.label ?? null);
+  checkLater(element, name);
   return element;
 }
 
@@ -95,8 +109,6 @@ export function defineToyIcon(win?: ToyIconWindow | Window): void {
   const Base = target.HTMLElement ?? globalThis.HTMLElement;
   if (registry === undefined || Base === undefined) return;
   if (registry.get(TOY_ICON_TAG) !== undefined) return;
-  /** Names already reported with TAE2027 in this window. */
-  const reported = new Set<string>();
   class ToyIconElement extends Base {
     static observedAttributes = ["name", "label"];
 
@@ -110,16 +122,14 @@ export function defineToyIcon(win?: ToyIconWindow | Window): void {
 
     #render(): void {
       const name = this.getAttribute("name");
-      const known = renderToyIcon(
-        this as unknown as UiElement,
+      const element = this as unknown as UiElement;
+      renderToyIcon(
+        element,
         this.ownerDocument as unknown as UiDocument,
         name,
         this.getAttribute("label"),
       );
-      if (!known && name !== null && !reported.has(name)) {
-        reported.add(name);
-        warnUnknownIcon(name);
-      }
+      checkLater(element, name);
     }
   }
   registry.define(TOY_ICON_TAG, ToyIconElement);

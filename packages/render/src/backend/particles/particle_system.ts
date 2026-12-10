@@ -94,7 +94,7 @@ type EmitterEntity = EntityWith<"transform" | "particleEmitter">;
 const log = getLogger("render");
 
 /** Where the meshes stand: their records are already relative to the Floating Origin. */
-const ZERO: Readonly<Vec3> = Object.freeze({ x: 0, y: 0, z: 0 });
+const ZERO: Readonly<Vec3> = /* @__PURE__ */ Object.freeze({ x: 0, y: 0, z: 0 });
 
 /** Particles and felt tufts of one backend (see the module doc). */
 export class ParticleSystem implements ParticleSystemApi {

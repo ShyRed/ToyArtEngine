@@ -11,8 +11,9 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { captureLogs } from "@toyart/core";
 import { FakeUiDocument } from "../testing/fake_dom.ts";
 import { ICON_NAMES } from "./icon_names.g.ts";
-import { ICON_SPRITE_URL, iconHref, isIconName, nearestIconName } from "./icon_sprite.ts";
-import { defineToyIcon, renderToyIcon, toyIcon } from "./toy_icon_element.ts";
+import { ICON_SPRITE_URL, iconHref } from "./icon_sprite.ts";
+import { isIconName, nearestIconName } from "./icon_check.ts";
+import { checkToyIcon, defineToyIcon, renderToyIcon, toyIcon } from "./toy_icon_element.ts";
 
 Deno.test("the sprite URL points at the vendored toy-icons.svg, and it holds every name", async () => {
   assert(ICON_SPRITE_URL.endsWith("/packages/ui/assets/icons/toy-icons.svg"), ICON_SPRITE_URL);
@@ -41,19 +42,28 @@ Deno.test("a label makes it role=img with that aria-label", () => {
   assertEquals(icon.getAttribute("aria-hidden"), null);
 });
 
-Deno.test("an unknown name renders nothing and logs TAE2027 with the nearest name", () => {
+Deno.test("an unknown name renders nothing and logs TAE2027 once with the nearest name", async () => {
   const document = new FakeUiDocument();
   const element = document.createElement("toy-icon");
-  assertEquals(renderToyIcon(element, document, "setings", null), false);
+  element.setAttribute("name", "setings");
+  const logs = captureLogs();
+  renderToyIcon(element, document, "setings", null);
+  assertEquals(await checkToyIcon(element, "setings"), false);
   assertEquals(element.childNodes.length, 0);
+  assertEquals(await checkToyIcon(element, "setings"), false);
+  logs.dispose();
+  assertEquals(logs.records.map((record) => record.code), ["TAE2027"]);
   assertEquals(nearestIconName("setings"), "settings");
   assertEquals(nearestIconName("zzzzzzzzzz"), null);
   assert(isIconName("kit-brush"));
   assert(!isIconName("nope"));
-  const logs = captureLogs();
-  toyIcon(document, "nope" as never);
-  logs.dispose();
-  assertEquals(logs.records.map((record) => record.code), ["TAE2027"]);
+});
+
+Deno.test("toyIcon checks its name lazily: a known icon keeps its <use>", async () => {
+  const document = new FakeUiDocument();
+  const icon = toyIcon(document, "play");
+  assertEquals(await checkToyIcon(icon, "play"), true);
+  assertEquals(icon.querySelector("use")!.getAttribute("href"), iconHref("play"));
 });
 
 Deno.test("defineToyIcon does nothing headless and defines the element once per registry", () => {

@@ -17,13 +17,14 @@ import { speckleGraph } from "./speckle.ts";
 import { stitchingGraph } from "./stitching.ts";
 
 /** Every Bake Recipe's graph builder. */
-export const BAKE_RECIPE_GRAPHS: Readonly<Record<BakeRecipeId, BakeRecipeGraph>> = Object.freeze({
-  stitching: stitchingGraph,
-  grain: grainGraph,
-  ripples: ripplesGraph,
-  layerLines: layerLinesGraph,
-  glaze: glazeGraph,
-  paintedStrokes: paintedStrokesGraph,
-  speckle: speckleGraph,
-  lumps: lumpsGraph,
-});
+export const BAKE_RECIPE_GRAPHS: Readonly<Record<BakeRecipeId, BakeRecipeGraph>> =
+  /* @__PURE__ */ Object.freeze({
+    stitching: stitchingGraph,
+    grain: grainGraph,
+    ripples: ripplesGraph,
+    layerLines: layerLinesGraph,
+    glaze: glazeGraph,
+    paintedStrokes: paintedStrokesGraph,
+    speckle: speckleGraph,
+    lumps: lumpsGraph,
+  });

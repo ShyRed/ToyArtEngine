@@ -530,8 +530,8 @@ export type {
 export type { GenerationAutomation } from "./src/automation_generation.ts";
 
 // Toy Figure portraits (M22 §15.2): game.figures
-export type { GameFigures } from "./src/figures/figure_portrait.ts";
-export { PORTRAIT_SIZE_PX } from "./src/figures/figure_portrait.ts";
+export type { GameFigures } from "./src/figures/game_figures.ts";
+export { PORTRAIT_SIZE_PX } from "./src/figures/game_figures.ts";
 
 // Critical Data on the client (M12 §13): game.critical, the editor's working-setting seam and
 // automation types

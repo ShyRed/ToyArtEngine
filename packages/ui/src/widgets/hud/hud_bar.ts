@@ -26,7 +26,7 @@ import {
   widgetElement,
   widgetLabel,
 } from "./hud_widget.ts";
-import { ensureHudCss } from "./hud_css.ts";
+import { ensureHudCss } from "./hud_sheet.ts";
 
 /** A bar for a 0..1 value. */
 export function hudBar(

@@ -47,7 +47,7 @@ export interface RealtimeRoomExtrasOptions {
   readonly onEntityMessage: GameRoomExtras["onEntityMessage"];
 }
 
-const IDLE_FLOW: LevelFlowState = Object.freeze({ phase: "idle", changeId: 0 });
+const IDLE_FLOW: LevelFlowState = /* @__PURE__ */ Object.freeze({ phase: "idle", changeId: 0 });
 
 /** `game.room`'s M10 members of a Game with a realtime client. */
 export class RealtimeRoomExtras implements GameRoomExtras {

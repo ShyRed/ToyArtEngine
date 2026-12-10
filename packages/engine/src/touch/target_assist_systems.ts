@@ -37,7 +37,7 @@ export const AUTO_FACE_MOVE = 1e-3;
 /** Most Ticks one auto-face keeps turning (TUNED: 180° at 180°/s at 60 Hz). */
 export const AUTO_FACE_MAX_TICKS = 60;
 
-const ZERO = Object.freeze({ x: 0, y: 0, z: 0 });
+const ZERO = /* @__PURE__ */ Object.freeze({ x: 0, y: 0, z: 0 });
 const DEG = Math.PI / 180;
 /** Projection scratch (reused). */
 const point: OverlayPoint = { x: 0, y: 0, depth: 0 };

@@ -14,7 +14,7 @@ import type { Localization } from "./localization.ts";
 import type { LocalizeContext } from "./localize_tree.ts";
 import type { StringTables } from "./string_tables.ts";
 
-const NO_NAMES: readonly string[] = Object.freeze([]);
+const NO_NAMES: readonly string[] = /* @__PURE__ */ Object.freeze([]);
 
 /** Builds the scan context of one runtime. */
 export function createLocalizeContext(

@@ -16,7 +16,7 @@ import { screensInternal } from "../../screens/screens_internal.ts";
 import { uiErrors } from "../../ui_errors.ts";
 import type { UiRuntime } from "../../ui_runtime.ts";
 import { widgetIcon } from "../widget_icon.ts";
-import { ensureHudCss } from "./hud_css.ts";
+import { ensureHudCss } from "./hud_sheet.ts";
 
 /** A widget: its root element (mount it yourself) and its teardown. */
 export interface HudWidget {

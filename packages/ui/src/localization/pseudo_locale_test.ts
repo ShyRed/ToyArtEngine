@@ -8,7 +8,7 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { createTestUi } from "../testing/ui_test_kit.ts";
+import { createTestUi, uiModulesLoaded } from "../testing/ui_test_kit.ts";
 import { PSEUDO_EXPANSION, PSEUDO_LOCALE, pseudoLocalize } from "./pseudo_locale.ts";
 
 /** Characters between the brackets that are not placeholder text. */
@@ -40,7 +40,7 @@ Deno.test("placeholders, plural branches and Glyph arguments stay as they are", 
   assertEquals(visibleLength(plural), 4, "only ' of ' counts toward the padding");
 });
 
-Deno.test("qps is listed in dev builds and looks up every key through the en chain", () => {
+Deno.test("qps is listed in dev builds and looks up every key through the en chain", async () => {
   const { game, ui } = createTestUi({ document: null });
   try {
     ui.localization.addTable({
@@ -55,6 +55,7 @@ Deno.test("qps is listed in dev builds and looks up every key through the en cha
     });
     assert(ui.localization.locales.includes(PSEUDO_LOCALE));
     ui.localization.setLocale(PSEUDO_LOCALE);
+    await uiModulesLoaded(ui); // the generator loads on demand (M22 §2.3)
     assertEquals(ui.localization.locale, PSEUDO_LOCALE);
     assertEquals(ui.localization.t("menu.play"), pseudoLocalize("Play"));
     const parts = ui.localization.t("hud.parts", { count: 3 });

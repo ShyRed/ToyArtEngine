@@ -11,10 +11,11 @@ import { assert, assertEquals } from "@std/assert";
 import { definePlugin, defineResource } from "@toyart/core";
 import { createScreenTestUi } from "../../screens/screen_test_support.ts";
 import type { FakeUiElement } from "../../testing/fake_dom.ts";
-import { advanceFrames } from "../../testing/ui_test_kit.ts";
+import { advanceFrames, uiModulesLoaded } from "../../testing/ui_test_kit.ts";
 import { uiRuntimeInternal } from "../../ui_runtime.ts";
 import { hudBar } from "./hud_bar.ts";
 import { hudCounter } from "./hud_counter.ts";
+import { HUD_CSS } from "./hud_css.ts";
 import { hudHearts } from "./hud_hearts.ts";
 import { hudMinimap } from "./hud_minimap.ts";
 import { HUD_COUNT_UP_S } from "./hud_motion.ts";
@@ -43,7 +44,7 @@ function start() {
   return { ...test, state };
 }
 
-Deno.test("every HUD widget sits on a plate and shows its icon first; the sheet mounts once", () => {
+Deno.test("every HUD widget sits on a plate and shows its icon first; the sheet mounts once", async () => {
   const test = start();
   try {
     const { ui, state } = test;
@@ -71,6 +72,10 @@ Deno.test("every HUD widget sits on a plate and shows its icon first; the sheet 
     );
     const sheets = test.document.body!.querySelectorAll('style[data-toyart-css="hud"]');
     assertEquals(sheets.length, 1, "one HUD sheet for six widgets");
+    // M22 §2.3: the sheet's text loads on demand; until then its rule hides the plates.
+    assert(sheets[0].textContent!.includes("visibility: hidden"), sheets[0].textContent!);
+    await uiModulesLoaded(ui);
+    assertEquals(sheets[0].textContent, HUD_CSS);
     for (const widget of widgets) widget.dispose();
   } finally {
     test.game.stop();

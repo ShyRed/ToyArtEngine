@@ -61,17 +61,18 @@ export interface DetailOutput {
 export type DetailRecipe = (tsl: Tsl, context: DetailContext) => DetailOutput;
 
 /** The recipe graph builders by id (`none` adds nothing). */
-export const DETAIL_RECIPE_GRAPHS: Readonly<Record<DetailRecipeId, DetailRecipe>> = Object.freeze({
-  none: () => ({}),
-  speckle: speckleDetail,
-  bumps: bumpsDetail,
-  fuzz: fuzzDetail,
-  grain: grainDetail,
-  weave: weaveDetail,
-  fiber: fiberDetail,
-  glints: glintsDetail,
-  brush: brushDetail,
-});
+export const DETAIL_RECIPE_GRAPHS: Readonly<Record<DetailRecipeId, DetailRecipe>> =
+  /* @__PURE__ */ Object.freeze({
+    none: () => ({}),
+    speckle: speckleDetail,
+    bumps: bumpsDetail,
+    fuzz: fuzzDetail,
+    grain: grainDetail,
+    weave: weaveDetail,
+    fiber: fiberDetail,
+    glints: glintsDetail,
+    brush: brushDetail,
+  });
 
 /** The resolved detail nodes a toy graph applies. */
 export interface DetailNodes {

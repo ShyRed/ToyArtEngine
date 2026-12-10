@@ -68,7 +68,7 @@ export function chunkEntityPrefix(x: number, z: number): string {
   return `chunk ${x},${z} `;
 }
 
-const LEVEL_BUILD: ChunkBuildOptions = Object.freeze({});
+const LEVEL_BUILD: ChunkBuildOptions = /* @__PURE__ */ Object.freeze({});
 
 /** The `recipe` Component's typed overrides of plain values. */
 export function typedOverrides(

@@ -21,7 +21,7 @@ import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
 import type { GeneratorRegistry } from "@toyart/procgen";
 import type { GenerationFacade } from "./generation/generation_facade.ts";
-import type { GameFigures } from "./figures/figure_portrait.ts";
+import type { GameFigures } from "./figures/game_figures.ts";
 import type { GameCriticalFacade } from "./critical/critical_facade.ts";
 import type { GameOpenWorldFacade } from "./open_world/open_world_types.ts";
 import type { GameAssetBundles } from "./open_world/asset_bundles.ts";

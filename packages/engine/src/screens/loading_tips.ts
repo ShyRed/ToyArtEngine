@@ -15,7 +15,7 @@ import type { UiRuntime, UiRuntimeInternal } from "@toyart/ui";
 export const LOADING_TIP_S = 6;
 
 /** The engine's own tips (String Table keys in the opt-in engine tables). */
-export const DEFAULT_LOADING_TIPS: readonly string[] = Object.freeze([
+export const DEFAULT_LOADING_TIPS: readonly string[] = /* @__PURE__ */ Object.freeze([
   "engine.tip.1",
   "engine.tip.2",
   "engine.tip.3",

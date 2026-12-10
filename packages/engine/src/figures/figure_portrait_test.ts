@@ -88,3 +88,45 @@ Deno.test("portraitCaptureOf finds renderer.portrait and nothing else", () => {
   assertEquals(typeof portraitCaptureOf(renderer), "function");
   assertEquals(pngBytesOf(DATA_URL), new Uint8Array([137, 80, 78, 71]));
 });
+
+Deno.test("the capture waits for ready (the figures being generated) before renderer.portrait", async () => {
+  const order: string[] = [];
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => (release = resolve));
+  const renderer = {
+    portrait(entity: { id: number }, size: number) {
+      order.push(`capture ${entity.id} ${size}`);
+      return Promise.resolve(DATA_URL);
+    },
+  };
+  const capture = portraitCaptureOf(renderer, () => ready.then(() => void order.push("ready")))!;
+  const result = capture({ id: 4 } as never, PORTRAIT_SIZE_PX);
+  await Promise.resolve();
+  assertEquals(order, []);
+  release();
+  assertEquals(await result, DATA_URL);
+  assertEquals(order, ["ready", `capture 4 ${PORTRAIT_SIZE_PX}`]);
+});
+
+Deno.test("a failed or empty capture is not kept: the next call captures again", async () => {
+  const game = createGame({ headless: true });
+  try {
+    const failed = Promise.reject(new Error("not generated"));
+    failed.catch(() => {});
+    const results: (string | Promise<string>)[] = [failed, "", DATA_URL];
+    let calls = 0;
+    const figures = createGameFigures(
+      game.world,
+      () => Promise.resolve(results[calls++]),
+      { cache: await createMemoryGenerationCache(), urlOf: () => "blob:portrait" },
+    );
+    const figure = game.world.spawn({ transform: {}, toyFigure: { seed: 5 } });
+    await assertRejects(() => figures.portrait(figure));
+    assertEquals(await figures.portrait(figure), "");
+    assertEquals(await figures.portrait(figure), "blob:portrait");
+    assertEquals(await figures.portrait(figure), "blob:portrait");
+    assertEquals(calls, 3);
+  } finally {
+    game.stop();
+  }
+});

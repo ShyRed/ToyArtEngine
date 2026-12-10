@@ -103,7 +103,7 @@ export function settingsV4ToV5(body: Record<string, unknown>): Record<string, un
 }
 
 /** The `settings` migrations, in order. */
-export const SETTINGS_MIGRATIONS: readonly DocumentMigration[] = Object.freeze([
+export const SETTINGS_MIGRATIONS: readonly DocumentMigration[] = /* @__PURE__ */ Object.freeze([
   {
     from: 1,
     doc:

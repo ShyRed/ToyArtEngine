@@ -24,7 +24,7 @@ export type KitFeature =
   | "decals";
 
 /** Every {@link KitFeature}, in installation order. */
-export const KIT_FEATURES: readonly KitFeature[] = Object.freeze([
+export const KIT_FEATURES: readonly KitFeature[] = /* @__PURE__ */ Object.freeze([
   "interaction",
   "pickups",
   "checkpoints",

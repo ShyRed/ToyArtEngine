@@ -52,6 +52,7 @@ import {
   DETACHED_IMPOSTORS,
 } from "./renderer_visual_defaults.ts";
 import { renderErrors } from "./render_errors.ts";
+import { PORTRAIT_CAPTURE_SIZE_PX } from "./thumbnails/portrait_view.ts";
 import { emptyRenderPassReport } from "./render_passes.ts";
 import type {
   CapturedPixels,
@@ -466,6 +467,15 @@ export class RendererFacade implements Renderer, BackendHost {
       );
     }
     return this.backendInstance.thumbnails.thumbnail(target, size);
+  }
+
+  portrait(entity: Entity, size: number = PORTRAIT_CAPTURE_SIZE_PX): Promise<string> {
+    if (this.backendInstance === null) {
+      return Promise.reject(
+        renderErrors.rendererUnavailable({ method: "renderer.portrait", reason: "notStarted" }),
+      );
+    }
+    return this.backendInstance.thumbnails.portrait(entity.id, size);
   }
 
   /** Applies the editor settings made before start to a new backend (the Plugin's start()). */

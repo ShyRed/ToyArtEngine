@@ -10,7 +10,7 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import type { FakeUiElement } from "../testing/fake_dom.ts";
-import { advanceFrames } from "../testing/ui_test_kit.ts";
+import { advanceFrames, uiModulesLoaded } from "../testing/ui_test_kit.ts";
 import { createScreenTestUi } from "../screens/screen_test_support.ts";
 import { MAX_VISIBLE_TOASTS, TOAST_ICONS, toastDuration } from "./toasts.ts";
 
@@ -20,11 +20,12 @@ const visibleTexts = (slot: FakeUiElement) =>
     child.textContent
   );
 
-Deno.test("a toast shows in the next flush and expires after its time of real Frames", () => {
+Deno.test("a toast shows in the next flush and expires after its time of real Frames", async () => {
   const test = createScreenTestUi();
   try {
     const { game, ui } = test;
     ui.toasts.show({ text: "Saved" });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     game.advance(0.5);
     assertEquals(ui.toasts.count, 1);
     assertEquals(visibleTexts(ui.slot("toast") as FakeUiElement), ["Saved"]);
@@ -36,10 +37,11 @@ Deno.test("a toast shows in the next flush and expires after its time of real Fr
   }
 });
 
-Deno.test("step() Frames have no real time: toasts never expire under step", () => {
+Deno.test("step() Frames have no real time: toasts never expire under step", async () => {
   const test = createScreenTestUi();
   try {
     test.ui.toasts.show({ text: "Saved" });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     test.game.step(600);
     assertEquals(test.ui.toasts.count, 1);
   } finally {
@@ -47,11 +49,12 @@ Deno.test("step() Frames have no real time: toasts never expire under step", () 
   }
 });
 
-Deno.test("at most three are visible; the rest wait in order and move up as toasts expire", () => {
+Deno.test("at most three are visible; the rest wait in order and move up as toasts expire", async () => {
   const test = createScreenTestUi();
   try {
     const { game, ui } = test;
     for (const text of ["one", "two", "three", "four", "five"]) ui.toasts.show({ text });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     game.advance(0.01);
     const slot = ui.slot("toast") as FakeUiElement;
     assertEquals(MAX_VISIBLE_TOASTS, 3);
@@ -65,7 +68,7 @@ Deno.test("at most three are visible; the rest wait in order and move up as toas
   }
 });
 
-Deno.test("the duration grows with the text: max(durationS, 1 s + 0.06 s per character)", () => {
+Deno.test("the duration grows with the text: max(durationS, 1 s + 0.06 s per character)", async () => {
   assertEquals(toastDuration("Saved"), 3);
   assertEquals(toastDuration("x".repeat(50)), 4);
   assertEquals(toastDuration("x".repeat(50), 6), 6);
@@ -73,6 +76,7 @@ Deno.test("the duration grows with the text: max(durationS, 1 s + 0.06 s per cha
   try {
     const { game, ui } = test;
     ui.toasts.show({ text: "x".repeat(50) });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     game.advance(0.01);
     advanceFrames(game, 35, 0.1);
     assertEquals(ui.toasts.count, 1, "still readable after 3.5 s");
@@ -83,11 +87,12 @@ Deno.test("the duration grows with the text: max(durationS, 1 s + 0.06 s per cha
   }
 });
 
-Deno.test("hovering a toast or focus inside the toast layer pauses its timer", () => {
+Deno.test("hovering a toast or focus inside the toast layer pauses its timer", async () => {
   const test = createScreenTestUi();
   try {
     const { game, ui, document } = test;
     ui.toasts.show({ text: "Hover me" });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     game.advance(0.01);
     const toast = (ui.slot("toast") as FakeUiElement).children[0];
     toast.dispatch("pointerenter");
@@ -107,11 +112,12 @@ Deno.test("hovering a toast or focus inside the toast layer pauses its timer", (
   }
 });
 
-Deno.test("toasts expire during Tick Holds (real time keeps going)", () => {
+Deno.test("toasts expire during Tick Holds (real time keeps going)", async () => {
   const test = createScreenTestUi();
   try {
     const release = test.game.world.resource("time").hold("test");
     test.ui.toasts.show({ text: "Held" });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     advanceFrames(test.game, 35, 0.1);
     assertEquals(test.ui.toasts.count, 0);
     release();
@@ -120,13 +126,14 @@ Deno.test("toasts expire during Tick Holds (real time keeps going)", () => {
   }
 });
 
-Deno.test("each toast is announced once when it becomes visible; danger is assertive", () => {
+Deno.test("each toast is announced once when it becomes visible; danger is assertive", async () => {
   const test = createScreenTestUi();
   try {
     const { game, ui, document } = test;
     const polite = document.querySelectorAll('[data-toy-announce="polite"]')[0];
     const assertive = document.querySelectorAll('[data-toy-announce="assertive"]')[0];
     ui.toasts.show({ key: "toast.saved", kind: "success" });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     game.advance(0.01);
     assertEquals(polite.textContent, "Saved");
     const writes = polite.writes.text;
@@ -140,11 +147,12 @@ Deno.test("each toast is announced once when it becomes visible; danger is asser
   }
 });
 
-Deno.test("DOM: a .toy-toast.toy-panel with the kind class, localized key text; no live role", () => {
+Deno.test("DOM: a .toy-toast.toy-panel with the kind class, localized key text; no live role", async () => {
   const test = createScreenTestUi();
   try {
     const { game, ui } = test;
     ui.toasts.show({ key: "toast.saved", kind: "warning" });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     game.advance(0.01);
     const slot = ui.slot("toast") as FakeUiElement;
     const toast = slot.children[0];
@@ -162,13 +170,14 @@ Deno.test("DOM: a .toy-toast.toy-panel with the kind class, localized key text; 
   }
 });
 
-Deno.test("A11Y-02, M22: every kind shows its sprite icon, decorative, before the text", () => {
+Deno.test("A11Y-02, M22: every kind shows its sprite icon, decorative, before the text", async () => {
   const test = createScreenTestUi();
   try {
     const { game, ui } = test;
     for (const kind of ["info", "success", "warning", "danger"] as const) {
       ui.toasts.show({ text: kind, kind });
     }
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     game.advance(0.01);
     const slot = ui.slot("toast") as FakeUiElement;
     const iconOf = (toast: FakeUiElement) => {
@@ -193,11 +202,12 @@ Deno.test("A11Y-02, M22: every kind shows its sprite icon, decorative, before th
   }
 });
 
-Deno.test("M22: a +n chip follows the visible toasts while some wait, and goes when none do", () => {
+Deno.test("M22: a +n chip follows the visible toasts while some wait, and goes when none do", async () => {
   const test = createScreenTestUi();
   try {
     const { game, ui } = test;
     for (const text of ["one", "two", "three", "four", "five"]) ui.toasts.show({ text });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     game.advance(0.01);
     const slot = ui.slot("toast") as FakeUiElement;
     const chip = () => slot.querySelector(".toy-toast-more");
@@ -213,11 +223,12 @@ Deno.test("M22: a +n chip follows the visible toasts while some wait, and goes w
   }
 });
 
-Deno.test("M22: the progress line carries the duration and pauses with the timer", () => {
+Deno.test("M22: the progress line carries the duration and pauses with the timer", async () => {
   const test = createScreenTestUi();
   try {
     const { game, ui } = test;
     ui.toasts.show({ text: "Hover me", durationS: 4 });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     game.advance(0.01);
     const toast = (ui.slot("toast") as FakeUiElement).children[0];
     assertEquals(toast.style.getPropertyValue("--toy-toast-duration"), "4s");
@@ -240,6 +251,7 @@ Deno.test("dismiss and clear resolve closed; a queued toast leaves at once", asy
     const first = ui.toasts.show({ text: "first" });
     for (const text of ["b", "c"]) ui.toasts.show({ text });
     const queued = ui.toasts.show({ text: "queued" });
+    await uiModulesLoaded(test.ui); // the toast code loads on demand (M22 §2.3)
     game.advance(0.01);
     queued.dismiss();
     assertEquals(ui.toasts.count, 3);

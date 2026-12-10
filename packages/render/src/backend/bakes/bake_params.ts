@@ -13,11 +13,12 @@
 import { BAKE_RECIPE_INFO, type BakeRecipeId, type TextureBakeSpec } from "@toyart/procgen";
 
 /** Cells per metre of the recipes without a size param. */
-export const CELLS_PER_M: Readonly<Partial<Record<BakeRecipeId, number>>> = Object.freeze({
-  grain: 6,
-  glaze: 8,
-  speckle: 48,
-});
+export const CELLS_PER_M: Readonly<Partial<Record<BakeRecipeId, number>>> = /* @__PURE__ */ Object
+  .freeze({
+    grain: 6,
+    glaze: 8,
+    speckle: 48,
+  });
 
 /** Most cells per tile (a 16 m tile of 1 cm cells would be noise). */
 const MAX_CELLS = 256;

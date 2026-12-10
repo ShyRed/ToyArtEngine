@@ -1,8 +1,8 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { createGame } from "@toyart/engine";
-import { createTestUi } from "../testing/ui_test_kit.ts";
+import { createTestUi, uiModulesLoaded } from "../testing/ui_test_kit.ts";
 
-Deno.test("accessible labels: visible key labels, engine.keycap and engine.control names", () => {
+Deno.test("accessible labels: visible key labels, engine.keycap and engine.control names", async () => {
   const { game, ui } = createTestUi({ document: null });
   const glyphs = ui.glyphs;
   assertEquals(glyphs.label("KeyE"), "E");
@@ -20,6 +20,7 @@ Deno.test("accessible labels: visible key labels, engine.keycap and engine.contr
   glyphs.gamepadStyle = "numbered";
   assertEquals(glyphs.label("Gamepad.North"), "button 4");
   ui.localization.setLocale("de");
+  await uiModulesLoaded(ui); // the German engine table loads on demand (M22 §2.3)
   assertEquals(glyphs.label("Gamepad.North"), "Taste 4");
   glyphs.gamepadStyle = "position";
   assertEquals(glyphs.label("Gamepad.South"), "untere Aktionstaste");
@@ -27,9 +28,10 @@ Deno.test("accessible labels: visible key labels, engine.keycap and engine.contr
   game.stop();
 });
 
-Deno.test("describe localizes named keycaps and keeps the engine shapes otherwise", () => {
+Deno.test("describe localizes named keycaps and keeps the engine shapes otherwise", async () => {
   const { game, ui } = createTestUi({ document: null });
   ui.localization.setLocale("de");
+  await uiModulesLoaded(ui);
   assertEquals(ui.glyphs.describe("Enter"), { kind: "key", label: "Eingabetaste" });
   assertEquals(ui.glyphs.describe("KeyE"), { kind: "key", label: "E" });
   assertEquals(ui.glyphs.describe("Gamepad.West"), { kind: "face", position: "west" });

@@ -5,12 +5,16 @@
  *
  * - An Entity without a `toyFigure` Component rejects with TAE9053.
  * - Headless Games, and renderers without the portrait capture, resolve to `""`: the dialogue box
- *   then keeps the speaker's initial in the portrait frame.
+ *   then keeps the speaker's initial in the portrait frame. A browser Game captures through
+ *   `renderer.portrait` once the figures being generated are done; a failed capture, or `""`, is
+ *   not kept, so a later call tries again.
  * - The key is the figure's spec as the Component states it (`spec`, else `archetype` and `seed`,
  *   which fill the random spec) plus the size, so two Entities with the same figure share one
  *   portrait; the session cache hashes it with the engine version.
  * - The same key resolves to the same object URL for the Game's lifetime; concurrent calls share
  *   one capture.
+ *
+ * Loaded on the first `game.figures.portrait` call (`game_figures.ts`), never eagerly.
  *
  * @module
  */
@@ -18,26 +22,15 @@
 import type { Entity, World } from "@toyart/core";
 import { type GenerationCache, sessionGenerationCacheOf } from "@toyart/procgen";
 import { figureErrors } from "./figure_errors.ts";
+import { type GameFigures, PORTRAIT_SIZE_PX } from "./game_figures.ts";
 
-/** TUNED (M22 §15.2): the portrait size in px (square). */
-export const PORTRAIT_SIZE_PX = 256;
+export { type GameFigures, PORTRAIT_SIZE_PX } from "./game_figures.ts";
 /** The Generator-like version of the portrait framing; bump it when portraits look different. */
 export const PORTRAIT_VERSION = 1;
 
-/** `game.figures` (M21 Toy Figures; M22 §15.2 adds portraits). */
-export interface GameFigures {
-  /**
-   * A head-and-shoulders PNG object URL of the Entity's Toy Figure, {@link PORTRAIT_SIZE_PX} px,
-   * rendered once per figure spec and cached in the Generation Cache (kind `portrait`). Rejects
-   * with TAE9053 when the Entity has no `toyFigure`; resolves to `""` headless.
-   */
-  portrait(entity: Entity): Promise<string>;
-}
-
 /**
  * The render seam a portrait is captured through: a PNG data URL of the Entity's figure, framed on
- * its head (`portrait_view.ts` in `@toyart/render`). The browser renderer provides it as
- * `renderer.portrait` once its backend implements the head-framed capture.
+ * its head (`portrait_view.ts` in `@toyart/render`); the browser renderer's `renderer.portrait`.
  */
 export type PortraitCapture = (entity: Entity, size: number) => Promise<string>;
 
@@ -46,11 +39,20 @@ interface RendererWithPortrait {
   portrait?(entity: Entity, size: number): Promise<string>;
 }
 
-/** The renderer's portrait capture, or null (headless, a test double, no backend support yet). */
-export function portraitCaptureOf(renderer: unknown): PortraitCapture | null {
+/**
+ * The renderer's portrait capture, or null (headless, a test double without one). `ready` runs
+ * before each capture (the browser Game waits for the figures being generated).
+ */
+export function portraitCaptureOf(
+  renderer: unknown,
+  ready: () => Promise<void> = () => Promise.resolve(),
+): PortraitCapture | null {
   const capture = (renderer as RendererWithPortrait | undefined)?.portrait;
   if (typeof capture !== "function") return null;
-  return (entity, size) => capture.call(renderer, entity, size);
+  return async (entity, size) => {
+    await ready();
+    return await capture.call(renderer, entity, size);
+  };
 }
 
 /** How a PNG becomes a URL (an object URL in browsers; tests pass their own). */
@@ -89,8 +91,9 @@ export function createGameFigures(
         const cache = options.cache ?? sessionGenerationCacheOf(world);
         url = renderPortrait(cache, capture, entity, key, urlOf);
         urls.set(key, url);
-        // A failed capture may be retried by a later call.
-        url.catch(() => urls.delete(key));
+        // A failed or empty capture may be retried by a later call.
+        const forget = () => urls.get(key) === url && urls.delete(key);
+        url.then((value) => value === "" && forget(), forget);
       }
       return url;
     },

@@ -10,6 +10,8 @@
 import type { Vec3 } from "@toyart/core";
 import type { ViewOverride } from "../renderer.ts";
 
+/** TUNED: the default portrait size, px (`renderer.portrait`; `game.figures` uses the same). */
+export const PORTRAIT_CAPTURE_SIZE_PX = 256;
 /** TUNED: the portrait camera's vertical field of view. */
 export const PORTRAIT_FOV_DEG = 24;
 /** TUNED: the camera looks down at the face by this angle below the horizon. */
@@ -52,4 +54,47 @@ export function portraitView(
     near: Math.max(distance - radius * 4, 0.01),
     far: distance + radius * 4,
   };
+}
+
+/** The `faceQuad` of a generated figure (`GeneratedFigure.faceQuad` in `@toyart/procgen`). */
+export interface PortraitFaceQuad {
+  readonly center: readonly [number, number, number];
+  readonly size: readonly [number, number];
+}
+
+/** As procgen's `faceQuadOf`: the face centre is this many head radii in front of the head … */
+const FACE_DEPTH_HEAD_RADII = 0.97;
+/** … and this many head radii below the head's centre. */
+const FACE_DROP_HEAD_RADII = 0.08;
+
+/** A figure's head in model space (rest pose): its centre and radius, metres. */
+export interface FigureHead {
+  readonly center: Vec3;
+  readonly radius: number;
+}
+
+/**
+ * The rest-pose head of a figure whose Face Decal sits at `faceQuad`: the inverse of procgen's
+ * `faceQuadOf`. The decal is skinned to the head bone, so this is the head the bone carries.
+ */
+export function figureHeadOf(faceQuad: PortraitFaceQuad): FigureHead {
+  const radius = faceQuad.center[2] / FACE_DEPTH_HEAD_RADII;
+  return {
+    center: {
+      x: faceQuad.center[0],
+      y: faceQuad.center[1] + radius * FACE_DROP_HEAD_RADII,
+      z: 0,
+    },
+    radius,
+  };
+}
+
+/**
+ * The portrait view of a figure drawn unturned in its rest pose with its model origin at `at`
+ * (World Position): framed on the head {@link figureHeadOf} finds.
+ */
+export function figurePortraitView(at: Readonly<Vec3>, faceQuad: PortraitFaceQuad): ViewOverride {
+  const head = figureHeadOf(faceQuad);
+  const center = { x: at.x + head.center.x, y: at.y + head.center.y, z: at.z + head.center.z };
+  return portraitView(center, head.radius);
 }

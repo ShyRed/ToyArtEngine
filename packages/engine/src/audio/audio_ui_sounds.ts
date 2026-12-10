@@ -25,13 +25,14 @@ import type { UiSoundEvent, UiSounds } from "@toyart/ui";
 export const UI_MOVE_SOUND_INTERVAL_S = 0.06;
 
 /** The Audio Feel role each UI sound event plays. */
-export const UI_SOUND_REFS: Readonly<Record<UiSoundEvent, SoundRef>> = Object.freeze({
-  move: "feel.uiMove",
-  confirm: "feel.uiConfirm",
-  back: "feel.uiBack",
-  open: "feel.uiOpen",
-  close: "feel.uiClose",
-});
+export const UI_SOUND_REFS: Readonly<Record<UiSoundEvent, SoundRef>> = /* @__PURE__ */ Object
+  .freeze({
+    move: "feel.uiMove",
+    confirm: "feel.uiConfirm",
+    back: "feel.uiBack",
+    open: "feel.uiOpen",
+    close: "feel.uiClose",
+  });
 
 /** What the glue needs of the `audio` Resource. */
 export interface UiSoundAudio {
@@ -42,7 +43,7 @@ export interface UiSoundAudio {
 }
 
 /** The play options of every UI sound: the `ui` Bus, never spatial. */
-const UI_PLAY: PlayOptions = Object.freeze({ bus: "ui", spatial: false });
+const UI_PLAY: PlayOptions = /* @__PURE__ */ Object.freeze({ bus: "ui", spatial: false });
 
 /** Seconds of real time (`performance.now`). */
 const realSeconds = () => performance.now() / 1000;
