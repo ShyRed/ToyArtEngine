@@ -136,7 +136,12 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   /** Stops showing Server Notices as toasts (M17 §5.3). */
   #stopNoticeToasts: (() => void) | null = null;
   /** The quiet Frames of `game.work.settle()`: this loop's worked Frames (M24 §3.2). */
-  readonly #workFrames = new WorkFrames();
+  /** Settle's Frame source; each wait asks for a Frame, so a still or idle loop advances it. */
+  readonly #workFrames = new WorkFrames(
+    undefined,
+    undefined,
+    () => (this.frameRate as FrameRateController | undefined)?.requestFrame(),
+  );
 
   constructor(
     simulation: Simulation,

@@ -80,3 +80,14 @@ Deno.test("settle() on a visible page counts only worked Frames", async () => {
   assertEquals(settled, true);
   simulation.dispose();
 });
+
+Deno.test("every wait asks the loop for a Frame, so a still or idle loop advances settle", async () => {
+  let requested = 0;
+  const frames = new WorkFrames(() => false, WAIT_MS, () => requested++);
+  const first = frames.next();
+  const second = frames.next();
+  assertEquals(requested, 2, "one request per wait");
+  frames.worked();
+  await Promise.all([first, second]);
+  assertEquals(frames.waiting, 0);
+});
