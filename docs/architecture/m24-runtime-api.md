@@ -242,6 +242,17 @@ export function createCountedQueue(name: string): CountedQueue;
    steps one Tick per quiet Frame instead. A hidden page keeps working Frames through the existing
    hidden-page fallback of `generatedContent` (M21 §11.2).
 
+- Implementation note (CI): step 3 no longer waits for every `whenIdle()` of a round before it
+  looks again. A queue that turns pending while another queue's `whenIdle()` still runs waited for
+  the whole round: on the soak page `open-world-chunks` most likely held the wait while the last Chunks built,
+  their materials deferred Texture Bakes, and those stayed on the paced in-play path (one per drawn
+  Frame, `bake_pacing.ts`) instead of draining, so the page reached its 30 s limit with
+  `{"texture-bakes":4}` (runs 48534793040 and 48534801049). Step 3 now calls `whenIdle()` of each
+  pending queue it is not already waiting for (`rounds++` when it starts any; a call stays in
+  flight until it settles) and waits for all calls in flight, the next Frame of the Game's own
+  Frame source (`setNextFrame`, not `settleWith`'s, so `TestWorld.settle` still steps Ticks only
+  for quiet Frames), or the timeout, whichever comes first; then it goes to step 1.
+
 ### 3.3 `game.work` and `__toyart`
 
 ```ts

@@ -99,7 +99,7 @@ Deno.test("work that starts during a quiet Frame resets the count and adds a rou
   await frames.work(); // quiet 1
   loads.started();
   await frames.work(); // not quiet: a load started
-  assertEquals(frames.waiting, 0); // waiting on the load, not on a Frame
+  assertEquals(frames.waiting, 1); // waiting on the load, rescanning at the next Frame (§3.2 CI)
   bakes.started();
   loads.finished();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -111,6 +111,49 @@ Deno.test("work that starts during a quiet Frame resets the count and adds a rou
   assertEquals(report.settled, true);
   assertEquals(report.rounds, 2);
   assertEquals(report.waitedFor, ["asset-loads", "texture-bakes"]);
+});
+
+Deno.test("a queue that turns pending while another one holds the wait drains at the next Frame", async () => {
+  const frames = manualFrames();
+  const work = createWorkQueues({ nextFrame: frames.next });
+  // `open-world-chunks` stands in for Chunks still building: idle only when the test says so.
+  let chunksPending = 1;
+  let chunksBuilt = () => {};
+  const chunks: WorkQueue = {
+    name: "open-world-chunks",
+    pending: () => chunksPending,
+    completed: () => 1 - chunksPending,
+    whenIdle: () => new Promise((resolve) => chunksBuilt = resolve),
+  };
+  // `texture-bakes` drains: its whenIdle renders what waits at once.
+  let deferredBakes = 0;
+  let drains = 0;
+  const bakes: WorkQueue = {
+    name: "texture-bakes",
+    pending: () => deferredBakes,
+    completed: () => 0,
+    whenIdle: () => {
+      drains++;
+      deferredBakes = 0;
+      return Promise.resolve();
+    },
+  };
+  work.register(chunks);
+  work.register(bakes);
+  const settling = work.settle({ timeoutMs: 10_000 });
+  await new Promise((resolve) => setTimeout(resolve, 0)); // waiting on the Chunks
+  deferredBakes = 4; // the last Chunks' materials defer their bakes
+  await frames.work();
+  assertEquals([drains, deferredBakes], [1, 0], "drained while the Chunks still build");
+  chunksPending = 0;
+  chunksBuilt();
+  await frames.work();
+  await frames.work();
+  await frames.work();
+  const report = await settling;
+  assertEquals(report.settled, true);
+  assertEquals(report.waitedFor, ["open-world-chunks", "texture-bakes"]);
+  assertEquals(report.rounds, 2);
 });
 
 Deno.test("waitedFor lists queues in first-seen order", async () => {

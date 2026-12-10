@@ -8,8 +8,13 @@
  *    `waitedFor` (first-seen order).
  * 2. With none pending it waits for the next worked Frame and counts it quiet; a queue pending
  *    after that Frame resets the count. Settled after `quietFrames` quiet Frames in a row.
- * 3. With some pending it awaits all their `whenIdle()` (or the timeout), then goes to 1
- *    (`rounds++`).
+ * 3. With some pending it calls `whenIdle()` of each pending queue it is not already waiting for
+ *    (`rounds++` when it starts any), then awaits all the `whenIdle()` calls in flight, the next
+ *    Frame of the Game's own Frame source, or the timeout, whichever comes first, and goes to 1.
+ *    Since M24 CI (§3.2 implementation note (CI)): a queue that turns pending while another
+ *    queue's `whenIdle()` still runs (deferred Texture Bakes of Chunks that finish building while
+ *    `open-world-chunks` holds the wait) has its own `whenIdle()` started at the next Frame, so a
+ *    queue that drains (§3.4) drains at once instead of after the slowest queue of the round.
  *
  * The Frame source is set by the engine ({@link WorkQueuesSeams.setNextFrame}): a browser Game's
  * worked Frames, a headless Game's next task. `TestWorld.settle()` passes its own source that steps
@@ -147,6 +152,8 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
     const waitedFor: string[] = [];
     let rounds = 0;
     let quiet = 0;
+    /** The `whenIdle()` calls in flight, by queue; each removes itself when it settles. */
+    const waiting = new Map<WorkQueue, Promise<void>>();
     while (quiet < quietFrames) {
       const busy = pendingQueues(selected);
       for (const queue of busy) if (!waitedFor.includes(queue.name)) waitedFor.push(queue.name);
@@ -158,8 +165,11 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
         quiet = end === "done" && !anyPending(selected) ? quiet + 1 : 0;
       } else {
         quiet = 0;
-        rounds++;
-        end = await this.#wait(Promise.all(busy.map((queue) => queue.whenIdle())), left, "done");
+        if (startWaits(busy, waiting)) rounds++;
+        // The Game's own Frames, not `nextFrame`: `TestWorld.settle` steps a Tick per quiet Frame
+        // only, and a Frame source that rejects must not end a wait on a queue.
+        const rescan = this.#nextFrame().catch(() => new Promise<never>(() => {}));
+        end = await this.#wait(Promise.race([Promise.all(waiting.values()), rescan]), left, "done");
       }
       if (end === "disposed") break;
       if (end === "timeout") return this.#report(false, start, rounds, waitedFor, selected);
@@ -225,6 +235,23 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
     }
     return { settled, waitedMs: this.#now() - start, rounds, waitedFor, pending };
   }
+}
+
+/**
+ * Calls `whenIdle()` of each `busy` queue not in `waiting` and keeps the call there until it
+ * settles (a rejected `whenIdle()` counts as settled). True when it started any.
+ */
+function startWaits(busy: readonly WorkQueue[], waiting: Map<WorkQueue, Promise<void>>): boolean {
+  let started = false;
+  for (const queue of busy) {
+    if (waiting.has(queue)) continue;
+    started = true;
+    const settled = queue.whenIdle().then(() => {}, () => {}).finally(() => {
+      if (waiting.get(queue) === settled) waiting.delete(queue);
+    });
+    waiting.set(queue, settled);
+  }
+  return started;
 }
 
 /** The queues of `queues` with pending work (allocates the result; once per round). */
