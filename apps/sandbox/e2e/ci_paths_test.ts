@@ -18,6 +18,17 @@ import { importGraphFromInfo, importGraphOf } from "./ci_import_graph.ts";
 import { parseChangedFiles, planSummary } from "./ci_plan.ts";
 
 const ALL = planShards("");
+/** The shards that run look_targets.e2e.ts or look_load.e2e.ts. */
+const LOOK_SHARDS = [
+  "look-meadow",
+  "look-glade-low",
+  "look-glade-high",
+  "look-glade-ultra",
+  "look-village",
+  "look-desert",
+  "look-load",
+  "llvmpipe-look-glade-high",
+];
 const names = (shards: readonly { readonly name: string }[]) => shards.map((shard) => shard.name);
 
 /** A stub graph: two e2e files and the helpers they import. */
@@ -59,16 +70,27 @@ Deno.test("the rules: server, templates, soak, perf, editor and content Markdown
   const dotnet = CI_SHARDS.filter((shard) => shard.dotnet).map((shard) => shard.name);
   assertEquals(names(selectShards(["server/src/A.cs"], ALL, GRAPH)), dotnet);
   assertEquals(selectShards(["templates/content/toyart-game/x.ts"], ALL, GRAPH), []);
+  // critical.e2e.ts reads the admin API through tools/soak/soak_sampler.ts.
   assertEquals(
-    names(selectShards(["tools/soak/soak.ts"], ALL, GRAPH)),
-    ["memory-desktop", "memory-mobile"],
+    names(selectShards(["tools/soak/soak_sampler.ts"], ALL, GRAPH)),
+    ["critical", "memory-desktop", "memory-mobile"],
   );
   const perf = names(selectShards(["tools/perf/budgets.json"], ALL, GRAPH));
-  assert(perf.includes("perf-e2e") && perf.includes("memory-desktop"), perf.join(", "));
-  assert(perf.every((name) => /^(frame-budget-\d+|perf-e2e|memory-\w+)$/.test(name)));
+  for (const shard of ["perf-e2e", "memory-desktop", "frame-budget-1"]) {
+    assert(perf.includes(shard), `${shard} in ${perf.join(", ")}`);
+  }
+  // The Look Target shards read compileHitchMs and the load limits from budgets.json.
+  for (const shard of LOOK_SHARDS) assert(perf.includes(shard), `${shard} in ${perf.join(", ")}`);
+  assert(
+    perf.every((name) =>
+      /^(frame-budget-\d+|perf-e2e|memory-\w+|look-[\w-]+|llvmpipe-look-[\w-]+)$/.test(name)
+    ),
+    perf.join(", "),
+  );
+  // procgen_paint.e2e.ts paints with the editor's Kit brush.
   assertEquals(
     names(selectShards(["packages/editor/src/x.tsx"], ALL, GRAPH)),
-    ["editor", "editor-server", "rest"],
+    ["editor", "editor-server", "procgen", "rest"],
   );
   assertEquals(
     names(selectShards(["apps/demo/content/notes.md"], ALL, GRAPH)),
@@ -86,6 +108,7 @@ Deno.test("the selection is the union over files, in shard order, with the first
   ];
   const explained = explainShardSelection(files, ALL, GRAPH);
   assertEquals([...explained], [
+    ["critical", "tools/soak/a.ts"],
     ["music", "apps/sandbox/e2e/music_page.ts"],
     ["memory-desktop", "tools/soak/a.ts"],
     ["memory-mobile", "tools/soak/a.ts"],

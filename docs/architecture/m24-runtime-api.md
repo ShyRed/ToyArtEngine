@@ -828,6 +828,13 @@ export function selectShards(
   it. The plan itself is `ci_plan.ts` (`CI_SHARDS`, `CI_RENDERER`, `CI_CHANGED_FILES`, else
   `CI_BASE_SHA`), started by `ci_shards.ts` without a top-level await (the table and the plan
   import each other). The gate reads the plan's `any` as `CI_E2E_ANY`.
+- Implementation note (fix-apps): three rules name more shards than the initial list, because e2e
+  files reach these paths outside the import graph (its keys are only `apps/<app>/e2e/` modules,
+  and `tools/perf/budgets.ts` reads `budgets.json` at run time): `tools/soak/**` also selects
+  `critical` (`critical.e2e.ts` reads the admin API through `tools/soak/soak_sampler.ts`);
+  `tools/perf/**` also selects every shard running `look_targets` or `look_load` (`look-*`,
+  `llvmpipe-look-glade-high`; they assert `compileHitchMs` and the load limits); and
+  `packages/editor/**` also selects `procgen` (`procgen_paint.e2e.ts` paints with the Kit brush).
 
 ## 9. Nightly timing history (QA-27)
 
