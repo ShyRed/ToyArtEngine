@@ -8,7 +8,10 @@
  * the pause menu with Escape and check it with axe-core, switch the Quality Preset from low to
  * medium and back with the menu's Graphics stepper, switch the language to German with the
  * Language stepper (Resume reads "Weiter"), and check that nothing logged an error, a recompile
- * (TAE2013) or a missing palette slot (TAE4002).
+ * (TAE2013) or a missing palette slot (TAE4002). After the first playable Frame it also measures
+ * the First Playable Set (`__toyart.loadReport()`) against the build's `dist/`, writes
+ * `download-report.json` into the e2e report folder and checks the 3 MB download budget (PERF-13,
+ * M22 §18, TAE9730).
  *
  * Needs the demo built with `VITE_TOYART_AUTOMATION=true` and served by `vite preview` from
  * `apps/demo` at `TOYART_E2E_DEMO_URL` (default http://localhost:4174); the e2e runner
@@ -23,6 +26,8 @@ import type {} from "@toyart/engine"; // brings the Window.__toyart declaration
 import { runAxe } from "./axe.ts";
 import { DEMO_SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { type DemoRouteResult, runDemoRoute } from "./demo_route.ts";
+import { recordDownloadReport } from "../../../tools/perf/download_budget.ts";
+import { e2eReportDir } from "../../sandbox/e2e/report_dir.ts";
 
 /** Where the e2e runner serves the demo's production build. */
 const baseUrl = Deno.env.get("TOYART_E2E_DEMO_URL") ?? "http://localhost:4174";
@@ -34,6 +39,8 @@ const READY_TIMEOUT_MS = 180_000;
 const QUALITY_TIMEOUT_MS = 180_000;
 /** How long the Tabletop's glTF models (the Player and the wind-up mouse) may take to load. */
 const MODELS_TIMEOUT_MS = 180_000;
+/** The demo's production build, which `vite preview` serves. */
+const DEMO_DIST = new URL("../dist/", import.meta.url);
 /** The axe-core rule tags of exit criterion 7 (M05 §19.2). */
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 
@@ -66,6 +73,22 @@ Deno.test({
         timeout: READY_TIMEOUT_MS,
       }).catch((error) => {
         throw new Error(`The demo did not become ready: ${error}\n${consoleErrors.join("\n")}`);
+      });
+
+      // PERF-13: the First Playable Set of this load (the cache is cold in a fresh browser).
+      const loadReport = await page.waitForFunction(
+        // deno-lint-ignore no-window
+        () => window.__toyart!.loadReport(),
+        undefined,
+        { timeout: READY_TIMEOUT_MS },
+      ).then((handle) => handle.jsonValue());
+      const reportDir = e2eReportDir();
+      await Deno.mkdir(reportDir, { recursive: true });
+      await recordDownloadReport({
+        dist: DEMO_DIST,
+        paths: loadReport!.resources,
+        app: "demo",
+        reportPath: `${reportDir}/download-report.json`,
       });
 
       // The title Screen was pushed before start(): it holds Ticks, Play has focus, the static

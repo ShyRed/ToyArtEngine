@@ -7,7 +7,7 @@
  * @module
  */
 
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { gzipSync } from "node:zlib";
 import { DEFAULT_PERF_LIMITS, type PerfBudgets, readBudgets } from "./budgets.ts";
 import {
@@ -17,6 +17,8 @@ import {
   formatDownloadReport,
   isCompressedFormat,
   measureFirstPlayableSet,
+  readDownloadReport,
+  recordDownloadReport,
 } from "./download_budget.ts";
 import { downloadArgument, runDownloadCheck } from "./perf_check.ts";
 
@@ -159,5 +161,33 @@ Deno.test("perf:check --download checks a saved report", async () => {
     }
   } finally {
     await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("recordDownloadReport writes the report, also when it fails the budget", async () => {
+  const dist = await fixtureDist();
+  try {
+    const reportPath = `${dist}/download-report.json`;
+    const log = console.log;
+    console.log = () => {};
+    try {
+      const options = {
+        dist,
+        paths: ["/", "/assets/index-a.js"],
+        app: "fixture",
+        reportPath,
+      };
+      const report = await recordDownloadReport({ ...options, budgets: budgetsWithLimit(1e6) });
+      assertEquals(await readDownloadReport(reportPath), report);
+      const error = await assertRejects(() =>
+        recordDownloadReport({ ...options, budgets: budgetsWithLimit(1) })
+      );
+      assertEquals((error as { code?: string }).code, "TAE9730");
+      assertEquals((await readDownloadReport(reportPath)).totalGzipBytes, report.totalGzipBytes);
+    } finally {
+      console.log = log;
+    }
+  } finally {
+    await Deno.remove(dist, { recursive: true });
   }
 });

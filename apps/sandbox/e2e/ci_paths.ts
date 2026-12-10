@@ -33,6 +33,16 @@ function shardNames(keep: (shard: (typeof CI_SHARDS)[number]) => boolean): strin
   return CI_SHARDS.filter(keep).map((shard) => shard.name);
 }
 
+/** The shards that read the Budget File or the perf tools at run time. */
+const PERF_SHARDS: readonly string[] = [
+  ...shardNames((shard) => shard.name.startsWith("frame-budget-")),
+  "perf-e2e",
+  ...shardNames((shard) => shard.name.startsWith("memory-")),
+  ...shardNames((shard) =>
+    shard.only.some((prefix) => prefix === "look_targets" || prefix === "look_load")
+  ),
+];
+
 /** The Shard Path Table, first match wins (M24 §8). */
 export const SHARD_PATH_RULES: readonly ShardPathRule[] = [
   {
@@ -62,17 +72,16 @@ export const SHARD_PATH_RULES: readonly ShardPathRule[] = [
       "soak_sampler.ts",
   },
   {
+    paths: ["tools/perf/budgets.json", "tools/perf/budgets.ts", "tools/perf/download_budget.ts"],
+    shards: [...PERF_SHARDS, "demo"],
+    reason: "the Budget File also holds the download limit the demo smoke e2e checks through " +
+      "download_budget.ts (M22 §18)",
+  },
+  {
     paths: ["tools/perf/**"],
-    shards: [
-      ...shardNames((shard) => shard.name.startsWith("frame-budget-")),
-      "perf-e2e",
-      ...shardNames((shard) => shard.name.startsWith("memory-")),
-      ...shardNames((shard) =>
-        shard.only.some((prefix) => prefix === "look_targets" || prefix === "look_load")
-      ),
-    ],
-    reason: "the budget file and the perf tools feed the frame budget, perf, memory and Look " +
-      "Target checks (budgets.ts reads budgets.json at run time, so no import graph sees it)",
+    shards: PERF_SHARDS,
+    reason: "the perf tools feed the frame budget, perf, memory and Look Target checks " +
+      "(budgets.ts reads budgets.json at run time, so no import graph sees it)",
   },
   {
     paths: ["packages/editor/**"],

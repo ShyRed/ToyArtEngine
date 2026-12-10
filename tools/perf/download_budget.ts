@@ -4,7 +4,7 @@
  * Frame plus the document, measured as gzip bytes of the build's `dist/` files.
  *
  * - The paths come from the page: `__toyart.loadReport().resources` (see
- *   `packages/engine/src/automation/first_playable_resources.ts`).
+ *   `packages/engine/src/automation/page_load_report.ts`).
  * - {@link measureFirstPlayableSet} maps each path to its `dist/` file (`/` and a path ending in
  *   `/` to its `index.html`, the query and hash dropped), gzips it at level 9, and counts already
  *   compressed formats (WOFF2, PNG, KTX2, audio, ...) by their file bytes. A path with no file
@@ -21,7 +21,7 @@
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { toolchainErrors } from "../toolchain/toolchain_errors.ts";
-import type { PerfBudgets } from "./budgets.ts";
+import { type PerfBudgets, readBudgets } from "./budgets.ts";
 
 /** One resource of the First Playable Set. */
 export interface FirstPlayableResource {
@@ -224,4 +224,33 @@ export async function readDownloadReport(path: string | URL): Promise<DownloadRe
 /** The canonical text of a report file. */
 export function formatDownloadReport(report: DownloadReport): string {
   return `${JSON.stringify(report, null, 2)}\n`;
+}
+
+/** What {@link recordDownloadReport} measures and where it writes. */
+export interface RecordDownloadReportOptions {
+  /** The production build folder (`dist/`) the page was served from. */
+  readonly dist: string | URL;
+  /** The First Playable Set paths (`__toyart.loadReport().resources`). */
+  readonly paths: readonly string[];
+  /** The app or template name the report names. */
+  readonly app: string;
+  /** Where `download-report.json` goes (a file path). */
+  readonly reportPath: string;
+  /** The Budget File (default: `tools/perf/budgets.json`). */
+  readonly budgets?: PerfBudgets;
+}
+
+/**
+ * Measures the First Playable Set, writes the report to `reportPath` (also when it is over the
+ * limit, so CI uploads it) and checks it: throws TAE9730 above the limit. Returns the report.
+ */
+export async function recordDownloadReport(
+  options: RecordDownloadReportOptions,
+): Promise<DownloadReport> {
+  const report = await measureFirstPlayableSet(options.dist, options.paths, options.app);
+  await Deno.writeTextFile(options.reportPath, formatDownloadReport(report));
+  const budgets = options.budgets ?? await readBudgets();
+  console.log(describeDownloadReport(report, budgets.limits.download.firstPlayableGzipBytes));
+  checkDownloadBudget(report, budgets);
+  return report;
 }
