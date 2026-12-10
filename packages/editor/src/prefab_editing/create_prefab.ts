@@ -12,11 +12,17 @@
 import { formatDocument, isAssetId } from "@toyart/assets";
 import type { Entity, EntityId, Vec3, World } from "@toyart/core";
 import type { EntityDocument, PrefabDocument } from "@toyart/world";
+import { commandLabels } from "../commands/command_labels.ts";
 import type { CommandFactories, PrefabTools } from "../save/content_tools.ts";
 import type { EditorCommandLike, ProjectDocumentsClient } from "../save/seams.ts";
 
 /** The id prefix of Prefab documents. */
 export const PREFAB_ID_PREFIX = "prefab.";
+
+/** The Prefab's name for labels: its Asset ID without {@link PREFAB_ID_PREFIX}. */
+export function prefabDisplayName(prefabId: string): string {
+  return prefabId.startsWith(PREFAB_ID_PREFIX) ? prefabId.slice(PREFAB_ID_PREFIX.length) : prefabId;
+}
 
 /** Why `name` is not a valid Prefab name, or null. */
 export function prefabNameProblem(name: string): string | null {
@@ -122,7 +128,7 @@ export async function createPrefabFromSelection(
       ...roots.map((uid) => tools.reparentCommand(uid, rootUid)),
     );
   }
-  const group = tools.compositeCommand("Group selection", grouping);
+  const group = tools.compositeCommand(commandLabels.groupSelection(roots.length), grouping);
   let document: PrefabDocument;
   group.do(world);
   try {
@@ -148,9 +154,9 @@ export async function createPrefabFromSelection(
     $prefab: prefabId,
     transform: { position },
   } as EntityDocument;
-  const command = tools.compositeCommand(`Create ${prefabId}`, [
+  const command = tools.compositeCommand(commandLabels.createPrefab(name), [
     tools.despawnEntitiesCommand(roots),
-    tools.spawnEntitiesCommand([instance], `Spawn ${prefabId}`),
+    tools.spawnEntitiesCommand([instance], commandLabels.spawn(1)),
   ]);
   return { ok: true, prefabId, document, command, instanceUid };
 }

@@ -10,6 +10,7 @@
  * @module
  */
 
+import { commandLabels } from "../commands/command_labels.ts";
 import { type ReadonlySignal, signal } from "@preact/signals";
 import { formatDocument } from "@toyart/assets";
 import type { World } from "@toyart/core";
@@ -290,7 +291,7 @@ export function loadDocumentCommand(
   let before: ReturnType<typeof dumpWorld> | null = null;
   let working: { readonly order: string[]; readonly settings: LevelSettings } | null = null;
   return {
-    label: `Merge ${document.id}`,
+    label: commandLabels.mergeLevel(document.id),
     do(world: World) {
       before = dumpWorld(world, { purpose: "dump" });
       const current = workingDocument(world);

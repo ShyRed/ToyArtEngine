@@ -10,9 +10,9 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { formatDocument } from "@toyart/assets";
 import { BUILT_IN_WORKSPACE_LAYOUTS } from "./built_in_layouts.ts";
 import { createWorkspaceController, type WorkspaceScheduler } from "./workspace_controller.ts";
-import { findPanel } from "./workspace_layout.ts";
+import { findPanel, MAX_DOCK_PX } from "./workspace_layout.ts";
 import { type PanelSlot, resolveLayout } from "./workspace_model.ts";
-import { defaultWorkspaceState } from "./workspace_state.ts";
+import { defaultWorkspaceState, MAX_ASSET_TILE_PX } from "./workspace_state.ts";
 import {
   memoryWorkspaceStorage,
   readWorkspaceState,
@@ -59,6 +59,24 @@ Deno.test("a broken stored state logs TAE9615 and falls back to the defaults", (
     assertEquals(log.list.length, 1);
     assertStringIncludes(log.list[0], "TAE9615");
   }
+});
+
+Deno.test("a stored dock size or tile size out of range is clamped on read", () => {
+  const level = BUILT_IN_WORKSPACE_LAYOUTS[0];
+  const stored = {
+    ...defaultWorkspaceState(),
+    layouts: {
+      level: { ...level, docks: { ...level.docks, right: { ...level.docks.right, size: 5000 } } },
+    },
+    assets: { view: "grid", tile: 999 },
+  };
+  const storage = memoryWorkspaceStorage();
+  storage.setItem(workspaceStorageKey("yard"), JSON.stringify(stored));
+  const log = warnings();
+  const workspace = createWorkspaceController({ storage, project: "yard", panels: PANELS, log });
+  assertEquals(log.list, []);
+  assertEquals(workspace.state.value.assets.tile, MAX_ASSET_TILE_PX);
+  assertEquals(workspace.layout.value.docks.right.size, MAX_DOCK_PX);
 });
 
 Deno.test("a newer state is left untouched; the session keeps changes in memory", () => {

@@ -9,6 +9,7 @@
  */
 
 import type { AssetType } from "@toyart/assets";
+import type { GeneratorRegistry } from "@toyart/procgen";
 import type { VNode } from "preact";
 import { useState } from "preact/hooks";
 import type { ContentContext } from "../save/seams.ts";
@@ -25,8 +26,14 @@ import {
   filterAssetGrid,
 } from "./asset_list.ts";
 import { AssetRow } from "./asset_row.tsx";
-import { thumbnailLoaderFor, thumbnailTarget } from "./thumbnail_cache.ts";
-import { droppedRecipeName } from "../recipes/recipe_list.tsx";
+import {
+  assetThumbnailKey,
+  recipeGeneratorTag,
+  thumbnailDependencies,
+  thumbnailLoaderFor,
+  thumbnailTarget,
+} from "./thumbnail_cache.ts";
+import { droppedRecipeName, recipeLibraryOf } from "../recipes/recipe_list.tsx";
 
 /** Props of {@link AssetGrid}. */
 export interface AssetGridProps {
@@ -52,6 +59,14 @@ export function AssetGrid(props: AssetGridProps): VNode {
   const shown = filterAssetGrid(items, { query: props.query, types, tag });
   const loader = thumbnailLoaderFor(context.host.renderer, context.host.thumbnailCache);
   const recipeName = (id: string) => droppedRecipeName(context.host.world, { id, type: "recipe" });
+  const recipeGenerator = (id: string) => {
+    const world = context.host.world;
+    const library = recipeLibraryOf(world);
+    const name = recipeName(id);
+    const hasGenerators = world.registry.resources().some((r) => r.name === "generators");
+    if (library === null || name === null || !hasGenerators) return null;
+    return recipeGeneratorTag(library, world.resource("generators") as GeneratorRegistry, name);
+  };
   const toggleType = (type: AssetType) => {
     const next = new Set(types);
     if (!next.delete(type)) next.add(type);
@@ -117,6 +132,10 @@ export function AssetGrid(props: AssetGridProps): VNode {
             item={item}
             loader={loader}
             target={thumbnailTarget(item, recipeName)}
+            thumbnailKey={assetThumbnailKey(
+              item,
+              thumbnailDependencies(item, context.host.assets.manifest, recipeGenerator),
+            )}
             size={view.view === "grid" ? view.tile : 32}
             imageUrl={props.imageUrl(item.id)}
             onFindUsages={() => props.onFindUsages(item.id)}

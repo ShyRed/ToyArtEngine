@@ -6,11 +6,12 @@
  * @module
  */
 
-import type { RegisteredComponent } from "@toyart/core";
+import type { Quat, RegisteredComponent } from "@toyart/core";
 import { compositeCommand, type EditorCommand } from "../commands/command.ts";
 import { commandLabels } from "../commands/command_labels.ts";
-import { setFieldCommand } from "../commands/field_commands.ts";
+import { setComponentCommand, setFieldCommand } from "../commands/field_commands.ts";
 import { parseFieldPath, valueAtPath } from "../commands/field_path.ts";
+import { eulerDegToQuat, quatToEulerDeg } from "./field_input.ts";
 import { inspectedComponents } from "./inspector_model.ts";
 
 /** The inspectable Components every record has, in the first record's order. */
@@ -73,6 +74,94 @@ export function writeFieldCommand(
   return compositeCommand(
     commandLabels.setField(component, path, uids.length),
     uids.map((uid) => setFieldCommand(uid, component, path, value)),
+  );
+}
+
+/**
+ * Writes a value computed from each Entity's own data (`valueFor`) at `path`: an edit that changes
+ * part of a structured value (one Euler axis of a rotation, an item appended to a list) keeps the
+ * rest of every Entity's own value instead of copying the primary's. One undo step, labelled
+ * like {@link writeFieldCommand}.
+ */
+export function writeEachFieldCommand(
+  uids: readonly string[],
+  datas: readonly Readonly<Record<string, unknown>>[],
+  component: string,
+  path: string,
+  valueFor: (current: unknown) => unknown,
+): EditorCommand {
+  const steps = parseFieldPath(path) ?? [];
+  const commands = uids.map((uid, index) =>
+    setFieldCommand(uid, component, path, valueFor(valueAtPath(datas[index] ?? {}, steps)))
+  );
+  if (commands.length === 1) return commands[0];
+  return compositeCommand(commandLabels.setField(component, path, uids.length), commands);
+}
+
+/**
+ * Sets one Euler axis (degrees) of the `quat` at `path` on every Entity, each keeping its own
+ * other two axes.
+ */
+export function writeQuatAxisCommand(
+  uids: readonly string[],
+  datas: readonly Readonly<Record<string, unknown>>[],
+  component: string,
+  path: string,
+  axis: "x" | "y" | "z",
+  degrees: number,
+): EditorCommand {
+  return writeEachFieldCommand(
+    uids,
+    datas,
+    component,
+    path,
+    (current) => quatWithAxis(current, axis, degrees),
+  );
+}
+
+/**
+ * The rotation `current` (a `quat`; anything else counts as no rotation) with one Euler axis set
+ * to `degrees`, the others kept.
+ */
+export function quatWithAxis(current: unknown, axis: "x" | "y" | "z", degrees: number): Quat {
+  const rotation = isQuat(current) ? current : { x: 0, y: 0, z: 0, w: 1 };
+  return eulerDegToQuat({ ...quatToEulerDeg(rotation), [axis]: degrees });
+}
+
+function isQuat(value: unknown): value is Quat {
+  if (typeof value !== "object" || value === null) return false;
+  const q = value as Record<string, unknown>;
+  return ["x", "y", "z", "w"].every((key) => typeof q[key] === "number");
+}
+
+/** `list` (an Entity's own list value; not a list: empty) with `item` appended. */
+export function withItem(list: unknown, item: unknown): unknown[] {
+  return [...(Array.isArray(list) ? list : []), item];
+}
+
+/** `list` (an Entity's own list value; not a list: empty) without the item at `index`. */
+export function withoutItem(list: unknown, index: number): unknown[] {
+  return (Array.isArray(list) ? list : []).filter((_, at) => at !== index);
+}
+
+/**
+ * Adds `component` with its defaults to the Entities whose record lacks it (an Entity that has it
+ * keeps its data); null when every Entity has it. `records` are parallel to `uids`.
+ */
+export function addComponentCommand(
+  uids: readonly string[],
+  records: readonly Readonly<Record<string, unknown>>[],
+  component: string,
+): EditorCommand | null {
+  const missing = uids.filter((_, index) => !Object.hasOwn(records[index] ?? {}, component));
+  if (missing.length === 0) return null;
+  const make = (uid: string) => setComponentCommand(uid, component, {});
+  if (missing.length === 1) {
+    return relabelled(make(missing[0]), commandLabels.addComponent(component));
+  }
+  return compositeCommand(
+    `${commandLabels.addComponent(component)} to ${missing.length} Entities`,
+    missing.map(make),
   );
 }
 

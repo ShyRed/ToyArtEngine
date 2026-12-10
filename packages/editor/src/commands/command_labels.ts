@@ -36,6 +36,19 @@ export const commandLabels = {
   paintKitPieces: (): string => "Paint Kit Pieces",
   addGrassField: (): string => "Add Grass Field",
   paintGrass: (erase: boolean): string => erase ? "Erase Grass" : "Paint Grass",
+  /** Reverting a Prefab instance's overrides, named after its Prefab (not its Stable ID). */
+  revertPrefab: (prefab: string): string => `Revert ${prefab} Overrides`,
+  /** Creating a Prefab from the selection, named after the new Prefab. */
+  createPrefab: (prefab: string): string => `Create Prefab ${prefab}`,
+  groupSelection: (count: number): string => `Group ${entityCount(count)}`,
+  /** Merging a Level document from the server into the Edit State. */
+  mergeLevel: (level: string): string => `Merge Level ${level}`,
+  resizeCollider: (): string => "Resize Collider",
+  changeStyle: (): string => "Change Style",
+  /** A Level Recipe override in the Generation section: "Set Level Recipe terrain.height". */
+  levelRecipeOverride: (key: string): string => `Set Level Recipe ${key}`,
+  /** A Recipe override in the inspector: "Set Recipe Override decor.density". */
+  recipeOverride: (key: string): string => `Set Recipe Override ${key}`,
 } as const;
 
 /**

@@ -189,7 +189,7 @@ export const KIT_BRUSH_TOOL: EditorTool = {
     if (kit === null || cell === null) return;
     const { target, exists } = brushTarget(internals, kit);
     const stroke: Stroke = {
-      gesture: context.session.commands.beginGesture("Paint Kit Pieces"),
+      gesture: context.session.commands.beginGesture(commandLabels.paintKitPieces()),
       erase: state.mode.value === "erase" || event.altKey,
       target: exists ? target : null,
       last: cell,

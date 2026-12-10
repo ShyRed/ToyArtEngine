@@ -18,10 +18,12 @@ import {
   type WorkspaceLayout,
 } from "./workspace_layout.ts";
 
-/** A panel as the model sees it: its name and its home dock. */
+/** A panel as the model sees it: its name, its home dock and its `EditorPanel.minSize`. */
 export interface PanelSlot {
   readonly name: string;
   readonly dock: DockSide;
+  /** The smallest size in px across its dock the panel stays usable at (absent: none). */
+  readonly minSize?: number;
 }
 
 /** Where a dragged tab lands. */
@@ -218,7 +220,9 @@ export function applyWorkspaceAction(
 /**
  * `layout` against the session's panels (§7.1): unknown names leave their groups, a group left
  * empty is dropped, shares sum to 1 again, and every known panel no group names (and not closed)
- * joins its home dock's last group (a new group when the dock has none).
+ * joins its home dock's last group (a new group when the dock has none). Each dock's size is
+ * clamped to 120–900 px (§7.2), raised to the largest `minSize` of the panels it shows (the
+ * active tab of each group), so a stored or dragged size never leaves those limits.
  */
 export function resolveLayout(
   layout: WorkspaceLayout,
@@ -249,5 +253,21 @@ export function resolveLayout(
       : [...dock.groups.slice(0, -1), { ...last, panels: [...last.panels, panel.name] }];
     resolved = withDock(resolved, panel.dock, { ...dock, groups });
   }
-  return resolved;
+  return withClampedDockSizes(resolved, panels);
+}
+
+/** Every dock's size clamped to the dock limits and the `minSize` of the panels it shows. */
+function withClampedDockSizes(
+  layout: WorkspaceLayout,
+  panels: readonly PanelSlot[],
+): WorkspaceLayout {
+  const minSizes = new Map(panels.map((panel) => [panel.name, panel.minSize ?? 0]));
+  let clamped = layout;
+  for (const side of DOCK_SIDES) {
+    const dock = layout.docks[side];
+    const shown = dock.groups.map((group) => minSizes.get(group.active ?? "") ?? 0);
+    const size = clampDockSize(dock.size, Math.max(0, ...shown));
+    if (size !== dock.size) clamped = withDock(clamped, side, { ...dock, size });
+  }
+  return clamped;
 }

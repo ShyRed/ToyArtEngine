@@ -12,15 +12,12 @@
 import { useSignal } from "@preact/signals";
 import type { VNode } from "preact";
 import { useEffect } from "preact/hooks";
-import { compositeCommand } from "../commands/command.ts";
-import { commandLabels } from "../commands/command_labels.ts";
-import { setComponentCommand } from "../commands/field_commands.ts";
 import { entityByUid } from "../commands/entity_values.ts";
 import type { EditorContext } from "../extensions/define_extension.ts";
 import { sessionInternals } from "../session/editor_state.ts";
 import { addableComponents } from "./inspector_model.ts";
 import { InspectorSection } from "./inspector_section.tsx";
-import { sharedComponents } from "./mixed_values.ts";
+import { addComponentCommand, sharedComponents } from "./mixed_values.ts";
 
 /** The inspector panel body. */
 export function InspectorPanel({ context }: { readonly context: EditorContext }): VNode {
@@ -50,13 +47,8 @@ export function InspectorPanel({ context }: { readonly context: EditorContext })
   const shown = sharedComponents(registered, records);
   const addable = addableComponents(registered, records.at(-1)!, search.value);
   const add = (name: string) => {
-    const make = (uid: string) => setComponentCommand(uid, name, {});
-    session.commands.run(
-      uids.length === 1 ? make(uids[0]) : compositeCommand(
-        `${commandLabels.addComponent(name)} to ${uids.length} Entities`,
-        uids.map(make),
-      ),
-    );
+    const command = addComponentCommand(uids, records, name);
+    if (command !== null) session.commands.run(command);
     adding.value = false;
     search.value = "";
   };

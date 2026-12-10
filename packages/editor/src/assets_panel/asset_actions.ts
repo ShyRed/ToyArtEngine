@@ -5,6 +5,7 @@
  * @module
  */
 
+import { commandLabels } from "../commands/command_labels.ts";
 import type { AssetManifestDocument, AssetSource, AssetType } from "@toyart/assets";
 import type { RegistryView, Vec3, World } from "@toyart/core";
 import type { EntityDocument } from "@toyart/world";
@@ -80,7 +81,7 @@ export function dropAssetCommand(input: {
   const placed = input.place?.(entry) ?? entry;
   return {
     uid,
-    command: input.tools.spawnEntitiesCommand([placed], `Place ${input.assetId}`),
+    command: input.tools.spawnEntitiesCommand([placed], commandLabels.placeAsset(input.assetId)),
   };
 }
 

@@ -13,7 +13,7 @@ import { isPlaceable } from "./asset_actions.ts";
 import { type AssetListItem, thumbnailKind } from "./asset_list.ts";
 import { whenOnScreen } from "./on_screen.ts";
 import type { ContentThumbnailTarget } from "../save/seams.ts";
-import { assetThumbnailKey, type ThumbnailLoader } from "./thumbnail_cache.ts";
+import type { ThumbnailLoader } from "./thumbnail_cache.ts";
 
 /** The drag data type of an Asset dragged from the browser. */
 export const ASSET_DRAG_TYPE = "application/x-toyart-asset";
@@ -45,10 +45,12 @@ function Thumbnail(props: {
   readonly item: AssetListItem;
   readonly loader: ThumbnailLoader;
   readonly target: ContentThumbnailTarget | null;
+  /** The thumbnail's cache key (`assetThumbnailKey`). */
+  readonly thumbnailKey: string;
   readonly size: number;
   readonly imageUrl: string | null;
 }): VNode {
-  const { item, loader, target } = props;
+  const { item, loader, target, thumbnailKey } = props;
   const [url, setUrl] = useState<string | null>(null);
   const [onScreen, setOnScreen] = useState(false);
   const glyph = useRef<HTMLSpanElement>(null);
@@ -60,12 +62,12 @@ function Thumbnail(props: {
   useEffect(() => {
     if (kind !== "render" || !onScreen || target === null) return;
     let live = true;
-    loader.load(target, assetThumbnailKey(item)).then(
+    loader.load(target, thumbnailKey).then(
       (value) => live && setUrl(value),
       () => {}, // the tile keeps its glyph
     );
     return () => void (live = false);
-  }, [item.hash, onScreen]);
+  }, [thumbnailKey, onScreen]);
   const src = kind === "image" ? props.imageUrl : url;
   return src === null
     ? (
@@ -90,6 +92,8 @@ export function AssetRow(props: {
   readonly loader: ThumbnailLoader;
   /** What the thumbnail draws (null: the type glyph). */
   readonly target: ContentThumbnailTarget | null;
+  /** The thumbnail's cache key (`assetThumbnailKey` with the Asset's dependencies). */
+  readonly thumbnailKey: string;
   /** Thumbnail size in px. */
   readonly size: number;
   /** Image URL of an uploaded texture, else null. */
@@ -115,6 +119,7 @@ export function AssetRow(props: {
         item={item}
         loader={props.loader}
         target={props.target}
+        thumbnailKey={props.thumbnailKey}
         size={props.size}
         imageUrl={props.imageUrl}
       />
