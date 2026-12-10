@@ -87,6 +87,8 @@ Deno.test("subjects: Look Targets, crowd, demo, Screens, editor, urls; missing L
     "title",
     "pause",
     "settings",
+    "dialogue",
+    "hud",
     "editor",
     "topdown",
   ]);
@@ -123,5 +125,8 @@ Deno.test("selectSubjects keeps the named subjects in row order; appsFor names t
   assertEquals(appsFor(picked), ["sandbox"]);
   assertEquals(appsFor(selectSubjects(subjects, ["title", "demoTabletop"])), ["demo", "examples"]);
   assertEquals(appsFor(subjects), ["sandbox", "demo", "examples"]);
+  // M22 §21.1: the dialogue and HUD rows open in the sandbox through __toyart.ui.openScreen.
+  assertEquals(appsFor(selectSubjects(subjects, ["dialogue", "hud"])), ["sandbox"]);
+  assertEquals(appsFor(selectSubjects(subjects, ["pause"])), ["examples"]);
   assertThrows(() => selectSubjects(subjects, ["lookMoon"]), Error, "unknown lookMoon");
 });

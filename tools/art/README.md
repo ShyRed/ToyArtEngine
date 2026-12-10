@@ -17,7 +17,8 @@ deno task art:sheet --merge <dir> [--out ...] [--qualities ...] [--no-demo] [--n
 1. Plans the subjects in row order: the four Look Target Levels (`lookMeadow`, `lookGlade`,
    `lookVillage`, `lookDesert`) at each Quality with frozen render time, the Toy Figure crowd
    (`toyFigureCrowd`), the demo's Levels at each Quality, the default Screens (title, pause,
-   settings, from the examples app's `default-screens` example), the editor shell (F1 open on
+   settings, from the examples app's `default-screens` example), the dialogue box and the HUD
+   sample (the sandbox through `__toyart.ui.openScreen`), the editor shell (F1 open on
    `lookVillage`) and every `--url` page at each Quality.
 2. Builds the sandbox, the demo and the examples app with automation and serves them with
    `vite preview` (ports 4173–4175), like `deno task visual`.

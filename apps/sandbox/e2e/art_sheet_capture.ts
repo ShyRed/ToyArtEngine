@@ -5,8 +5,9 @@
  *
  * - sandbox Levels (Look Targets, the Toy Figure crowd) with frozen render time and the demo's
  *   Levels: `__toyart.capturePixels` once the page settles, with the load report;
- * - the default Screens (title, pause, settings) of the examples app's `default-screens` example
- *   and the editor shell (F1 on `lookVillage`): page screenshots (they are HTML over the canvas);
+ * - the default Screens (title, pause, settings) of the examples app's `default-screens` example,
+ *   the dialogue box and the HUD sample of the sandbox (`__toyart.ui.openScreen`, M22 §21.1) and
+ *   the editor shell (F1 on `lookVillage`): page screenshots (they are HTML over the canvas);
  * - `--url` pages: page screenshots after the page is ready and settled (or, without automation,
  *   once its network is idle).
  *
@@ -21,7 +22,7 @@
  */
 
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
-import type {} from "@toyart/engine"; // the Window.__toyart declaration
+import type { UiCaseScreen } from "@toyart/engine"; // also the Window.__toyart declaration
 import { toolchainErrors } from "../../../tools/toolchain/toolchain_errors.ts";
 import { decodePng } from "../../../tools/visual/png_decode.ts";
 import { base64ToBytes, type RgbaImage } from "../../../tools/visual/rgba_image.ts";
@@ -281,6 +282,27 @@ async function captureScreens(
   return [title, pause, settings];
 }
 
+/** A sandbox UI state (the sheet asks for `dialogue` and `hud`) over the hello Level. */
+async function captureSandboxScreen(
+  sheet: SheetBrowser,
+  origins: SheetOrigins,
+  screen: UiCaseScreen,
+  page: Page,
+): Promise<CapturedCell[]> {
+  const params = new URLSearchParams({
+    level: "hello",
+    quality: "high",
+    renderer: sheet.renderer,
+    automation: "1",
+    ui: "1",
+    frozen: String(LOOK_FROZEN_TIME_S),
+  });
+  await openAutomation(page, `${origins.sandbox}/?${params}`);
+  // deno-lint-ignore no-window
+  await page.evaluate((name) => window.__toyart!.ui.openScreen(name), screen);
+  return [await settledScreenshotCell(page, screen, "screen", sheet.renderer)];
+}
+
 /** The editor shell: F1 on the subject's Level. */
 async function captureEditor(
   sheet: SheetBrowser,
@@ -332,9 +354,9 @@ async function captureUrl(
 }
 
 /**
- * Captures the cells of one subject (the three Screens are captured together on the first
- * "screen" subject; later ones return no cells). Throws TAE9724 naming the subject when a step
- * fails or the page logs an error.
+ * Captures the cells of one subject (the examples app's three Screens are captured together on the
+ * "title" subject; "pause" and "settings" return no cells). Throws TAE9724 naming the subject
+ * when a step fails or the page logs an error.
  */
 export async function captureSubject(
   sheet: SheetBrowser,
@@ -342,14 +364,20 @@ export async function captureSubject(
   subject: ArtSubject,
   qualities: readonly string[],
 ): Promise<CapturedCell[]> {
-  if (subject.kind === "screen" && subject.subject !== "title") return [];
+  if (
+    subject.kind === "screen" && (subject.subject === "pause" || subject.subject === "settings")
+  ) {
+    return [];
+  }
   const { page, errors } = await newSheetPage(sheet);
   let cells: CapturedCell[] = [];
   try {
     if (subject.kind === "sandboxLevel" || subject.kind === "demoLevel") {
       cells = await captureLevel(sheet, origins, subject, qualities, page);
-    } else if (subject.kind === "screen") {
+    } else if (subject.kind === "screen" && subject.subject === "title") {
       cells = await captureScreens(sheet, origins, page);
+    } else if (subject.kind === "screen") {
+      cells = await captureSandboxScreen(sheet, origins, subject.subject, page);
     } else if (subject.kind === "editor") {
       cells = await captureEditor(sheet, origins, subject, page);
     } else {
@@ -361,7 +389,9 @@ export async function captureSubject(
     await page.close();
   }
   if (errors.length > 0) {
-    const name = subject.kind === "screen" ? "default Screens" : subject.subject;
+    const name = subject.kind === "screen" && subject.subject === "title"
+      ? "default Screens"
+      : subject.subject;
     throw toolchainErrors.artSheetCaptureFailed({ subject: name, errors });
   }
   return cells;
