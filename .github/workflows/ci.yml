@@ -152,6 +152,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: deno task codegen:check
 
+      - name: deno task ui:vendor --check
+        if: ${{ !cancelled() }}
+        run: deno task ui:vendor --check
+
       - name: deno task release:check
         if: ${{ !cancelled() }}
         run: deno task release:check

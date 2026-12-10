@@ -1614,6 +1614,18 @@
       "title": "Invalid grass density grid"
     },
     {
+      "code": "TAE2026",
+      "level": "warn",
+      "package": "ui",
+      "title": "Font file failed to load"
+    },
+    {
+      "code": "TAE2027",
+      "level": "warn",
+      "package": "ui",
+      "title": "Unknown icon name"
+    },
+    {
       "code": "TAE3001",
       "level": "error",
       "package": "input",
@@ -3054,6 +3066,12 @@
       "title": "Work landed during a measurement"
     },
     {
+      "code": "TAE9053",
+      "level": "error",
+      "package": "engine",
+      "title": "Portrait of an Entity without a Toy Figure"
+    },
+    {
       "code": "TAE9401",
       "level": "warn",
       "package": "ui",
@@ -3244,6 +3262,18 @@
       "level": "warn",
       "package": "editor",
       "title": "World Map needs an Open World"
+    },
+    {
+      "code": "TAE9615",
+      "level": "warn",
+      "package": "editor",
+      "title": "Invalid Workspace State"
+    },
+    {
+      "code": "TAE9616",
+      "level": "error",
+      "package": "editor",
+      "title": "Invalid Workspace Layout"
     },
     {
       "code": "TAE9801",

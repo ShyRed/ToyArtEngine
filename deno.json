@@ -23,6 +23,10 @@
   "imports": {
     "@deno/vite-plugin": "npm:@deno/vite-plugin@2.0.4",
     "@dimforge/rapier3d-compat": "npm:@dimforge/rapier3d-compat@0.21.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "npm:@fontsource-variable/atkinson-hyperlegible-next@5.3.1",
+    "@fontsource-variable/inter": "npm:@fontsource-variable/inter@5.3.1",
+    "@fontsource-variable/jetbrains-mono": "npm:@fontsource-variable/jetbrains-mono@5.3.1",
+    "@fontsource-variable/nunito": "npm:@fontsource-variable/nunito@5.3.1",
     "@gltf-transform/core": "npm:@gltf-transform/core@4.5.1",
     "@gltf-transform/extensions": "npm:@gltf-transform/extensions@4.5.1",
     "@msgpack/msgpack": "npm:@msgpack/msgpack@3.1.3",
@@ -33,6 +37,7 @@
     "draco3dgltf": "npm:draco3dgltf@1.5.9",
     "ktx-parse": "npm:ktx-parse@1.1.0",
     "ktx2-encoder": "npm:ktx2-encoder@0.6.0",
+    "lucide-static": "npm:lucide-static@1.89.0",
     "meshoptimizer": "npm:meshoptimizer@1.3.0",
     "playwright": "npm:playwright@1.63.0",
     "preact": "npm:preact@11.2.0",
@@ -79,7 +84,8 @@
       "apps/*/content/schemas/",
       "templates/content/*/client/content/schemas/",
       "packages/render/vendor/",
-      "packages/audio/worklet/"
+      "packages/audio/worklet/",
+      "packages/ui/assets/"
     ]
   },
   "lint": {
@@ -145,6 +151,10 @@
     "schemas": {
       "description": "Write the generated JSON Schemas under schemas/ and every Project's content/schemas/ (--check: fail when stale)",
       "command": "deno run --allow-read --allow-write tools/schemas.ts"
+    },
+    "ui:vendor": {
+      "description": "UI-20, UI-21 (M22 §4.1, §5.1): vendor the bundled fonts from the pinned @fontsource-variable packages (WOFF2 subsets and OFL.txt under packages/ui/assets/fonts/, font_faces.g.ts, studio_font_faces.g.ts, font_metrics.g.ts) and build the icon sprite packages/ui/assets/icons/toy-icons.svg with icon_names.g.ts from tools/ui/icons.json (lucide-static + tools/ui/engine_icons/); reads node_modules/ (deno install). --check writes nothing and fails on a stale file (TAE9728 fonts, TAE9729 icons)",
+      "command": "deno run --allow-read=deno.json,node_modules,tools/ui,packages/ui --allow-write=packages/ui/assets,packages/ui/src/fonts,packages/ui/src/icons --allow-run=deno tools/ui/vendor_ui_assets.ts"
     },
     "catalog": {
       "description": "Write the engine catalog schemas/engine-catalog.json (--project <dir> prints a project catalog instead)",
@@ -288,7 +298,7 @@
     },
     "ci:static": {
       "description": "The TypeScript CI checks except the unit tests and e2e (the CI deno job; the unit-tests job runs deno task test): fmt, lint, type-check, allocation gates, codegen, changelog and asset checks, procgen previews, builds, bundle check, bundle budgets",
-      "command": "deno task fmt:check && deno task lint && deno task check && deno task test:alloc && deno task codegen:check && deno task release:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle && deno task perf:check"
+      "command": "deno task fmt:check && deno task lint && deno task check && deno task test:alloc && deno task codegen:check && deno task ui:vendor --check && deno task release:check && deno task assets:check && deno task assets:generate --check && deno task procgen:preview --all --out apps/sandbox/e2e/out/procgen && deno task build && deno task check:bundle && deno task perf:check"
     },
     "verify": {
       "description": "Full local verification: TS side (ci) plus C# format check, build and tests",

@@ -121,6 +121,28 @@ export const editorErrorTemplates = {
     fix: () =>
       "Open an Open World Level (settings.openWorld) through the Game server (deno task dev).",
   }),
+  invalidWorkspaceState: errorTemplate<{ path: string; problem: string }>()({
+    code: "TAE9615",
+    title: "Invalid Workspace State",
+    level: "warn",
+    what: (p) =>
+      `The stored Workspace State is invalid at ${p.path}: ${p.problem}. The default layouts were restored.`,
+    why: () =>
+      "The editor keeps the Workspace State per Project in localStorage; a document that does not read or migrate would leave a broken editor, so it is replaced (M22 §7).",
+    fix: () =>
+      "Nothing to do: arrange the panels again. Report it if a layout saved by this editor version does not load.",
+  }),
+  invalidWorkspaceLayout: errorTemplate<{ extension: string; layout: string; problem: string }>()({
+    code: "TAE9616",
+    title: "Invalid Workspace Layout",
+    level: "error",
+    what: (p) =>
+      `Editor Extension "${p.extension}": Workspace Layout "${p.layout}" is skipped: ${p.problem}.`,
+    why: () =>
+      "A Workspace Layout places known panels in the left, right and bottom docks under a name no built-in or other Extension layout uses (M22 §7).",
+    fix: () =>
+      "Rename the layout or fix its docks and tab groups so they name only registered panels.",
+  }),
 } as const;
 
 /** Typed factories: `throw editorErrors.commandFailed({ label, step, cause })`. */
