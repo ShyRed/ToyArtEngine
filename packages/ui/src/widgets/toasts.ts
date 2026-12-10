@@ -7,9 +7,16 @@
  * assertive) when it becomes visible; toasts never take focus and push no Binding Context.
  * Headless without a document the queue and timers still run (no DOM).
  *
- * Since M18 (A11Y-02, §13.2) a success, warning or danger toast also shows an icon (✓, !, ×) in
- * front of its text, so its tone never relies on the colour of its edge alone. The icon is
- * decorative (`aria-hidden`): the announcement is the text.
+ * Since M18 (A11Y-02, §13.2) a toned toast also shows an icon in front of its text, so its tone
+ * never relies on the colour of its edge alone. The icon is decorative (`aria-hidden`): the
+ * announcement is the text.
+ *
+ * Toasts v2 (UI-24, M22 §15.3): every kind has an icon from the sprite (`<toy-icon>`:
+ * `check-circle`, `alert-triangle`, `x-circle`, and `info` for the kind `info`), a toast enters
+ * from the slot edge (transform and opacity, `toasts_css.ts`), a progress line shows the time
+ * left (a CSS animation over the toast's duration, paused with its timer through
+ * `data-toy-paused`), and while toasts wait behind the three visible ones a "+n" chip
+ * (`.toy-toast-more`, `aria-hidden`) follows them.
  *
  * @module
  */
@@ -17,9 +24,12 @@
 import type { ValidationProblem } from "@toyart/core";
 import type { UiFramePart } from "../bindings/flush.ts";
 import type { UiElement } from "../dom/ui_dom.ts";
+import type { IconName } from "../icons/icon_names.g.ts";
 import type { MessageArgs } from "../localization/message_format.ts";
 import { uiErrors } from "../ui_errors.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
+import { ensureToastsCss } from "./toasts_css.ts";
+import { widgetIcon } from "./widget_icon.ts";
 
 /** Options of ui.toasts.show. */
 export interface ToastOptions {
@@ -66,12 +76,14 @@ export const TOAST_DEFAULT_S = 3;
 const TOAST_BASE_S = 1;
 const TOAST_PER_CHARACTER_S = 0.06;
 
-/** The icon of each toned toast kind (I5: a second cue besides the colour). */
-export const TOAST_ICONS: Readonly<Record<"success" | "warning" | "danger", string>> = {
-  success: "✓",
-  warning: "!",
-  danger: "×",
-};
+/** The sprite icon of each toast kind (I5: a second cue besides the colour; M22 §15.3). */
+export const TOAST_ICONS: Readonly<Record<"info" | "success" | "warning" | "danger", IconName>> =
+  Object.freeze({
+    info: "info",
+    success: "check-circle",
+    warning: "alert-triangle",
+    danger: "x-circle",
+  });
 
 /** Seconds a toast with `text` stays visible. */
 export function toastDuration(text: string, durationS = TOAST_DEFAULT_S): number {
@@ -90,6 +102,8 @@ interface Toast {
   entering: boolean;
   dismissed: boolean;
   hovered: boolean;
+  /** The pause written to `data-toy-paused` (the progress line stops with the timer). */
+  paused: boolean;
   element: UiElement | null;
   unmount: (() => void) | null;
 }
@@ -111,30 +125,54 @@ function validate(options: ToastOptions): ValidationProblem[] {
 export function createToasts(deps: UiPartDeps): UiToastsPart {
   const toasts: Toast[] = [];
   let focusInside = false;
+  /** The "+n" chip and its unmount, and the queued count it shows (0: not mounted). */
+  let more: UiElement | null = null;
+  let unmountMore: (() => void) | null = null;
+  let shownMore = 0;
 
   const build = (toast: Toast) => {
     const document = deps.document;
     if (document === null || !deps.overlay.attached) return;
+    ensureToastsCss(deps.ui);
     const kind = toast.kind === "info" ? "" : ` toy-toast--${toast.kind}`;
     const element = document.createElement("div");
     element.setAttribute("class", `toy-toast toy-panel${kind}`);
     element.setAttribute("data-toy-toast", toast.kind);
-    if (toast.kind !== "info") {
-      const icon = document.createElement("span");
-      icon.setAttribute("class", "toy-toast__icon");
-      icon.setAttribute("aria-hidden", "true");
-      icon.append(TOAST_ICONS[toast.kind]);
-      element.append(icon);
-    }
+    element.style.setProperty("--toy-toast-duration", `${toast.duration}s`);
+    element.append(widgetIcon(document, TOAST_ICONS[toast.kind], "toy-toast__icon"));
     const text = document.createElement("span");
     text.setAttribute("class", "toy-text");
     if (toast.key !== null) text.setAttribute("data-toy-text", toast.key);
     text.append(toast.text);
     element.append(text);
+    const progress = document.createElement("span");
+    progress.setAttribute("class", "toy-toast__progress");
+    progress.setAttribute("aria-hidden", "true");
+    element.append(progress);
     element.addEventListener("pointerenter", () => (toast.hovered = true));
     element.addEventListener("pointerleave", () => (toast.hovered = false));
     toast.element = element;
     toast.unmount = deps.ui.mount("toast", element);
+  };
+  /** Shows, updates or removes the "+n" chip for `queued` waiting toasts. */
+  const writeMore = (queued: number) => {
+    if (queued === shownMore) return;
+    const document = deps.document;
+    if (document === null || !deps.overlay.attached) return;
+    shownMore = queued;
+    if (queued === 0) {
+      unmountMore?.();
+      unmountMore = null;
+      more = null;
+      return;
+    }
+    if (more === null) {
+      more = document.createElement("div");
+      more.setAttribute("class", "toy-toast-more");
+      more.setAttribute("aria-hidden", "true");
+      unmountMore = deps.ui.mount("toast", more, { order: 1 });
+    }
+    more.textContent = `+${queued}`;
   };
   const remove = (toast: Toast) => {
     const index = toasts.indexOf(toast);
@@ -178,6 +216,7 @@ export function createToasts(deps: UiPartDeps): UiToastsPart {
         entering: false,
         dismissed: false,
         hovered: false,
+        paused: false,
         element: null,
         unmount: null,
       };
@@ -225,16 +264,28 @@ export function createToasts(deps: UiPartDeps): UiToastsPart {
         if (toast.dismissed && toast.visible) remove(toast);
       }
       promote();
+      let queued = 0;
       for (let i = 0; i < toasts.length; i++) {
         const toast = toasts[i];
+        if (!toast.visible) {
+          if (!toast.dismissed) queued += 1;
+          continue;
+        }
+        const paused = toast.hovered || focusInside;
+        if (toast.element !== null && paused !== toast.paused) {
+          toast.paused = paused;
+          toast.element.setAttribute("data-toy-paused", String(paused));
+        }
         if (!toast.entering) continue;
         toast.entering = false;
         build(toast);
         deps.ui.announce(toast.text, { assertive: toast.kind === "danger" });
       }
+      writeMore(queued);
     },
     dispose() {
       for (const toast of [...toasts]) remove(toast);
+      writeMore(0);
     },
   };
 }

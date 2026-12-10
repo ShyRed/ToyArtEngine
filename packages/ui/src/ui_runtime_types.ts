@@ -29,6 +29,7 @@ import type { SoundCuesWidget, SubtitlesWidget } from "./widgets/caption_widget_
 import type { DialogOptions } from "./widgets/dialog.ts";
 import type { SpeechHandle, SpeechOptions } from "./widgets/speech.ts";
 import type { UiToasts } from "./widgets/toasts.ts";
+import type { UiSounds } from "./ui_sounds.ts";
 
 /** What every part factory receives (M05 §20.2). */
 export interface UiPartDeps {
@@ -112,6 +113,11 @@ export interface UiRuntime extends UiWriters {
   readonly subtitles: SubtitlesWidget;
   /** Sound Cue Indicators in the `hud` layer (M14 §14.3); the widget code loads on the first `show`. */
   readonly soundCues: SoundCuesWidget;
+  /**
+   * Emits when focus moves by navigation, a control activates, back is pressed, a Screen is pushed
+   * or popped (M22 §15.3). The engine plays the Audio Feel `ui*` roles for them.
+   */
+  readonly sounds: UiSounds;
 }
 
 /** The engine-facing seams of a runtime (M05 §20.2); not for Game code. */
@@ -126,6 +132,11 @@ export interface UiRuntimeInternal {
   /** The only loading input; ui never reads LevelControl. */
   setLoadingSource(read: () => Readonly<LoadingProgress> | null): void;
   setReduceMotion(on: boolean): void;
+  /**
+   * "Reduce flashing" (M18 settings, M22 §14): writes `data-toy-reduce-flashing` on the Overlay
+   * root, which removes the HUD's opacity blinks.
+   */
+  setReduceFlashing(on: boolean): void;
   pointerLockLost(cause: "player" | "engine"): void;
   fullscreenLeft(): void;
   windowBlurred(): void;

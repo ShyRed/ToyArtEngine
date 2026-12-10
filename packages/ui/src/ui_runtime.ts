@@ -47,6 +47,7 @@ import {
 } from "./widgets/loading_screen.ts";
 import type { SpeechHandle, SpeechOptions } from "./widgets/speech.ts";
 import { createToasts, type UiToasts, type UiToastsPart } from "./widgets/toasts.ts";
+import { createUiSounds, listenForUiConfirm, type UiSounds } from "./ui_sounds.ts";
 
 export type {
   UiCoreDeps,
@@ -73,6 +74,10 @@ class FrameInfo implements UiFrameInfo {
 class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
   readonly schedule: UiScheduleRuntime;
   readonly document: UiDocument | null;
+  /** `ui.sounds` (a field initializer, so it exists before the parts that emit on it). */
+  readonly #sounds = createUiSounds();
+  #removeConfirmListener: (() => void) | null = null;
+  #reduceFlashing = false;
   readonly #world: World;
   readonly #overlay: UiOverlay;
   readonly #bindings: UiBindingsPart;
@@ -246,6 +251,10 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     return this.#captions.soundCues;
   }
 
+  get sounds(): UiSounds {
+    return this.#sounds;
+  }
+
   // ------------------------------------------------------------------ internal seams (§20.2)
 
   attachOverlay(
@@ -257,9 +266,13 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     this.#glyphs.attach(root, window?.customElements ?? null);
     this.#screens.attachQueued();
     this.#overlay.attachQueuedMounts();
+    this.#removeConfirmListener = listenForUiConfirm(root, this.#sounds);
+    this.#writeReduceFlashing();
   }
 
   detachOverlay(): void {
+    this.#removeConfirmListener?.();
+    this.#removeConfirmListener = null;
     this.#screens.detach();
     this.#glyphs.detach();
     this.#overlay.detach();
@@ -275,6 +288,16 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
 
   setReduceMotion(on: boolean): void {
     this.#overlay.setReduceMotion(on);
+  }
+
+  setReduceFlashing(on: boolean): void {
+    this.#reduceFlashing = on;
+    this.#writeReduceFlashing();
+  }
+
+  /** Writes `data-toy-reduce-flashing` on the attached Overlay root. */
+  #writeReduceFlashing(): void {
+    this.#overlay.root?.setAttribute("data-toy-reduce-flashing", String(this.#reduceFlashing));
   }
 
   pointerLockLost(cause: "player" | "engine"): void {

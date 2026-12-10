@@ -30,7 +30,8 @@ Deno.test("the timer writes only when the shown second changes", () => {
     assertEquals(timer.element.textContent, "0:59");
     assertEquals(timer.element.getAttribute("role"), "timer");
     assertEquals(timer.element.getAttribute("aria-label"), "Time");
-    const text = timer.element.childNodes[0] as FakeUiText;
+    const value = timer.element.querySelector(".toy-timer__value")!;
+    const text = value.childNodes[0] as FakeUiText;
     for (const value of [59.4, 59.9]) {
       seconds = value;
       game.step(1);

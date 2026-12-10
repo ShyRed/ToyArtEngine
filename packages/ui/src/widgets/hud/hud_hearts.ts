@@ -4,6 +4,10 @@
  * (rounded down, so 2.75 shows 2.5: two full, one half); each heart's fill is written only when it
  * changes, and the hearts are rebuilt only when the maximum changes.
  *
+ * Since M22 (§14) the hearts sit on a plate (`toy-hud__plate`) after an optional icon; losing
+ * health shakes the row (`translateX(±3px)`, three cycles) and gaining it pulses the row, both
+ * a 120 ms blink under reduced motion.
+ *
  * @module
  */
 
@@ -11,10 +15,13 @@ import type { World } from "@toyart/core";
 import type { Selector } from "../../bindings/bound.ts";
 import type { UiElement } from "../../dom/ui_dom.ts";
 import type { UiRuntime } from "../../ui_runtime.ts";
+import { bindCompact, HudMotion } from "./hud_motion.ts";
 import {
+  hudPlate,
   type HudWidget,
   type HudWidgetOptions,
   messageSelector,
+  prependHudIcon,
   widgetElement,
   widgetLabel,
 } from "./hud_widget.ts";
@@ -39,8 +46,10 @@ export function hudHearts(
     readonly labelKey?: string;
   },
 ): HudWidget {
-  const element = widgetElement(ui, "hudHearts", "div", "toy-hearts");
+  const element = hudPlate(ui, "hudHearts", "div", "toy-hearts");
   element.setAttribute("role", "img");
+  prependHudIcon(ui, "hudHearts", element, options.icon);
+  const motion = new HudMotion(element);
   const hearts: UiElement[] = [];
   const fills: string[] = [];
   const maxHearts = (world: World) => {
@@ -80,6 +89,8 @@ export function hudHearts(
   }, { immediate: true });
   const halves = ui.bind(halvesOf, { label });
   halves.watch(writeFills, { immediate: true });
+  halves.watch((now, before) => motion.play(now < before ? "shake" : "pulse"));
+  const removeCompact = bindCompact(ui, element, label);
   const ariaLabel = ui.attribute(
     element,
     "aria-label",
@@ -94,6 +105,7 @@ export function hudHearts(
       count.dispose();
       halves.dispose();
       ariaLabel.dispose();
+      removeCompact();
     },
   };
 }

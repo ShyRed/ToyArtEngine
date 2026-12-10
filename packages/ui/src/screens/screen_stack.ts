@@ -15,6 +15,7 @@ import type { ActionName, LocalPlayerSlot } from "@toyart/input";
 import type { UiFramePart } from "../bindings/flush.ts";
 import type { UiElement } from "../dom/ui_dom.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
+import { emitUiSound } from "../ui_sounds.ts";
 import type { ScreenDefinition } from "./define_screen.ts";
 import { type OpenOnOptions, type OpenOnSource, OpenOnTriggers } from "./open_on.ts";
 import { createPauseButton } from "./pause_button.ts";
@@ -138,6 +139,7 @@ export function createScreens(deps: UiPartDeps): UiScreensPart {
     pressedTrigger: () => (controller.canOpen ? pressedByAnyPlayer() : null),
     triggerInput: () => deps.input.inputOf(triggerPlayer),
     open: (trigger) => void controller.push(trigger.screen, undefined, null, triggerPlayer),
+    sound: (event) => emitUiSound(deps.ui, event),
   });
   const controller = new ScreenController(
     deps,

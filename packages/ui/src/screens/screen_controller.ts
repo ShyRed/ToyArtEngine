@@ -14,6 +14,7 @@ import type { LocalPlayerSlot } from "@toyart/input";
 import type { UiElement } from "../dom/ui_dom.ts";
 import { uiErrors } from "../ui_errors.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
+import { emitUiSound } from "../ui_sounds.ts";
 import { defineScreen, type ScreenDefinition } from "./define_screen.ts";
 import { contextBelow, PlayerContextHold } from "./player_context_hold.ts";
 import { createScreenEntry, type ScreenEntry } from "./screen_entry.ts";
@@ -130,6 +131,7 @@ export class ScreenController {
     });
     this.entries.push(entry);
     this.#changed();
+    if (entry.modal) emitUiSound(deps.ui, "open");
     if (deps.overlay.attached) this.attach(entry, true);
     return { entry, closed };
   }
@@ -157,6 +159,7 @@ export class ScreenController {
       this.#leaving.push(entry);
     }
     this.applyInert();
+    if (wasTop && entry.modal && options.restoreFocus) emitUiSound(this.#deps.ui, "close");
     if (!wasTop) return;
     if (options.restoreFocus) this.#focus.restore(entry, this.top, this.loadingElement !== null);
     if (options.resume) this.top?.view?.onResume?.();
