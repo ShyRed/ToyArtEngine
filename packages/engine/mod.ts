@@ -42,7 +42,11 @@
 // engine
 export { createGame } from "./src/create_game.ts";
 export type { BrowserGame, Game, GameState, HeadlessGame } from "./src/game.ts";
-export type { BrowserGameOptions, HeadlessGameOptions } from "./src/game_options.ts";
+export type {
+  BrowserGameOptions,
+  HeadlessGameOptions,
+  RealtimeClientSeams,
+} from "./src/game_options.ts";
 export type { AutomationState, CaptureResult, ToyArtAutomation } from "./src/automation.ts";
 export { engineInfo } from "./src/package_info.ts";
 export { ENGINE_VERSION } from "./src/engine_version.g.ts";

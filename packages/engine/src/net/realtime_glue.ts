@@ -37,7 +37,7 @@ import {
   type WebSocketFactory,
 } from "@toyart/net";
 import { teleport } from "@toyart/physics";
-import type { GameOptionsBase } from "../game_options.ts";
+import type { GameOptionsBase, RealtimeClientSeams } from "../game_options.ts";
 import { engineInfo } from "../package_info.ts";
 import { localPlayerCharacter } from "../local_coop/local_player_characters.ts";
 import type { LevelDefinition } from "@toyart/world";
@@ -88,6 +88,8 @@ export interface RealtimeGlueSeams {
   readonly fragment?: NetFragment;
   /** Headless Games: `HeadlessGameOptions.net.webSocket`. */
   readonly webSocket?: WebSocketFactory;
+  /** Headless Games: `HeadlessGameOptions.net.realtime` (M24 §6.2, a test seam). */
+  readonly realtime?: RealtimeClientSeams;
   /** The code Levels of `createGame({ levels })` a Room Level key may name (M10 §11.2). */
   readonly levels?: Readonly<Record<string, LevelDefinition>>;
   /** The page's origin and path for invite links (browser Games; M10 §11.3). */
@@ -128,12 +130,16 @@ export class RealtimeGlue {
     this.options = options;
     this.#net = net;
     const tracker = accessTokenTrackerOf(net);
+    const clock = seams.realtime ?? {};
     this.client = createRealtimeClient({
       serverUrl: net.serverUrl,
-      accessToken: tracker === undefined ? () => null : realtimeAccessToken(net, tracker),
+      accessToken: tracker === undefined
+        ? () => null
+        : realtimeAccessToken(net, tracker, clock.now),
       encoding: options.encoding,
       webSocket: seams.webSocket,
       engineVersion: engineInfo.version,
+      ...clock,
     });
     const currentLevel = createCurrentLevelKey();
     this.plugin = createReplicationPlugin({

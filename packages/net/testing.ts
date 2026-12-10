@@ -17,6 +17,7 @@ export {
   createFakeRealtimeClock,
   FAKE_WALL_START_MS,
   type FakeRealtimeClock,
+  type FakeRealtimeClockOptions,
   settle as settleFakeRealtime,
 } from "./src/testing/fake_realtime_clock.ts";
 export {
@@ -65,3 +66,4 @@ export {
   type TestScoredEvent,
 } from "./src/testing/fake_game_protocol.ts";
 export { NET_TESTING_MARKER } from "./src/testing/net_testing_marker.ts";
+export { netTransformAt } from "./src/testing/fake_transforms.ts";
