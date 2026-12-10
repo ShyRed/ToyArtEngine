@@ -268,11 +268,19 @@ on every change (no Apply step). The first control appends the controls' CSS onc
 
 ## UI Theme
 
-`ui.flush` writes the `--toy-*` custom properties on the Overlay root from the evaluated Style
-Vector: `--toy-color-<key>` for the preset's `ui.colors`, radii, border width and depth, fonts, and
-derived tokens (`--toy-color-<key>-depth`, `--toy-color-on-danger|success|warning`,
-`--toy-shadow-soft`, `--toy-glyph-bg`, `--toy-glyph-accent`). Only changed variables are written. The
-full list is `UI_THEME_VARIABLES`; `themeVariables(tokens)` computes them without a Game.
+Since M22 ([m22-runtime-api.md §3](../../docs/architecture/m22-runtime-api.md)) the theme has three
+Design Token tiers (`TOKEN_TIERS`). `ui.flush` writes only **primitives** (`--toy-p-*`) on the
+Overlay root from the evaluated Style Vector: the preset's `ui.colors`, their `-depth` and `on-*`
+variants, the derived `surface-raised`, `surface-sunken`, `text-muted`, `selection` and
+`axis-x|y|z` (computed in OKLab with a guaranteed contrast), radii, border width, depth, soft
+shadow and fonts. Only changed variables are written; the full list is `UI_THEME_VARIABLES`, and
+`themeVariables(tokens)` computes them without a Game. **Semantic** tokens (`SEMANTIC_TOKENS`:
+`--toy-color-*`, `--toy-space-1..8`, `--toy-text-xs..xxl`, `--toy-motion-*`, `--toy-focus-ring-*`)
+and **component** tokens (`COMPONENT_TOKENS`: `--toy-button-bg`, `--toy-panel-bg`, …) are defined
+over them in CSS (`tokensCss(scope)`); `ANIMATED_TOKENS` are registered with `@property`. Game CSS
+reads semantic or component tokens, never primitives, and a Game's inline override on the Overlay
+root still wins. Component CSS holds no literal colour (`tools/ui/no_literal_colors_scan_test.ts`);
+`TOKEN_CONTRAST_PAIRS` are checked for every preset, high contrast and Studio variant.
 `ui.theme.setSource("storybook")` pins the UI Theme to one Style Preset; `"style"` follows the world.
 `ui.theme.readableFont` swaps in `--toy-font-readable`. Token defaults and contrast rules:
 [principles.md §11](../../docs/art-style/principles.md#11-ui-htmlcss).
@@ -295,6 +303,28 @@ Public class names (stable API): `.toy-panel`, `.toy-button` with `--primary`, `
 property `--toy-subtitle-bg-opacity`), `.toy-sound-cue`, `.toy-hint--keyboard`, `.toy-hint--gamepad`, `.toy-hint--touch`
 (shown only on that device), `.toy-focus-ring` and `.toy-visually-hidden`. Every rule is scoped to
 `[data-toyart-overlay]`, so nothing leaks into the host page or the editor.
+
+The **Studio Theme** (`STUDIO_THEME`, `studioThemeCss()`) is the dark and light theme of the
+editor and dev tools under `[data-toyart-studio="dark|light"]` (`STUDIO_SCOPE`). Its shared
+classes: `.tae-panel`, `.tae-surface-raised`, `.tae-surface-sunken`, `.tae-icon`,
+`.tae-icon-button` (`--small`), `.tae-button` (`--primary`), `.tae-toolbar`, `.tae-separator`,
+`.tae-tooltip`, `.tae-kbd`, `.tae-tabs`, `.tae-tab`, `.tae-field` (`--mono`, `--mixed`), `.tae-row`
+(`__label`, `__value`), `.tae-section` (`__header`, `__body`), `.tae-muted`, `.tae-mono`.
+
+## Fonts and icons
+
+`ui.fonts` loads the vendored WOFF2 fonts (M22 §4): `load(roles)` adds the `@font-face` rules of
+those roles (`display`, `body`, `readable`, and the Studio `ui` and `mono`) with metric-matched
+fallback faces, `check(role)` says whether a role is ready, and `failed` lists files that did not
+load (TAE2026, logged once per file). A browser Game preloads Nunito Latin and waits for the
+display and body roles at most `FONT_LOAD_WAIT_S` through the `fonts` Work Queue. `fontStack(role)`
+gives a role's CSS stack; `FONT_FAMILIES` names the families. Sizes are budgeted in `limits.fonts`
+of `tools/perf/budgets.json`.
+
+Icons come from one SVG sprite (`ICON_SPRITE_URL`, names in `ICON_NAMES`): write
+`<toy-icon name="check" label="Done">` (defined when the Overlay mounts, or with `defineToyIcon()`),
+or call `toyIcon(document, name, { label })`. An unknown name logs TAE2027 with the nearest known
+name. Icons follow `currentColor`.
 
 ## String Tables
 
