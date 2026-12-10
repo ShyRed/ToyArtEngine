@@ -85,6 +85,11 @@ export const TOAST_ICONS: Readonly<Record<"info" | "success" | "warning" | "dang
     danger: "x-circle",
   });
 
+/** The "+n" chip of `queued` waiting toasts: a number, the same in every language. */
+function queuedChipText(queued: number): string {
+  return `+${queued}`;
+}
+
 /** Seconds a toast with `text` stays visible. */
 export function toastDuration(text: string, durationS = TOAST_DEFAULT_S): number {
   return Math.max(durationS, TOAST_BASE_S + TOAST_PER_CHARACTER_S * [...text].length);
@@ -172,7 +177,7 @@ export function createToasts(deps: UiPartDeps): UiToastsPart {
       more.setAttribute("aria-hidden", "true");
       unmountMore = deps.ui.mount("toast", more, { order: 1 });
     }
-    more.textContent = `+${queued}`;
+    more.textContent = queuedChipText(queued);
   };
   const remove = (toast: Toast) => {
     const index = toasts.indexOf(toast);

@@ -61,6 +61,9 @@ export interface DialogBox {
   dispose(): void;
 }
 
+/** The typewriter's name in logs and automation (a developer label, never shown). */
+const TYPEWRITER_LABEL = "dialogBox.line";
+
 /** The CSS value of a speaker colour token name. */
 export function speakerColorValue(token: string): string {
   return token.startsWith("--") ? `var(${token})` : `var(--toy-color-${token})`;
@@ -126,7 +129,7 @@ export function dialogBox(
   }
   const typing = typewriter(ui, {
     text: ui.localization.t(options.textKey),
-    label: "dialogBox.line",
+    label: TYPEWRITER_LABEL,
     onDone: showChoices,
   });
   line.append(typing.element);
