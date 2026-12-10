@@ -412,6 +412,20 @@ export const toolchainErrorTemplates = {
     fix: () =>
       "Load the largest resources lazily (after firstPlayable), shrink them, or raise the limit with a reason in the same change.",
   }),
+  /** The download budget: a static asset of the First Playable Set has no file in `dist/` (M22 §18). */
+  downloadMeasurementIncomplete: entry<{ app: string; paths: readonly string[] }>({
+    code: "TAE9732",
+    title: "First Playable Set not measurable",
+    level: "error",
+    what: (p) =>
+      `${p.app}: ${p.paths.length} static asset(s) the page fetched have no file in the measured dist/: ${
+        p.paths.join(", ")
+      }.`,
+    why: () =>
+      "A missing script, style sheet, font, texture or document would count as zero bytes, so the download budget would pass however large the real download is (ADR 0141).",
+    fix: () =>
+      "Measure the dist/ folder the page was served from (the same build, without a base path the page adds), then rerun the check.",
+  }),
   /** The UI overflow probe: an element clips or leaves the safe viewport (M22 §19.3). */
   uiOverflow: entry<{ testCase: string; selector: string; sizes: string }>({
     code: "TAE9731",

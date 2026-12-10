@@ -9,8 +9,12 @@
  *   `/` to its `index.html`, the query and hash dropped), gzips it at level 9, and counts already
  *   compressed formats (WOFF2, PNG, KTX2, audio, ...) by their file bytes. A path with no file
  *   (an API call, a dev-only path) is listed under `missing` and counts nothing.
- * - {@link checkDownloadBudget} throws TAE9730 naming the five largest resources when the total is
- *   above `limits.download.firstPlayableGzipBytes` (3 MB).
+ * - {@link checkDownloadBudget} first throws TAE9732 when a missing path is a static asset
+ *   ({@link isStaticAssetPath}: scripts, styles, the document, fonts, textures, audio, models,
+ *   content JSON): the page and the measured `dist/` diverge (a base path, a stale build), and a
+ *   total without those files would pass however large the download is. Then it throws TAE9730
+ *   naming the five largest resources when the total is above
+ *   `limits.download.firstPlayableGzipBytes` (3 MB).
  *
  * Checked by the demo smoke e2e (`apps/demo/e2e/demo.e2e.ts` writes `download-report.json`),
  * `template:smoke --mode run` per template, and `perf:check --download <report.json>`.
@@ -74,6 +78,31 @@ const COMPRESSED_EXTENSIONS: ReadonlySet<string> = new Set([
   "zip",
 ]);
 
+/**
+ * File extensions of build output and content: a page path with one of these must have its file
+ * in `dist/` (JSON only under a `content/` folder, see {@link isStaticAssetPath}).
+ */
+const STATIC_ASSET_EXTENSIONS: ReadonlySet<string> = new Set([
+  ...COMPRESSED_EXTENSIONS,
+  "js",
+  "mjs",
+  "cjs",
+  "css",
+  "html",
+  "htm",
+  "svg",
+  "wasm",
+  "glb",
+  "gltf",
+  "bin",
+  "ttf",
+  "otf",
+  "wav",
+  "flac",
+  "mid",
+  "midi",
+]);
+
 /** The lower-case extension of a path, or "" without one. */
 function extensionOf(path: string): string {
   const name = path.slice(path.lastIndexOf("/") + 1);
@@ -84,6 +113,20 @@ function extensionOf(path: string): string {
 /** Whether `path` names an already compressed format (counted by file bytes). */
 export function isCompressedFormat(path: string): boolean {
   return COMPRESSED_EXTENSIONS.has(extensionOf(path));
+}
+
+/**
+ * Whether a page path names a static asset that a production build serves from `dist/`: the
+ * document (`/`, a path ending in `/`, `.html`), scripts, styles, fonts, textures, audio, models
+ * and JSON under a `content/` folder. Paths without such an extension (API calls such as
+ * `/api/session`) may be missing from `dist/`; a missing static asset fails the check (TAE9732).
+ */
+export function isStaticAssetPath(path: string): boolean {
+  const bare = path.replace(/[?#].*$/, "");
+  if (bare === "" || bare.endsWith("/")) return true;
+  const extension = extensionOf(bare);
+  if (STATIC_ASSET_EXTENSIONS.has(extension)) return true;
+  return extension === "json" && bare.split("/").includes("content");
 }
 
 /**
@@ -164,7 +207,11 @@ export function describeDownloadReport(
   limitBytes: number,
 ): string {
   const lines = report.resources.map((resource) => `- ${resource.path}: ${resource.gzipBytes}`);
-  const missing = (report.missing ?? []).map((path) => `- ${path}: no file in dist (not counted)`);
+  const missing = (report.missing ?? []).map((path) =>
+    `- ${path}: no file in dist (${
+      isStaticAssetPath(path) ? "a static asset: fails" : "not counted"
+    })`
+  );
   return [
     `First Playable Set of ${report.app}: ${report.totalGzipBytes} bytes gzip ` +
     `(limit ${limitBytes}, ${report.resources.length} resources)`,
@@ -173,8 +220,15 @@ export function describeDownloadReport(
   ].join("\n");
 }
 
-/** Throws TAE9730 when the report's total is above `limits.download.firstPlayableGzipBytes`. */
+/**
+ * Throws TAE9732 when a missing path is a static asset (the measurement does not match the page),
+ * then TAE9730 when the report's total is above `limits.download.firstPlayableGzipBytes`.
+ */
 export function checkDownloadBudget(report: DownloadReport, budgets: PerfBudgets): void {
+  const missingAssets = (report.missing ?? []).filter(isStaticAssetPath);
+  if (missingAssets.length > 0) {
+    throw toolchainErrors.downloadMeasurementIncomplete({ app: report.app, paths: missingAssets });
+  }
   const limitBytes = budgets.limits.download.firstPlayableGzipBytes;
   if (report.totalGzipBytes <= limitBytes) return;
   throw toolchainErrors.downloadBudgetExceeded({

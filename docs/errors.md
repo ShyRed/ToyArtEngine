@@ -4765,6 +4765,20 @@ and text.
   the message names the case, the selector and the sizes
 - Fix: let the element wrap or grow (no fixed widths for text), or move it inside the safe area.
 
+<a id="tae9732"></a>
+
+## TAE9732 First Playable Set not measurable
+
+- Level: error (the download budget check exits 1)
+- Factory: `toolchainErrors.downloadMeasurementIncomplete` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: the download budget check (PERF-13, M22 §18) when a static asset the page fetched
+  before `firstPlayable` (the document, a script, style sheet, font, texture, audio file, model or
+  JSON under `content/`) has no file in the measured `dist/`; such a path would count as zero
+  bytes and hide the real download. Paths without a static-asset extension (API calls) may be
+  missing
+- Fix: measure the `dist/` folder the page was served from (the same build, without a base path
+  the page adds), then rerun the check.
+
 <a id="tae9801"></a>
 
 ## TAE9801 Audio unavailable
