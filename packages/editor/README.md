@@ -63,9 +63,15 @@ Status: M08 "Editor v1", with the M22 Studio polish
   search and collapsible sections.
 - **Asset grid** (M22 §10): grid or list, tile size, type chips and tags; thumbnails of meshes,
   Prefabs and Recipes cached through `EditorHost.thumbnailCache`.
-- **History panel** (M22 §11): human command labels, a jump to any row, undo and redo tooltips.
-- **Tool panels** (M22 §12.1): `EditorHost.toolPanels` dock as panels; F2, F3, Backquote and
-  Shift+F2 toggle them in Edit Mode.
+- **History panel** (M22 §11): human command labels (`history/command_labels.ts`), a jump to any
+  row (`CommandStack.entries`, `position`, `undoLabel`, `redoLabel`, `jumpTo`; one call is one
+  history move), undo and redo tooltips.
+- **Tool panels** (M22 §12.1): `EditorHost.toolPanels` dock as panels with "Open …" palette
+  commands; F2, F3, Backquote and Shift+F2 toggle them in Edit Mode (bound before the editor
+  Actions, so F2 opens the Dev Tools rather than renaming while tool panels exist).
+- **Extension panels** (M22 §2.2): `EditorPanel.icon` (an `IconName`, checked at compile time) and
+  `minSize`; build them from `Icon`, `IconButton` and the `tae-*` classes on Design Tokens
+  ([docs/ui-design.md](../../docs/ui-design.md)).
 
 ## Public API (`mod.ts`)
 
