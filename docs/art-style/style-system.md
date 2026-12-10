@@ -305,7 +305,8 @@ export interface AudioFeel {
   };
 }
 
-// SfxRole: "jump" | "land" | "footstep" | "pickup" | "bump" | "hurt" | "uiConfirm" | "uiHover".
+// SfxRole: "jump" | "land" | "footstep" | "pickup" | "bump" | "hurt" | "uiConfirm" | "uiHover"
+//   | "uiMove" | "uiBack" | "uiOpen" | "uiClose" (UI sounds, M22; Style Preset v4).
 // Audio Feel v2 (M14 §13): Style Preset documents of format 1 migrate, filling the new fields with
 // the Diorama values. Blends lerp the numbers; listener, musicStyle and sfx.roles come from the
 // heaviest preset. The audio runtime reads the resolved Audio Feel when the style changes.

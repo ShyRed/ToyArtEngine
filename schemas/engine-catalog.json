@@ -1220,12 +1220,13 @@
     },
     {
       "type": "stylePreset",
-      "formatVersion": 3,
+      "formatVersion": 4,
       "assetType": "data",
       "fileSuffix": ".stylepreset.json",
       "migrations": [
         "Style Preset version 2: Audio Feel gains listener, stereoWidth, sfx.pitchSemitones and sfx.roles (Diorama values).",
-        "Style Preset version 3: one empty Lighting Mood \"default\", shafts, environment light, fog.skyAmount and Material Family bakes, all off."
+        "Style Preset version 3: one empty Lighting Mood \"default\", shafts, environment light, fog.skyAmount and Material Family bakes, all off.",
+        "Style Preset version 4: Audio Feel roles gain the UI sound roles uiMove, uiBack, uiOpen and uiClose (engine defaults)."
       ],
       "schema": null
     },

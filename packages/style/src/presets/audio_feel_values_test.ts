@@ -1,5 +1,6 @@
 /**
- * Audio Feel v2 (STY-11, M14 contract §13): the table values of both shipped presets, how the new
+ * Audio Feel v2 (STY-11, M14 contract §13; UI sound roles, M22 §15.3): the table values of both
+ * shipped presets, how the new
  * fields blend (numbers lerp; `listener`, `musicStyle` and `sfx.roles` take the dominant preset)
  * and the role sound rule.
  *
@@ -15,7 +16,7 @@ import { storybookPreset } from "./storybook.ts";
 
 Deno.test("Audio Feel values of M14 §13, Diorama column", () => {
   const audio = dioramaPreset.audio;
-  assertEquals(dioramaPreset.version, 3);
+  assertEquals(dioramaPreset.version, 4);
   assertEquals([audio.listener, audio.stereoWidth, audio.sfx.pitchSemitones], ["target", 1, 0]);
   assertEquals(audio.sfx.roles, {
     jump: "sfx.boing",
@@ -26,12 +27,16 @@ Deno.test("Audio Feel values of M14 §13, Diorama column", () => {
     hurt: "sfx.hurt",
     uiConfirm: "sfx.uiClick",
     uiHover: "sfx.uiTick",
+    uiMove: "sfx.uiTick",
+    uiBack: "sfx.plasticClick",
+    uiOpen: "sfx.pop",
+    uiClose: "sfx.whoosh",
   });
 });
 
 Deno.test("Audio Feel values of M14 §13, Storybook column", () => {
   const audio = storybookPreset.audio;
-  assertEquals(storybookPreset.version, 3);
+  assertEquals(storybookPreset.version, 4);
   assertEquals(
     [audio.listener, audio.stereoWidth, audio.sfx.pitchSemitones],
     ["cameraPlane", 0.5, 0],
@@ -45,6 +50,10 @@ Deno.test("Audio Feel values of M14 §13, Storybook column", () => {
     hurt: "sfx.hurt",
     uiConfirm: "sfx.uiClick",
     uiHover: "sfx.uiTick",
+    uiMove: "sfx.uiTick",
+    uiBack: "sfx.plasticClick",
+    uiOpen: "sfx.pop",
+    uiClose: "sfx.whoosh",
   });
 });
 
@@ -58,6 +67,10 @@ Deno.test("every SFX role has a sound in both presets, in contract order", () =>
     "hurt",
     "uiConfirm",
     "uiHover",
+    "uiMove",
+    "uiBack",
+    "uiOpen",
+    "uiClose",
   ]);
   for (const preset of [dioramaPreset, storybookPreset]) {
     assertEquals(Object.keys(preset.audio.sfx.roles).sort(), [...SFX_ROLES].sort());

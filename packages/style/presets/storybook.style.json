@@ -1,7 +1,7 @@
 {
   "$schema": "../../../schemas/style-preset.schema.json",
   "id": "storybook",
-  "version": 3,
+  "version": 4,
   "mood": "soft-daylight",
   "moods": {
     "soft-daylight": {
@@ -749,7 +749,11 @@
         "bump": "sfx.bonk",
         "hurt": "sfx.hurt",
         "uiConfirm": "sfx.uiClick",
-        "uiHover": "sfx.uiTick"
+        "uiHover": "sfx.uiTick",
+        "uiMove": "sfx.uiTick",
+        "uiBack": "sfx.plasticClick",
+        "uiOpen": "sfx.pop",
+        "uiClose": "sfx.whoosh"
       }
     }
   },

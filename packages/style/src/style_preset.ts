@@ -75,9 +75,10 @@ export interface StylePreset {
   /**
    * Bump on breaking changes to the shape (M03's required additions kept 1, ADR 0039; M14's Audio
    * Feel fields made it 2, with a `stylePreset` document migration; M21's Lighting Moods, shafts,
-   * environment light, sky haze and Material Family bakes made it 3).
+   * environment light, sky haze and Material Family bakes made it 3; M22's UI sound roles
+   * `uiMove`, `uiBack`, `uiOpen` and `uiClose` made it 4).
    */
-  version: 3;
+  version: 4;
   /** Active Lighting Mood id (kebab-case); must be a key of `moods` (TAE4015). */
   mood: string;
   /** Named Lighting Moods; the active one is applied over the preset's own values. At least one. */

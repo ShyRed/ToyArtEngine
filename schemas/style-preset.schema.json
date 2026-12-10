@@ -791,12 +791,32 @@
                   "description": "Sound Reference (sfx.* or audio.*).",
                   "maxLength": 128
                 },
+                "uiBack": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
+                "uiClose": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
                 "uiConfirm": {
                   "type": "string",
                   "description": "Sound Reference (sfx.* or audio.*).",
                   "maxLength": 128
                 },
                 "uiHover": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
+                "uiMove": {
+                  "type": "string",
+                  "description": "Sound Reference (sfx.* or audio.*).",
+                  "maxLength": 128
+                },
+                "uiOpen": {
                   "type": "string",
                   "description": "Sound Reference (sfx.* or audio.*).",
                   "maxLength": 128
@@ -809,8 +829,12 @@
                 "jump",
                 "land",
                 "pickup",
+                "uiBack",
+                "uiClose",
                 "uiConfirm",
-                "uiHover"
+                "uiHover",
+                "uiMove",
+                "uiOpen"
               ]
             }
           },
@@ -5915,8 +5939,8 @@
       ]
     },
     "version": {
-      "const": 3,
-      "description": "Shape version; bumped on breaking changes (2: Audio Feel v2, M14; 3: Lighting Moods, M21)."
+      "const": 4,
+      "description": "Shape version; bumped on breaking changes (2: Audio Feel v2, M14; 3: Lighting Moods, M21; 4: UI sound roles, M22)."
     },
     "vfx": {
       "type": "object",
