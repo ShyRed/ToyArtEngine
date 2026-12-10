@@ -40,7 +40,8 @@ engine into `client/.toyart/engine/` (Client Sync); the server starts the Vite d
 server (no sign-in, offline only): `cd client && deno task dev:vite`, then http://localhost:5173.
 
 Controls: A / D, the arrows or the left stick run, Space or gamepad South jumps, Escape or Start
-pauses. F1 opens the in-game editor and F3 the debug overlay in dev builds. `?level=level.meadow-2`
+pauses. Dev builds add the developer tools: F1 opens the in-game editor, and F2 (Dev Tools), F3
+(profiler) and Shift+F2 (Network) toggle panels in the Tool Dock. `?level=level.meadow-2`
 in the URL starts another meadow.
 
 ## What it shows
@@ -92,7 +93,7 @@ in the URL starts another meadow.
 
 With the Game server running every tab joins a Room of the current meadow by itself. To try it,
 open http://localhost:5000/#tab-guest in two tabs (`#tab-guest` signs each tab in as its own guest
-in dev builds). F3 shows the connection; F2 → Network simulates latency and loss.
+in dev builds). Shift+F2 opens the Network panel: the connection rows, simulated latency and loss.
 
 - **Coins** are server-owned (`networked` with `simulation: "server"`). Touching one hides it at
   once and calls the built-in `PickUp`; the server checks that it still exists and that the Player

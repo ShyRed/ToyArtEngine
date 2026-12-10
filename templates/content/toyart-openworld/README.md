@@ -37,7 +37,8 @@ Controls: WASD / arrows / left stick move, the mouse or right stick looks around
 rings the bell, B enters and leaves Build Mode, Escape / Start opens the pause menu with the
 settings. In Build Mode E places, Shift
 removes, the arrow keys pick a palette entry and the mouse wheel turns the piece. F1 opens the
-in-game editor and F3 the debug overlay in dev builds. On a touch screen the left half is a stick,
+in-game editor, and F2 (Dev Tools), F3 (profiler) and Shift+F2 (Network) toggle panels in the Tool
+Dock in dev builds. On a touch screen the left half is a stick,
 the right half looks around, A jumps, B rings and places, C enters and leaves Build Mode, D removes
 (dash), E picks the next palette entry and a pinch turns the piece (`client/src/game_input.ts`).
 
@@ -95,7 +96,8 @@ The engine repository's guides go further: `docs/gameplay-kit.md` (every kit fea
 
 With the Game server running, every tab joins the meadow's one Open World Room on its own. To try
 it, open http://localhost:5000/#tab-guest in two tabs: `#tab-guest` signs each tab in as its own
-guest (dev builds only). F3 shows the connection rows; F2 → Network simulates latency and loss.
+guest (dev builds only). Shift+F2 opens the Network panel: the connection rows, simulated latency
+and loss.
 
 ## Check and test
 

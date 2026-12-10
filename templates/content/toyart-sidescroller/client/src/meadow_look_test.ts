@@ -117,6 +117,13 @@ for (const level of MEADOW_LEVELS) {
       const capHeight = Math.min(radius * 0.62, height * 0.6);
       assertAlmostEquals(at.y + height - 0.05 * capHeight, ledgeAt.y + size.y / 2, 0.01);
       assert(radius * 2 >= size.x, `${ledge.id}: the cap spans the ledge`);
+      // A wider cap shows a rim with no collider under it: the hero floats over it or drops
+      // through it.
+      assert(radius * 2 <= size.x + 0.3, `${ledge.id}: the cap ends at the ledge`);
+      assert(
+        radius > Math.abs(at.z - ledgeAt.z),
+        `${ledge.id}: the cap reaches the play plane`,
+      );
     }
   });
 

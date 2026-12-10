@@ -533,7 +533,7 @@
         "overrides": {
           "capRadius": {
             "kind": "number",
-            "value": 1.538
+            "value": 1.1
           },
           "capSlot": {
             "kind": "string",
@@ -541,7 +541,7 @@
           },
           "height": {
             "kind": "number",
-            "value": 3.948
+            "value": 3.934
           },
           "stemBulge": {
             "kind": "number",
@@ -573,7 +573,7 @@
         "overrides": {
           "capRadius": {
             "kind": "number",
-            "value": 1.538
+            "value": 1.1
           },
           "capSlot": {
             "kind": "string",
@@ -581,7 +581,7 @@
           },
           "height": {
             "kind": "number",
-            "value": 3.948
+            "value": 3.934
           },
           "stemBulge": {
             "kind": "number",
@@ -613,7 +613,7 @@
         "overrides": {
           "capRadius": {
             "kind": "number",
-            "value": 1.538
+            "value": 1.1
           },
           "capSlot": {
             "kind": "string",
@@ -621,7 +621,7 @@
           },
           "height": {
             "kind": "number",
-            "value": 3.948
+            "value": 3.934
           },
           "stemBulge": {
             "kind": "number",

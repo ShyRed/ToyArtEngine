@@ -755,7 +755,7 @@
         "overrides": {
           "capRadius": {
             "kind": "number",
-            "value": 2.308
+            "value": 1.6
           },
           "capSlot": {
             "kind": "string",
@@ -763,7 +763,7 @@
           },
           "height": {
             "kind": "number",
-            "value": 2.062
+            "value": 2.05
           },
           "stemBulge": {
             "kind": "number",

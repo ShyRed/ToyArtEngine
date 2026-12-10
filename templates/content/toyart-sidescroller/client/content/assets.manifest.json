@@ -20,11 +20,11 @@
         "prefab.portal"
       ],
       "file": "levels/meadow-1.level.json",
-      "hash": "sha256-f53dc2a7516fe227458d2cdedeb58743686ea8e84662a70baf10b67d5046317b",
+      "hash": "sha256-7f2e957868215cad2970267445897431a9cd00db1a8dc22800e7e0489f645f10",
       "links": [
         "level.meadow-2"
       ],
-      "size": 30177
+      "size": 30174
     },
     "level.meadow-2": {
       "type": "level",
@@ -36,11 +36,11 @@
         "prefab.portal"
       ],
       "file": "levels/meadow-2.level.json",
-      "hash": "sha256-1a440dbc0668f4f48b93125242cad92055b799ca110ac9fd13b8925cc612aa4a",
+      "hash": "sha256-d10908ec21fb9e926fd74c02ae86cdf8526456dc6193b5e32dd5bc5463c0805a",
       "links": [
         "level.meadow-3"
       ],
-      "size": 31817
+      "size": 31813
     },
     "level.meadow-3": {
       "type": "level",
@@ -52,11 +52,11 @@
         "prefab.portal"
       ],
       "file": "levels/meadow-3.level.json",
-      "hash": "sha256-3560e6e87a8f6ea7b7e8bc3495c751afb2e833c1ebc42134e5d526088204048e",
+      "hash": "sha256-d50b4627d1435bfd17d4b065959a8172adf91b0e2207a80e73c373a5bfe1e684",
       "links": [
         "level.meadow-1"
       ],
-      "size": 29874
+      "size": 29868
     },
     "prefab.block": {
       "type": "prefab",
