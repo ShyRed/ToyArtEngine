@@ -15,8 +15,18 @@ import type { PerfSnapshot } from "@toyart/engine"; // also brings the Window.__
 export const SANDBOX_URL = Deno.env.get("TOYART_E2E_URL") ?? "http://localhost:4173";
 export const DEMO_URL = Deno.env.get("TOYART_E2E_DEMO_URL") ?? "http://localhost:4174";
 
-/** How long a page may take to become ready (SwiftShader compiles every shader on the CPU). */
-const READY_TIMEOUT_MS = 90_000;
+/**
+ * How long a page may take to become ready, ms (SwiftShader compiles every shader on the CPU): a
+ * hang guard, not a speed check (ADR 0136). A cold Look Target took up to a minute on a slow
+ * runner.
+ */
+export const PERF_READY_TIMEOUT_MS = 300_000;
+
+/**
+ * The default limit of the page's waits on engine signals (`ready`, a load report, a Frame
+ * count), ms: a hang guard too. The 2-minute default cut off look-load's reload on a slow runner.
+ */
+export const PERF_WAIT_TIMEOUT_MS = 300_000;
 
 /** The phone of `mobile.e2e.ts`, `memory.e2e.ts` and `probe:fps --mobile` (§4.4, §17). */
 export const PHONE_CONTEXT: BrowserContextOptions = {
@@ -52,7 +62,7 @@ export interface OpenAutomationPageOptions {
   readonly beforeGoto?: (page: Page, context: BrowserContext) => Promise<void>;
   /** Console errors that are expected and do not fail the readiness wait. */
   readonly tolerate?: RegExp;
-  /** How long the page may take to become ready, ms; default {@link READY_TIMEOUT_MS}. */
+  /** How long the page may take to become ready, ms; default {@link PERF_READY_TIMEOUT_MS}. */
   readonly readyTimeoutMs?: number;
 }
 
@@ -74,7 +84,7 @@ export async function openAutomationPage(
     await page.setViewportSize(contextOptions.viewport);
   }
   const close = () => shared === undefined ? context.close() : page.close();
-  page.setDefaultTimeout(120_000);
+  page.setDefaultTimeout(PERF_WAIT_TIMEOUT_MS);
   const consoleErrors: string[] = [];
   page.on("console", (m) => {
     if (m.type() === "error") consoleErrors.push(m.text());
@@ -85,7 +95,7 @@ export async function openAutomationPage(
   try {
     // deno-lint-ignore no-window
     await page.waitForFunction(() => window.__toyart?.state().ready === true, undefined, {
-      timeout: options.readyTimeoutMs ?? READY_TIMEOUT_MS,
+      timeout: options.readyTimeoutMs ?? PERF_READY_TIMEOUT_MS,
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

@@ -50,6 +50,8 @@ Deno.test("every case that waits for generation gets the Look Target ready limit
   // The glade's cold warm-up alone took 158 s at `high` in SwiftShader (look_checks.ts).
   assert(LOOK_READY_TIMEOUT_MS > 158_000);
   assertEquals(caseReadyTimeoutMs(find("diorama-low")), REFERENCE_CASE_READY_TIMEOUT_MS);
+  // ADR 0136: a hang guard about ten times the slowest reference open on CI (17 s).
+  assert(REFERENCE_CASE_READY_TIMEOUT_MS >= 170_000);
 });
 
 Deno.test("a pending case is skipped with a message naming its Level and stream", () => {

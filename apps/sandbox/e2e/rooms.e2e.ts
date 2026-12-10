@@ -68,6 +68,8 @@ import { ROOMS_MIN_WALK_M, ROOMS_SETTLE_TICKS, ROOMS_WALK_TICKS } from "./rooms_
 
 /** How long the resume wait runs before the test fails as hung, ms. */
 const RESUME_HANG_GUARD_MS = 60_000;
+/** How long a replicated change may take to show on the other page before the test fails as hung, ms (ADR 0136). */
+const REPLICATION_HANG_GUARD_MS = 60_000;
 /** Step 1: the Ticks each page settles for before the walk (M24 §6.4, implementation note (CI)). */
 const SETTLE_TICKS = ROOMS_SETTLE_TICKS;
 /** Step 1: A's Ticks the walk right is held for (M24 §6.4, implementation note (CI)). */
@@ -104,7 +106,7 @@ async function twoTabs(browser: Browser, host: DevHost): Promise<void> {
         return t !== null && Math.abs(t.position.x - -5) < 0.05;
       },
       copyOfA,
-      { timeout: 10_000 },
+      { timeout: REPLICATION_HANG_GUARD_MS },
     );
     // A materializes B's copy too (a first mesh compiles shaders under SwiftShader); let both
     // pages settle before the walk, so a compile stall does not slow A's simulation mid-walk.
@@ -159,7 +161,7 @@ ${await describeMainThread(b.page, "B")}`,
         return badge?.label === "red" && badge.hue === 10;
       },
       copyOfA,
-      { timeout: 10_000 },
+      { timeout: REPLICATION_HANG_GUARD_MS },
     );
 
     // 4. A dropped connection reconnects and resumes over the real socket: same Player, same

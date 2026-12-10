@@ -2,7 +2,8 @@
  * The settle helpers of the e2e tests (QA-24, M24 contract §3.5, ADR 0131):
  *
  * - `settlePage()` waits through `__toyart.settle()` until no Work Queue has pending work, and logs
- *   the Settle Report of a wait of {@link SLOW_SETTLE_LOG_MS} or more;
+ *   the Settle Report of a wait of {@link SLOW_SETTLE_LOG_MS} or more; without a `timeoutMs` it
+ *   waits up to {@link E2E_SETTLE_TIMEOUT_MS}, a hang guard, not a speed check (ADR 0136);
  * - `measureUnchanged()` runs a measurement between two `pendingWork()` snapshots and fails when
  *   work was pending or landed during it. It does not wait: the caller settles once after each
  *   change of the page (open, `step`, Quality switch) and then measures as often as it likes;
@@ -23,12 +24,24 @@ import { settleErrors } from "../../../packages/engine/src/work/settle_errors.ts
 /** A settle that waited this long or longer is logged with its report, ms. */
 export const SLOW_SETTLE_LOG_MS = 5_000;
 
+/**
+ * The settle limit of {@link settlePage} when the caller gives none, ms: five times the engine's
+ * 60 s default. A settle on a slow SwiftShader runner took up to a minute (a frame-budget page's
+ * Texture Bakes), so the limit only catches work that never finishes (ADR 0136).
+ */
+export const E2E_SETTLE_TIMEOUT_MS = 300_000;
+
+/** The settle options of {@link settlePage}: the caller's, with {@link E2E_SETTLE_TIMEOUT_MS} by default. */
+export function e2eSettleOptions(options?: SettleOptions): SettleOptions {
+  return { ...options, timeoutMs: options?.timeoutMs ?? E2E_SETTLE_TIMEOUT_MS };
+}
+
 /** `__toyart.settle()`; fails with TAE9051 and the report when not settled. */
 export async function settlePage(page: Page, options?: SettleOptions): Promise<SettleReport> {
   const report = await page.evaluate(
     // deno-lint-ignore no-window
     (settleOptions) => window.__toyart!.settle(settleOptions),
-    options ?? {},
+    e2eSettleOptions(options),
   );
   if (!report.settled) {
     throw settleErrors.notSettled({

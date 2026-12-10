@@ -26,12 +26,14 @@ import { type DemoRouteResult, runDemoRoute } from "./demo_route.ts";
 
 /** Where the e2e runner serves the demo's production build. */
 const baseUrl = Deno.env.get("TOYART_E2E_DEMO_URL") ?? "http://localhost:4174";
+// The limits below wait on engine signals (ready, a load report, a finished Quality switch) and
+// only guard against a hang (ADR 0136): the whole test takes about two minutes on CI.
 /** How long the demo may take to become ready (Rapier and the renderer load in parallel). */
-const READY_TIMEOUT_MS = 60_000;
+const READY_TIMEOUT_MS = 180_000;
 /** How long a Quality switch may take on SwiftShader (it compiles every graph before showing it). */
-const QUALITY_TIMEOUT_MS = 60_000;
+const QUALITY_TIMEOUT_MS = 180_000;
 /** How long the Tabletop's glTF models (the Player and the wind-up mouse) may take to load. */
-const MODELS_TIMEOUT_MS = 60_000;
+const MODELS_TIMEOUT_MS = 180_000;
 /** The axe-core rule tags of exit criterion 7 (M05 §19.2). */
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 

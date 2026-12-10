@@ -2,6 +2,8 @@ import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/
 import type { PendingWork, SettleReport } from "@toyart/engine";
 import {
   changedQueues,
+  E2E_SETTLE_TIMEOUT_MS,
+  e2eSettleOptions,
   measureBetweenSnapshots,
   SLOW_SETTLE_LOG_MS,
   slowSettleLine,
@@ -118,4 +120,15 @@ Deno.test("slowSettleLine logs only settles of SLOW_SETTLE_LOG_MS or more", () =
     slowSettleLine(report(SLOW_SETTLE_LOG_MS, 1, [])),
     "settle: 5.0 s, 1 round, waited for nothing",
   );
+});
+
+Deno.test("ADR 0136: settlePage waits up to a hang guard by default; an explicit limit wins", () => {
+  // Five times the engine's 60 s default: a slow runner's settle is not a failure.
+  assertEquals(E2E_SETTLE_TIMEOUT_MS, 300_000);
+  assertEquals(e2eSettleOptions(), { timeoutMs: E2E_SETTLE_TIMEOUT_MS });
+  assertEquals(e2eSettleOptions({ queues: ["texture-bakes"] }), {
+    queues: ["texture-bakes"],
+    timeoutMs: E2E_SETTLE_TIMEOUT_MS,
+  });
+  assertEquals(e2eSettleOptions({ timeoutMs: 1_000 }), { timeoutMs: 1_000 });
 });

@@ -61,8 +61,11 @@ export function roomState(page: Page): Promise<RoomAutomationState> {
   return page.evaluate(() => window.__toyart!.room.state());
 }
 
-/** Waits until the page is connected and in a Room; returns the state then. */
-export async function waitForRoom(page: Page, timeout = 30_000): Promise<RoomAutomationState> {
+/**
+ * Waits until the page is connected and in a Room; returns the state then. The default limit is a
+ * hang guard (ADR 0136), not a speed check.
+ */
+export async function waitForRoom(page: Page, timeout = 120_000): Promise<RoomAutomationState> {
   await page.waitForFunction(
     () => {
       // deno-lint-ignore no-window
@@ -107,8 +110,9 @@ export async function teleportOwn(page: Page, x: number): Promise<void> {
 
 /**
  * Waits until the page shows a materialized Remote Copy owned by `owner`; returns its Entity id.
+ * The default limit is a hang guard (ADR 0136): a first mesh compiles shaders under SwiftShader.
  */
-export async function remoteCopyOf(page: Page, owner: number, timeout = 20_000): Promise<number> {
+export async function remoteCopyOf(page: Page, owner: number, timeout = 120_000): Promise<number> {
   const handle = await page.waitForFunction(
     (wanted) => {
       // deno-lint-ignore no-window
