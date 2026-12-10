@@ -162,6 +162,10 @@ How to read the signatures (same rules as M06–M21):
   commit.
 - `@toyart/net/testing` and `@toyart/engine/testing` MUST stay out of every production chunk
   (`check:bundle` asserts a marker string of each).
+- Implementation note (fix-apps): the markers are `NET_TESTING_MARKER` (`"toyart-net-testing"`,
+  the net fakes' `Symbol.toStringTag`) and `ENGINE_TESTING_MARKER` (`"toyart-engine-testing"`,
+  exported by `@toyart/engine/testing`, every Test World's `Symbol.toStringTag`). The engine entry
+  needs its own: a bundle with `createTestWorld` alone never reaches the net fakes.
 
 ## 3. Work Queues and the settle signal (QA-24)
 
@@ -448,6 +452,12 @@ interface RenderStats {
   check, the breakdown, `frame-budget-passes.json` as `{ shard, cases: [{ level, quality,
   drawCalls, triangles, passes }] }`, rewritten after each case); every frame-budget case,
   `remotePlayers` included, samples inside `measureSettled`.
+- Implementation note (fix-apps): a case keeps two whole samples, the one with the most draw
+  calls and the one with the most triangles, so a record's `triangles` is the sum of its
+  `passes`; a record is `{ level, quality, drawCalls, triangles, passes, trianglePeak: { drawCalls,
+  triangles, passes } }`. The draw-call assertion names the largest pass by draw calls of the
+  first, the triangle assertion the largest pass by triangles of the second
+  (`largest pass grass 120000 triangles`).
 
 ## 5. Lazy startup code (PERF-21)
 
@@ -667,6 +677,10 @@ public sealed partial class FixturePlayer
 
 - `rooms` step 1 replaces `waitForTimeout(1_500)` and the 2,000 ms hold with Tick waits
   (`waitTicks(page, n)` on the owner page: settle 30 Ticks, hold 40 Ticks); its jitter check stays.
+- Implementation note (fix-apps): 30 and 40 reproduce the old waits only in 20 Hz server Ticks;
+  `waitTicks` counts the page's 60 Hz client Ticks, so step 1 settles 90 Ticks on each page (B
+  too, so a compile stall on B is waited out) and holds the walk for 120 of A's Ticks, and the walk
+  thresholds stay 5 m (`apps/sandbox/e2e/rooms_walk.ts`).
 - No `checkTimingBudget` call remains in `world_edits.e2e.ts`; the resume budget in `rooms` goes.
 - A check's e2e assertion is removed only in the same change that adds its headless test.
 - The stream records the full e2e inventory (file, check, stays or moves, test name) as an
@@ -677,7 +691,7 @@ public sealed partial class FixturePlayer
 
   | File                 | Check                                                             | Stays or moves | Test                                                                                                                    |
   | -------------------- | ----------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
-  | `rooms.e2e.ts`       | 1. two tab guests in one Room; A walks; B's copy jitter check     | stays (smoke)  | Tick waits on A: settle 30, walk 40; the walk thresholds are 2 m for the shorter hold                                   |
+  | `rooms.e2e.ts`       | 1. two tab guests in one Room; A walks; B's copy jitter check     | stays (smoke)  | Tick waits: settle 90 on each page, walk 120 on A (60 Hz client Ticks, `rooms_walk.ts`); the walk thresholds stay 5 m   |
   | `rooms.e2e.ts`       | 1. interpolation without step-backs under latency and jitter      | moves          | `test_room_rooms_test.ts` "B's Remote Copy of A never steps back under 80 ms ± 20 ms"                                   |
   | `rooms.e2e.ts`       | 2. `toyBadge` replicates as an opaque blob                        | stays          | —                                                                                                                       |
   | `rooms.e2e.ts`       | 3. prediction under 150 ms RTT and 2 % loss                       | moves          | `test_room_rooms_test.ts` "A's own Player Character responds at once under 120 ms and 5 % loss"                         |
@@ -828,6 +842,13 @@ export function selectShards(
   it. The plan itself is `ci_plan.ts` (`CI_SHARDS`, `CI_RENDERER`, `CI_CHANGED_FILES`, else
   `CI_BASE_SHA`), started by `ci_shards.ts` without a top-level await (the table and the plan
   import each other). The gate reads the plan's `any` as `CI_E2E_ANY`.
+- Implementation note (fix-apps): three rules name more shards than the initial list, because e2e
+  files reach these paths outside the import graph (its keys are only `apps/<app>/e2e/` modules,
+  and `tools/perf/budgets.ts` reads `budgets.json` at run time): `tools/soak/**` also selects
+  `critical` (`critical.e2e.ts` reads the admin API through `tools/soak/soak_sampler.ts`);
+  `tools/perf/**` also selects every shard running `look_targets` or `look_load` (`look-*`,
+  `llvmpipe-look-glade-high`; they assert `compileHitchMs` and the load limits); and
+  `packages/editor/**` also selects `procgen` (`procgen_paint.e2e.ts` paints with the Kit brush).
 
 ## 9. Nightly timing history (QA-27)
 

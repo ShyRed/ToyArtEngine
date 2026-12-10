@@ -28,6 +28,7 @@ import type {
 } from "@toyart/core";
 import type { LevelDefinition, LevelSource } from "@toyart/world";
 import { createGame } from "../create_game.ts";
+import { ENGINE_TESTING_MARKER } from "./engine_testing_marker.ts";
 import { settleTestWorld } from "./test_world_settle.ts";
 import type { HeadlessGame } from "../game.ts";
 import type { HeadlessGameOptions } from "../game_options.ts";
@@ -160,6 +161,8 @@ function contentAssets(options: TestWorldOptions): HeadlessGameOptions["assets"]
 
 /** The {@link TestWorld} of a started headless Game. */
 class TestWorldHandle implements TestWorld {
+  /** M24 §2.3: the marker `check:bundle` looks for in production chunks. */
+  readonly [Symbol.toStringTag] = ENGINE_TESTING_MARKER;
   readonly game: HeadlessGame;
   readonly #input: TestInputInjector;
   readonly #capture: EventCapture;

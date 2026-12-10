@@ -56,8 +56,9 @@ export const SHARD_PATH_RULES: readonly ShardPathRule[] = [
   },
   {
     paths: ["tools/soak/**"],
-    shards: shardNames((shard) => shard.name.startsWith("memory-")),
-    reason: "the Soak Bots run in the memory shards",
+    shards: [...shardNames((shard) => shard.name.startsWith("memory-")), "critical"],
+    reason: "the Soak Bots run in the memory shards; critical.e2e.ts reads the admin API through " +
+      "soak_sampler.ts",
   },
   {
     paths: ["tools/perf/**"],
@@ -65,13 +66,18 @@ export const SHARD_PATH_RULES: readonly ShardPathRule[] = [
       ...shardNames((shard) => shard.name.startsWith("frame-budget-")),
       "perf-e2e",
       ...shardNames((shard) => shard.name.startsWith("memory-")),
+      ...shardNames((shard) =>
+        shard.only.some((prefix) => prefix === "look_targets" || prefix === "look_load")
+      ),
     ],
-    reason: "the budget file and the perf tools feed the frame budget, perf and memory checks",
+    reason: "the budget file and the perf tools feed the frame budget, perf, memory and Look " +
+      "Target checks (budgets.ts reads budgets.json at run time, so no import graph sees it)",
   },
   {
     paths: ["packages/editor/**"],
-    shards: ["editor", "editor-server", "rest"],
-    reason: "the editor is opened by the editor shards and the rest shard's smoke checks",
+    shards: ["editor", "editor-server", "procgen", "rest"],
+    reason: "the editor is opened by the editor shards, procgen_paint.e2e.ts (the Kit brush) and " +
+      "the rest shard's smoke checks",
   },
 ];
 

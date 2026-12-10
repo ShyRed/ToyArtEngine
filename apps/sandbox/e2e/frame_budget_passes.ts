@@ -26,15 +26,37 @@ export interface FrameSample {
   readonly passes: RenderPassReport;
 }
 
+/**
+ * The peaks of a case's samples. Each is one whole sample, so its passes sum to its totals (I3);
+ * they are often the same sample.
+ */
+export interface FramePeak {
+  /** The sample with the most draw calls (the one a draw-call failure is about). */
+  readonly drawCallPeak: FrameSample;
+  /** The sample with the most triangles (the one a triangle failure is about). */
+  readonly trianglePeak: FrameSample;
+}
+
 /** One measured case in `frame-budget-passes.json`. */
 export interface FrameBudgetPassRecord {
   /** The Level, or `remotePlayers` for PERF-12. */
   readonly level: string;
   readonly quality: "high" | "low";
-  /** The peak sample's totals and breakdown. */
+  /** The totals and breakdown of the sample with the most draw calls. */
   readonly drawCalls: number;
   readonly triangles: number;
   readonly passes: RenderPassReport;
+  /** The sample with the most triangles, with its own breakdown. */
+  readonly trianglePeak: FrameSample;
+}
+
+/** The record of a case from its peaks. */
+export function frameBudgetPassRecord(
+  level: string,
+  quality: "high" | "low",
+  peak: FramePeak,
+): FrameBudgetPassRecord {
+  return { level, quality, ...peak.drawCallPeak, trianglePeak: peak.trianglePeak };
 }
 
 /** The I3 check of one sample: null when the passes sum to the totals, else what differs. */
@@ -46,18 +68,18 @@ export function passSumError(sample: FrameSample): string | null {
 }
 
 /**
- * The peak over the samples: the highest draw calls and triangles, and the breakdown of the sample
- * with the most draw calls (the one a draw-call failure is about).
+ * The peaks over the samples: the sample with the most draw calls and the sample with the most
+ * triangles (the first of equal ones), each whole, so a record's triangles match its passes.
  */
-export function peakSample(samples: readonly FrameSample[]): FrameSample {
+export function peakSample(samples: readonly FrameSample[]): FramePeak {
   if (samples.length === 0) throw new Error("no frame budget samples");
-  let peak = samples[0];
-  let triangles = 0;
+  let drawCallPeak = samples[0];
+  let trianglePeak = samples[0];
   for (const sample of samples) {
-    if (sample.drawCalls > peak.drawCalls) peak = sample;
-    triangles = Math.max(triangles, sample.triangles);
+    if (sample.drawCalls > drawCallPeak.drawCalls) drawCallPeak = sample;
+    if (sample.triangles > trianglePeak.triangles) trianglePeak = sample;
   }
-  return { drawCalls: peak.drawCalls, triangles, passes: peak.passes };
+  return { drawCallPeak, trianglePeak };
 }
 
 /** `scene 140, shadow[0] 61, …`: every pass with draw calls, largest first. */
@@ -65,11 +87,20 @@ export function passBreakdown(passes: RenderPassReport): string {
   return formatRenderPasses(passes);
 }
 
-/** The largest pass for a failure message, e.g. `largest pass scene 140`. */
-export function largestPass(passes: RenderPassReport): string {
-  const [largest] = renderPassEntries(passes);
-  return largest === undefined
-    ? "no pass drew"
+/**
+ * The largest pass for a failure message: by draw calls `largest pass scene 140`, by triangles
+ * `largest pass grass 120000 triangles`.
+ */
+export function largestPass(
+  passes: RenderPassReport,
+  by: "drawCalls" | "triangles" = "drawCalls",
+): string {
+  const entries = renderPassEntries(passes);
+  if (by === "triangles") entries.sort((a, b) => b.triangles - a.triangles);
+  const [largest] = entries;
+  if (largest === undefined) return "no pass drew";
+  return by === "triangles"
+    ? `largest pass ${largest.name} ${largest.triangles} triangles`
     : `largest pass ${largest.name} ${largest.drawCalls}`;
 }
 
