@@ -2,7 +2,8 @@
  * The default Screens v2 by one device at a time (UI-22, M22 contract §13.4, §21.1): the title
  * and settings Screens are operable by keyboard only, by gamepad only (the scripted pad of
  * `gamepad_stub.ts`) and by touch only, and focus never leaves the top Screen. In the `ui` shard
- * (full tier). Waits are worked Frames (`tap`, `frames`), never sleeps.
+ * (full tier). Waits are worked Frames (`tap`, `waitFrames`, which asks for each Frame through
+ * `__toyart.state()`), never sleeps or animation frames.
  *
  * - Keyboard: ArrowDown reaches Settings, Enter opens it, Tab never takes focus out of the
  *   settings Screen, Escape returns to the title with Settings focused again; the Overlay says
@@ -24,7 +25,8 @@ import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright";
 import { installGamepadStub, PAD_BUTTON } from "./gamepad_stub.ts";
 import { launchDomBrowser } from "./sandbox_page.ts";
-import { frames, openUiPage, tap, uiState, waitForScreens } from "./ui_page.ts";
+import { waitFrames } from "./perf_page.ts";
+import { openUiPage, tap, uiState, waitForScreens } from "./ui_page.ts";
 
 /** The sandbox with its UI Plugin, paused at the hello Level (no Tick moves anything). */
 const QUERY = "level=hello&quality=low&renderer=webgl2&automation=1&paused=1&ui=1";
@@ -43,7 +45,7 @@ async function openTitle(page: Page): Promise<void> {
   // deno-lint-ignore no-window
   await page.evaluate(() => window.__toyart!.ui.openScreen("title"));
   await waitForScreens(page, [TITLE]);
-  await frames(page, 4);
+  await waitFrames(page, 4);
 }
 
 /** The focused control is inside the top Screen. */
@@ -72,14 +74,31 @@ function focusRingShown(page: Page): Promise<boolean> {
   });
 }
 
-/** Presses and releases a pad button the way a Player does, a few Frames each. */
+/**
+ * Presses and releases a pad button the way a Player does, two worked Frames each.
+ *
+ * A pad change is no activity for the Frame Rate Cap: under the title's still backdrop
+ * (`holdStill`) a Frame is worked only on demand, and the pad is read only inside a worked Frame,
+ * which sees a press only as a change from the previous poll. So each change is followed by a
+ * `__toyart.state()` call in the same evaluate (an automation call asks for a Frame) and by
+ * {@link waitFrames}, which keeps asking until the Frames were worked: the press is polled before
+ * the release, and the release before the next step.
+ */
 async function padTap(page: Page, button: number): Promise<void> {
-  // deno-lint-ignore no-window
-  await page.evaluate((index) => window.__pad!.press(index), button);
-  await frames(page, 3);
-  // deno-lint-ignore no-window
-  await page.evaluate((index) => window.__pad!.release(index), button);
-  await frames(page, 3);
+  await page.evaluate((index) => {
+    // deno-lint-ignore no-window
+    window.__pad!.press(index);
+    // deno-lint-ignore no-window
+    window.__toyart!.state();
+  }, button);
+  await waitFrames(page, 2);
+  await page.evaluate((index) => {
+    // deno-lint-ignore no-window
+    window.__pad!.release(index);
+    // deno-lint-ignore no-window
+    window.__toyart!.state();
+  }, button);
+  await waitFrames(page, 2);
 }
 
 /** Moves focus with `move` until the focused control's key is `key` (at most `limit` moves). */
@@ -104,7 +123,7 @@ Deno.test({
         await focusKey(page, "engine.menu.settings", () => tap(page, "ArrowDown"));
         await tap(page, "Enter");
         await waitForScreens(page, [TITLE, SETTINGS]);
-        await frames(page, 4);
+        await waitFrames(page, 4);
         await assertFocusInTop(page, "settings opened");
         for (let i = 0; i < 12; i++) {
           await tap(page, "Tab");
@@ -114,7 +133,7 @@ Deno.test({
         assert(await focusRingShown(page), "the keyboard shows the focus ring");
         await tap(page, "Escape");
         await waitForScreens(page, [TITLE]);
-        await frames(page, 4);
+        await waitFrames(page, 4);
         assertEquals((await uiState(page)).focused?.key, "engine.menu.settings");
         assertEquals(consoleErrors, []);
       } finally {
@@ -142,7 +161,7 @@ Deno.test({
         await focusKey(page, "engine.menu.settings", () => padTap(page, PAD_DPAD.down));
         await padTap(page, PAD_BUTTON.south);
         await waitForScreens(page, [TITLE, SETTINGS]);
-        await frames(page, 4);
+        await waitFrames(page, 4);
         assertEquals(await inputDevice(page), "gamepad");
         await assertFocusInTop(page, "settings opened by pad");
         assert(await focusRingShown(page), "a Screen opened by gamepad shows the ring at once");
@@ -153,7 +172,7 @@ Deno.test({
         await padTap(page, PAD_BUTTON.east);
         await padTap(page, PAD_BUTTON.east);
         await waitForScreens(page, [TITLE]);
-        await frames(page, 4);
+        await waitFrames(page, 4);
         assertEquals((await uiState(page)).focused?.key, "engine.menu.settings");
         assertEquals(consoleErrors, []);
       } finally {
@@ -184,21 +203,21 @@ Deno.test({
         await openTitle(page);
         await page.locator(`[data-toy-screen="${TITLE}"] [data-toy-action="settings"]`).tap();
         await waitForScreens(page, [TITLE, SETTINGS]);
-        await frames(page, 4);
+        await waitFrames(page, 4);
         assertEquals(await inputDevice(page), "touch");
         const settings = page.locator(`[data-toy-screen="${SETTINGS}"]`);
         const tabs = settings.locator('[role="tab"]');
         const second = tabs.nth(1);
         await second.tap();
-        await frames(page, 4);
+        await waitFrames(page, 4);
         assertEquals(await second.getAttribute("aria-selected"), "true");
         await tabs.first().tap();
-        await frames(page, 4);
+        await waitFrames(page, 4);
         const stepper = settings.locator('[role="tabpanel"] .toy-stepper').first();
         const value = () => stepper.locator(".toy-stepper__control").getAttribute("aria-valuenow");
         const before = await value();
         await stepper.locator(".toy-stepper__next").tap();
-        await frames(page, 4);
+        await waitFrames(page, 4);
         assert((await value()) !== before, `a tap on the stepper arrow changes ${before}`);
         await assertFocusInTop(page, "after the taps");
         const small = await settings.evaluate((root, min) => {
