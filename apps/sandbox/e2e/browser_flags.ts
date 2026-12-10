@@ -49,7 +49,7 @@ export const LLVMPIPE_FLAGS: readonly string[] = [
 /**
  * The Chromium flags every SwiftShader e2e test launches with: {@link PINNED_SWIFTSHADER_FLAGS},
  * or {@link LLVMPIPE_FLAGS} in the llvmpipe trial shard (`TOYART_E2E_RENDERER=llvmpipe`). The
- * name stays until the trial decides between them (M23).
+ * name stays until the trial decides between them (M24).
  */
 export const SWIFTSHADER_FLAGS: readonly string[] =
   e2eRenderer(Deno.env.get("TOYART_E2E_RENDERER")) === "llvmpipe"

@@ -41,7 +41,8 @@ lost GPU, plus accessibility settings for text size, colour vision, high contras
 flashes and assists, with performance budgets checked in CI. Scenes look finished without a
 download: environment light and haze, light shafts, baked surface detail, dense grass that bends
 around Characters, distant Impostors and generated Toy Figures, at up to an opt-in `ultra`
-Quality. Next are M22 (UI and showcase polish) and M23 (performance hardening), then M19, the 1.0
+Quality. Next are M24 (CI, measurement and bundle), M22 (UI and showcase polish) and M23 (performance
+hardening), then M19, the 1.0
 release candidate. What each milestone delivered is on its roadmap page.
 
 ## Make a Game

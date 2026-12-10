@@ -1,6 +1,6 @@
 # M23 Performance Hardening
 
-**Status:** planned · **Depends on:** [M22](m22-ui-and-showcase-polish.md) · **Features:** 8 · [Roadmap](README.md)
+**Status:** planned · **Depends on:** [M22](m22-ui-and-showcase-polish.md), [M24](m24-ci-measurement-and-bundle.md) · **Features:** 5 · [Roadmap](README.md)
 
 ## Goal
 
@@ -10,12 +10,14 @@ not by raised caps:
 - Draw calls fall back under the PERF-01 limits of the Budget File on every Look Target, starter
   and demo Level.
 - Phones hold 30 fps at `low` without long Frames.
-- A cold first playable Frame stays within PERF-03 on real GPUs, and every CI shard finishes in
-  minutes.
-- The eager bundle returns under its 80 kB cap, and generation stays cheap on low-end CPUs.
+- A cold first playable Frame stays within PERF-03 on real GPUs.
+- Generation stays cheap on low-end CPUs.
 
 Every criterion is measured against `tools/perf/budgets.json` with the M22 Starter Templates and
 demo as the workload.
+
+The CI time, the per-pass draw report and the eager bundle were planned here and moved to
+[M24](m24-ci-measurement-and-bundle.md), which runs before M22 (PERF-17, PERF-20, PERF-21).
 
 ## Why now
 
@@ -30,38 +32,30 @@ raising limits or by moving work out of CI:
   rare 250 ms Frames. M21 traced those Frames to the Level load and judges `probe:fps` on its
   measuring window only, where the Look Targets pass at 30.0 fps. The heavier M22 showcase Levels
   and a real phone have no headroom left.
-- **Load and CI.** A cold open of a Look Target at `high` takes 93–350 s on SwiftShader, so M21
-  split its shards per Level. PERF-03 is judged on the real GPU by hand.
-- **Bundle.** The eager growth since M05 is 87.9 kB; M21 raised the `check:bundle` cap from 80 to
-  90 kB. What stays eager is what the M21 contract allows: moving it changes synchronous APIs.
+- **Load.** A cold open of a Look Target at `high` takes 93–350 s on SwiftShader, so M21 split
+  its shards per Level (M24 brings the shards under 8 minutes). PERF-03 is judged on the real GPU
+  by hand.
 - **Generation.** Mesh Detail measures 4.9 ms for 6,000 vertices against a 4 ms budget; M21 set
   the budget to 5 ms. The Generation Pool and the bakes have not been paced for low-end CPUs.
 
-Raised caps are acceptable for one milestone, not for 1.0. The bundle moves change synchronous
-public APIs, and the batching changes renderer internals the release candidate would otherwise
-freeze, so they land before M19. The workload has to be the M22 showcase games: they are the
+Raised caps are acceptable for one milestone, not for 1.0. The batching changes renderer
+internals the release candidate would otherwise freeze, so it lands before M19. The workload has to be the M22 showcase games: they are the
 release candidate's test content and the heaviest Levels the engine ships.
 
 ## Scope
 
-| Area        | Feature IDs               | Notes                                                                                                                                                                               |
-| ----------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Draw calls  | PERF-15, PERF-16, PERF-17 | Impostor owners batched per species and Chunk with per-instance fade and hidden state; outline hulls out of shadow passes and small casters out of the far cascade; per-pass report |
-| Mobile      | PERF-18                   | 30 fps at `low` in the mobile proxy and on a real phone; no Frame over 50 ms after warm-up                                                                                          |
-| Load and CI | PERF-19, PERF-20          | Cold first playable Frame on real GPUs and the warm-cache ratio per showcase Level; every SwiftShader e2e shard under 8 minutes                                                     |
-| Bundle      | PERF-21                   | Eager growth since M05 back under the 80 kB cap by moving Style v3 resolution, Component registration, automation members and post-join net code behind lazy entries                |
-| Generation  | PERF-22                   | Mesh Detail back to 4 ms for 6,000 vertices; Generation Pool size and bake pacing for low-end CPUs                                                                                  |
+| Area       | Feature IDs      | Notes                                                                                                                                                              |
+| ---------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Draw calls | PERF-15, PERF-16 | Impostor owners batched per species and Chunk with per-instance fade and hidden state; outline hulls out of shadow passes and small casters out of the far cascade |
+| Mobile     | PERF-18          | 30 fps at `low` in the mobile proxy and on a real phone; no Frame over 50 ms after warm-up                                                                         |
+| Load       | PERF-19          | Cold first playable Frame on real GPUs and the warm-cache ratio per showcase Level                                                                                 |
+| Generation | PERF-22          | Mesh Detail back to 4 ms for 6,000 vertices; Generation Pool size and bake pacing for low-end CPUs                                                                 |
 
 ## Deliverables
 
-- **Measurement first (PERF-17):**
-  - A per-pass breakdown in `__toyart.perf()` and `game.profiler`: draw calls, triangles and
-    pipelines for the scene, each shadow cascade, outline hulls, Impostor cards, the Grass Field,
-    Decals and post, summing to the existing totals.
-  - `frame_budget.e2e.ts` prints the breakdown of every case and names the largest pass when a case
-    fails.
-  - A baseline table of every showcase Level (Look Targets, the three starters, the demo Levels)
-    at `low` and `high`, recorded on this page before any optimisation lands.
+- **Measurement first:** a baseline table of every showcase Level (Look Targets, the three
+  starters, the demo Levels) at `low` and `high` from M24's per-pass report (PERF-17), recorded on
+  this page before any optimisation lands.
 - **Impostor owner batching (PERF-15):**
   - Near Impostor owners of one species and Chunk share one instanced draw per part again. Each
     instance carries its Impostor fade and a hidden flag as instance attributes, so the Impostor
@@ -88,19 +82,6 @@ release candidate's test content and the heaviest Levels the engine ships.
     Level cold (`?nocache=1`) and warm and records the load report's phases.
   - Load-phase fixes the report calls for, such as pipeline warm-up in parallel with bakes, or
     Impostor atlases baked after the first playable Frame like Texture Bake misses.
-- **CI time (PERF-20):**
-  - Either a Generation Cache prewarm (a cache snapshot per backend and engine version, built once
-    per CI run and seeded into each browser profile) or small CI Levels: reduced copies of each
-    Look Target with the same Recipes and fewer placements, used by the e2e checks that do not
-    need the full scene. The choice gets an ADR.
-  - A shard duration report in CI and a check that fails a shard over 8 minutes.
-- **Bundle (PERF-21):**
-  - Style v3 resolution, the M21 Component definitions' registration, the automation members of
-    `__toyart` and net code used only after a Room join behind lazy entries, with asynchronous
-    seams where a synchronous API now loads code.
-  - `ENTRY_GROWTH_CAP_BYTES` back to 80 kB in `check:bundle`, and the eager size in the Budget
-    File re-accepted.
-  - An upgrade page in `docs/upgrading/` for every changed synchronous API.
 - **Generation on low-end CPUs (PERF-22):**
   - Mesh Detail back to ≤ 4 ms for a 6,000-vertex mesh in `mesh_detail_bench.ts`, with the mean
     AO error measured by a test and not above 0.023.
@@ -110,29 +91,9 @@ release candidate's test content and the heaviest Levels the engine ships.
     never push a Frame over the frame budget.
 - **Contract and docs:**
   - The binding contract `docs/architecture/m23-runtime-api.md`.
-  - ADRs for Impostor owner batching, shadow caster culling, the CI Level or cache prewarm choice
-    and the lazy synchronous APIs.
-  - `docs/performance.md` updated (per-pass report, long-Frame attribution, load probe), and
+  - ADRs for Impostor owner batching and shadow caster culling.
+  - `docs/performance.md` updated (long-Frame attribution, load probe), and
     `features.md` notes for PERF-01, PERF-03, PERF-06, PERF-10 and PERF-14.
-- **CI and testing (ADR 0130 follow-ups):** M21's CI round already added the CI gate with its CI
-  Failure Report, Timing Budgets recorded on pull requests and enforced nightly, isolated retries
-  with the Quarantine List, new visual cases without a red run, single-shard dispatches and an
-  advisory llvmpipe trial shard. M23 takes the rest:
-  - **Renderer.** Decide on llvmpipe from the trial shard's shader compile and Frame times. If it
-    wins, switch the Chromium shards and regenerate the baselines in one PR.
-  - **An engine-owned ready signal.** One `__toyart` call covering every async queue (Texture Bakes,
-    Impostors, Grass heights, Generation Pool jobs, pipeline compiles). Captures call it before and
-    after, and fail loudly when work landed in between.
-  - **Fewer browser tests.** Move logic checks into headless stepped-clock tests (`createTestWorld`,
-    `RoomFixture`, a fake transport with seeded latency and loss), and keep e2e for what needs a
-    browser.
-  - **The Timing Budgets left in wall time get deterministic replacements:**
-    - a server Tick stamp on Edit Layer ops for `world_edits`
-    - the rooms step 1 walk in Ticks
-  - **Shards by changed paths.** The `E2E plan` job picks shards from the changed files, always
-    behind the CI gate, never with workflow-level path filters.
-  - **A nightly timing history.** Keep every Timing Budget and benchmark of the nightly run, so a
-    slow drift shows as a trend, not as one red night.
 
 ## Exit criteria
 
@@ -145,8 +106,6 @@ Limits are the values in `tools/perf/budgets.json`; no limit is raised in this m
     Target glade at `high` (336 in M21) is one of the cases, and its entry in
     `DRAW_CALL_EXCEPTIONS` (`apps/sandbox/e2e/frame_budget_cases.ts`, a 350 ceiling until PERF-15)
     is removed.
-  - `__toyart.perf()` reports draw calls per pass, and the passes sum to the total (unit and e2e
-    test).
   - An Impostor owner that fades or hides does not add a draw call (render test), and no Impostor
     pop or seam appears in the M21 capture series.
   - No shadow map contains an outline hull (render test), and the far cascade draws fewer casters
@@ -161,11 +120,9 @@ Limits are the values in `tools/perf/budgets.json`; no limit is raised in this m
     (5 s at 20 Mbit/s) on the reference desktop GPU, recorded on this page.
   - The warm cache keeps generation at or below `limits.generation.warmCacheRatio` (0.5) of the
     cold run for each showcase Level (`look_load.e2e.ts` and its starter cases).
-  - Every SwiftShader e2e shard and `art-sheet` part finishes in under 8 minutes on CI, on three
-    consecutive runs of `main`.
-- **Bundle:** the eager growth since M05 is under 80 kB for the sandbox and the demo
-  (`check:bundle` with the 80 kB cap), and `perf:check` passes with the re-accepted bundle
-  baselines.
+  - Every SwiftShader e2e shard and `art-sheet` part still finishes in under 8 minutes on CI
+    (M24's shard check) with the showcase Levels in place.
+- **Bundle:** the eager growth since M05 stays under M24's 80 kB cap (`check:bundle`).
 - **Generation:**
   - `mesh_detail_bench.ts` measures ≤ 4 ms for 6,000 vertices, and `bench:check` enforces it.
   - Under a 4× CPU throttle, no Frame after the first playable Frame passes 50 ms because of a
@@ -182,16 +139,13 @@ Limits are the values in `tools/perf/budgets.json`; no limit is raised in this m
 - Fade a ring of Impostor owners in and out and watch the draw count stay flat.
 - Open the `toyart-openworld` starter on a phone at `low`: 30 fps and a flat frame-time graph after
   loading.
-- Show the CI run: every shard under 8 minutes, `check:bundle` at the 80 kB cap.
 
 ## Dependencies
 
 M22 (the showcase starters and demo are the workload; M21 through it: Impostors, cascades, Texture
 Bakes, pipeline warm-up, the Look Targets). M18 (the Budget File, `probe:fps`, `bench:check`, the
-mobile and frame-budget shards, Adaptive Quality).
-
-The measurement deliverables (PERF-17, the CI shard report of PERF-20) and the bundle moves
-(PERF-21) need no showcase content and may start while M22 is in progress.
+mobile and frame-budget shards, Adaptive Quality). M24 (the PERF-17 per-pass report, the shard
+check of PERF-20, the 80 kB eager cap of PERF-21 and the engine settle signal of QA-24).
 
 ## Risks / open questions
 
@@ -201,18 +155,12 @@ The measurement deliverables (PERF-17, the CI shard report of PERF-20) and the b
 - **Shadow culling pops.** Culling small casters from the far cascade can make shadows appear at
   the cascade split. Pick the threshold so the cut is under a texel at the split, and check it in a
   capture.
-- **Synchronous APIs become asynchronous.** Style resolution and Component registration are used
-  at startup by every Game. Each change needs an upgrade page, a migration path for Games that call
-  them early, and `toyart-game` as the canary. If a move would break the API more than it saves,
-  record the remaining eager growth and decide with the owner instead of raising the cap silently.
 - **Which phone.** The Reference Hardware phone is a low-end class (4 GB, WebGL2 only). A real
   mid-range phone is easier to obtain and is what this milestone names; the owner decides whether
   the Reference Hardware moves to a mid-range class or both are recorded.
-- **CI prewarm validity.** A cache snapshot must be keyed by backend and engine version like the
-  live cache, or the cold-path tests stop testing the cold path. Cold checks keep `?nocache=1`.
 - **Real-GPU numbers are manual.** Desktop and phone measurements cannot run in CI; they are
   recorded on this page as in M18 and M21, never estimated.
-- **Scope pressure.** PERF-20 and PERF-22 are Should and may slip to v1.x before a Must slips; the
+- **Scope pressure.** PERF-22 is Should and may slip to v1.x before a Must slips; the
   raised M21 values stay in the Budget File with a note if they do.
 
 ## Related ADRs

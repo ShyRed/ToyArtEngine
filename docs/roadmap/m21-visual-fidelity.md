@@ -208,9 +208,9 @@ meadow ring rises from below 0.02 to 0.26–0.32 and the glade's `low` ring from
   in [M23](m23-performance-hardening.md). Until then `frame_budget.e2e.ts` holds that one case to
   a ceiling of 350 (`DRAW_CALL_EXCEPTIONS`, the owner's call on 2026-12-09).
 - **Eager bundle.** The growth since M05 is 87.8 kB under a cap raised from 80 to 90 kB (contract
-  §2.3); M23 (PERF-21) brings it back under 80 kB.
+  §2.3); M24 (PERF-21) brings it back under 80 kB.
 - **SwiftShader CI times.** A cold Look Target open at `high` takes 93–350 s in SwiftShader; the
-  look shards may need splitting or a cache prewarm (M23, PERF-20).
+  look shards may need splitting or a cache prewarm (M24, PERF-20).
 - **WebGL2 on a real GPU** is covered only by SwiftShader in CI; shared grass and Face Decal
   materials and the Impostor row order have no real-GPU WebGL2 run.
 

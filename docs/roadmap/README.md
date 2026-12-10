@@ -50,15 +50,17 @@ How ToyArtEngine gets from an empty scaffold to 1.0. The roadmap groups the feat
 | [M20](m20-local-coop.md)                       | Local Co-op                           | Two to four Players on one device with one shared Group Camera; drop-in join                         | M05, M10      | 7        | done    |
 | [M21](m21-visual-fidelity.md)                  | Visual Fidelity                       | Environment light, haze, Texture Bakes, Grass Field, Toy Figures, `ultra`, four Look Targets         | M18           | 19       | done    |
 | [M22](m22-ui-and-showcase-polish.md)           | UI and Showcase Polish                | Design tokens, fonts, icons, a professional editor workspace, Screens v2, showcase starters and demo | M21           | 17       | planned |
-| [M23](m23-performance-hardening.md)            | Performance Hardening                 | Draw calls, mobile Frames, load and CI times, eager bundle, generation back in the M18 budgets       | M22           | 8        | planned |
+| [M23](m23-performance-hardening.md)            | Performance Hardening                 | Draw calls, mobile Frames, load, generation back in the M18 budgets on the showcase games            | M22, M24      | 5        | planned |
+| [M24](m24-ci-measurement-and-bundle.md)        | CI, Measurement and Bundle            | Engine settle signal, e2e shards under 8 min, fewer browser tests, per-pass draws, 80 kB eager cap   | M21           | 7        | planned |
 
-Total: 452 features (320 Must + 132 Should).
+Total: 456 features (321 Must + 135 Should).
 
 ## Dependency graph
 
 An arrow `A --> B` means B needs features completed in A. Edges are derived from the `Depends on` column
 of [features.md](../features.md) (transitively reduced), plus M09 --> M12 because Critical Data delivery
-and live regeneration need the WebSocket transport.
+and live regeneration need the WebSocket transport, and M24 --> M22 because M22's baselines and
+showcase Levels need M24's settle signal, shard check and eager bundle headroom.
 
 ```mermaid
 flowchart TD
@@ -93,11 +95,14 @@ flowchart TD
   M21 --> M22["M22 UI and Showcase Polish"]
   M16 --> M19["M19 1.0 Release Candidate"]
   M17 --> M19
+  M21 --> M24["M24 CI, Measurement and Bundle"]
+  M24 --> M22
   M22 --> M23["M23 Performance Hardening"]
+  M24 --> M23
   M23 --> M19
 ```
 
-**Critical path:** M00 → M01 → M03 → M04 → M05 → M06 → M08 → M11 → M12 → M13 → M16 → M18 → M21 → M22 → M23 → M19.
+**Critical path:** M00 → M01 → M03 → M04 → M05 → M06 → M08 → M11 → M12 → M13 → M16 → M18 → M21 → M24 → M22 → M23 → M19.
 
 **Parallel tracks** (when more than one person or agent is working):
 
@@ -107,8 +112,8 @@ flowchart TD
 - M17 (distribution and operations) any time after M09.
 - M20 (local co-op) any time after M10 and before M16; its Group Camera any time.
 - M22's engine-tools and Player-facing UI tracks alongside M21; only its showcase track waits for M21.
-- M23's measurement work (the per-pass draw report, the CI shard report) and its eager bundle moves
-  alongside M22; the rest of M23 measures the M22 showcase games and waits for them.
+- M24 needs no showcase content and runs before M22, so M22's baselines and Levels land on a fast CI
+  with room in the eager bundle; M23 measures the M22 showcase games and waits for them.
 
 ## Changes to the suggested sequence
 
@@ -150,6 +155,13 @@ procedural, open world, audio, music, distribution, hardening, RC) was refined a
     30 fps in the mobile proxy, and Look Target opens of minutes on SwiftShader. The fixes change
     renderer internals and synchronous public APIs, so they land before the release candidate
     freezes them, measured on the M22 showcase games, the heaviest content the engine ships.
+11. **New M24 CI, Measurement and Bundle (split from M23 after M21), before M22.** M23's CI time,
+    per-pass draw report and eager bundle moves need no showcase content, and M22 would pay for
+    their absence: M21 needed about a dozen CI rounds, the first `main` run after it failed a heap
+    check whose reference was taken while bakes were still running, and the eager bundle had no
+    room left for M22's tokens, fonts and Screens. M24 adds an engine settle signal, headless
+    network tests, path-selected e2e shards and a nightly timing history (the ADR 0130 follow-ups),
+    so M22 starts on fast, trustworthy CI.
 
 ## Traceability
 
