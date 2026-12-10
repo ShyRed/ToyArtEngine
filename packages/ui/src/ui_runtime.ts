@@ -277,6 +277,10 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     this.#overlay.setReduceMotion(on);
   }
 
+  setMenuRepeat(delayS: number, intervalS: number): void {
+    this.#screens.setMenuRepeat(delayS, intervalS);
+  }
+
   pointerLockLost(cause: "player" | "engine"): void {
     this.#screens.pointerLockLost(cause);
   }

@@ -3,7 +3,8 @@
  * Slots, couples each to its Binding Context and optional Tick Hold, makes lower layers and Screens
  * `inert`, contains Tab, exits pointer lock, restores focus on pop, plays the enter and leave
  * transitions and opens Screens with `openOn` (Action, pointer-lock exit, fullscreen exit, opt-in
- * window blur, the touch pause button). Screen changes throw TAE9408 inside Tick phases.
+ * window blur, the touch pause button). Screen changes throw TAE9408 inside Tick phases. While
+ * the Overlay is attached it also keeps `data-toy-input` on the Overlay root (M22 §13.4).
  *
  * The state machine lives in `screen_controller.ts`, navigation in `screen_navigator.ts`, focus
  * rules in `screen_focus.ts`, root building in `screen_root.ts`.
@@ -14,12 +15,14 @@
 import type { ActionName, LocalPlayerSlot } from "@toyart/input";
 import type { UiFramePart } from "../bindings/flush.ts";
 import type { UiElement } from "../dom/ui_dom.ts";
+import { InputDeviceAttribute } from "../input_device_attribute.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
 import type { ScreenDefinition } from "./define_screen.ts";
 import { type OpenOnOptions, type OpenOnSource, OpenOnTriggers } from "./open_on.ts";
 import { createPauseButton } from "./pause_button.ts";
 import { CLOSE_QUIET, ScreenController } from "./screen_controller.ts";
 import type { ScreenEntry } from "./screen_entry.ts";
+import { gameContainer } from "./screen_focus.ts";
 import { ScreenNavigator } from "./screen_navigator.ts";
 import {
   SCREENS_INTERNAL,
@@ -97,6 +100,8 @@ export interface UiScreensPart extends UiFramePart {
   readonly lastActivation: "pointer" | "keyboard" | "gamepad" | null;
   /** System `ui.navigation` (phase input), with the Frame's `time`. */
   navigate(frame: { readonly realDelta: number }): void;
+  /** Sets the menu hold-to-repeat delay and interval in seconds (settings v5, M22 §13.5). */
+  setMenuRepeat(delayS: number, intervalS: number): void;
   /** Attaches the Screens pushed before the Overlay existed (in push order). */
   attachQueued(): void;
   /** Removes every Screen root (the Overlay goes away); the stack itself stays. */
@@ -110,6 +115,7 @@ export interface UiScreensPart extends UiFramePart {
 export function createScreens(deps: UiPartDeps): UiScreensPart {
   const triggers = new OpenOnTriggers();
   let removeRootListeners: (() => void) | null = null;
+  let inputDevice: InputDeviceAttribute | null = null;
   /** The Player whose press `pressedTrigger` found this Frame (the next openOn owner). */
   let triggerPlayer: LocalPlayerSlot = 0;
   /** The first openOn trigger any joined Player pressed this Frame, in slot order. */
@@ -237,7 +243,11 @@ export function createScreens(deps: UiPartDeps): UiScreensPart {
     get lastActivation() {
       return navigator.lastActivation;
     },
+    setMenuRepeat(delayS, intervalS) {
+      navigator.setRepeatTiming(delayS, intervalS);
+    },
     navigate(frame) {
+      inputDevice?.noteActiveDevice(deps.input.device);
       controller.syncPlayerContexts();
       controller.invalidateGroups();
       navigator.frame(frame);
@@ -254,9 +264,16 @@ export function createScreens(deps: UiPartDeps): UiScreensPart {
         };
         root.addEventListener("pointerdown", onPointerDown, true);
         root.addEventListener("focusout", onFocusOut);
+        const document = deps.document;
+        const device = document === null
+          ? null
+          : new InputDeviceAttribute(root, gameContainer(root, document));
+        inputDevice = device;
         removeRootListeners = () => {
           root.removeEventListener("pointerdown", onPointerDown, true);
           root.removeEventListener("focusout", onFocusOut);
+          device?.dispose();
+          inputDevice = null;
         };
       }
       const queued = [...controller.entries];

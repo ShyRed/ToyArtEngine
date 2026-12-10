@@ -34,6 +34,12 @@ export interface ScreenDefinition<P = void> {
   readonly slot?: OverlaySlotName;
   /** String key for the accessible name when the Screen has no element with data-toy-screen-title. */
   readonly labelKey?: string;
+  /**
+   * CSS selector of the control focused on push and when the Screen becomes top again (M22
+   * §13.4); default: the first `[data-toy-default-focus]`, else the first focusable control, else
+   * the root itself (`tabindex="-1"`).
+   */
+  readonly defaultFocus?: string;
   /** Builds the Screen's content into host.element; returns hooks (or nothing). */
   mount(host: ScreenHost<P>): ScreenView | void;
 }

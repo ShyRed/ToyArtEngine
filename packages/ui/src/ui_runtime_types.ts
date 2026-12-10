@@ -126,6 +126,8 @@ export interface UiRuntimeInternal {
   /** The only loading input; ui never reads LevelControl. */
   setLoadingSource(read: () => Readonly<LoadingProgress> | null): void;
   setReduceMotion(on: boolean): void;
+  /** Menu hold-to-repeat delay and interval in seconds (settings v5, M22 §13.5). */
+  setMenuRepeat(delayS: number, intervalS: number): void;
   pointerLockLost(cause: "player" | "engine"): void;
   fullscreenLeft(): void;
   windowBlurred(): void;
