@@ -1,6 +1,6 @@
 # M24 CI, Measurement and Bundle
 
-**Status:** planned · **Depends on:** [M21](m21-visual-fidelity.md) · **Features:** 7 · [Roadmap](README.md)
+**Status:** in progress · **Depends on:** [M21](m21-visual-fidelity.md) · **Features:** 7 · [Roadmap](README.md)
 
 ## Goal
 
@@ -45,7 +45,7 @@ The rest of M23 (PERF-15, PERF-16, PERF-18, PERF-19 and PERF-22) stays after M22
 | ----------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Settle      | QA-24        | One `__toyart` call covering every async engine queue; captures, soak heap references and timing checks call it before and after                                  |
 | CI time     | PERF-20      | Every SwiftShader e2e shard under 8 minutes; a shard duration report and check; Generation Cache prewarm or small CI Levels (ADR); the llvmpipe decision          |
-| Fewer e2e   | QA-25        | A fake transport with seeded latency, loss and reordering for `createTestWorld` and `RoomFixture`; logic checks out of the browser; Tick-based timing checks      |
+| Fewer e2e   | QA-25        | Seeded latency, jitter and loss on a stepped clock for `createTestRoom` and `RoomFixture`; logic checks out of the browser; Tick-based timing checks              |
 | CI plan     | QA-26, QA-27 | The `E2E plan` job picks shards from the changed paths behind the CI gate; a nightly history of every Timing Budget and benchmark                                 |
 | Measurement | PERF-17      | Draw calls, triangles and pipelines per render pass in `__toyart.perf()` and `game.profiler`; the baseline table of the M21 Look Targets, starters and demo today |
 | Bundle      | PERF-21      | Eager growth since M05 back under 80 kB by moving Style v3 resolution, Component registration, automation members and post-join net code behind lazy entries      |
@@ -65,8 +65,8 @@ The rest of M23 (PERF-15, PERF-16, PERF-18, PERF-19 and PERF-22) stays after M22
   - The `memory-desktop` reference uses it; the PERF-02 growth check passes on `main` again.
 - **CI time (PERF-20):**
   - A shard duration report in the CI Failure Report and the run summary, and a check that fails a
-    shard over 8 minutes (a Timing Budget on pull requests, enforced on `main` and nightly, as
-    ADR 0130 does for test timing).
+    shard over 8 minutes (reported on pull requests and pushes, enforced nightly, as ADR 0130 does
+    for test timing).
   - Either a Generation Cache prewarm (a cache snapshot per backend and engine version, built once
     per CI run and seeded into each browser profile) or small CI Levels: reduced copies of each
     Look Target with the same Recipes and fewer placements, for the e2e checks that do not need
@@ -74,14 +74,15 @@ The rest of M23 (PERF-15, PERF-16, PERF-18, PERF-19 and PERF-22) stays after M22
   - The llvmpipe decision from the advisory trial shard's shader compile and Frame times. If it
     wins, the Chromium shards switch and the baselines are regenerated in one pull request.
 - **Fewer browser tests (QA-25):**
-  - A fake transport for `createTestWorld` (`@toyart/engine/testing`) and `RoomFixture`
-    (`ToyArtEngine.Testing`) with seeded latency, loss and reordering on a stepped clock.
+  - A fake transport for `createTestRoom` (`@toyart/engine/testing`) and `RoomFixture`
+    (`ToyArtEngine.Testing`) with seeded latency, jitter and loss on a stepped clock. Loss is a
+    retransmit stall that holds later messages; a WebSocket never reorders.
   - Each e2e file is listed with what it checks; logic checks (replication, prediction,
     interpolation, Ownership Transfer, Game Actions, Edit Layer ops, Kit rules) move to headless
     tests, and the e2e test keeps only what needs a browser (rendering, input devices, DOM,
     audio, the real socket).
-  - The Timing Budgets left in wall time get Tick-based checks: a server Tick stamp on Edit Layer
-    ops for `world_edits` (an appended protocol field), and the `rooms` step 1 walk in Ticks.
+  - The Timing Budgets left in wall time get Tick-based checks: a `RoomFixture` test on the
+    server Tick for the `world_edits` delivery, and the `rooms` step 1 walk in Ticks.
 - **CI plan (QA-26, QA-27):**
   - The `E2E plan` job maps changed paths to shards through a checked-in table, with a fallback to
     every shard for paths the table does not know. It never uses workflow-level path filters, and
@@ -121,8 +122,7 @@ The rest of M23 (PERF-15, PERF-16, PERF-18, PERF-19 and PERF-22) stays after M22
 - **CI time:** every SwiftShader e2e shard and `art-sheet` part finishes in under 8 minutes on
   three consecutive runs of `main`, and the shard check fails a shard over the limit (test with a
   stubbed duration).
-- **Fewer e2e:** the fake transport has headless tests for latency, loss and reordering in TS and
-  C#; every moved check has a headless test before its e2e assertion is removed; `world_edits`
+- **Fewer e2e:** the fake transport has headless tests for latency, jitter and loss in TS and C#; every moved check has a headless test before its e2e assertion is removed; `world_edits`
   and the `rooms` step 1 walk have no wall-clock Timing Budget left.
 - **CI plan:** a docs-only pull request runs no e2e shard and still gets a green CI gate; a change
   under `packages/render/` runs the render, visual and frame-budget shards; a path the table does
