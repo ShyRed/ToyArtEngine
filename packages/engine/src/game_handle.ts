@@ -31,7 +31,7 @@ import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
 import type { GeneratorRegistry } from "@toyart/procgen";
 import type { StyleState } from "@toyart/style";
-import { type AutomationHost, createAutomation, type ToyArtAutomation } from "./automation.ts";
+import type { AutomationHost, ToyArtAutomation } from "./automation.ts";
 import { engineErrors } from "./engine_errors.ts";
 import type { GameBase, GameState, HeadlessGame } from "./game.ts";
 import type { LocalCoopDevices } from "./local_coop/local_coop_types.ts";
@@ -89,7 +89,6 @@ export abstract class GameHandle implements GameBase {
   readonly events: EventBus;
   readonly random: SeededRandom;
   readonly log: Logger = getLogger("game");
-  readonly automation: ToyArtAutomation;
   readonly physics: PhysicsWorld;
   readonly haptics: Haptics;
   readonly localPlayers: LocalPlayersApi;
@@ -125,6 +124,10 @@ export abstract class GameHandle implements GameBase {
   readonly #projectId: string | null;
   /** The uploads manifest watcher (M08 §14.2), from start() while a Game server is present. */
   #uploads: UploadsManifestWatch | null = null;
+  /** What the automation object reads; it is created from the lazy entry (M24 §5.1). */
+  readonly #automationHost: AutomationHost;
+  #automation: ToyArtAutomation | null = null;
+  #automationLoad: Promise<ToyArtAutomation> | null = null;
 
   constructor(
     simulation: Simulation,
@@ -171,7 +174,7 @@ export abstract class GameHandle implements GameBase {
     this.work = this.world.resource("workQueues");
     this.targetAssist = new TargetAssistState(() => this.input.device === "touch", this.world);
     (this.commands as ConsoleCommandsInternal).attachGame(this);
-    const host: AutomationHost = {
+    this.#automationHost = {
       game: this,
       renderer,
       levels,
@@ -183,7 +186,26 @@ export abstract class GameHandle implements GameBase {
       activity: () => this.automationActivity(),
       generationLoadReport: () => this.generationLoadReport(),
     };
-    this.automation = createAutomation(host);
+  }
+
+  /** The automation object once {@link loadAutomation} finished, else null (M24 §5.1). */
+  get automation(): ToyArtAutomation | null {
+    return this.#automation;
+  }
+
+  /** Loads the lazy automation entry once; a failed load (a lost chunk) may be retried. */
+  loadAutomation(): Promise<ToyArtAutomation> {
+    this.#automationLoad ??= import("./automation/load_automation.ts").then(
+      (entry) => {
+        this.#automation ??= entry.createAutomation(this.#automationHost);
+        return this.#automation;
+      },
+      (error: unknown) => {
+        this.#automationLoad = null;
+        throw error;
+      },
+    );
+    return this.#automationLoad;
   }
 
   get state(): GameState {

@@ -1,6 +1,6 @@
 /**
  * A Soak Bot (M18 contract §16.2, ADR 0122): a protocol-level client of the Game server. It signs
- * in as a tab-scoped guest through `@toyart/net`, connects `createRealtimeClient` with Deno's
+ * in as a tab-scoped guest through `@toyart/net`, connects `createRealtimeClient` (`@toyart/net/realtime`) with Deno's
  * `WebSocket` and the NET-20 network simulation, quick joins the Open World Room, places its
  * Player Character (the Level's player Prefab), requests the Chunks of the `low` Streaming Rings
  * (the client decodes and keeps them like any client; the bot never builds anything from them)
@@ -15,7 +15,6 @@
 
 import {
   createNetClient,
-  createRealtimeClient,
   dequantizePosition,
   type NetTransform,
   quantizePosition,
@@ -24,6 +23,7 @@ import {
   type RealtimeClient,
   type WebSocketFactory,
 } from "@toyart/net";
+import { createRealtimeClient } from "@toyart/net/realtime";
 import { BotPath, type BotPosition, botSeed } from "./bot_paths.ts";
 import { SentHistory } from "./sent_history.ts";
 

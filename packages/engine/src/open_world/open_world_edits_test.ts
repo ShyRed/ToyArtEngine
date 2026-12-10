@@ -154,7 +154,7 @@ Deno.test("edits go through game.actions; Game errors are outcomes, offline reje
 Deno.test("__toyart.openWorld mirrors game.openWorld and withholds Chunks", async () => {
   const { game, link } = await openWorldTestGame();
   try {
-    const automation = game.automation.openWorld;
+    const automation = (await game.loadAutomation()).openWorld;
     game.step(1);
     assertEquals(automation.active, true);
     assertEquals(automation.center, { x: 0, z: 0 });

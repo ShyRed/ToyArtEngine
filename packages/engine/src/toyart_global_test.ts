@@ -15,13 +15,13 @@ import {
 } from "./toyart_global.ts";
 
 /** The automation object of a fresh headless Game (stopped again by the caller). */
-function automationOf() {
+async function automationOf() {
   const game = createGame({ headless: true });
-  return { game, automation: game.automation };
+  return { game, automation: await game.loadAutomation() };
 }
 
-Deno.test("window.toyart and window.__toyart are the same object, installed and removed together", () => {
-  const { game, automation } = automationOf();
+Deno.test("window.toyart and window.__toyart are the same object, installed and removed together", async () => {
+  const { game, automation } = await automationOf();
   try {
     const view: AutomationGlobals = {};
     installToyartGlobals(view, automation);
@@ -34,9 +34,9 @@ Deno.test("window.toyart and window.__toyart are the same object, installed and 
   }
 });
 
-Deno.test("removal leaves globals another Game owns", () => {
-  const first = automationOf();
-  const second = automationOf();
+Deno.test("removal leaves globals another Game owns", async () => {
+  const first = await automationOf();
+  const second = await automationOf();
   try {
     const view: AutomationGlobals = {};
     installToyartGlobals(view, first.automation);

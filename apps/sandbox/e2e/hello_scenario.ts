@@ -35,10 +35,11 @@ interface TransformJson {
 async function headlessToyTransform(): Promise<TransformJson> {
   const game = createGame({ headless: true, plugins: [hello], level: helloLevel, seed: 1 });
   await game.start();
-  const [toy] = game.automation.find({ name: "toy" });
+  const automation = await game.loadAutomation();
+  const [toy] = automation.find({ name: "toy" });
   game.input.setAxis("move", { x: 1, y: 0 }, { ticks: 60 });
   game.step(60);
-  const transform = game.automation.get(toy, "transform") as TransformJson;
+  const transform = automation.get(toy, "transform") as TransformJson;
   game.stop();
   return transform;
 }

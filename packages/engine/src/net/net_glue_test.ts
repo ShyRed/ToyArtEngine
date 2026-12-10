@@ -45,11 +45,12 @@ Deno.test("account.restore false sends nothing in start(); syncSettings false ne
     net: { fetch: server.fetch },
   });
   await game.start();
+  await game.loadAutomation();
   assertEquals(server.requests, []);
-  await game.automation.netAuth("guest");
+  await game.automation!.netAuth("guest");
   game.settings.update({ accessibility: { readableFont: true } });
   assertEquals(server.requestsTo("/api/account/settings"), []);
-  assertEquals(game.automation.net()?.pendingSettingsUpload, false);
+  assertEquals(game.automation!.net()?.pendingSettingsUpload, false);
   game.stop();
 });
 
@@ -62,27 +63,29 @@ Deno.test("netAuth drives guest, upgrade and logout; upgrade keeps the Account a
     net: { fetch: server.fetch },
   });
   await game.start();
-  assertEquals(game.automation.net()?.account, null);
-  const guest = await game.automation.netAuth("guest", { displayName: "Tester" });
+  await game.loadAutomation();
+  assertEquals(game.automation!.net()?.account, null);
+  const guest = await game.automation!.netAuth("guest", { displayName: "Tester" });
   assertEquals(guest?.displayName, "Tester");
   await new Promise((resolve) => setTimeout(resolve, 0));
   assertEquals(server.requestsTo("/api/account/settings").length, 2, "GET then the upload");
-  const upgraded = await game.automation.netAuth("upgrade", {
+  const upgraded = await game.automation!.netAuth("upgrade", {
     username: "keeper",
     password: "wind-up-key-42",
   });
   assertEquals(upgraded?.id, guest?.id);
   assertEquals(upgraded?.guest, false);
   assertEquals(server.requestsTo("/api/account/settings").length, 2, "no re-sync on upgrade");
-  assertEquals(JSON.parse(JSON.stringify(game.automation.net())).account.username, "keeper");
-  assertEquals(await game.automation.netAuth("logout"), null);
+  assertEquals(JSON.parse(JSON.stringify(game.automation!.net())).account.username, "keeper");
+  assertEquals(await game.automation!.netAuth("logout"), null);
   assertEquals(game.net?.auth.account, null);
   game.stop();
 });
 
 Deno.test("netAuth rejects when game.net is null", async () => {
   const game = createGame({ headless: true });
-  const error = await assertRejects(() => game.automation.netAuth("guest"));
+  const automation = await game.loadAutomation();
+  const error = await assertRejects(() => automation.netAuth("guest"));
   assert(isToyArtError(error, "TAE8001"));
   game.stop();
 });
@@ -96,7 +99,8 @@ Deno.test("stop() sends a pending upload with keepalive and keeps the session", 
     net: { fetch: server.fetch },
   });
   await game.start();
-  const account = await game.automation.netAuth("guest");
+  await game.loadAutomation();
+  const account = await game.automation!.netAuth("guest");
   await new Promise((resolve) => setTimeout(resolve, 0));
   game.settings.update({ accessibility: { cameraShake: 0.5 } });
   game.stop();

@@ -43,8 +43,9 @@ import type {
 } from "./realtime_types.ts";
 import { type RequestCounter, type RoomRequestKind, RoomRequests } from "./room_requests.ts";
 
-/** TUNED: a Game Action without a result after this long rejects with TAE8113 (M10 §8.1). */
-export const DEFAULT_GAME_ACTION_TIMEOUT_MS = 15_000;
+import { DEFAULT_GAME_ACTION_TIMEOUT_MS } from "./realtime_defaults.ts";
+
+export { DEFAULT_GAME_ACTION_TIMEOUT_MS };
 
 /** What the M10 client part needs from its client. */
 export interface GameplayContext {

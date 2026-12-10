@@ -33,7 +33,8 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { Buffer } from "node:buffer";
 import type { Browser } from "playwright";
-import { createRealtimeClient, encodeMessage, PROTOCOL_VERSION } from "@toyart/net";
+import { encodeMessage, PROTOCOL_VERSION } from "@toyart/net";
+import { createRealtimeClient } from "@toyart/net/realtime";
 import { ENGINE_VERSION } from "../../../packages/engine/src/engine_version.g.ts";
 import { findFreePort } from "../../../tools/server/smoke_checks.ts";
 import { launchSwiftShader } from "./sandbox_page.ts";

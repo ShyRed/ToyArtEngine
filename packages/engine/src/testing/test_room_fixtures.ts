@@ -40,7 +40,8 @@ export function roomWorld(): TestWorldOptions {
 
 /** The Entity of `owner`'s Remote Copy (its Player Character) in `client`, or null. */
 export function remoteCopyOf(client: TestWorld, owner: number): EntityId | null {
-  const copy = client.game.automation.room.entities().find((entry) =>
+  // createTestWorld loaded the automation object (M24 §5.1).
+  const copy = client.game.automation!.room.entities().find((entry) =>
     entry.remote && entry.owner === owner && entry.stableId === "" && entry.entity !== null
   );
   return copy?.entity ?? null;

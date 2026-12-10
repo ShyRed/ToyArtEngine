@@ -1308,7 +1308,7 @@ _Avoid_: Failing test, inverse test
 **Automation API**:
 The JSON-only control surface of a Game (`game.automation`, and `window.__toyart` in dev and
 automation builds) that tests, Playwright and AI agents use to step Ticks, read and set Components,
-inject input and capture images.
+inject input and capture images. It loads from a lazy entry (`game.loadAutomation()`, M24).
 _Avoid_: Debug API, test hooks, backdoor
 
 **Edit Mode**:

@@ -13,13 +13,14 @@ const level = defineLevel({ name: "automationWorkTest" });
 Deno.test("game.work is the workQueues Resource and __toyart forwards to it", async () => {
   const game = createGame({ headless: true, level });
   await game.start();
+  await game.loadAutomation();
   try {
     assertStrictEquals(game.work, game.world.resource("workQueues"));
     const queue = createCountedQueue("test-work");
     const unregister = game.work.register(queue);
     queue.started();
-    assertEquals(game.automation.pendingWork().queues["test-work"], { pending: 1, completed: 0 });
-    const settling = game.automation.settle({ queues: ["test-work"] });
+    assertEquals(game.automation!.pendingWork().queues["test-work"], { pending: 1, completed: 0 });
+    const settling = game.automation!.settle({ queues: ["test-work"] });
     queue.finished();
     const report = await settling;
     assertEquals([report.settled, report.waitedFor], [true, ["test-work"]]);

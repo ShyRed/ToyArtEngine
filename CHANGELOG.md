@@ -38,6 +38,20 @@ Each version section uses the headings `Added`, `Changed`, `Fixed`, `Removed`, `
   opens, so offline Games never download it; `@toyart/net` still exports it.
 - The soak's memory checks compare live heaps after a full collection; the admin API gains
   `POST /api/admin/gc` (audited as `server.gc`).
+- Production builds load less code at start (M24, PERF-21): the automation object and the realtime
+  client's implementation moved behind lazy entries, and the eager growth cap of
+  `deno task check:bundle` is 80 kB again.
+
+### Breaking
+
+Upgrade page: [docs/upgrading/0.1.0.md](docs/upgrading/0.1.0.md).
+
+- `game.automation` is `ToyArtAutomation | null`; `game.loadAutomation()` loads it. Browser Games
+  with automation on and `createTestWorld()` load it for you
+  ([m24-automation.md](docs/upgrading/m24-automation.md)).
+- `createRealtimeClient` moved from `@toyart/net` to `@toyart/net/realtime`; the engine's client is
+  a deferred one that loads it when realtime starts
+  ([m24-net-realtime.md](docs/upgrading/m24-net-realtime.md)).
 
 ## [0.1.0-preview.1] - 2026-12-07
 

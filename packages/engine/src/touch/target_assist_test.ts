@@ -144,6 +144,7 @@ async function controllerGame(mode: "platformer" | "topDown") {
     }),
   });
   await game.start();
+  await game.loadAutomation();
   game.step(1); // the aimAssist setting owns alwaysOn from the first Frame on
   game.settings.update({ accessibility: { aimAssist: true } });
   const hero = game.world.findByName("hero")!;
@@ -213,9 +214,10 @@ Deno.test("only slot 0's Player Character auto-faces", async () => {
     targetAssist: { autoFace: { actions: ["interact"], rangeM: 6 } },
   });
   await game.start();
+  await game.loadAutomation();
   try {
     const world = game.world;
-    game.automation.localPlayers.join("none");
+    game.automation!.localPlayers.join("none");
     const second = world.spawn({ transform: at(0), playerInput: { slot: 1 }, characterIntent: {} });
     world.spawn({ transform: at(0, -3), assistTarget: {} });
     game.targetAssist.alwaysOn = true;

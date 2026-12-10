@@ -18,8 +18,9 @@ const level = coopLevel("automation", [slotCharacter(0, -3), slotCharacter(1, 3)
 Deno.test("__toyart.localPlayers joins, drives, lists and leaves Local Players", async () => {
   const game = createGame({ headless: true, level, localPlayers: { max: 3 } });
   await game.start();
+  await game.loadAutomation();
   try {
-    const coop = game.automation.localPlayers;
+    const coop = game.automation!.localPlayers;
     assertEquals(coop.max, 3);
     const slot = coop.join("none");
     assertEquals(slot, 1);
@@ -51,6 +52,7 @@ Deno.test("__toyart.localPlayers joins, drives, lists and leaves Local Players",
 Deno.test("coop.join, coop.list and coop.leave from the console", async () => {
   const game = createGame({ headless: true, level, localPlayers: { max: 2 } });
   await game.start();
+  await game.loadAutomation();
   try {
     const joined = await game.commands.run("coop.join keyboardRight");
     assert(joined.ok, joined.error?.message);

@@ -65,9 +65,10 @@ Deno.test("the Account's settings are adopted before the first Frame", async () 
   const game = gameIn(server, server.fetch);
   assertEquals(game.settings.value.accessibility.readableFont, false, "local before start()");
   await game.start();
+  await game.loadAutomation();
   assertEquals(game.settings.value.accessibility.readableFont, true);
   assertEquals(game.settings.value.accessibility.cameraShake, 0.5);
-  const status = game.automation.net();
+  const status = game.automation!.net();
   assertEquals(status?.account?.id, accountId);
   assertEquals(status?.settingsSource, "account");
   assertEquals(status?.appliedBeforeFirstFrame, true);
@@ -81,9 +82,10 @@ Deno.test("without an Account copy the local document is uploaded at sign-in", a
   const accountId = await signInGuest(server, server.fetch);
   const game = gameIn(server, server.fetch);
   await game.start();
+  await game.loadAutomation();
   assertEquals(server.accountSettings(accountId), formatDocument(game.settings.value as never));
-  assertEquals(game.automation.net()?.settingsSource, "local");
-  assertEquals(game.automation.net()?.appliedBeforeFirstFrame, false);
+  assertEquals(game.automation!.net()?.settingsSource, "local");
+  assertEquals(game.automation!.net()?.appliedBeforeFirstFrame, false);
   game.stop();
 });
 
@@ -94,15 +96,16 @@ Deno.test("a later sign-in adopts the Account copy; sign-out keeps the local set
   server.setAccountSettings(account.id, ACCOUNT_SETTINGS);
   const game = gameIn(server, server.browser().fetch);
   await game.start();
+  await game.loadAutomation();
   assertEquals(game.net?.auth.account, null, "a fresh browser has no session");
-  await game.automation.netAuth("login", { username: "keeper", password: "wind-up-key-42" });
+  await game.automation!.netAuth("login", { username: "keeper", password: "wind-up-key-42" });
   await sleep(0);
   assertEquals(game.settings.value.accessibility.readableFont, true);
-  assertEquals(game.automation.net()?.settingsSource, "account");
-  assertEquals(game.automation.net()?.appliedBeforeFirstFrame, false, "adopted after start()");
-  assertEquals(await game.automation.netAuth("logout"), null);
+  assertEquals(game.automation!.net()?.settingsSource, "account");
+  assertEquals(game.automation!.net()?.appliedBeforeFirstFrame, false, "adopted after start()");
+  assertEquals(await game.automation!.netAuth("logout"), null);
   assertEquals(game.settings.value.accessibility.readableFont, true);
-  assertEquals(game.automation.net()?.settingsSource, "local");
+  assertEquals(game.automation!.net()?.settingsSource, "local");
   game.stop();
 });
 
@@ -112,17 +115,18 @@ Deno.test("settings changes upload once, debounced after the last change", async
   server.setAccountSettings(accountId, ACCOUNT_SETTINGS);
   const game = gameIn(server, server.fetch);
   await game.start();
+  await game.loadAutomation();
   game.settings.update({ accessibility: { cameraShake: 0.25 } });
   await sleep(ACCOUNT_SETTINGS_DEBOUNCE_MS / 2);
-  game.automation.updateSettings({ accessibility: { cameraShake: 0 } });
-  assertEquals(game.automation.net()?.pendingSettingsUpload, true);
+  game.automation!.updateSettings({ accessibility: { cameraShake: 0 } });
+  assertEquals(game.automation!.net()?.pendingSettingsUpload, true);
   await sleep(ACCOUNT_SETTINGS_DEBOUNCE_MS / 2);
   assertEquals(settingsPuts(server).length, 0, "the second change restarted the debounce");
   await sleep(ACCOUNT_SETTINGS_DEBOUNCE_MS / 2 + 100);
   assertEquals(settingsPuts(server).length, 1);
   assertEquals(settingsPuts(server)[0].keepalive, false);
   assertEquals(JSON.parse(server.accountSettings(accountId)!).accessibility.cameraShake, 0);
-  assertEquals(game.automation.net()?.pendingSettingsUpload, false);
+  assertEquals(game.automation!.net()?.pendingSettingsUpload, false);
   game.stop();
 });
 
@@ -132,6 +136,7 @@ Deno.test("pagehide sends a pending upload at once with keepalive", async () => 
   server.setAccountSettings(accountId, ACCOUNT_SETTINGS);
   const game = gameIn(server, server.fetch);
   await game.start();
+  await game.loadAutomation();
   game.settings.update({ accessibility: { readableFont: false } });
   globalThis.dispatchEvent(new Event("pagehide"));
   await sleep(0);
@@ -163,18 +168,19 @@ Deno.test("S9: a server that does not answer delays start() by restoreTimeoutMs 
     const game = gameIn(server, server.fetch, { restoreTimeoutMs: 100 });
     const started = performance.now();
     await game.start();
+    await game.loadAutomation();
     const waited = performance.now() - started;
     // The refresh never answers, so start() resolved through the timeout (counted from start()).
     assert(waited >= 90, `waited ${waited} ms`);
     assertEquals(game.net?.auth.account, null);
     assertEquals(game.settings.value.accessibility.readableFont, false, "local settings kept");
-    assertEquals(game.automation.net()?.appliedBeforeFirstFrame, false);
+    assertEquals(game.automation!.net()?.appliedBeforeFirstFrame, false);
     // The late answer still signs in and adopts, logged once at info.
     release();
     await sleep(10);
     assertEquals(game.settings.value.accessibility.readableFont, true);
-    assertEquals(game.automation.net()?.settingsSource, "account");
-    assertEquals(game.automation.net()?.appliedBeforeFirstFrame, false);
+    assertEquals(game.automation!.net()?.settingsSource, "account");
+    assertEquals(game.automation!.net()?.appliedBeforeFirstFrame, false);
     assertEquals(logs.records.filter((r) => r.level === "warn").map((r) => r.code), []);
     game.stop();
   } finally {
@@ -226,8 +232,9 @@ Deno.test("S9: an unreachable server, a 5xx and an unusable document each warn o
       setUp(server, accountId);
       const game = gameIn(server, server.fetch);
       await game.start();
+      await game.loadAutomation();
       assertEquals(game.settings.value.accessibility.readableFont, false, name);
-      assertEquals(game.automation.net()?.settingsSource, "local", name);
+      assertEquals(game.automation!.net()?.settingsSource, "local", name);
       const warnings = logs.records.filter((r) => r.level === "warn" || r.level === "error");
       assertEquals(warnings.map((r) => r.code as string | undefined), [code], name);
       game.stop();
@@ -237,9 +244,9 @@ Deno.test("S9: an unreachable server, a 5xx and an unusable document each warn o
   }
 });
 
-Deno.test("headless Games have no net client unless account.enabled is set", () => {
+Deno.test("headless Games have no net client unless account.enabled is set", async () => {
   const game = createGame({ headless: true });
   assertEquals(game.net, null);
-  assertEquals(game.automation.net(), null);
+  assertEquals((await game.loadAutomation()).net(), null);
   game.stop();
 });

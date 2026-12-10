@@ -24,13 +24,14 @@ async function automationGame(): Promise<HeadlessGame> {
     levels: { codeYard: CODE_LEVEL },
   });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
 Deno.test("inspect by EntityId and Stable ID; query ascending; TAE1001 for unknown names", async () => {
   const game = await automationGame();
   try {
-    const automation = game.automation;
+    const automation = await game.loadAutomation();
     const byUid = automation.inspect("player")!;
     assertEquals(byUid.uid, "player");
     assert(typeof byUid.id === "number");
@@ -54,12 +55,12 @@ Deno.test("inspect by EntityId and Stable ID; query ascending; TAE1001 for unkno
 Deno.test("dumpWorld is JSON-safe; assets() lists entries with status and refs", async () => {
   const game = await automationGame();
   try {
-    const dump = game.automation.dumpWorld();
+    const dump = game.automation!.dumpWorld();
     assertEquals(dump.type, "worldDump");
     assertEquals(JSON.parse(JSON.stringify(dump)), dump);
     assertEquals(dump.level, { name: "start", id: "level.start" });
 
-    const assets = game.automation.assets();
+    const assets = game.automation!.assets();
     assertEquals(assets.map((entry) => entry.id), ["level.next", "level.start"]);
     const start = assets.find((entry) => entry.id === "level.start")!;
     assertEquals(start.type, "level");
@@ -74,7 +75,7 @@ Deno.test("dumpWorld is JSON-safe; assets() lists entries with status and refs",
 Deno.test("loadLevel by Asset ID, code Level name and document; level() reports holds", async () => {
   const game = await automationGame();
   try {
-    const automation = game.automation;
+    const automation = await game.loadAutomation();
     const loading = automation.loadLevel("level.next");
     const state = automation.level();
     assertEquals(state.phase, "loading");

@@ -49,11 +49,12 @@ async function zoneGame(characters: readonly SpawnData[]): Promise<HeadlessGame>
     }),
   });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
 function named(game: HeadlessGame, name: string) {
-  const [id] = game.automation.find({ name });
+  const [id] = game.automation!.find({ name });
   return id === undefined ? undefined : game.world.get(id as never);
 }
 

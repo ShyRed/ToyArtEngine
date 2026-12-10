@@ -36,8 +36,16 @@ of changes per version is [CHANGELOG.md](../../CHANGELOG.md).
    at the handshake (ADR 0111, TAE8978); Players with an old tab open see a message asking them to
    reload the page.
 
-There are no codemods yet: no public API has changed incompatibly since 0.1.0. A
+There are no codemods yet: the changes so far are found by `deno task check`. A
 `deno task upgrade` command will come with the first change that needs one.
+
+## Upgrade Pages
+
+| Page                                       | What changes                                                                 |
+| ------------------------------------------ | ---------------------------------------------------------------------------- |
+| [0.1.0.md](0.1.0.md)                       | The release after 0.1.0-preview.1: the M24 changes below                     |
+| [m24-automation.md](m24-automation.md)     | `game.automation` can be `null`; `game.loadAutomation()` loads it (M24 §5.1) |
+| [m24-net-realtime.md](m24-net-realtime.md) | `createRealtimeClient` is imported from `@toyart/net/realtime` (M24 §5.2)    |
 
 ## Template for `X.Y.Z.md`
 

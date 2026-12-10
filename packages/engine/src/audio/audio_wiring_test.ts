@@ -27,14 +27,15 @@ function preset(name: string): SfxPreset {
   };
 }
 
-Deno.test("a headless Game has game.audio: unavailable, play returns 0", () => {
+Deno.test("a headless Game has game.audio: unavailable, play returns 0", async () => {
   const game = createGame({ headless: true });
   try {
     assertEquals(game.audio.state, "unavailable");
     assertEquals(game.audio.play("sfx.boing"), 0);
-    assertEquals(game.automation.audio.state(), "unavailable");
-    assertEquals(game.automation.audio.play("sfx.boing"), 0);
-    assertEquals(game.automation.audio.recentPlays(), []);
+    const automation = await game.loadAutomation();
+    assertEquals(automation.audio.state(), "unavailable");
+    assertEquals(automation.audio.play("sfx.boing"), 0);
+    assertEquals(automation.audio.recentPlays(), []);
     game.step(2);
   } finally {
     game.stop();
