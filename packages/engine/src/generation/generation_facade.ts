@@ -144,9 +144,10 @@ export function createGenerationFacade(world: World): GenerationFacadeInternal {
     },
     async whenIdle() {
       const work = world.resource("workQueues");
-      const registered = new Set(work.list().map((queue) => queue.name));
-      const queues = GENERATION_QUEUES.filter((name) => registered.has(name));
       for (;;) {
+        // Every round: a render queue may be unregistered (Device Loss) or registered meanwhile.
+        const registered = new Set(work.list().map((queue) => queue.name));
+        const queues = GENERATION_QUEUES.filter((name) => registered.has(name));
         const report = await work.settle({ queues, timeoutMs: IDLE_SETTLE_TIMEOUT_MS });
         if (report.settled) return;
       }

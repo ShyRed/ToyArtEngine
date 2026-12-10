@@ -249,6 +249,17 @@ export function createCountedQueue(name: string): CountedQueue;
    steps one Tick per quiet Frame instead. A hidden page keeps working Frames through the existing
    hidden-page fallback of `generatedContent` (M21 §11.2).
 
+- Implementation note (fix, packages/core): when the `whenIdle()` calls of step 3 settle but one
+  of those queues is still pending (a `whenIdle()` that resolved early or rejected), the loop
+  waits for the next Frame of the Game's own Frame source (the next task when it rejects) before
+  step 1; rescanning at once spun on microtasks and starved the timers, worker messages and Frames
+  that finish the work until the timeout. The selection is read again every round: every
+  registered queue by default, or the named queues registered at that moment (TAE1205 only for a
+  name unknown when the settle starts). Registering or unregistering a queue wakes a step-3 wait,
+  so a settle awaits and reports a queue registered while it runs (a replacement render backend
+  after Device Loss, the lazy audio runtime) and stops awaiting one that was unregistered.
+  `generation.whenIdle()` filters `GENERATION_QUEUES` against `work.list()` before every round.
+
 ### 3.3 `game.work` and `__toyart`
 
 ```ts
