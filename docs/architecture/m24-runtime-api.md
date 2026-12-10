@@ -465,6 +465,11 @@ export interface NetworkConditions {
 
 - `NetworkSimulator` takes `seed` (it was fixed); its delay line and loss model are unchanged.
 - The roadmap's "reordering" is out: a WebSocket delivers in order (§0).
+- Implementation note (E): the seed is the constructor's second parameter
+  (`new NetworkSimulator(settings?, seed = SIMULATION_SEED)`, read back as `seed`; `reset()`
+  restarts the same seed), and `RealtimeClientOptions` gains `simulationSeed?: number`, which the
+  realtime client passes on. `NetworkSimulation.set()` takes no seed, so `TestRoom.setNetwork()`
+  changes latency, jitter and loss and keeps the link's random sequence.
 
 ### 6.2 `createTestRoom` (TS)
 
@@ -499,6 +504,23 @@ export function createTestRoom(options?: TestRoomOptions): Promise<TestRoom>;
   reads `performance.now()` or `Date.now()` inside a `TestRoom` (test with a trap on both).
 - Clients join one Room during `createTestRoom`, so `clients[i].game.room` is joined when it
   resolves.
+- Implementation note (E): headless Games gain a test seam `HeadlessGameOptions.net.realtime`
+  (type `RealtimeClientSeams`, exported by `@toyart/engine`: `now`, `wallClock`, `timers`,
+  `simulation`, `simulationSeed` of the realtime client; `now` is also the access token's expiry
+  clock), which is how one fake clock reaches every client. Each client signs in as its own guest
+  on `createFakeServer()` (one cookie jar each) with `multiplayer.mode` "auto" and quick joins its
+  Level's Room. The trap test (`create_test_room_test.ts`) fails on any `performance.now()` /
+  `Date.now()` call whose caller is on the network path (`packages/net/`,
+  `packages/engine/src/net/`, `create_test_room.ts`) while the room steps, drops and resumes;
+  diagnostics outside it (the physics step timing of M02 §4.5, the Simulation profiler) still read
+  `performance.now()` and do not change what a Test Room does. `@toyart/net/testing` gains, besides
+  the moved fakes: `FakeRealtimeServer.drop(playerId)` (closes one Player's socket with 1006, the
+  resume path), `createFakeRealtimeClock({ settle })` (the turn `advance()` waits for; a Test Room
+  passes a `MessageChannel` turn because `setTimeout(0)` costs about 15 ms per turn on Windows),
+  `netTransformAt` (to place Entities on the fake server) and `NET_TESTING_MARKER`
+  (`"toyart-net-testing"`, the fakes' `Symbol.toStringTag`, in `check:bundle`'s
+  `FORBIDDEN_STRINGS`). Invalid `clients`, `tickRateHz`, `step(ticks)` or client indices throw
+  `RangeError` (no TAE code: test-kit misuse).
 
 ### 6.3 `RoomFixture` network (C#)
 
@@ -520,6 +542,15 @@ public sealed partial class FixturePlayer
   delivered at `now + latency + jitter·r (+ 200 ms when lost)`, never before an earlier one.
 - Inbound calls (`CallAsync`, `MoveTo`) are applied at the Room Tick their delay reaches.
 - `Find<T>` keeps reading every sent message (no delay) for existing tests.
+- Implementation note (E): the delay lines live in `FixtureNetwork.cs` (`System.Random(Seed)` draws
+  jitter, then loss, per message, as the TS simulator does; `NetworkConditions.LossRetransmitMs` =
+  200). A delivered message is stamped with the first Room Tick whose time is at or after its due
+  time, so a message sent and due within one Tick arrives at that Tick, and `ReceivedTick` of a
+  zero-latency Player is the Tick that sent it. Owned updates (`MoveTo`, the first placement in
+  `Join`), RTT reports, `CallAsync` and the `LevelReady` answer go through the inbound line;
+  `CallAsync` waits for the delivered result, and `Join` and `MoveTo` tick until the Room received
+  their last update. `ToyArtEngine.Testing` grants `InternalsVisibleTo` to
+  `ToyArtEngine.Server.Tests`, whose ownership test posts Room commands through a Player's line.
 
 ### 6.4 What moves
 
@@ -538,6 +569,38 @@ public sealed partial class FixturePlayer
 - A check's e2e assertion is removed only in the same change that adds its headless test.
 - The stream records the full e2e inventory (file, check, stays or moves, test name) as an
   Implementation note in this section.
+- Implementation note (E), the e2e inventory of the three files after M24. TS tests are in
+  `packages/engine/src/testing/`, C# tests in `server/tests/ToyArtEngine.Server.Tests/`;
+  `apps/sandbox/e2e/network_moves_test.ts` keeps the moved checks out of the e2e files.
+
+  | File                 | Check                                                             | Stays or moves | Test                                                                                                                    |
+  | -------------------- | ----------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
+  | `rooms.e2e.ts`       | 1. two tab guests in one Room; A walks; B's copy jitter check     | stays (smoke)  | Tick waits on A: settle 30, walk 40; the walk thresholds are 2 m for the shorter hold                                   |
+  | `rooms.e2e.ts`       | 1. interpolation without step-backs under latency and jitter      | moves          | `test_room_rooms_test.ts` "B's Remote Copy of A never steps back under 80 ms ± 20 ms"                                   |
+  | `rooms.e2e.ts`       | 2. `toyBadge` replicates as an opaque blob                        | stays          | —                                                                                                                       |
+  | `rooms.e2e.ts`       | 3. prediction under 150 ms RTT and 2 % loss                       | moves          | `test_room_rooms_test.ts` "A's own Player Character responds at once under 120 ms and 5 % loss"                         |
+  | `rooms.e2e.ts`       | 4. `dropConnection()` resumes as the same Player in the same Room | stays          | one real-socket resume, no Timing Budget                                                                                |
+  | `rooms.e2e.ts`       | 4. resume within 5 s (Timing Budget)                              | moves          | `create_test_room_test.ts` "dropConnection resumes…"; `test_room_rooms_test.ts` "after a drop and resume B's copy…"     |
+  | `rooms.e2e.ts`       | 4. F2 Network panel                                               | stays          | `rooms_network_panel.ts`                                                                                                |
+  | `rooms.e2e.ts`       | 5. protocol and engine version mismatch Screens                   | stays          | —                                                                                                                       |
+  | `rooms.e2e.ts`       | 6. two headless clients over Deno's WebSocket                     | stays          | —                                                                                                                       |
+  | `world_edits.e2e.ts` | 1. B receives A's Kit Piece op and its `editSeq`                  | stays          | no Timing Budget                                                                                                        |
+  | `world_edits.e2e.ts` | 1. op reaches B within 2 server Ticks (Timing Budget)             | moves          | `RoomFixtureNetworkTests.WorldEditsAnEditOpReachesTheOtherPlayerWithinTwoServerTicks`                                   |
+  | `world_edits.e2e.ts` | 2. quota: the 11th edit within a second is TAE8952                | moves          | existing `EditQuotaTests.TheEleventhEditWithinOneSecondIsRateLimited`                                                   |
+  | `world_edits.e2e.ts` | 3. a Chunk beyond radius + 1 is TAE8962; the edge one answers     | moves          | existing `ChunkRequestLimitTests.AWantBeyondTheLowDetailRadiusPlusOneIsOutOfRange`; `open_world_socket.ts` went with it |
+  | `world_edits.e2e.ts` | 4. restart: Edit Layer kept, incremental resync, a new edit       | stays          | —                                                                                                                       |
+  | `authority.e2e.ts`   | 1. the invite link joins the Room from another Level              | stays          | —                                                                                                                       |
+  | `authority.e2e.ts`   | 2. one ownership grant; both pages see the Owner                  | stays          | A requests `crate-a` alone                                                                                              |
+  | `authority.e2e.ts`   | 2. race: exactly one of two requests granted, the other denied    | moves          | `test_room_authority_test.ts` "of two requests the first to arrive wins…"; `RoomFixtureNetworkTests.AuthorityTheFirst…` |
+  | `authority.e2e.ts`   | — transfer after a release (new)                                  | headless only  | `test_room_authority_test.ts` "the Owner releases and the other Player's request transfers it"; the same C# test        |
+  | `authority.e2e.ts`   | 3. the Owner moves the crate; both Players move and save          | stays          | —                                                                                                                       |
+  | `authority.e2e.ts`   | 4. restart with saves                                             | stays          | —                                                                                                                       |
+  | `authority.e2e.ts`   | 5. server Level change with the ready check                       | stays          | —                                                                                                                       |
+
+  The interpolation test judges step-backs while A walks and for the 100 ms interpolation delay
+  after it, as the e2e jitter check does; when A stops, the copy may settle back by the
+  extrapolated distance and must then end within 0.1 m of A. The server tests that already covered
+  ownership stay as they were (`OwnershipTransferTests`, `OwnershipRealtimeTests`).
 
 ## 7. CI time (PERF-20)
 
