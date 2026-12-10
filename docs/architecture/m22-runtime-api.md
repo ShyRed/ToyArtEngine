@@ -309,6 +309,31 @@ least 9 kB (sandbox) and 8 kB (demo) gzip. Candidates are the toasts behind a la
 the caption widgets), `game.figures.portrait`, the icon-name check behind TAE2027, the German engine
 String Table, and the area style sheets as CSS assets instead of JavaScript strings.
 
+Implementation note (P): wave 2 made the lazy splits of the wave 1 note: the German engine String
+Table, the Pseudo-locale, the icon-name check (TAE2027) and the font error catalog; the HUD sheet,
+the default loading view and the engine string list (it reads the English table instead of a copy);
+toasts and speech bubbles behind facades (`ui.toasts` and `ui.speech` hand waiting items over once
+their code loads); the mesh and texture Asset loaders (imported on the first load); and `/*
+@__PURE__ */` on frozen tables. An internal Work Queue `ui-modules`
+(`UiRuntimeInternal.modulesQueue`) counts these loads, and a browser Game waits for it before Frame
+1, so the first Frame still has its fonts, HUD styles and strings. Until a module loads, the German
+table and `qps` show English or raw text, HUD plates and bars are hidden by a pending rule,
+`renderToyIcon` returns void and clears an unknown name asynchronously, and TAE2026 is built
+asynchronously. Public API moves: `@toyart/ui` exports `ENGINE_ENGLISH_STRINGS`; `ToastHandle`,
+`ToastOptions`, `UiToasts` and `TOAST_ICONS` come from `widgets/toast_types.ts`; `@toyart/engine`
+takes `GameFigures` and `PORTRAIT_SIZE_PX` from `figures/game_figures.ts`.
+
+Implementation note (integration, wave 2): Measured after the wave 2 merges (gzip, eager growth
+since M05): sandbox +78.0 kB (402.0 kB) and demo +75.9 kB (390.1 kB), within the 80 kB cap and at or
+under the 78 kB target; `perf:check` passes (sandbox eager +0.6 %, demo +0.8 % over their
+baselines). Stream G's `__toyart.ui.openScreen` first pushed them to +83.6 kB and +81.8 kB: its
+import edges from the lazy automation chunk into the default Screens and the kit dialogue made the
+bundler (Vite 8, Rolldown) move the menu, slider, toggle and tab controls (about 6 kB) into eager
+chunks. `automation_ui.ts` now loads `ui_case_states.ts` behind the literal build-flag condition of
+`editor_loader.ts` (dev or automation builds only), so plain production builds do not contain it.
+The sandbox has no margin left under the target; P measured further splits (dialog Screen ~0.9 kB,
+group framing ~1.0 kB, input recording ~2.8 kB, open-world runtime ~3.4 kB, glyph shapes ~1.8 kB).
+
 ## 3. Design tokens (UI-19)
 
 ### 3.1 Tiers
@@ -573,6 +598,10 @@ adds preload links for every role it loads. Only startup waits for the fonts
 (`engine/src/glue/font_wiring.ts`, at most `FONT_LOAD_WAIT_S` before the first Frame); the loading
 Screen does not wait for `fonts` yet (open for wave 2).
 
+Implementation note (P): the loading Screen now waits for the `fonts` Work Queue after a Level load,
+at most `FONT_LOAD_WAIT_S` (`engine/src/glue/loading_source.ts`); fonts loading on their own (a
+readable-font switch, the Studio Theme) never show it.
+
 ### 4.5 Layout shift
 
 `fonts.e2e.ts` (new, in the `capture-hello-quality` smoke shard) opens the sandbox title with the
@@ -612,6 +641,11 @@ Implementation note (A): the measurement is `tools/perf/font_budget.ts`, used by
   engine MIT notice as XML comments at the top, copies `LICENSE-lucide.txt`, and generates
   `icon_names.g.ts`. `--check` also fails (TAE9729) on an engine icon without its header, a name
   in two sources, or an icon outside the 24 px grid.
+
+Implementation note (H): `tools/ui/icons.json` maps engine icon names to Lucide file names (an
+object such as `"alert-triangle": "triangle-exclamation-point"`), not the plain name list above;
+`docs/ui-design.md` only says to list a new icon there. The sprite has no gear, flower or log-out
+icon: the demo's parts counter uses `settings`, the topdown flower counter `sparkles`.
 
 ### 5.2 Names
 
@@ -745,6 +779,12 @@ export const BUILT_IN_WORKSPACE_LAYOUTS: readonly WorkspaceLayout[];
 - `EditorExtension.workspaceLayouts?: readonly WorkspaceLayout[]` adds Game-defined layouts
   (TAE9616 on a name clash or an invalid layout, naming the extension).
 
+Implementation note (H): without a Project name the editor stores its Workspace State under
+`toyart.default.editor.workspace` (`workspace_store.ts`), while the Tool Dock uses `game` for its
+own key and for the theme it reads (`toyart.game.tooldock`, `toyart.game.editor.workspace`;
+`tool_dock_state.ts`, `browser_game_handle.ts`). In that case the Tool Dock does not follow the
+editor's theme. The upgrade page documents both fallbacks as the code has them (open).
+
 ### 7.2 Behaviour
 
 - **Drag:** a tab drags with the pointer (4 px threshold). Drop targets: a tab strip (join the group
@@ -770,6 +810,12 @@ built-in `terrain` layout names a `generation` panel that does not exist yet, so
 drops it. The Ctrl+1/2/3 Actions (`editorWorkspaceLevel`, `editorWorkspaceTerrain`,
 `editorWorkspaceDebug`) use the editor's default action bindings and are not declared in the editor
 Binding Context of `@toyart/input`.
+
+Implementation note (P): the three Workspace Actions `editorWorkspaceLevel`,
+`editorWorkspaceTerrain` and `editorWorkspaceDebug` (Ctrl+1/2/3) are now declared in the editor
+Binding Context of `@toyart/input` (they were its only undeclared editor Actions), with
+`engine.action.*` names in `packages/ui/strings/en` and `de`; this supersedes the last sentence of
+note (B).
 
 ## 8. Viewport toolbar and status bar (EDT-29)
 
@@ -878,6 +924,9 @@ instances (TUNED); without the procgen Plugin a Recipe or Toy Figure thumbnail f
 
 Implementation note (C): the engine's `thumbnailCache` is the Generation Cache namespace `thumbnail`
 (§2.1 note).
+
+Implementation note (H): no texture thumbnails are rendered either; the grid renders mesh, Prefab
+and Recipe thumbnails (`assets_panel/thumbnail_cache.ts`), and the docs describe that.
 
 ## 11. Labelled undo history (EDT-32)
 
@@ -1044,6 +1093,26 @@ starts once the first Frame is drawn. The still backdrop holds after `TITLE_STIL
 flushes from the title's mount, not after a first-playable hook; a live backdrop the Game asks for
 explicitly still becomes still at `low` Quality. `holdStill()` adds the hold reason `still`.
 
+Implementation note (E1, E2): the starters install the default Screens from `connectOnline` (the
+sidescroller and open-world through `src/ui/screens.ts`, the base and topdown templates through
+`src/ui/game_screens.ts`, each in the template's own `src/`, since `main.ts` is shared). Play is a
+no-op that only closes the title, because the starters already join their Room on their own
+(`multiplayer.mode: "auto"`). A headless Game gets no title (`mainMenu: false`), so tests do not
+hold Ticks; `installGameScreens` returns null without a document. Each starter's own pause Screen is
+replaced by the engine's default v2 pause: in the base template Player 1 can no longer remove Player
+2 from the pause menu (Player 2 leaves through Leave in a pause menu they open). Loading tips: the
+sidescroller and open-world starters set their own.
+
+Implementation note (integration, wave 2): every template skips the title on a page opened with
+`?level=` (the links of the editor, the tools and `template:smoke`), so those play at once; E1's
+starters were aligned to E2's rule (`showsTitle(search)`).
+
+Implementation note (F): the demo keeps its own title Screen `demo.title` with a demo-side live
+backdrop (`src/ui/title_backdrop.ts`, orbiting at 4°/s through `renderer.currentView` /
+`setViewOverride`, a still Frame at `low`), because `startTitleBackdrop` and `ensureScreensCss` are
+internal to `@toyart/engine/screens`; its `toy-title` CSS lives in `apps/demo/index.html`. Exporting
+them is open.
+
 ### 13.3 Pause, settings, loading
 
 - **Pause:** the world dims through `--toy-color-backdrop`; at `medium` and above a 6 px
@@ -1065,6 +1134,15 @@ and menu repeat reach ui through the internal seams `UiRuntimeInternal.setLoadin
 intervalS)` and `setMenuRepeat(delayS, intervalS)`. The key `engine.loading.tip` lives in
 `packages/ui/strings` (the ui loading view reads it). With reduced motion a tip changes only between
 loads.
+
+Implementation note (P): the engine fills `LoadingProgress.levelNameKey` with `level.<tail>`, where
+`<tail>` is the loading Level's Asset ID without its `level.` prefix (`levelNameKeyOf` in
+`engine/src/glue/loading_source.ts`), and only when the active String Tables have that key; there is
+no `settings.nameKey` and no Level format change. This supersedes the note (D1) above. Every starter
+and demo Level has its key in `en` (and `de` in the demo, the only one with a German table):
+`level.meadow-1..3`, `level.meadow`, `level.garden`, `level.playroom`, `level.yard`,
+`level.openworld`, `level.tabletop`, `level.shelf-one`, `level.windowsill`. The sidescroller's
+`levelTitleKey` returns the same key (its old `levels.meadowN` keys are gone).
 
 ### 13.4 Focus
 
@@ -1168,6 +1246,14 @@ node on; the open Screen is not updated live. A speaker's portrait shows on the 
 bare (`accent` → `var(--toy-color-accent)`) or a full `--toy-…` name, and writes the local variable
 `--toy-dialog-speaker` (not a `COMPONENT_TOKENS` entry), which falls back to `--toy-color-border`.
 
+Implementation note (F): the demo's play hint is a HUD element laid out like the dialogue box
+(portrait, speaker plate "Windup", line), not the kit dialogue Screen: `dialogBox` is not exported
+from `@toyart/engine`, and the dialogue Screen is modal and holds Ticks.
+
+Implementation note (E2): the topdown gardener's `toyFigure` is on a child Entity `gardener-figure`
+(his transform is the old capsule centre and must stay), so dialogue portraits find no `toyFigure`
+on him and show his initial.
+
 ### 15.2 Portraits
 
 ```ts
@@ -1187,6 +1273,14 @@ uses `renderer.portrait(entity, size)` when the renderer has one; without it bro
 resolve to "" and the dialogue box shows the speaker's initial (open for wave 2). The portrait cache
 key is the `toyFigure` Component's spec (or archetype + seed) plus the size, not the generated spec
 hash, so the heavy generator code stays out of the eager bundle.
+
+Implementation note (P): `renderer.portrait(entity, size = 256)` (an optional `Renderer` member)
+exists now: it renders the Entity's generated Toy Figure mesh in rest pose through the thumbnail
+renderer, framed on the head from the figure's face quad, without the Face Decal (the decal is
+skinned to the head bone; adding it needs `FigureModels.attach` on a standalone instance). It fails
+with TAE2005 while the figure is not generated; `game.figures` waits for figures still generating
+and does not cache a failed or empty result. Headless still resolves to "". This supersedes the
+first sentence of note (D2) above.
 
 ### 15.3 Toasts and UI sounds
 
@@ -1239,6 +1333,19 @@ pointer, keyboard and gamepad all emit it. The four new roles bump the Style Pre
 - Tests, recordings and C# tests keep passing; changed expectations are reviewed and listed in
   the stream's report.
 
+Implementation note (E1, E2): no starter has a player Prefab; the Player is an inline Entity in each
+Level, so `toyFigure` (with `lean`, `squash`, `readability` and `styleAnchor`) went on that Entity,
+its mesh removed, the Character Controller and gameplay Components unchanged. The sidescroller
+ledges are inline collider-only Entities (same Stable ID, transform and box collider; `$prefab` and
+mesh dropped), because a Prefab instance that removes `mesh` with `null` fails the assets
+cross-check (TAE7108, an engine bug that is open); each has a `ledge-N-mushroom` visual. The
+sidescroller's ground faces are Kit Grids in front of the play plane (z 1.5–2.5), so they add fixed
+colliders off the play line. `look_size_test.ts` counts the Level JSON plus the Project Recipes it
+names, transitively; the topdown test also reads shipped Recipes through
+`@toyart/procgen/generators` (`SHIPPED_RECIPES`), outside the template AGENTS.md's public-API list.
+The base template's `online_test.ts` calls `linkOnline` instead of `connectOnline` (which now needs
+a full Game to install Screens), and its pause Screen Leave test was removed with the pause Screen.
+
 ### 16.2 Per starter
 
 | Starter               | Look Target                    | Levels                                                                | Style                                                                                      |
@@ -1252,6 +1359,20 @@ pointer, keyboard and gamepad all emit it. The four new roles bump the Style Pre
 - Display names: the String Tables name the Levels "Mushroom Meadow 1–3", "Toy Village",
   "Misty Glade" (TUNED).
 - The base template `toyart-game` gets the Screens v2 and fonts but no content rebuild.
+
+Implementation note (E1): the open-world `placements` keep their counts, proxies, spacing and
+spawns, but their visual `recipe` names change from `tree.round-oak` / `rock.boulder` to
+`tree.layered-oak` / `rock.stack`, which changes the Critical Data payload (not positions); cached
+Game Worlds regenerate, and no Golden Hash covers a Game Recipe. The cosmetic step is renamed
+`understory`.
+
+Implementation note (E2): a Style Zone names a registered layer or a whole preset, so the desert
+zone `desert-zone` names the Game-registered Style Layer `garden.desert` (grade temperature 0.19,
+the LT-4 value; `src/desert.ts`); the Level stays `diorama` with `warm-afternoon`. The maze Recipe
+and seed are unchanged, so `garden_walkable.json` is too.
+
+Implementation note (E1, E2): only `en` String Tables exist in the starters, so no `de` keys were
+added.
 
 ## 17. Showcase demo (DEV-26)
 
@@ -1269,6 +1390,19 @@ pointer, keyboard and gamepad all emit it. The four new roles bump the Style Pre
 - Screens v2, HUD kit v2 (the parts counter with an icon), dialogue v2 for the play hint.
 - `docs/demo-game.md` gains an M22 section; more shelves, the boss and the hub move to a "v1.x"
   list.
+
+Implementation note (F): the figures use the built-in graph `anim.toy-figure` (a custom animgraph
+naming `mesh.toy-figure` fails the importer cross-check, TAE7001); bonks fire `hurt`, the last gear
+and the key fire `victory`, and footstep puffs are distance-based (the demo Component `footsteps`,
+0.7 m stride) since figure clips have no footstep events. The GLB characters
+(`mesh.char-windup-player`/`-mouse`, their animgraphs and the `tools/assets/toys` specs) are not
+dropped: `tools/catalog_test.ts` and `tools/assets/mesh_rules_test.ts` use them; they stay imported
+but unplaced. No Texture Bakes are used; the Levels use Moods, contact shadows and 15 demo Recipes
+(the train is an extra decorative Recipe on the unchanged rails). `demo_levels_test.ts` changed: 14
+gears (`DEMO_GEAR_COUNT`), three Levels, Shelf One's goal portal targets `level.windowsill`, and the
+windowsill route test; the existing route assertions stay, and the integrator updated `demo.e2e.ts`
+to "4 parts of 14". The parts the `toyFigure` hook adds (`model`, `animator`, `toyFigureFace`) are
+saved as instance overrides (`demo_levels_save_test` strips them); making them implicit is open.
 
 ## 18. Showcase download budget (PERF-13)
 
@@ -1304,6 +1438,16 @@ export function checkDownloadBudget(report: DownloadReport, budgets: PerfBudgets
   the check). `perf:check --download <report.json>` checks a saved report.
 - Measured values are recorded on the milestone page (VERIFIED).
 
+Implementation note (G): `__toyart.loadReport()` is a new top-level member returning `{
+firstPlayableMs, resources }` (first playable = the first worked Frame), separate from
+`__toyart.generation.loadReport()`; automation builds raise the resource timing buffer to 5000 in
+eager code. `DownloadReport` has an extra optional `missing` (paths with no dist file, counted as
+0). `perf:check --download <report>` re-checks a saved report. The template check is a separate
+`download` step of `template:smoke --mode run` after `browser`: an automation build in
+`<temp>/download-dist` served by `vite preview` without the Game server, with a 120 s budget (the
+job's 10-minute timeout is pinned); CI uploads `download-report-<template>`. Measured values are not
+recorded yet: the demo shard and the template step have not run.
+
 ## 19. UI visual baselines, pseudo-locale and the overflow probe (QA-23)
 
 ### 19.1 Visual cases
@@ -1325,6 +1469,17 @@ Cases (full tier; one Quality, `medium`, on `referenceDiorama`): `ui-<screen>-10
 `ui-editor-{dark,light}-{1280,1920}` (4). The sandbox opens each state through automation
 (`__toyart.ui.openScreen`, a frozen loading progress at 0.6, a scripted dialogue line fully
 revealed, HUD values fixed).
+
+Implementation note (G): `__toyart.ui` became a callable with an `openScreen(screen)` member; it
+also opens `loading` (frozen at 0.6), `hud` (a HUD kit sample) and `dialogue` (the line revealed),
+with sample strings from an in-code engine String Table (`data.strings-engine-ui-cases-en`). The
+editor states are opened by the runner through `__toyart.editor` and the `editorToggleTheme`
+command. `VisualCaseUi` has an extra `mobile` flag: `ui-hud-mobile` (the 23rd case) uses a 390×844
+touch context with safe-area insets 47/34 (CDP `Emulation.setSafeAreaInsetsOverride`, falling back
+to the CSS variables). UI cases capture page screenshots (DOM included) in their own browser context
+at 1280×720 (1920×1080 for the 1920 editor cases) with frozen render time forced, and reject the
+fields `frozen`, `viewport`, `series` and `style`; a missing baseline is reported as new. Their
+`shard_weights.json` entries are estimates (30 s per Screen case, 40 s per editor case).
 
 ### 19.2 Pseudo-locale
 
@@ -1350,6 +1505,10 @@ saved like a Player's choice.
 safe-area insets. Scrollable regions (`overflow: auto|scroll`) are allowed. The mobile proxy
 case `ui-hud-mobile` checks that the HUD pads by the safe-area insets with `viewport-fit=cover`
 (injected `env()` values through the emulated device).
+
+Implementation note (G): the overflow probe exempts text cut with `text-overflow: ellipsis`, the
+world layer and descendants of scrollers; check (b) applies only to content elements (own text or
+controls).
 
 ## 20. Errors
 
@@ -1397,6 +1556,11 @@ vendored Latin files), `vendor_ui_assets_test.ts` (`--check` on a fixture), `toy
 `history_jump_test.ts`, `asset_grid_cache_test.ts`, `tool_dock_test.ts`, `title_backdrop_test.ts`,
 `hold_still_test.ts`, `figure_portrait_test.ts`, the starters' `look_size_test.ts`.
 
+Implementation note (G): `fonts.e2e.ts` opens the hello Level with `ui=1` (its HUD text), not the
+title Screen. `fonts.e2e.ts`, `screens_focus.e2e.ts` and `editor.e2e.ts` launch through
+`launchDomBrowser` (SwiftShader in CI; the `TOYART_E2E_CHANNEL` browser, headed, when set). The art
+sheet gains dialogue and HUD rows.
+
 ### 21.2 CI changes
 
 - `ci:static` gains `deno task ui:vendor --check`.
@@ -1404,6 +1568,9 @@ vendored Latin files), `vendor_ui_assets_test.ts` (`--check` on a fixture), `toy
   `ui` shard (full tier); the UI visual cases join the visual shards (full tier), rebalanced by
   `shard_weights.json`; no new shard unless one passes 8 minutes.
 - The `template` matrix's run step checks the download budget.
+
+Implementation note (G): both new e2e files are also in `REST_SKIPS`; the Shard Path Table sends
+Budget File and download-check changes to the demo shard; no new shard.
 
 ### 21.3 Streams
 
