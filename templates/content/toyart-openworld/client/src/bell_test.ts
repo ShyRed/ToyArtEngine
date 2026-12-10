@@ -12,6 +12,7 @@ import { teleport } from "@toyart/engine";
 import { createTestWorld, type TestWorld } from "@toyart/engine/testing";
 import { gameProject } from "../toyart.project.ts";
 import { connectOnline } from "./online.ts";
+import { currentObjective } from "./ui/objective.ts";
 
 /**
  * Walks Player 1 up to the bell, rings it and steps until spring has started. Playing loads the
@@ -40,8 +41,10 @@ Deno.test("ringing the bell offline plays spring: style, music layer and confett
       setLayer(name, on);
     };
 
+    assertEquals(currentObjective(test.world), "hud.objective.ringBell");
     await ringTheBell(test);
 
+    assertEquals(currentObjective(test.world), null, "the HUD objective is done");
     assertEquals(test.events("transformationStarted").map((started) => started.id), [
       "transformation.spring",
     ]);

@@ -3,7 +3,7 @@
   "type": "recipe",
   "formatVersion": 1,
   "id": "recipe.openworld-meadow",
-  "doc": "The template Open World Recipe of level.openworld, run per Chunk: gentle meadow hills with a few ponds below sea level, trees and rocks with collision proxies and two spawn points (critical, on the Game server), then the dressed ground and grass with flowers (cosmetic, on every client).",
+  "doc": "The template Open World Recipe of level.meadow, run per Chunk: gentle meadow hills with a few ponds below sea level, layered trees and stone stacks with collision proxies and two spawn points (critical, on the Game server), then the dressed ground and an understory of ferns, flower clusters, bushes and small mushrooms (cosmetic, on every client; the grass is the terrain's own Grass Field).",
   "extends": null,
   "generator": null,
   "generatorVersion": null,
@@ -52,7 +52,7 @@
               "kind": "capsule",
               "radius": 0.35
             },
-            "recipe": "tree.round-oak",
+            "recipe": "tree.layered-oak",
             "spacing": 4
           },
           {
@@ -65,7 +65,7 @@
               "kind": "sphere",
               "radius": 0.5
             },
-            "recipe": "rock.boulder",
+            "recipe": "rock.stack",
             "spacing": 3
           }
         ],
@@ -87,7 +87,7 @@
       "side": "cosmetic"
     },
     {
-      "id": "grass",
+      "id": "understory",
       "generator": "decorScatter",
       "generatorVersion": 1,
       "input": {
@@ -98,20 +98,32 @@
         "clumpScale": 8,
         "clumping": 0.35,
         "margin": 0.5,
-        "minDistance": 1.2
+        "minDistance": 1.6
       },
       "place": [
         {
-          "recipe": "grass.tuft",
+          "recipe": "fern.clump",
           "variants": 3,
           "variation": {},
-          "weight": 6
+          "weight": 4
         },
         {
-          "recipe": "flower.daisy",
+          "recipe": "flower.cluster",
           "variants": 3,
           "variation": {},
-          "weight": 1
+          "weight": 3
+        },
+        {
+          "recipe": "bush.clump",
+          "variants": 2,
+          "variation": {},
+          "weight": 2
+        },
+        {
+          "recipe": "mushroom.small-cluster",
+          "variants": 2,
+          "variation": {},
+          "weight": 2
         }
       ],
       "side": "cosmetic"

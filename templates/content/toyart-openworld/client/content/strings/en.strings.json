@@ -12,11 +12,15 @@
     "build.path": "Path",
     "build.wall": "Wall",
     "game.errors.bellTooFar": "Walk up to the bell to ring it.",
+    "game.title": "Misty Glade",
+    "hud.objective.ringBell": "Ring the bell at the camp to bring spring",
     "hud.wood": "{count} wood",
     "items.wood": "Wood",
-    "menu.paused": "Paused",
-    "menu.resume": "Resume",
+    "level.meadow": "Misty Glade",
     "prompt.ring": "Ring",
+    "tip.bell": "Ring the bell at the camp, and spring comes to the glade for every Player at once.",
+    "tip.build": "Press B to build with the wood you gather: paths, fences, crates and barrels.",
+    "tip.wood": "A log you pick up grows back at the camp a little later.",
     "touch.nextPiece": "Next piece"
   }
 }

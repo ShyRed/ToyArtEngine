@@ -7,8 +7,8 @@
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-1e370ca9a2677f14bcead01e43254df4690176d5c1e89b369443a03ac59dcb30",
-      "size": 650
+      "hash": "sha256-3fef1858e247da6879cedcb678c82403aec953a0e5effff725b69d6927d9ceb7",
+      "size": 1011
     },
     "level.meadow": {
       "type": "level",
@@ -17,8 +17,8 @@
         "prefab.wood"
       ],
       "file": "levels/meadow.level.json",
-      "hash": "sha256-745de4e5c642c827859862cb30e67bfd93700fbf8237fabad47ce4506fe71246",
-      "size": 4095
+      "hash": "sha256-66b1fb5af6eb3f68468cf90dd906f11a201515266d0f67d5333d022174d7b006",
+      "size": 7708
     },
     "prefab.barrel": {
       "type": "prefab",
@@ -52,8 +52,8 @@
       "type": "recipe",
       "deps": [],
       "file": "recipes/openworld.meadow.recipe.json",
-      "hash": "sha256-2aa91c6eb5b16e57da07e9756823e966a046421130d112849afb9974ae55c64c",
-      "size": 2783
+      "hash": "sha256-7e35050bcb832f80c67f50625d2033282818cbcbc020d8f42254d39e5a5c5047",
+      "size": 3165
     },
     "table.items": {
       "type": "dataTable",
