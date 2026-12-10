@@ -17,6 +17,7 @@ import type { BrowserGame } from "../game.ts";
 import type { BrowserGameOptions } from "../game_options.ts";
 import type { ProjectHotReload } from "../hot/project_hot_reload.ts";
 import { createEditorControl, type EditorControlInternal } from "./editor_control.ts";
+import type { HostToolPanel } from "../dev/tool_panel.ts";
 import { createEditorHost, type EditorHostHandle, type EngineEditorHost } from "./editor_host.ts";
 import { installEditorKey, type KeyListenerTarget } from "./editor_key.ts";
 import { loadEditorModule } from "./editor_loader.ts";
@@ -51,11 +52,21 @@ export function viteEditorBuildFlags(): EditorBuildFlags {
   };
 }
 
-/** Creates the editor wiring; `hot` returns the hot reload bridge once installed (dev builds). */
+/** The engine tools the Editor Host hands to the editor (M22 §12). */
+export interface BrowserEditorTools {
+  /** The engine tool panels (dev and automation builds; none otherwise). */
+  toolPanels(): Promise<readonly HostToolPanel[]>;
+}
+
+/**
+ * Creates the editor wiring; `hot` returns the hot reload bridge once installed (dev builds),
+ * `tools` the engine tool panels for the Editor Host.
+ */
 export function createBrowserEditor(
   game: BrowserGame,
   options: BrowserGameOptions,
   hot: () => ProjectHotReload | null,
+  tools: BrowserEditorTools = { toolPanels: () => Promise.resolve([]) },
   flags: EditorBuildFlags = viteEditorBuildFlags(),
 ): BrowserEditor {
   let container: HTMLElement | null = null;
@@ -76,6 +87,7 @@ export function createBrowserEditor(
         project: options.project,
         hot: hot(),
         devBuild: flags.isDevBuild,
+        toolPanels: await tools.toolPanels(),
       });
       // M08 §12.2: the edited Level is the Edit State's; its file changes (the editor's own saves
       // included) do not hot-reload into the World.
