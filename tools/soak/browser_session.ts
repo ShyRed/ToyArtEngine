@@ -12,7 +12,7 @@
  */
 
 import { type Browser, chromium, type Page } from "playwright";
-import { pageReadiness, type PageSettle } from "./page_readiness.ts";
+import { pageReadiness, type PageSettle, READY_AT_ONCE } from "./page_readiness.ts";
 import type { BrowserHeapSample, BrowserSessionResult, LiveHeap } from "./soak_report.ts";
 
 /** Chromium flags: deterministic WebGL2 on SwiftShader plus precise heap sizes. */
@@ -46,7 +46,8 @@ export interface BrowserSession {
    * Measures the live JS heap (a full collection first) and keeps it for the result. With
    * `readyWithinMs`, first stops the walk's key holds and settles the page for up to that long
    * (`__toyart.settle`); the walk resumes after the measurement. `readiness` says what it reached
-   * ("ready" without a wait) and `pending` the busy Work Queues when it is "unsettled".
+   * ("ready" without a wait), `pending` the busy Work Queues when it is "unsettled", and
+   * `waitedMs`, `rounds` and `waitedFor` how the settle went.
    */
   collect(options?: { readonly readyWithinMs?: number }): Promise<LiveHeap & PageSettle>;
   /** Stops walking and sampling, closes the browser and returns what it measured. */
@@ -103,7 +104,7 @@ export async function startBrowserSession(options: BrowserSessionOptions): Promi
     return {
       async collect(collectOptions = {}) {
         const readyWithinMs = collectOptions.readyWithinMs;
-        let settle: PageSettle = { readiness: "ready", pending: {} };
+        let settle: PageSettle = READY_AT_ONCE;
         if (readyWithinMs !== undefined) {
           // Held keys keep the Character walking and the Open World streaming: release them first.
           walking.stop();

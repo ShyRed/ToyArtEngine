@@ -358,6 +358,18 @@ Headless Games register only the queues whose owners exist there.
   `visual.e2e.ts` (first shard only) and registers through the sandbox's `globalThis.game`; the
   stream-A grep test is `apps/sandbox/e2e/settle_consumers_test.ts` (`frame_budget.e2e.ts` is
   left to stream B and the `e2e_shards_test.ts` grep to stream D).
+- Implementation note (CI): the soak's browser reference waits up to half the run past
+  `liveReferenceAtS` (`liveReferenceSettleS`, 60 s of a 2-minute soak), so it is taken at three
+  quarters of the run at the latest. This supersedes the M18 §16.3 "half the run". `collect()`
+  also returns the report's `waitedMs`, `rounds` and `waitedFor`, and the soak logs them
+  (`describeSettle`) whether the page settled or not. In runs 48534793040 and 48534801049 the
+  desktop page on SwiftShader and llvmpipe still had `{"texture-bakes":4}` pending after the old
+  30 s window; one llvmpipe attempt settled after 27 s, and the mobile pages after 16 and 11 s.
+  Two engine causes kept those bakes waiting, and both are fixed. First, the settle loop held a
+  round until its slowest `whenIdle()` returned (§3.2 implementation note (CI)). Second, the
+  `BakeRunner` closed its gate for the whole Level when an Open World's Chunks looked up their
+  first bake after the start-up warm-up; `startDeferred()` now records the warmed-up Level.
+  The wider window is headroom while the logged times confirm the fix.
 
 ### 3.6 `TestWorld.settle`
 
