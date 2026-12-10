@@ -1,16 +1,19 @@
 /**
  * Shared browser helpers of the M21 e2e tests (M21 contract §17, §18, §20.1): launch the browser of
  * the run (SwiftShader WebGL2 in CI, headed real-GPU WebGPU with `TOYART_E2E_WEBGPU=1`), open a
- * sandbox Level at a Quality with frozen render time and wait for its generated content, and read
+ * sandbox Level at a Quality with frozen render time (warm checks in the shard's shared Generation
+ * Cache context, M24 §7.3) and wait until it settles (M24 §3.5), and read
  * the logged codes that fail a render check. The pure rules live in `look_checks.ts`. Not a test
  * file (no `_test`/`.e2e` suffix).
  *
  * @module
  */
 
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
 import type {} from "@toyart/engine"; // the Window.__toyart declaration
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
+import { settlePage } from "./settle_page.ts";
+import { sharedCacheContext } from "./shared_cache_context.ts";
 import { webgl2Forced } from "./e2e_browser.ts";
 import {
   failingEntries,
@@ -65,29 +68,59 @@ export function checkViewport(): { readonly width: number; readonly height: numb
 }
 
 /**
- * Opens a Level page and waits until it is ready and its generated content is applied. `viewport`
- * sizes the page (default 960 × 540).
+ * Opens a Level page in a fresh context and waits until it is ready and settled
+ * ({@link settleLookPage}). `viewport` sizes the page (default 960 × 540).
  */
-export async function openLookPage(
+export function openLookPage(
   browser: Browser,
   level: string,
   quality: string,
   options: LookQueryOptions = {},
   viewport?: { readonly width: number; readonly height: number },
 ): Promise<AutomationPage> {
+  return openLook(browser, level, quality, options, viewport, undefined);
+}
+
+/**
+ * {@link openLookPage} in the shard's shared Generation Cache context (M24 §7.3, ADR 0132): for
+ * warm checks only, as a Level and Quality opened before in the same process opens warm. Closing
+ * the page leaves the context open.
+ */
+export async function openWarmLookPage(
+  browser: Browser,
+  level: string,
+  quality: string,
+  options: LookQueryOptions = {},
+  viewport?: { readonly width: number; readonly height: number },
+): Promise<AutomationPage> {
+  const context = await sharedCacheContext(browser);
+  return openLook(browser, level, quality, options, viewport, context);
+}
+
+async function openLook(
+  browser: Browser,
+  level: string,
+  quality: string,
+  options: LookQueryOptions,
+  viewport: { readonly width: number; readonly height: number } | undefined,
+  inContext: BrowserContext | undefined,
+): Promise<AutomationPage> {
   const opened = await openAutomationPage(browser, lookUrl(level, quality, options), {
     readyTimeoutMs: LOOK_READY_TIMEOUT_MS,
     ...(viewport === undefined ? {} : { context: { viewport, deviceScaleFactor: 1 } }),
+    ...(inContext === undefined ? {} : { inContext }),
   });
   opened.page.setDefaultTimeout(LOOK_READY_TIMEOUT_MS);
-  await whenGenerated(opened.page);
+  await settleLookPage(opened.page);
   return opened;
 }
 
-/** `__toyart.generation.whenIdle()`. */
-export async function whenGenerated(page: Page): Promise<void> {
-  // deno-lint-ignore no-window
-  await page.evaluate(() => window.__toyart!.generation.whenIdle());
+/**
+ * `__toyart.settle()` with the Look Target ready limit (a cold open at `high` takes minutes in
+ * SwiftShader); fails with TAE9051 naming the pending Work Queues (M24 §3.5).
+ */
+export async function settleLookPage(page: Page): Promise<void> {
+  await settlePage(page, { timeoutMs: LOOK_READY_TIMEOUT_MS });
 }
 
 /** The `__toyart.errors()` entries that fail an M21 render check ({@link failingEntries}). */

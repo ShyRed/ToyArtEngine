@@ -4,10 +4,15 @@
  * context, reusing one page per subject across its Qualities (`__toyart.setQuality`):
  *
  * - sandbox Levels (Look Targets, the Toy Figure crowd) with frozen render time and the demo's
- *   Levels: `__toyart.capturePixels` after `generation.whenIdle()`, with the load report;
+ *   Levels: `__toyart.capturePixels` once the page settles, with the load report;
  * - the default Screens (title, pause, settings) of the examples app's `default-screens` example
  *   and the editor shell (F1 on `lookVillage`): page screenshots (they are HTML over the canvas);
- * - `--url` pages: page screenshots after the page is ready (or loaded, without automation).
+ * - `--url` pages: page screenshots after the page is ready and settled (or, without automation,
+ *   once its network is idle).
+ *
+ * Every cell of a page with automation is captured inside `measureSettled` (M24 §3.5): the page
+ * settles first (`__toyart.settle()`, every Work Queue idle) and work landing during the capture
+ * fails the subject with TAE9052.
  *
  * Console errors and page errors fail the subject with TAE9724 naming it. Not a test file.
  *
@@ -22,14 +27,20 @@ import { base64ToBytes, type RgbaImage } from "../../../tools/visual/rgba_image.
 import type { ArtSubject } from "../../../tools/art/art_sheet_subjects.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { openEditor } from "./editor_page.ts";
-import { LOOK_FROZEN_TIME_S } from "./look_checks.ts";
+import { LOOK_FROZEN_TIME_S, LOOK_READY_TIMEOUT_MS } from "./look_checks.ts";
+import { measureSettled, settlePage } from "./settle_page.ts";
 
 /** Size of every cell capture and of every page, px (§17.3). */
 export const SHEET_CAPTURE = { width: 960, height: 540 } as const;
 /** How long a page may take to become ready (SwiftShader compiles shaders on the CPU), ms. */
 const READY_TIMEOUT_MS = 120_000;
-/** Settle time of a page without automation before its screenshot, ms. */
-const PLAIN_PAGE_SETTLE_MS = 3_000;
+/** How long a page may take to settle: a cold Look Target open at `high` (minutes on the CPU). */
+const SETTLE_TIMEOUT_MS = LOOK_READY_TIMEOUT_MS;
+
+/** Settles the page (TAE9051 naming the pending Work Queues when it does not). */
+function settleSheetPage(page: Page): Promise<unknown> {
+  return settlePage(page, { timeoutMs: SETTLE_TIMEOUT_MS });
+}
 
 /** The browser of a sheet and the backend its pages ask for. */
 export interface SheetBrowser {
@@ -112,29 +123,30 @@ async function newSheetPage(sheet: SheetBrowser): Promise<{ page: Page; errors: 
   return { page, errors };
 }
 
-/** Opens `url` and waits until `__toyart` is ready and generated content is applied. */
+/** Opens `url` and waits until `__toyart` is ready and the page settled. */
 async function openAutomation(page: Page, url: string): Promise<void> {
   await page.goto(url);
   // deno-lint-ignore no-window
   await page.waitForFunction(() => window.__toyart?.state().ready === true);
-  // deno-lint-ignore no-window
-  await page.evaluate(() => window.__toyart!.generation.whenIdle());
+  await settleSheetPage(page);
 }
 
 /** The page's capture at the sheet size, with its render info and load report. */
 async function captureCanvas(page: Page, subject: string, quality: string): Promise<CapturedCell> {
-  const raw = await page.evaluate(async (size) => {
-    // deno-lint-ignore no-window
-    const t = window.__toyart!;
-    const pixels = await t.capturePixels({ ...size, deterministic: true });
-    const info = t.renderInfo();
-    return {
-      pixels,
-      backend: info.backend,
-      adapter: info.adapter,
-      loadReport: t.generation.loadReport(),
-    };
-  }, SHEET_CAPTURE);
+  const label = `art sheet ${subject} ${quality}`;
+  const raw = await measureSettled(page, label, () =>
+    page.evaluate(async (size) => {
+      // deno-lint-ignore no-window
+      const t = window.__toyart!;
+      const pixels = await t.capturePixels({ ...size, deterministic: true });
+      const info = t.renderInfo();
+      return {
+        pixels,
+        backend: info.backend,
+        adapter: info.adapter,
+        loadReport: t.generation.loadReport(),
+      };
+    }, SHEET_CAPTURE));
   return {
     subject,
     quality,
@@ -169,14 +181,40 @@ async function screenshotCell(
   };
 }
 
-/** Switches the page's Quality and waits for generated content again. */
+/** How long a screenshot waits for the page's CSS transitions to finish, ms. */
+const DOM_ANIMATIONS_TIMEOUT_MS = 5_000;
+
+/**
+ * {@link screenshotCell} of a page with automation, inside `measureSettled`, once its DOM has no
+ * running CSS animation or transition (a Screen sliding in); an endless one is waited for at most
+ * {@link DOM_ANIMATIONS_TIMEOUT_MS}.
+ */
+async function settledScreenshotCell(
+  page: Page,
+  subject: string,
+  quality: string,
+  renderer: string,
+): Promise<CapturedCell> {
+  await page.waitForFunction(
+    () => document.getAnimations().every((animation) => animation.playState !== "running"),
+    undefined,
+    { timeout: DOM_ANIMATIONS_TIMEOUT_MS },
+  ).catch(() => {});
+  return await measureSettled(
+    page,
+    `art sheet ${subject} ${quality}`,
+    () => screenshotCell(page, subject, quality, renderer),
+  );
+}
+
+/** Switches the page's Quality and waits until the page settles again. */
 async function switchQuality(page: Page, quality: string): Promise<void> {
   await page.evaluate(async (q) => {
     // deno-lint-ignore no-window
     const t = window.__toyart!;
     if (t.renderInfo().quality !== q) await t.setQuality(q as never);
-    await t.generation.whenIdle();
   }, quality);
+  await settleSheetPage(page);
 }
 
 /** The cells of a Level subject: one page, every Quality in turn. */
@@ -202,8 +240,7 @@ async function captureLevel(
     await openAutomation(page, `${origins.demo}/?${params}`);
     // deno-lint-ignore no-window
     await page.evaluate((level) => window.__toyart!.loadLevel(level), subject.level);
-    // deno-lint-ignore no-window
-    await page.evaluate(() => window.__toyart!.generation.whenIdle());
+    await settleSheetPage(page);
   }
   const cells: CapturedCell[] = [];
   for (const quality of qualities) {
@@ -229,15 +266,14 @@ async function captureScreens(
   await page.waitForFunction(() => window.__toyart?.state().ready === true);
   const button = (name: RegExp) => page.getByRole("button", { name }).first();
   await button(/play/i).waitFor();
-  const title = await screenshotCell(page, "title", "screen", sheet.renderer);
+  const title = await settledScreenshotCell(page, "title", "screen", sheet.renderer);
   await button(/play/i).click();
   await page.locator("canvas").first().focus().catch(() => {});
   await page.keyboard.press("Escape");
   await button(/settings/i).waitFor();
-  const pause = await screenshotCell(page, "pause", "screen", sheet.renderer);
+  const pause = await settledScreenshotCell(page, "pause", "screen", sheet.renderer);
   await button(/settings/i).click();
-  await page.waitForTimeout(500);
-  const settings = await screenshotCell(page, "settings", "screen", sheet.renderer);
+  const settings = await settledScreenshotCell(page, "settings", "screen", sheet.renderer);
   return [title, pause, settings];
 }
 
@@ -257,8 +293,7 @@ async function captureEditor(
   });
   await openAutomation(page, `${origins.sandbox}/?${params}`);
   await openEditor(page);
-  await page.waitForTimeout(500);
-  return [await screenshotCell(page, "editor", "editor", sheet.renderer)];
+  return [await settledScreenshotCell(page, "editor", "editor", sheet.renderer)];
 }
 
 /** A `--url` page at each Quality (screenshots; `__toyart` is used when the page has it). */
@@ -280,8 +315,14 @@ async function captureUrl(
       undefined,
       { timeout: 30_000 },
     ).then(() => true, () => false);
-    if (!automated) await page.waitForTimeout(PLAIN_PAGE_SETTLE_MS);
-    cells.push(await screenshotCell(page, subject.subject, quality, sheet.renderer));
+    if (automated) {
+      await settleSheetPage(page);
+      cells.push(await settledScreenshotCell(page, subject.subject, quality, sheet.renderer));
+    } else {
+      // No `__toyart` to settle: wait until the page's network is quiet instead.
+      await page.waitForLoadState("networkidle");
+      cells.push(await screenshotCell(page, subject.subject, quality, sheet.renderer));
+    }
   }
   return cells;
 }

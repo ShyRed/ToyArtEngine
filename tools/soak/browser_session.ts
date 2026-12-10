@@ -5,14 +5,14 @@
  * in a loop with the keyboard. Every 10 s it reads `performance.memory.usedJSHeapSize`;
  * {@link BrowserSession.collect} reads it right after a full collection (CDP
  * `HeapProfiler.collectGarbage`), the live heap the growth check compares, optionally once the
- * page is ready (its Open World settled and its generated content applied, {@link pageReadiness});
- * console errors are collected. Mobile: 390 × 844, touch, device scale 3, a 4× CPU throttle, `low`.
+ * page is ready: the walk's key holds stop, the page settles ({@link pageReadiness}, M24 §3.5),
+ * the reference is taken and the walk resumes; console errors are collected. Mobile: 390 × 844, touch, device scale 3, a 4× CPU throttle, `low`.
  *
  * @module
  */
 
 import { type Browser, chromium, type Page } from "playwright";
-import { type PageReadiness, pageReadiness } from "./page_readiness.ts";
+import { pageReadiness, type PageSettle } from "./page_readiness.ts";
 import type { BrowserHeapSample, BrowserSessionResult, LiveHeap } from "./soak_report.ts";
 
 /** Chromium flags: deterministic WebGL2 on SwiftShader plus precise heap sizes. */
@@ -44,12 +44,11 @@ export interface BrowserSessionOptions {
 export interface BrowserSession {
   /**
    * Measures the live JS heap (a full collection first) and keeps it for the result. With
-   * `readyWithinMs`, first waits up to that long for the page to be ready (its Open World settled,
-   * then its generation idle); `readiness` says what it reached ("ready" without a wait).
+   * `readyWithinMs`, first stops the walk's key holds and settles the page for up to that long
+   * (`__toyart.settle`); the walk resumes after the measurement. `readiness` says what it reached
+   * ("ready" without a wait) and `pending` the busy Work Queues when it is "unsettled".
    */
-  collect(
-    options?: { readonly readyWithinMs?: number },
-  ): Promise<LiveHeap & { readonly readiness: PageReadiness }>;
+  collect(options?: { readonly readyWithinMs?: number }): Promise<LiveHeap & PageSettle>;
   /** Stops walking and sampling, closes the browser and returns what it measured. */
   stop(): Promise<BrowserSessionResult>;
 }
@@ -99,19 +98,30 @@ export async function startBrowserSession(options: BrowserSessionOptions): Promi
     };
     await sample();
     const timer = setInterval(() => void sample(), options.intervalMs ?? 10_000);
-    const walking = walkInLoop(page);
+    let walking = walkInLoop(page);
+    let stopped = false;
     return {
       async collect(collectOptions = {}) {
-        const readiness: PageReadiness = collectOptions.readyWithinMs === undefined
-          ? "ready"
-          : await page.evaluate(pageReadiness, collectOptions.readyWithinMs);
-        await cdp.send("HeapProfiler.collectGarbage");
-        const live = { atS: options.elapsedS(), bytes: await usedHeap() };
-        if (live.bytes < 0) throw new Error("the page reported no heap size");
-        liveHeap.push(live);
-        return { ...live, readiness };
+        const readyWithinMs = collectOptions.readyWithinMs;
+        let settle: PageSettle = { readiness: "ready", pending: {} };
+        if (readyWithinMs !== undefined) {
+          // Held keys keep the Character walking and the Open World streaming: release them first.
+          walking.stop();
+          await walking.done;
+          settle = await page.evaluate(pageReadiness, readyWithinMs);
+        }
+        try {
+          await cdp.send("HeapProfiler.collectGarbage");
+          const live = { atS: options.elapsedS(), bytes: await usedHeap() };
+          if (live.bytes < 0) throw new Error("the page reported no heap size");
+          liveHeap.push(live);
+          return { ...live, ...settle };
+        } finally {
+          if (readyWithinMs !== undefined && !stopped) walking = walkInLoop(page);
+        }
       },
       async stop() {
+        stopped = true;
         clearInterval(timer);
         walking.stop();
         await walking.done;
@@ -154,16 +164,32 @@ async function openPage(browser: Browser, options: BrowserSessionOptions): Promi
   return page;
 }
 
-/** Walks a square with the keyboard (forward, turn right) until stopped. */
+/** How long the walk holds each key, ms. */
+const WALK_LEG_MS = 3_000;
+
+/**
+ * Walks a square with the keyboard (forward, turn right) until stopped. `stop()` ends the current
+ * key hold at once; `done` resolves once that key is released.
+ */
 function walkInLoop(page: Page): { stop(): void; done: Promise<void> } {
   let running = true;
+  let endLeg = () => {};
   const keys = ["KeyW", "KeyD", "KeyS", "KeyA"];
   const done = (async () => {
     for (let leg = 0; running; leg++) {
       const key = keys[leg % keys.length];
       try {
         await page.keyboard.down(key);
-        await new Promise((resolve) => setTimeout(resolve, 3000));
+        // stop() during the key press: release at once.
+        if (running) {
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, WALK_LEG_MS);
+            endLeg = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+          });
+        }
         await page.keyboard.up(key);
       } catch {
         return; // The page closed.
@@ -173,6 +199,7 @@ function walkInLoop(page: Page): { stop(): void; done: Promise<void> } {
   return {
     stop() {
       running = false;
+      endLeg();
     },
     done,
   };

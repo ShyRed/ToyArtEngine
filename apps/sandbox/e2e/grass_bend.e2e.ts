@@ -34,7 +34,7 @@ import type { Page } from "playwright";
 import { base64ToBytes, type RgbaImage } from "../../../tools/visual/rgba_image.ts";
 import { cropAround, meanAbsoluteDifference } from "./look_checks.ts";
 import { requireLevel } from "./look_levels.ts";
-import { failingLogged, launchLookBrowser, openLookPage } from "./look_page.ts";
+import { failingLogged, launchLookBrowser, openWarmLookPage } from "./look_page.ts";
 import { waitFrames } from "./perf_page.ts";
 
 const LEVEL = "lookGlade";
@@ -148,7 +148,7 @@ Deno.test({
     await requireLevel(LEVEL);
     const browser = await launchLookBrowser();
     try {
-      const opened = await openLookPage(browser, LEVEL, "high", { extra: { paused: "1" } });
+      const opened = await openWarmLookPage(browser, LEVEL, "high", { extra: { paused: "1" } });
       try {
         const page = opened.page;
         const before = await heroState(page);

@@ -24,6 +24,12 @@
  * file fails the test. Runs in the `look-load` CI
  * shard.
  *
+ * M24 §7.3 (ADR 0132): the warm checks of a shard share one Generation Cache context
+ * (`shared_cache_context.ts`). That is safe only when a warm open draws what a cold one draws, so
+ * the second test opens a Look Target cold in a fresh shared context, captures it the way a visual
+ * case does (paused, seed 1, frozen time, `step(30)`, settled, a deterministic capture inside
+ * `measureSettled`), opens it again warm in the same context and requires identical pixels.
+ *
  * @module
  */
 
@@ -32,9 +38,17 @@ import type { Page } from "playwright";
 import type { GenerationLoadReport } from "@toyart/engine";
 import { readBudgets } from "../../../tools/perf/budgets.ts";
 import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
-import { launchLookBrowser, lookUrl } from "./look_page.ts";
+import {
+  checkViewport,
+  launchLookBrowser,
+  lookUrl,
+  openWarmLookPage,
+  settleLookPage,
+} from "./look_page.ts";
 import { automationState, openAutomationPage, throttleNetwork } from "./perf_page.ts";
 import { checkTimingBudget } from "./timing_budget.ts";
+import { capturePixels } from "./sandbox_page.ts";
+import { measureSettled } from "./settle_page.ts";
 
 /**
  * Waits for the load report of the Level (`names`: its `?level=` name and Asset ID, whichever the
@@ -165,6 +179,71 @@ Deno.test({
           }
         });
       }
+    } finally {
+      await browser.close();
+    }
+  },
+});
+
+/** The Look Target and Quality of the cold-vs-warm capture (the cheapest Quality). */
+const SHARED_CACHE_LEVEL = LOOK_LEVELS[0];
+const SHARED_CACHE_QUALITY = "low";
+/** The visual cases' capture: 640 × 360 after 30 Ticks. */
+const SHARED_CACHE_CAPTURE = { width: 640, height: 360, deterministic: true } as const;
+const SHARED_CACHE_TICKS = 30;
+
+/** Opens the Level in the shared context, steps it like a visual case and captures it. */
+async function sharedContextCapture(
+  browser: Parameters<typeof openWarmLookPage>[0],
+  label: string,
+): Promise<{ pixels: Uint8Array; cache: GenerationLoadReport["cache"] | null }> {
+  const level = SHARED_CACHE_LEVEL;
+  const opened = await openWarmLookPage(
+    browser,
+    level.name,
+    SHARED_CACHE_QUALITY,
+    { extra: { paused: "1", seed: "1" } },
+    checkViewport(),
+  );
+  try {
+    const page = opened.page;
+    const cache = await page.evaluate(() =>
+      // deno-lint-ignore no-window
+      window.__toyart!.generation.loadReport()?.cache ?? null
+    );
+    // deno-lint-ignore no-window
+    await page.evaluate((ticks) => window.__toyart!.step(ticks), SHARED_CACHE_TICKS);
+    // The first Ticks request the Toy Figures: settle with the Look Target limit before measuring.
+    await settleLookPage(page);
+    const image = await measureSettled(
+      page,
+      `${level.name} ${label}`,
+      () => capturePixels(page, SHARED_CACHE_CAPTURE),
+    );
+    return { pixels: image.rgba, cache };
+  } finally {
+    await opened.close();
+  }
+}
+
+Deno.test({
+  name: "M24 §7.3: a Look Target captured cold and then warm in one context has identical pixels",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  async fn() {
+    await requireLevel(SHARED_CACHE_LEVEL.name);
+    // A fresh browser: its shared context starts with an empty Generation Cache.
+    const browser = await launchLookBrowser();
+    try {
+      const cold = await sharedContextCapture(browser, "cold");
+      const warm = await sharedContextCapture(browser, "warm");
+      assertEquals([cold.cache, warm.cache], ["cold", "warm"], "the second open hits the cache");
+      const differing = cold.pixels.reduce(
+        (count, value, i) => value === warm.pixels[i] ? count : count + 1,
+        0,
+      );
+      assertEquals(cold.pixels.length, warm.pixels.length);
+      assertEquals(differing, 0, "bytes that differ between the cold and the warm capture");
     } finally {
       await browser.close();
     }
