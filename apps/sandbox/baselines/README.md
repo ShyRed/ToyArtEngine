@@ -60,8 +60,13 @@ runs inside `measureSettled`, which fails with TAE9052 when engine work landed d
 ([performance.md](../../../docs/performance.md#settle-and-pending-work)).
 
 A new case gets its weight from the first CI run that captures it: copy its `visual timing`
-seconds into `shard_weights.json`. A pull request that changes no file a visual shard depends on
-runs no visual shard at all ([path-selected shards](../../../docs/performance.md#path-selected-shards)).
+seconds into `shard_weights.json`.
+
+The visual shards run on pushes to `main`, in the nightly run and in dispatches. A pull request
+runs only the smoke shard `visual-smoke`: five reference cases (`VISUAL_SMOKE_CASES` in
+`apps/sandbox/e2e/ci_shards.ts`, a negative control among them) through `TOYART_VISUAL_CASES`, and
+only when a changed file needs it ([shard tiers](../../../docs/performance.md#shard-tiers-a-smoke-tier-on-pull-requests-adr-0136),
+[path-selected shards](../../../docs/performance.md#path-selected-shards); ADR 0136).
 
 ## The comparator and its thresholds
 
@@ -96,13 +101,16 @@ never needs a red run.
 
 ## Reviewing and accepting a look change
 
-1. Push. CI fails the changed cases and lists the new ones.
+1. Push. A pull request's CI fails only a changed smoke case (artifact `visual-smoke-captures`).
+   To see every case, dispatch the full set on the branch: `gh workflow run ci.yml --ref <branch>`.
+   That run fails the changed cases and lists the new ones.
 2. Review `compare.png` (expected | actual | diff, differing pixels in red) of every changed case,
-   and `actual.png` of every new one, in the run's `visual-regression-*` artifacts. List the
+   and `actual.png` of every new one, in the full run's `visual-regression-*` artifacts. List the
    changed cases in the PR description.
 3. `gh workflow run visual-accept.yml --ref <branch> -f run_id=<run id>`. The **Accept visual
    baselines** workflow (`.github/workflows/visual-accept.yml`) takes only a finished CI run of the
-   branch tip. It downloads every `visual-regression-*` artifact of that run and runs
+   branch tip, and that run must be a full one: `visual:accept` refuses a set that misses a case,
+   and `visual-smoke-captures` is not one of its artifacts. It downloads every `visual-regression-*` artifact of that run and runs
    `deno task visual:accept` over them. Then it commits the PNGs and dispatches CI on the new
    commit.
 

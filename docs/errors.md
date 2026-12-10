@@ -4635,9 +4635,9 @@ and text.
 
 ## TAE9725 Shard over its time limit
 
-- Level: error (fails the CI gate on the nightly schedule; listed on pull requests and pushes)
+- Level: warn (a warning annotation on every run, never failing the CI gate; ADR 0136)
 - Raised by: the CI gate (`tools/ci/`) when a SwiftShader e2e shard's job ran longer than
-  `SHARD_LIMIT_MINUTES` (8) (PERF-20, M24 §7.1, ADR 0130)
+  `SHARD_LIMIT_MINUTES` (8) (PERF-20, M24 §7.1, ADR 0136)
 - Fix: rebalance the shard (`apps/sandbox/e2e/shard_weights.json`) or split it.
 
 <a id="tae9726"></a>

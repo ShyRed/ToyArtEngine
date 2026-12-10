@@ -137,7 +137,7 @@ through Deno (`deno task`, `npm:` specifiers).
 | Unit tests only                     | `deno task test` (narrow permissions: read, write, `run=deno`, env)                                                                                                                                                                                                                                                                                                                                               |
 | Template clients                    | `deno task check:templates` (type-check every template client, plus the base `client/main.ts` against each starter) / `deno task test:templates` (each template client's headless tests; skipped with `TOYART_SKIP_TEMPLATE_CLIENT_TESTS=1`)                                                                                                                                                                      |
 | PERF-05 allocation gates            | `deno task test:alloc` (`--expose-gc`); benches: `deno task bench` (`packages/` and `apps/`)                                                                                                                                                                                                                                                                                                                      |
-| Browser e2e (Playwright)            | `TOYART_E2E=1 deno task e2e` (builds and tests sandbox and demo; skipped without it); once: `deno task e2e:install`; subset: `TOYART_E2E_ONLY=` / `TOYART_E2E_SKIP=` (comma-separated file name prefixes; CI's shards are in `apps/sandbox/e2e/ci_shards.ts`; `server`, `editor-server`, `rooms`, `authority` and `critical` run the DevHost, need the .NET SDK); `TOYART_E2E_FILTER`, `TOYART_E2E_TIMING=report` |
+| Browser e2e (Playwright)            | `TOYART_E2E=1 deno task e2e` (builds and tests sandbox and demo; skipped without it); once: `deno task e2e:install`; subset: `TOYART_E2E_ONLY=` / `TOYART_E2E_SKIP=` (comma-separated filename prefixes; CI's shards are in `apps/sandbox/e2e/ci_shards.ts`; `server`, `editor-server`, `rooms`, `authority` and `critical` run the DevHost, need the .NET SDK); `TOYART_E2E_FILTER`, `TOYART_E2E_TIMING=enforce` |
 | Golden Hashes and critical catalog  | after a Generator Version bump: `TOYART_UPDATE_GOLDEN=1 dotnet test -c Release` (adds entries for new versions, never rewrites existing hashes; also rewrites `schemas/critical-generators.json`)                                                                                                                                                                                                                 |
 | Production bundle gating check      | `deno task check:bundle`, right after `deno task build`                                                                                                                                                                                                                                                                                                                                                           |
 | Budgets, benchmarks, soak (M18)     | `deno task perf:check` (after `build`), `deno task bench:check [--filter <substring>]`, `deno task soak --bots 64 --minutes 2`; accept with `perf:accept` / `bench:accept <artifact files>` (guide `docs/performance.md`)                                                                                                                                                                                         |
@@ -172,8 +172,11 @@ linux-x64 and linux-arm64 on native runners).
 
 ## CI failures
 
-The **CI gate** job is a run's one verdict (ADR 0130). Work from its CI Failure Report, not from
-job logs:
+The **CI gate** job is a run's one verdict (ADR 0130). Pull requests run the e2e smoke tier
+(`tier: "pr"` in `apps/sandbox/e2e/ci_shards.ts`); pushes to `main`, the nightly run and
+dispatches run every shard (`gh workflow run ci.yml --ref <branch>` for the full set on a branch).
+Timing Budgets, shard durations and raw heap peaks are reported and never fail a run (ADR 0136).
+Work from its CI Failure Report, not from job logs:
 
 1. **Read the report.** `gh run download <run> -n ci-failures`, then read `failures.json`. It lists
    every failed job, and every failed, flaky, quarantined or cut-off e2e test with its shard,
@@ -229,7 +232,9 @@ as animation frames or sleeps. A wall-clock limit goes through `checkTimingBudge
 - **Art style.** Describe looks in neutral technical and artistic terms, as `docs/art-style/` does.
   Name no commercial game, franchise, publisher or character as a reference, in code, docs or commits.
 - **Tests.** TS: `*_test.ts` next to the code, `deno test`, `@std/assert`. C#: xUnit v3 in
-  `server/tests/`. Every behaviour change ships with a test.
+  `server/tests/`. Every behaviour change ships with a test. A new e2e test only for what needs a
+  browser (rendering, input devices, the DOM, audio, the real socket); everything else is tested
+  headless (ADR 0136).
 - **Commits.** Imperative subject of at most 72 characters, wrapped body that says why, one
   trailer block at the end; a squash merge gets a fresh summary, never GitHub's list of branch
   commits (rules in `CONTRIBUTING.md`).

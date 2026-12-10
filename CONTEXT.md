@@ -1765,8 +1765,9 @@ _Avoid_: test report, CI log
 
 **Timing Budget**:
 A wall-clock limit in an e2e test, in ms (a load time, a latency, beat lateness, a long task),
-checked with `checkTimingBudget`. Pull requests only record it; the nightly run enforces it.
-Counts (draw calls, programs, heap, bundle bytes) are not Timing Budgets: they gate every run.
+checked with `checkTimingBudget`. Every CI run records it and never fails on it (ADR 0136);
+only `TOYART_E2E_TIMING=enforce` fails an exceeded one. Counts (draw calls, programs, live heap,
+bundle bytes) are not Timing Budgets: they gate every run.
 _Avoid_: perf assert, time limit
 
 **Flaky test**:
@@ -1787,8 +1788,15 @@ _Avoid_: missing baseline (a local, unrequired key)
 
 **Shard Path Table**:
 The rules in `apps/sandbox/e2e/ci_paths.ts` that map the paths a pull request changes to the e2e
-shards it runs; a path no rule and no e2e import covers runs every shard.
+shards it runs; a path no rule and no e2e import covers runs every shard. On a pull request the
+selection keeps only the smoke tier.
 _Avoid_: path filter, changed-files map
+
+**Smoke tier**:
+The e2e shards with `tier: "pr"` in `apps/sandbox/e2e/ci_shards.ts`, the only ones a pull request
+runs (ADR 0136): the sandbox's first Frame, Rooms, five visual cases, the editor and the demo.
+Every other shard is in the full tier, which pushes to `main`, the nightly run and dispatches run.
+_Avoid_: quick tests, PR shards
 
 **Timing History**:
 The nightly record of Timing Budgets, shard durations and benchmark ratios, kept for 90 nights in
