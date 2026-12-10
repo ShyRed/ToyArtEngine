@@ -507,7 +507,7 @@ in several tabs (the `--clients` option is engine-repository only for now). Two 
 browser's session cookie and so one Account: the second tab replaces the first.
 
 Headless tests and bots use `createRealtimeClient` from `@toyart/net/realtime` (M24; `@toyart/net`
-until M21) directly; it runs in Deno with
+before M24) directly; it runs in Deno with
 the global `WebSocket`:
 
 ```ts

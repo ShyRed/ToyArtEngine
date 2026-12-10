@@ -82,7 +82,7 @@ net.dispose();
 ## Realtime client (M09)
 
 ```ts
-import { createRealtimeClient } from "@toyart/net/realtime"; // `@toyart/net` until M21
+import { createRealtimeClient } from "@toyart/net/realtime"; // `@toyart/net` before M24
 
 const realtime = createRealtimeClient({
   serverUrl: "http://localhost:5080", // http(s) origin → ws(s)://host/ws; default: the page origin
