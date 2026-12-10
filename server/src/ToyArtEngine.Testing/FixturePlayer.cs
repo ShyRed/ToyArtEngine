@@ -66,7 +66,9 @@ public sealed partial class FixturePlayer
     /// <summary>
     /// Walks the Player Character to a World Position with owned updates the Room accepts: a straight
     /// line in steps the speed check allows, one Tick per step (one Tick for a short move or an
-    /// unplaced Character), so a long move lets Tick time pass.
+    /// unplaced Character), so a long move lets Tick time pass. Under <see cref="NetworkConditions"/>
+    /// each step is sent only once the Room applied the one before, so the Room never receives two
+    /// steps in one Tick.
     /// </summary>
     /// <param name="position">The World Position in metres.</param>
     /// <exception cref="InvalidOperationException">The Room corrected a step (for example a move beyond <c>Validation:MaxAltitude</c>); the Character stays where the Room put it.</exception>
@@ -82,17 +84,18 @@ public sealed partial class FixturePlayer
         {
             var target = start is { } origin && step < steps ? Lerp(origin, position, (double)step / steps) : position;
             PostMove(target);
+
+            // With network conditions the step is still on its way (M24 §6.3): tick until the Room
+            // received it, then once more to apply it, before the next step is sent. Jitter or a
+            // lost message would otherwise bunch several steps into one Tick, and the speed check
+            // measures them all against one Tick's allowance.
+            if (Client.InboundPending > 0)
+            {
+                _fixture.TickUntil(() => Client.InboundPending == 0, "receive the move");
+            }
+
             _fixture.Tick();
             ThrowIfCorrected(corrections, target, position);
-        }
-
-        // With network conditions the last steps are still on their way (M24 §6.3): tick until the
-        // Room received them, and once more to apply the last.
-        if (Client.InboundPending > 0)
-        {
-            _fixture.TickUntil(() => Client.InboundPending == 0, "receive the moves");
-            _fixture.Tick();
-            ThrowIfCorrected(corrections, position, position);
         }
     }
 

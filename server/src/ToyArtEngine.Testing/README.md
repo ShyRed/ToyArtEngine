@@ -36,7 +36,8 @@ path that the build writes into the `ToyGame.ContentRoot` `AssemblyMetadata`.
   (`IRoomHooks.OnLevelStartedAsync` runs) and places each Character at its new spawn point.
 - `player.MoveTo` sends owned updates the server checks like real ones. It walks in a straight
   line in steps within one Tick's speed allowance (about 3.6 m at 20 Hz), one Tick per step, so a
-  long move lets Tick time pass. When the Room corrects a step (a move beyond
+  long move lets Tick time pass. On a Player with `NetworkConditions` it sends each step only once
+  the Room applied the one before, so jitter and loss never bunch steps. When the Room corrects a step (a move beyond
   `Validation:MaxAltitude`, for one) it throws `InvalidOperationException` instead of leaving the
   Character behind without a word.
 - An Open World Room loads a Chunk off-thread once a Player Character stands near it: tick (or

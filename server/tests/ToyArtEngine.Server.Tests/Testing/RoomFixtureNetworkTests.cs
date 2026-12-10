@@ -54,6 +54,28 @@ public sealed class RoomFixtureNetworkTests : IDisposable
         Assert.Equal(8, ben.Player.CharacterPosition!.Value.X, 2);
     }
 
+    [Theory]
+    [InlineData(40, 20, 0, 1)] // jitter alone bunches two steps into one Tick
+    [InlineData(80, 20, 5, 2)] // a lost step holds back the steps behind it
+    [InlineData(20, 30, 30, 7)]
+    public async Task MoveToWalksFarUnderJitterAndLossWithoutACorrection(int latencyMs, int jitterMs, double lossPercent, int seed)
+    {
+        await using var fixture = await Start();
+        var ada = fixture.Join("Ada", network: new NetworkConditions(latencyMs, jitterMs, lossPercent, seed));
+        fixture.Tick(4);
+
+        Vector3d[] targets = [new(40, 0, 0), new(0, 0, 30), new(-35, 0, -10), new(25, 0, 25)];
+        foreach (var target in targets)
+        {
+            ada.MoveTo(target);
+            var reached = ada.Player.CharacterPosition!.Value;
+            Assert.Equal(target.X, reached.X, 2);
+            Assert.Equal(target.Z, reached.Z, 2);
+        }
+
+        Assert.Empty(ada.Received<Correction>());
+    }
+
     [Fact]
     public async Task LossStallsLaterMessagesButNeverReordersThem()
     {
