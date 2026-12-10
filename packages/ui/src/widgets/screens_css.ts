@@ -75,6 +75,8 @@ const SETTINGS = `${O} .toy-screen.toy-settings--side {
 ${O} .toy-backdrop:has(+ .toy-settings--side) {
   background: linear-gradient(90deg, var(--toy-color-backdrop) ${SETTINGS_WIDTH}, transparent ${SETTINGS_WIDTH});
 }
+${O} .toy-screen:has(~ .toy-settings--side),
+${O} .toy-backdrop:has(~ .toy-backdrop + .toy-settings--side) { visibility: hidden; }
 ${O} .toy-settings__panel { display: flex; flex-direction: column; gap: var(--toy-space-2, 8px); }
 ${O} .toy-settings__preview {
   display: flex; flex-direction: column; gap: var(--toy-space-2, 8px); padding: var(--toy-space-3, 12px);

@@ -103,6 +103,15 @@ Deno.test("the keyboard and gamepad focus ring reads the focus ring tokens, as B
   assertEquals(ring.match(/--toy-color-focus|\d+px/g), null, "no hard-coded colour or size");
 });
 
+Deno.test("the side settings panel hides the Screens and backdrops below it, so the view stays clear", () => {
+  // Opened from pause, the pause menu and its dimmed, blurred backdrop would otherwise show in the
+  // right part of the view that the side layout leaves open for the live graphics preview.
+  assert(SCREENS_CSS.includes(".toy-screen:has(~ .toy-settings--side)"));
+  assert(SCREENS_CSS.includes(".toy-backdrop:has(~ .toy-backdrop + .toy-settings--side)"));
+  const rule = SCREENS_CSS.slice(SCREENS_CSS.indexOf(".toy-screen:has(~ .toy-settings--side)"));
+  assert(rule.slice(0, rule.indexOf("}")).includes("visibility: hidden"));
+});
+
 Deno.test("ensureScreensCss mounts the rules once on the Overlay root", () => {
   const test = createScreenTestUi();
   try {
