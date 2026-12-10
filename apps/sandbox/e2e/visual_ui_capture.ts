@@ -13,10 +13,13 @@
  * 3. Text scale 2 through `__toyart.updateSettings`; the state through `__toyart.ui.openScreen`,
  *    or for `editor` `__toyart.editor.open()` and the case's Studio Theme (the palette command
  *    `editorToggleTheme` when the shell shows the other one).
- * 4. {@link UI_SETTLE_FRAMES} worked Frames (the loading screen shows after 0.2 s, HUD counters
- *    count up for 0.4 s, Screen transitions end), then a settle.
- * 5. The overflow probe (TAE9731), then two screenshots with CSS animations finished and the caret
- *    hidden, between two `pendingWork()` snapshots (TAE9052 when work lands).
+ * 4. A settle of {@link UI_SETTLE_FRAMES} quiet worked Frames (the loading screen shows after
+ *    0.2 s, HUD counters count up for 0.4 s, Screen transitions end). The settle asks the loop for
+ *    each Frame: a paused Game, a still title backdrop and an idle Edit Mode work Frames slowly on
+ *    purpose (30 fps, on request, 1 fps), so a passive wait for 45 Frames took minutes on CI.
+ * 5. The overflow probe (TAE9731), then two screenshots with CSS animations finished, the caret
+ *    hidden and the editor's live status cells masked ({@link LIVE_STATUS_CELLS}), between two
+ *    `pendingWork()` snapshots (TAE9052 when work lands).
  *
  * Not a test file.
  *
@@ -34,13 +37,12 @@ import {
   type VisualManifest,
 } from "../../../tools/visual/visual_manifest.ts";
 import type { VisualProbeReport } from "../../../tools/visual/visual_report.ts";
-import { waitFrames } from "./perf_page.ts";
 import { openSandbox } from "./sandbox_page.ts";
 import { measureUnchanged, settlePage } from "./settle_page.ts";
 import { runOverflowProbe } from "./ui_overflow_probe.ts";
 import { caseQuery, caseReadyTimeoutMs } from "./visual_cases.ts";
 
-/** Worked Frames between opening a UI state and its capture (see the module doc). */
+/** Quiet worked Frames between opening a UI state and its capture (see the module doc). */
 export const UI_SETTLE_FRAMES = 45;
 
 /** The palette command that switches the Studio Theme (`@toyart/editor`, M22 §6.2). */
@@ -123,9 +125,25 @@ async function openUiState(page: Page, ui: VisualCaseUi): Promise<void> {
   }
 }
 
-/** A page screenshot as an image: CSS animations finished, the caret hidden. */
+/**
+ * The editor status bar cells that read live measurements (the Frame rate, the Room's round trip),
+ * which change between two captures; the capture paints them over (`mask`).
+ */
+export const LIVE_STATUS_CELLS =
+  '[data-toyart-editor] [data-status="fps"], [data-toyart-editor] [data-status="connection"]';
+
+/** The colour of a masked cell (the Studio Theme's neutral grey, the same in every capture). */
+const MASK_COLOR = "#808080";
+
+/** A page screenshot as an image: CSS animations finished, the caret hidden, live cells masked. */
 async function screenshot(page: Page): Promise<RgbaImage> {
-  const png = await page.screenshot({ type: "png", animations: "disabled", caret: "hide" });
+  const png = await page.screenshot({
+    type: "png",
+    animations: "disabled",
+    caret: "hide",
+    mask: [page.locator(LIVE_STATUS_CELLS)],
+    maskColor: MASK_COLOR,
+  });
   return await decodePng(new Uint8Array(png));
 }
 
@@ -165,10 +183,11 @@ export async function captureUiCase(
     step("settleMs");
     await openUiState(page, ui);
     step("stateMs");
-    await waitFrames(page, UI_SETTLE_FRAMES);
+    await settlePage(page, {
+      timeoutMs: caseReadyTimeoutMs(visualCase),
+      quietFrames: UI_SETTLE_FRAMES,
+    });
     step("framesMs");
-    await settlePage(page, { timeoutMs: caseReadyTimeoutMs(visualCase) });
-    step("settleAgainMs");
     const probe = await runOverflowProbe(page, visualCase.id);
     step("probeMs");
     const { first, second, render } = await measureUnchanged(

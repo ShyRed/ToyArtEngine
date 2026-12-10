@@ -164,9 +164,10 @@ const EDITOR_SHELL_CSS = `
 [data-toyart-editor] .tae-dock-groups > .tae-splitter { height: 4px; cursor: ns-resize; }
 [data-toyart-editor] .tae-dock-groups-row > .tae-splitter { width: 4px; height: auto; cursor: ew-resize; }
 [data-toyart-editor] .tae-resize { position: absolute; background: transparent; }
-[data-toyart-editor] .tae-dock-left .tae-resize { right: -3px; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
-[data-toyart-editor] .tae-dock-right .tae-resize { left: -3px; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
-[data-toyart-editor] .tae-dock-bottom .tae-resize { top: -3px; left: 0; right: 0; height: 6px; cursor: ns-resize; }
+/* Inside the dock's edge: the dock clips its content, so a handle half outside lost half its grip. */
+[data-toyart-editor] .tae-dock-left .tae-resize { right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+[data-toyart-editor] .tae-dock-right .tae-resize { left: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+[data-toyart-editor] .tae-dock-bottom .tae-resize { top: 0; left: 0; right: 0; height: 6px; cursor: ns-resize; }
 [data-toyart-editor] .tae-status-bar {
   position: absolute;
   left: 0;
