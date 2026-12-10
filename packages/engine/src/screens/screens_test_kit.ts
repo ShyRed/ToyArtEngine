@@ -154,6 +154,8 @@ export interface ScreensTestOptions extends DefaultScreensOptions {
   readonly renderer?: DefaultScreensHost["renderer"];
   /** A fake `game.frameRate` (M22: the still title backdrop). */
   readonly frameRate?: DefaultScreensHost["frameRate"];
+  /** The fake Room's status when the Screens install (default "offline"). */
+  readonly roomStatus?: DefaultScreensRoom["status"];
 }
 
 /** The default Screens under test. */
@@ -183,6 +185,7 @@ export function createScreensTest(options: ScreensTestOptions = {}): ScreensTest
   const document = options.game?.document ?? new FakeUiDocument();
   const game = options.game?.game ?? createGame({ headless: true, ui: { document } });
   const room = new FakeRoom();
+  room.status = options.roomStatus ?? "offline";
   const auth = new FakeAuth();
   const timers = new FakeTimers();
   const left: LocalPlayerSlot[] = [];

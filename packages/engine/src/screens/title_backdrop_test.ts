@@ -152,6 +152,38 @@ Deno.test("still: a settled Frame, then the frame rate holds until stop()", () =
   assertEquals(holds.released, 1);
 });
 
+Deno.test("still follows the Room: online it holds nothing, offline it holds again", () => {
+  const { host, holds, flush } = backdropHost();
+  const listeners = new Set<() => void>();
+  const room = {
+    status: "connected",
+    onChange(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+  const setStatus = (status: string) => {
+    room.status = status;
+    for (const listener of listeners) listener();
+  };
+  const backdrop = startTitleBackdrop({ ...host, room }, "still");
+  for (let i = 0; i < TITLE_STILL_SETTLE_FRAMES + 2; i++) flush(0.016);
+  assertEquals(holds.taken, 0, "connected: no hold");
+  setStatus("offline");
+  for (let i = 0; i < TITLE_STILL_SETTLE_FRAMES + 2; i++) flush(0.016);
+  assertEquals(holds.taken, 1, "offline: a settled Frame, then the hold");
+  setStatus("reconnecting");
+  assertEquals(holds.released, 1, "online again: released at once");
+  setStatus("connected");
+  flush(0.016);
+  assertEquals([holds.taken, holds.released], [1, 1]);
+  backdrop.stop();
+  assertEquals(listeners.size, 0, "stop() stops following the Room");
+  setStatus("offline");
+  for (let i = 0; i < TITLE_STILL_SETTLE_FRAMES + 2; i++) flush(0.016);
+  assertEquals(holds.taken, 1, "a stopped backdrop takes no hold");
+});
+
 Deno.test("none drives nothing", () => {
   const { host, holds, overrides, flush } = backdropHost();
   const backdrop = startTitleBackdrop(host, "none");

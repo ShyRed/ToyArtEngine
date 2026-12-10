@@ -8,7 +8,8 @@
  *
  * Since M22 (§13.2) it is the title Screen (`toy-title toy-title--<backdrop>`): the menu sits on a
  * plate over the left 40 % of the view, its items carry icons, and the start Level shows behind it
- * as the title backdrop (`title_backdrop.ts`: `live`, `still` or `none`).
+ * as the title backdrop (`title_backdrop.ts`: `live`, `still` or `none`; `still` holds the frame
+ * rate only while the Room is offline, like the Tick hold).
  *
  * @module
  */
@@ -81,7 +82,7 @@ export const MAIN_MENU_SCREEN: ScreenDefinition = defineScreen({
 
 /** Starts the title backdrop the context asks for (`none` without a renderer). */
 function titleBackdrop(context: ScreensContext): TitleBackdrop {
-  const { renderer, frameRate, ui, world } = context.host;
+  const { renderer, frameRate, ui, world, room } = context.host;
   const currentView = renderer?.currentView;
   const setViewOverride = renderer?.setViewOverride;
   const view = currentView !== undefined && setViewOverride !== undefined
@@ -104,5 +105,6 @@ function titleBackdrop(context: ScreensContext): TitleBackdrop {
     view,
     frameRate,
     reduceMotion: () => ui.reduceMotion,
+    room, // online a still backdrop holds nothing, so the Room's Snapshots drain on Ticks
   }, mode);
 }

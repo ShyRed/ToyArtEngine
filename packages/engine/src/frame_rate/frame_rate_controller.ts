@@ -20,8 +20,10 @@
  * - `still` (M22 §13.2): while a {@link FrameRateControl.holdStill} hold is taken, the loop works
  *   only on activity (`requestFrame()`, an input event, a pad in use, see `gamepad_activity.ts`)
  *   and at most {@link BACKGROUND_FPS} while the ui is busy ({@link FrameRateHost.uiBusy}: a
- *   toast shows or waits); the title Screen's still backdrop at `low` takes it. Releasing the last
- *   hold asks for a Frame at once.
+ *   toast shows or waits) or the Game is online ({@link FrameRateHost.online}: a connected Game
+ *   must keep working Ticks, or the Room's Snapshots pile up until the connection resumes); the
+ *   title Screen's still backdrop at `low` takes it offline. Releasing the last hold asks for a
+ *   Frame at once.
  *
  * @module
  */
@@ -80,6 +82,11 @@ export interface FrameRateHost {
    * waits): it then works at most {@link BACKGROUND_FPS}. Missing: never busy.
    */
   uiBusy?(): boolean;
+  /**
+   * True while the Game is not offline (`game.room.status`): a held-still loop then still works at
+   * most {@link BACKGROUND_FPS}, so Ticks drain the Room's Snapshots. Missing: never online.
+   */
+  online?(): boolean;
 }
 
 /**
@@ -211,9 +218,10 @@ export class FrameRateController implements FrameRateControl {
     const last = times[0];
     if (this.#reason === STILL) {
       // Still: only activity works (the first Frame too, so a still view is drawn), plus a
-      // background cadence while the ui has timed work (a toast expires on a flushed Frame).
+      // background cadence while the ui has timed work (a toast expires on a flushed Frame) or
+      // the Game is online (its Ticks drain the Room's Snapshots).
       const work = this.#demand || Number.isNaN(last) ||
-        (this.#host.uiBusy?.() === true &&
+        ((this.#host.uiBusy?.() === true || this.#host.online?.() === true) &&
           now - last >= 1000 / BACKGROUND_FPS - FRAME_CAP_TOLERANCE_MS);
       if (work) {
         times[0] = now;

@@ -10,7 +10,12 @@
  * - `still`: one settled Frame, then `game.frameRate.holdStill()` until the title closes (the
  *   default at `low` Quality, where a moving backdrop costs too much, and under Reduce motion,
  *   where a moving full-screen camera is what the setting asks to avoid). A `live` backdrop whose
- *   Player turns Reduce motion on while the title shows stops orbiting at once.
+ *   Player turns Reduce motion on while the title shows stops orbiting at once. Only offline: while
+ *   the Room is not offline (connecting, connected, reconnecting) the still backdrop holds nothing and is
+ *   a non-moving view of the game camera at the normal frame rate, because the Room's Snapshots
+ *   drain only on Ticks and a held-still loop works none (the replication backlog would drop the
+ *   remote state and resume the connection). It follows the Room status while the title shows: a
+ *   join releases the hold at once, falling back offline takes it again after a settled Frame.
  * - `none`: a plain backdrop; also what a Game without a renderer (headless) gets.
  *
  * The backdrop runs from the ui flush (`ui.schedule`), so it needs no System of its own.
@@ -114,6 +119,17 @@ export interface TitleBackdropHost {
   readonly frameRate?: { holdStill(): () => void; requestFrame(): void };
   /** `ui.reduceMotion`: while true a live orbit holds its angle. Missing: never reduced. */
   reduceMotion?(): boolean;
+  /**
+   * `game.room`: a still backdrop holds the frame rate only while `status` is `"offline"` and
+   * follows `onChange`. Missing: always offline.
+   */
+  readonly room?: StillBackdropRoom;
+}
+
+/** The `game.room` members a still backdrop follows. */
+export interface StillBackdropRoom {
+  readonly status: string;
+  onChange(listener: () => void): () => void;
 }
 
 /** A running backdrop. */
@@ -151,18 +167,42 @@ export function startTitleBackdrop(
     }
     host.schedule.read(live);
   };
+  const online = () => host.room !== undefined && host.room.status !== "offline";
+  let stillQueued = false;
+  const queueStill = () => {
+    if (stillQueued) return;
+    stillQueued = true;
+    host.schedule.read(still);
+  };
   const still = () => {
-    if (stopped || host.frameRate === undefined) return;
+    stillQueued = false;
+    if (stopped || host.frameRate === undefined || online()) return;
     settle -= 1;
     if (settle > 0) {
       host.frameRate.requestFrame();
-      host.schedule.read(still);
+      queueStill();
       return;
     }
     releaseStill = host.frameRate.holdStill();
   };
+  // Online the still backdrop holds nothing: a held-still loop works no Ticks (see the module doc).
+  const followRoom = () => {
+    if (stopped) return;
+    if (online()) {
+      releaseStill?.(); // the release asks for a Frame at once
+      releaseStill = null;
+    } else if (releaseStill === null && !stillQueued) {
+      settle = TITLE_STILL_SETTLE_FRAMES;
+      host.frameRate?.requestFrame();
+      queueStill();
+    }
+  };
+  let stopRoomWatch: (() => void) | undefined;
   if (mode === "live") host.schedule.read(live);
-  else if (mode === "still") host.schedule.read(still);
+  else if (mode === "still") {
+    queueStill();
+    stopRoomWatch = host.room?.onChange(followRoom);
+  }
 
   return {
     mode,
@@ -173,6 +213,7 @@ export function startTitleBackdrop(
       if (stopped) return;
       stopped = true;
       if (mode === "live" && base !== null) view?.setViewOverride(null);
+      stopRoomWatch?.();
       releaseStill?.();
       releaseStill = null;
     },

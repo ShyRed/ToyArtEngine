@@ -7,7 +7,11 @@
  */
 
 import { assert, assertEquals } from "@std/assert";
-import { FrameRateController, type FrameRateHost } from "./frame_rate_controller.ts";
+import {
+  BACKGROUND_FPS,
+  FrameRateController,
+  type FrameRateHost,
+} from "./frame_rate_controller.ts";
 
 const host: FrameRateHost = {
   displayHz: () => 60,
@@ -56,5 +60,17 @@ Deno.test("the first Frame works even while still, so a still view is drawn", ()
   const release = controller.holdStill();
   assert(controller.shouldWork(0));
   assertEquals(controller.shouldWork(16.7), false);
+  release();
+});
+
+Deno.test("online a held-still loop still works at BACKGROUND_FPS, so Ticks drain Snapshots", () => {
+  let online = true;
+  const controller = new FrameRateController(undefined, { ...host, online: () => online });
+  const release = controller.holdStill();
+  assertEquals(controller.state.reason, "still");
+  const frames = worked(controller, 0, 1000).length;
+  assert(frames >= BACKGROUND_FPS - 1 && frames <= BACKGROUND_FPS + 1, `${frames} Frames online`);
+  online = false;
+  assertEquals(worked(controller, 1000, 1000).length, 0, "offline: nothing without a request");
   release();
 });

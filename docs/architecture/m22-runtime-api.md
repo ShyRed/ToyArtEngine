@@ -1218,6 +1218,20 @@ Text Scale (no `max-width` cap). Its soft gradient stays opaque to the end of th
 − `--toy-space-6`) and fades only in the right padding, so title text keeps its panel contrast
 pairs.
 
+Implementation note (verification): a still backdrop holds the frame rate only while `game.room`
+is offline. A held-still loop works no Frames and so no Ticks, while the default title holds Ticks
+only offline, so a connected Game (a starter with `multiplayer.join: "quick"` at `low`) kept
+receiving Snapshots nothing drained: the replication backlog dropped the remote state and resumed
+the connection every few seconds, showing the reconnect Screen over the title. While the Room is
+not offline (`connecting`, `connected`, `reconnecting`) the `still` backdrop is a non-moving view
+of the game camera (no View Override) at the normal frame rate; the mode and its
+`toy-title--still` class stay. It follows `game.room.onChange` while the title shows: going online
+releases the hold at once, falling back offline takes it again after `TITLE_STILL_SETTLE_FRAMES`
+flushes (`TitleBackdropHost.room?`; the demo's backdrop has the same rule through
+`TitleBackdropSource.room`). As a guard for any other `holdStill()` caller, `FrameRateHost` gains
+an optional `online()` (the browser Game wires `game.room.status !== "offline"`): while it is true
+a held-still loop still works at most `BACKGROUND_FPS` (30), so Ticks keep draining Snapshots.
+
 ### 13.3 Pause, settings, loading
 
 - **Pause:** the world dims through `--toy-color-backdrop`; at `medium` and above a 6 px

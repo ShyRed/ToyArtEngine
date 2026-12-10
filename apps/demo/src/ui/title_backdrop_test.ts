@@ -122,6 +122,34 @@ Deno.test("still at low: one settled Frame, then the frame rate holds until stop
   assertEquals(holds(), 0);
 });
 
+Deno.test("still while online: no hold, and it follows the Room status", () => {
+  const { source, holds } = fakeSource("low");
+  const listeners = new Set<() => void>();
+  const room = {
+    status: "connected" as "connected" | "reconnecting" | "offline",
+    onChange(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+  const setStatus = (status: typeof room.status) => {
+    room.status = status;
+    for (const listener of listeners) listener();
+  };
+  const schedule = fakeSchedule();
+  const backdrop = startTitleBackdrop({ ...source, room }, schedule, () => 0.5);
+  assertEquals(backdrop.mode, "still");
+  for (let i = 0; i < TITLE_STILL_SETTLE_FRAMES + 2; i++) schedule.flush();
+  assertEquals(holds(), 0, "connected: the loop keeps working Ticks");
+  setStatus("offline");
+  for (let i = 0; i < TITLE_STILL_SETTLE_FRAMES + 2; i++) schedule.flush();
+  assertEquals(holds(), 1, "offline: the still Frame holds");
+  setStatus("reconnecting");
+  assertEquals(holds(), 0, "online again: released at once");
+  backdrop.stop();
+  assertEquals(listeners.size, 0, "stop() stops following the Room");
+});
+
 Deno.test("Reduce motion: still from the start, and a live orbit holds its angle once turned on", () => {
   assertEquals(resolveTitleBackdrop("high", true, true), "still");
   assertEquals(

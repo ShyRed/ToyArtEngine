@@ -55,6 +55,9 @@ const backdrop = {
   get frameRate() {
     return game.frameRate;
   },
+  get room() {
+    return game.room; // online the still Frame holds nothing, so Ticks keep draining Snapshots
+  },
 };
 const titleScreen = createTitleScreen(backdrop);
 
