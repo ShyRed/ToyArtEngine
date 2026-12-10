@@ -12,6 +12,7 @@
  *   Level authors them.
  * - `step(n)` runs `n` Ticks, one Frame each (as a browser at the Tick rate draws), and captures
  *   the events of every Tick. A Level switch that holds Ticks (a portal) needs `game.stepAsync`.
+ * - `game.automation` is loaded before the Test World is returned (M24 §5.1), never null.
  *
  * @module
  */
@@ -111,6 +112,8 @@ export async function startTestWorld(
   const game = createGame({ ...gameOptions(options), ...extra });
   await game.start();
   try {
+    // M24 §5.1: tests read game.automation synchronously, so the lazy entry is loaded here.
+    await game.loadAutomation();
     for (let slot = 1; slot < (options.localPlayers ?? 1); slot++) {
       game.localPlayers.join({ kind: "none" }, slot as 1 | 2 | 3);
     }

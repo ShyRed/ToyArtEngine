@@ -181,7 +181,8 @@ export function registerBuiltinCommands(commands: ConsoleCommands): () => void {
       doc: "Loads a Level by Asset ID or code Level name.",
       args: [{ name: "level", kind: "string", doc: "level.<name> or a code Level name." }],
       async run(args, { game }) {
-        await game.automation.loadLevel(args.level as string);
+        const automation = await game.loadAutomation();
+        await automation.loadLevel(args.level as string);
         return `Level: ${args.level}`;
       },
     },

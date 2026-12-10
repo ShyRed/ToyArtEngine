@@ -47,10 +47,10 @@ const menu = defineScreen({
   },
 });
 
-Deno.test("ui() reports Screens, contexts and the focused element; popScreen closes", () => {
+Deno.test("ui() reports Screens, contexts and the focused element; popScreen closes", async () => {
   const { game, ui, document } = createTestUi();
   try {
-    const automation = game.automation;
+    const automation = await game.loadAutomation();
     assertEquals(automation.ui().screens, []);
     assertEquals(automation.ui().focused, null, "nothing in the Overlay is focused");
     document!.body.focus(); // focus on the page body lets a Screen take it
@@ -85,10 +85,10 @@ Deno.test("ui() reports Screens, contexts and the focused element; popScreen clo
   }
 });
 
-Deno.test("setLocale, glyph and bindings answer as JSON", () => {
+Deno.test("setLocale, glyph and bindings answer as JSON", async () => {
   const { game } = createTestUi();
   try {
-    const automation = game.automation;
+    const automation = await game.loadAutomation();
     automation.setLocale("de");
     assertEquals(automation.ui().locale, "de");
     assertEquals(automation.glyph("jump"), {
@@ -104,10 +104,10 @@ Deno.test("setLocale, glyph and bindings answer as JSON", () => {
   }
 });
 
-Deno.test("rebind reports conflicts as data, persists through settings and resets", () => {
+Deno.test("rebind reports conflicts as data, persists through settings and resets", async () => {
   const { game } = createTestUi();
   try {
-    const automation = game.automation;
+    const automation = await game.loadAutomation();
     const refused = automation.rebind("jump", "KeyE");
     assertEquals(refused.applied, false);
     assertEquals(refused.conflicts, [{
@@ -134,7 +134,7 @@ Deno.test("rebind reports conflicts as data, persists through settings and reset
 Deno.test("boundWrites counts a labelled Bound's watcher calls; runCommand runs a Console Command", async () => {
   const { game, ui } = createTestUi();
   try {
-    const automation = game.automation;
+    const automation = await game.loadAutomation();
     const bound = ui.bind((world) => world.resource("time").frame, { label: "test.frame" });
     bound.watch(() => {});
     for (let frame = 0; frame < 3; frame++) game.step(0);

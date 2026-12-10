@@ -55,6 +55,7 @@ function switcher(requests: readonly number[], levels: readonly LevelDefinition[
 async function started(plugin: ReturnType<typeof switcher>["plugin"]): Promise<HeadlessGame> {
   const game = createGame({ headless: true, plugins: [plugin], level: levelA });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
@@ -72,8 +73,8 @@ Deno.test("a request inside a System switches right after that Tick, inside step
     ]);
     assertEquals(control.current, "levelB");
     assertEquals(control.pending, null);
-    assertEquals(game.automation.find({ name: "b" }).length, 1);
-    assertEquals(game.automation.find({ name: "a" }), []);
+    assertEquals(game.automation!.find({ name: "b" }).length, 1);
+    assertEquals(game.automation!.find({ name: "a" }), []);
     assertEquals(game.world.resource("perspective").current, "sideScroller");
   } finally {
     game.stop();
@@ -108,7 +109,7 @@ Deno.test("a second request before the switch logs TAE7309 and the last one wins
     assertEquals(warnings.length, 1);
     assertEquals(warnings[0].level, "warn");
     assertEquals(seen, ["levelA", "levelA", "levelA", "levelC"]);
-    assert(game.automation.errors().some((entry) => entry.code === "TAE7309"));
+    assert(game.automation!.errors().some((entry) => entry.code === "TAE7309"));
   } finally {
     logs.dispose();
     game.stop();
@@ -118,6 +119,7 @@ Deno.test("a second request before the switch logs TAE7309 and the last one wins
 Deno.test("a request outside phases runs after the next Tick; loadLevel cancels it", async () => {
   const game = createGame({ headless: true, level: levelA });
   await game.start();
+  await game.loadAutomation();
   try {
     const control = game.world.resource("level");
     control.request(levelC);
@@ -138,12 +140,13 @@ Deno.test("a request outside phases runs after the next Tick; loadLevel cancels 
 Deno.test("loadLevel resets physics, then settles it: queries hit the Level before Tick 0", async () => {
   const game = createGame({ headless: true });
   await game.start();
+  await game.loadAutomation();
   try {
     await game.loadLevel(levelB);
     assertEquals(game.physics.stats.steps, 1, "a fresh Rapier World plus one settle step");
     const hit = game.physics.raycast({ x: 0, y: 5, z: 0 }, { x: 0, y: -1, z: 0 }, 10);
     assert(hit !== null, "the ground is visible to queries without stepping");
-    assertEquals(hit.entity, game.automation.find({ name: "ground" })[0]);
+    assertEquals(hit.entity, game.automation!.find({ name: "ground" })[0]);
     game.step(3);
     await game.loadLevel(levelB);
     assertEquals(game.physics.stats.steps, 1, "the second load starts from a fresh World again");
@@ -162,6 +165,7 @@ Deno.test("a Level's Perspective is set before its entities spawn; omitted keeps
   });
   const game = createGame({ headless: true, perspective: "sideScroller" });
   await game.start();
+  await game.loadAutomation();
   try {
     assertEquals(game.world.resource("perspective").current, "sideScroller");
     await game.loadLevel(probe);
@@ -176,13 +180,14 @@ Deno.test("a Level's Perspective is set before its entities spawn; omitted keeps
 Deno.test("an invalid Level Perspective throws TAE1114 before anything is despawned", async () => {
   const game = createGame({ headless: true, level: levelA });
   await game.start();
+  await game.loadAutomation();
   try {
     const broken = defineLevel({ name: "broken", perspective: "sideScroler" as never });
-    const before = game.automation.find();
+    const before = game.automation!.find();
     const error = await assertRejects(() => game.loadLevel(broken));
     assert(isToyArtError(error, "TAE1114"));
     assert(error.why.includes('"sideScroller"'), error.why);
-    assertEquals(game.automation.find(), before);
+    assertEquals(game.automation!.find(), before);
 
     const requested = assertThrows(() => game.world.resource("level").request(broken));
     assert(isToyArtError(requested, "TAE1114"), "request validates at once");
@@ -200,6 +205,7 @@ Deno.test("a request made by a Level's setup switches at the next Tick boundary"
   });
   const game = createGame({ headless: true, level: first });
   await game.start();
+  await game.loadAutomation();
   try {
     const control = game.world.resource("level");
     assertEquals(control.current, "first");

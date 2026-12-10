@@ -52,7 +52,7 @@ function hasCode(error: unknown, code: string): boolean {
 Deno.test("style() is a JSON snapshot; setStyle sets at once or transitions with durationS > 0", async () => {
   const game = await startedGame();
   try {
-    const automation = game.automation;
+    const automation = await game.loadAutomation();
     const first = automation.style();
     assertEquals(first.base, { blend: { diorama: 1 }, overrides: 0 });
     assertEquals(first.layers, []);
@@ -84,7 +84,7 @@ Deno.test("style() is a JSON snapshot; setStyle sets at once or transitions with
 Deno.test("headless: quality none, renderInfo zeros, setQuality/capturePixels reject and screenRect throws TAE2002", async () => {
   const game = await startedGame();
   try {
-    const automation = game.automation;
+    const automation = await game.loadAutomation();
     assertEquals(automation.quality(), { level: "none", auto: false, switching: false });
     const info = automation.renderInfo();
     assertEquals([info.backend, info.quality, info.adapter], ["none", "none", "unknown"]);

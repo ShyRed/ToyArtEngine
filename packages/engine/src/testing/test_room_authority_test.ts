@@ -22,7 +22,7 @@ async function serverCrate(room: TestRoom): Promise<number> {
   });
   await room.step(5);
   for (const client of room.clients) {
-    assertEquals(client.game.automation.room.ownerOf(CRATE), 0, "bound, owned by the server");
+    assertEquals(client.game.automation!.room.ownerOf(CRATE), 0, "bound, owned by the server");
   }
   return netId;
 }
@@ -43,7 +43,7 @@ Deno.test("authority (moved): of two requests the first to arrive wins; the othe
     const winner = a.game.room.playerId!;
     assertEquals(room.server.rooms[0].entities.get(netId)!.ownerPlayerId, winner);
     for (const client of [a, b]) {
-      assertEquals(client.game.automation.room.ownerOf(CRATE), winner, "both see the Owner");
+      assertEquals(client.game.automation!.room.ownerOf(CRATE), winner, "both see the Owner");
     }
     const requested = room.server.receivedOf("RequestOwnership");
     assertEquals(requested.length, 2);
@@ -71,7 +71,7 @@ Deno.test("authority (moved): the Owner releases and the other Player's request 
     assert(await transfer, "B is granted it after the release");
     const owner = b.game.room.playerId!;
     for (const client of [a, b]) {
-      assertEquals(client.game.automation.room.ownerOf(CRATE), owner);
+      assertEquals(client.game.automation!.room.ownerOf(CRATE), owner);
     }
   } finally {
     await room.dispose();

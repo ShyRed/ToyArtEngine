@@ -77,15 +77,16 @@ async function routeWith(
     assets: { source: content.source },
   });
   await game.start();
+  const automation = await game.loadAutomation();
   const releaseShelf = shelfLoad === "beforeTheSwitch" ? await preloadShelfOne(game) : null;
   content.close(); // nothing the Tabletop needs is fetched any more; Shelf 1 waits for open()
   if (releaseShelf !== null) content.open();
   const level = game.world.resource("level");
   const step = stepping === "stepAsync"
     ? (ticks: number) => game.stepAsync(ticks)
-    : (ticks: number) => game.automation.step(ticks);
+    : (ticks: number) => automation.step(ticks);
   const result = await runDemoRoute({
-    ...game.automation,
+    ...automation,
     async step(ticks: number): Promise<void> {
       await step(ticks);
       // The route sees the hold first (it checks right after this returns), then the load goes on.
@@ -103,7 +104,7 @@ async function routeWith(
 Deno.test("the e2e route runs headless with stepAsync: dash, three gears, portal, a shelf gear", async () => {
   const game = await startDemo();
   const result = await runDemoRoute({
-    ...game.automation,
+    ...(await game.loadAutomation()),
     step: (ticks: number) => game.stepAsync(ticks),
   });
   game.stop();

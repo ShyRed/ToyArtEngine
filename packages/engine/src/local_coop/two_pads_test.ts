@@ -23,9 +23,10 @@ Deno.test("two pads drive two Player Characters independently", async () => {
     devices: { getGamepads: () => pads },
   });
   await game.start();
+  await game.loadAutomation();
   try {
     const position = (name: string) => {
-      const [id] = game.automation.find({ name });
+      const [id] = game.automation!.find({ name });
       return { ...game.world.get(id as never)!.transform!.position };
     };
     // Slot 0 starts using pad 0 (its Active Device becomes that gamepad).
@@ -59,7 +60,7 @@ Deno.test("two pads drive two Player Characters independently", async () => {
     pads[1].stick(0, 0);
     assert(position("p2").x - p2Still.x > 1, "pad 1 moves Character 2");
     assert(Math.abs(position("p1").x - p1Rest.x) < 1e-3, "pad 1 never reaches Character 1");
-    assertEquals(game.localPlayers.character(1), game.automation.find({ name: "p2" })[0]);
+    assertEquals(game.localPlayers.character(1), game.automation!.find({ name: "p2" })[0]);
   } finally {
     game.stop();
   }
@@ -68,6 +69,7 @@ Deno.test("two pads drive two Player Characters independently", async () => {
 Deno.test("with max 1 the co-op Systems are not scheduled and join fails with TAE3020", async () => {
   const game = createGame({ headless: true, level });
   await game.start();
+  await game.loadAutomation();
   try {
     assert(!game.printSystems().includes("engine.groupFraming"));
     assertEquals(game.localPlayers.max, 1);

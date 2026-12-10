@@ -42,6 +42,7 @@ async function withGame(fn: (game: HeadlessGame) => void | Promise<void>): Promi
   const game = createGame({ headless: true, plugins: [engineTestPlugin], level });
   try {
     await game.start();
+    await game.loadAutomation();
     await fn(game);
   } finally {
     if (game.state !== "stopped") game.stop();
@@ -50,8 +51,8 @@ async function withGame(fn: (game: HeadlessGame) => void | Promise<void>): Promi
 }
 
 Deno.test("state, pause, resume, setTimeScale and step", async () => {
-  await withGame((game) => {
-    const t = game.automation;
+  await withGame(async (game) => {
+    const t = await game.loadAutomation();
     assertEquals(t.version, 1);
     assertEquals(t.state(), {
       ready: true,
@@ -94,8 +95,8 @@ Deno.test("state, pause, resume, setTimeScale and step", async () => {
 });
 
 Deno.test("find filters by with, without and name, in ascending id order", async () => {
-  await withGame((game) => {
-    const t = game.automation;
+  await withGame(async (game) => {
+    const t = await game.loadAutomation();
     const all = t.find();
     assertEquals(all, [...all].sort((a, b) => a - b));
     assertEquals(all.length, 3);
@@ -110,8 +111,8 @@ Deno.test("find filters by with, without and name, in ascending id order", async
 });
 
 Deno.test("get and entity return JSON copies; dead ids throw TAE9005 or give null", async () => {
-  await withGame((game) => {
-    const t = game.automation;
+  await withGame(async (game) => {
+    const t = await game.loadAutomation();
     const [walker] = t.find({ name: "walker" });
     const mover = t.get(walker, "engineTestMover") as { speed: number; label: string };
     assertEquals(mover, { speed: 3, label: "w" });
@@ -135,8 +136,8 @@ Deno.test("get and entity return JSON copies; dead ids throw TAE9005 or give nul
 });
 
 Deno.test("set deep-merges into live data, adds missing Components and validates", async () => {
-  await withGame((game) => {
-    const t = game.automation;
+  await withGame(async (game) => {
+    const t = await game.loadAutomation();
     const [walker] = t.find({ name: "walker" });
     const live = game.world.get(walker as never)!;
     const transform = (live as unknown as { transform: { position: { x: number; y: number } } })
@@ -163,8 +164,8 @@ Deno.test("set deep-merges into live data, adds missing Components and validates
 });
 
 Deno.test("input injection drives Systems; unknown names throw TAE3001", async () => {
-  await withGame((game) => {
-    const t = game.automation;
+  await withGame(async (game) => {
+    const t = await game.loadAutomation();
     t.input.setAxis("move", { x: 1, y: 0 }, { ticks: 2 });
     t.input.press("jump", { ticks: 1 });
     t.step(1);
@@ -185,15 +186,15 @@ Deno.test("input injection drives Systems; unknown names throw TAE3001", async (
 
 Deno.test("capture rejects with TAE2002 in headless Games", async () => {
   await withGame(async (game) => {
-    const error = await assertRejects(() => game.automation.capture(), ToyArtError);
+    const error = await assertRejects(() => game.automation!.capture(), ToyArtError);
     assert(isToyArtError(error, "TAE2002"));
     assertEquals(error.details.reason, "headless");
   });
 });
 
 Deno.test("systems, registry, logs, errors and setLogLevel", async () => {
-  await withGame((game) => {
-    const t = game.automation;
+  await withGame(async (game) => {
+    const t = await game.loadAutomation();
     assertEquals(t.systems(), game.printSystems());
 
     const registry = t.registry() as {
@@ -229,8 +230,8 @@ Deno.test("systems, registry, logs, errors and setLogLevel", async () => {
 });
 
 Deno.test("stateHash matches game.stateHash; components restricts it; unknown names throw TAE1001", async () => {
-  await withGame((game) => {
-    const t = game.automation;
+  await withGame(async (game) => {
+    const t = await game.loadAutomation();
     assertEquals(t.stateHash(), game.stateHash());
     assertEquals(t.stateHash(["transform"]), game.stateHash({ components: ["transform"] }));
     const before = t.stateHash();
@@ -250,7 +251,8 @@ Deno.test("raycast returns JSON with World Positions; physicsDebug toggles physi
   });
   try {
     await game.start();
-    const t = game.automation;
+    await game.loadAutomation();
+    const t = await game.loadAutomation();
     const hit = t.raycast([1, 5, 2], [0, -2, 0], 10);
     assert(hit !== null);
     assertEquals(JSON.parse(JSON.stringify(hit)), hit);
@@ -278,8 +280,8 @@ Deno.test("raycast returns JSON with World Positions; physicsDebug toggles physi
 });
 
 Deno.test("input recording round trip and replay through automation", async () => {
-  await withGame((game) => {
-    const t = game.automation;
+  await withGame(async (game) => {
+    const t = await game.loadAutomation();
     t.input.startRecording({ note: "automation" });
     t.input.setAxis("move", { x: 1, y: 0 }, { ticks: 3 });
     t.input.press("jump", { ticks: 1 });
@@ -303,8 +305,8 @@ Deno.test("input recording round trip and replay through automation", async () =
 });
 
 Deno.test("haptics.lastPlay reports the last accepted effect as JSON", async () => {
-  await withGame((game) => {
-    const t = game.automation;
+  await withGame(async (game) => {
+    const t = await game.loadAutomation();
     assertEquals(t.haptics.lastPlay(), null);
     t.step(3);
     game.haptics.play("thud");

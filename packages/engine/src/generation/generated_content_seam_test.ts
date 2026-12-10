@@ -49,6 +49,7 @@ Deno.test("generation waits for and reports render's generatedContent Resource",
   const fake = fakeGeneratedContent();
   const game = createGame({ headless: true, plugins: [fake.plugin] });
   await game.start();
+  await game.loadAutomation();
   try {
     let idle = false;
     const waiting = game.generation.whenIdle().then(() => idle = true);
@@ -64,7 +65,7 @@ Deno.test("generation waits for and reports render's generatedContent Resource",
       instances: 120,
       jobMs: { last: 0, max: 0, jobs: 0 },
     });
-    assertEquals(game.automation.renderInfo().generated.visibleInstances, 72);
+    assertEquals(game.automation!.renderInfo().generated.visibleInstances, 72);
   } finally {
     game.stop();
   }
@@ -73,6 +74,7 @@ Deno.test("generation waits for and reports render's generatedContent Resource",
 Deno.test("without generatedContent the seam reports nothing", async () => {
   const game = createGame({ headless: true });
   await game.start();
+  await game.loadAutomation();
   try {
     assertEquals(generatedContentOf(game.world), null);
   } finally {

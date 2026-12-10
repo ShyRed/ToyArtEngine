@@ -53,12 +53,13 @@ Deno.test("hot reload: an edited Level document is applied by Stable ID at a Tic
   const content = await memoryContent([testLevel("start", 0, [CRATE])]);
   const game = createGame({ headless: true, assets: content.assets, level: "level.start" });
   await game.start();
+  await game.loadAutomation();
   try {
     const scripted = game.world.spawn({ transform: { position: { x: 9, y: 0, z: 0 } } });
     game.step(1);
     const player = game.world.get(game.world.resource("stableIds").get("player")!)!;
     player.transform!.position.x = 1.25; // runtime movement the reload must keep
-    assertEquals(game.automation.lastHotReload(), null);
+    assertEquals(game.automation!.lastHotReload(), null);
 
     const edited = testLevel("start", -4, [{
       ...CRATE,
@@ -66,9 +67,9 @@ Deno.test("hot reload: an edited Level document is applied by Stable ID at a Tic
     }]);
     const change = await content.rewrite(edited);
     fakeHot(game).send(change);
-    await stepUntil(game, () => game.automation.lastHotReload() !== null);
+    await stepUntil(game, () => game.automation!.lastHotReload() !== null);
 
-    const record = game.automation.lastHotReload();
+    const record = game.automation!.lastHotReload();
     assert(record !== null, "the reload was applied");
     assertEquals(record.assetId, "level.start");
     assertEquals(record.changed, 2, "crate and player changed in the document");
@@ -86,14 +87,15 @@ Deno.test("hot reload: a document that does not load logs TAE7307 and keeps the 
   const content = await memoryContent([testLevel("start", 0, [CRATE])]);
   const game = createGame({ headless: true, assets: content.assets, level: "level.start" });
   await game.start();
+  await game.loadAutomation();
   try {
     const broken = { ...testLevel("start", 0, [CRATE]), unknownKey: true };
     const change = await content.rewrite(broken);
     fakeHot(game).send(change);
-    const codes = () => game.automation.errors().map((error) => error.code);
+    const codes = () => game.automation!.errors().map((error) => error.code);
     await stepUntil(game, () => codes().includes("TAE7307"));
     assert(codes().includes("TAE7307"), codes().join(", "));
-    assertEquals(game.automation.lastHotReload(), null);
+    assertEquals(game.automation!.lastHotReload(), null);
     assertEquals(xOf(game, "crate"), 2);
     assertEquals(game.world.resource("level").current, "start");
   } finally {
@@ -141,6 +143,7 @@ Deno.test("a changed Animation Graph resets the animators that play it", async (
   const content = await memoryContent([testGraph("first")], { "mesh.toy": TOY_MESH });
   const game = createGame({ headless: true, assets: content.assets });
   await game.start();
+  await game.loadAutomation();
   try {
     const toy = game.world.spawn({
       transform: {},
@@ -166,6 +169,7 @@ Deno.test("hot reload: a Level the editor skips is not applied; removing the fil
   const content = await memoryContent([testLevel("start", 0, [CRATE])]);
   const game = createGame({ headless: true, assets: content.assets, level: "level.start" });
   await game.start();
+  await game.loadAutomation();
   try {
     const wiring = levelWiringOf(game.world)!;
     wiring.skipLevelChanges((id) => id === "level.start");
@@ -174,12 +178,12 @@ Deno.test("hot reload: a Level the editor skips is not applied; removing the fil
     const hot = fakeHot(game);
     hot.send(await content.rewrite(moved(4)));
     await stepUntil(game, () => false);
-    assertEquals(game.automation.lastHotReload(), null, "skipped while edited");
+    assertEquals(game.automation!.lastHotReload(), null, "skipped while edited");
     assertEquals(xOf(game, "crate"), 2);
 
     wiring.skipLevelChanges(null);
     hot.send(await content.rewrite(moved(5)));
-    await stepUntil(game, () => game.automation.lastHotReload() !== null);
+    await stepUntil(game, () => game.automation!.lastHotReload() !== null);
     assertEquals(xOf(game, "crate"), 5);
   } finally {
     game.stop();

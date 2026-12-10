@@ -85,7 +85,7 @@ Deno.test("createGame checks frameRateCap (TAE9047) before creating anything", (
 
 Deno.test("__toyart perf, platform, loseDevice and state().firstPlayableMs", async () => {
   await withGame(async (game) => {
-    const t = game.automation;
+    const t = await game.loadAutomation();
     assertEquals(t.state().firstPlayableMs, null);
     assertEquals(t.platform(), HEADLESS_CAPABILITIES);
     const perf = t.perf();

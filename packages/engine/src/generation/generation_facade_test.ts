@@ -20,6 +20,7 @@ import { toyFigureModelsOf } from "../figures/toy_figure_models.ts";
 async function startedGame(): Promise<HeadlessGame> {
   const game = createGame({ headless: true });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
@@ -140,9 +141,9 @@ Deno.test("run() of an unknown Recipe rejects with TAE7905; an aborted run with 
 Deno.test("__toyart.generation and renderInfo().generated report the counters", async () => {
   const game = await startedGame();
   try {
-    await game.automation.generation.whenIdle();
-    assertEquals(game.automation.generation.stats(), game.generation.stats());
-    assertEquals(game.automation.renderInfo().generated, {
+    await game.automation!.generation.whenIdle();
+    assertEquals(game.automation!.generation.stats(), game.generation.stats());
+    assertEquals(game.automation!.renderInfo().generated, {
       batches: 0,
       instances: 0,
       visibleInstances: 0,

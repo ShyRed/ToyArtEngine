@@ -184,13 +184,14 @@ Deno.test("hold to toggle reaches Local Players 2-4, also those who join later",
     settings: { storage: "memory" },
   });
   await game.start();
+  await game.loadAutomation();
   try {
     const toggleOf = (slot: number) =>
       (game.localPlayers.input(slot) as unknown as { toggleMode: boolean }).toggleMode;
-    game.automation.localPlayers.join("none");
+    game.automation!.localPlayers.join("none");
     game.settings.update({ accessibility: { holdToToggle: true } });
     assertEquals([toggleOf(0), toggleOf(1)], [true, true], "applied to every joined Player");
-    game.automation.localPlayers.join("none");
+    game.automation!.localPlayers.join("none");
     game.step(1);
     assertEquals(toggleOf(2), true, "a drop-in join gets it on the next Frame");
     game.settings.update({ accessibility: { holdToToggle: false } });

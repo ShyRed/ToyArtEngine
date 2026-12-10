@@ -46,6 +46,7 @@ const MAX_SPEED = 6;
 async function startAssetsDemo(): Promise<HeadlessGame> {
   const game = createGame({ headless: true, project: sandboxProject, level: LEVEL_ID, seed: 1 });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
@@ -66,6 +67,7 @@ Deno.test("level.assets-demo loads by Asset ID: Prefab instances, variant, overr
   });
   try {
     await game.start();
+    await game.loadAutomation();
     const level = game.world.resource("level");
     assertEquals([level.current, level.currentId, level.phase], ["assetsDemo", LEVEL_ID, "idle"]);
     assertEquals(game.world.resource("perspective").current, "full3d");
@@ -89,9 +91,9 @@ Deno.test("level.assets-demo loads by Asset ID: Prefab instances, variant, overr
     assertEquals(game.world.get(byUid(game, "rug"))!.model?.texture, "texture.felt-dots");
 
     // The Level Script spawns the pedestal (no Stable ID) and logs how to fill it.
-    const [pedestal] = game.automation.find({ name: PEDESTAL_NAME });
+    const [pedestal] = game.automation!.find({ name: PEDESTAL_NAME });
     assertEquals(
-      (game.automation.get(pedestal, "model") as { asset: string }).asset,
+      (game.automation!.get(pedestal, "model") as { asset: string }).asset,
       PEDESTAL_ASSET,
     );
     assertEquals(game.assets.has(PEDESTAL_ASSET), false);
@@ -192,6 +194,7 @@ Deno.test("Digit8 switches from a code Level to level.assets-demo by Asset ID", 
   });
   try {
     await game.start();
+    await game.loadAutomation();
     const level = game.world.resource("level");
     assertEquals(level.current, "hello");
     game.input.press("levelAssetsDemo", { ticks: 1 });

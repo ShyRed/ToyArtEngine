@@ -68,8 +68,17 @@ export interface GameBase {
   readonly random: SeededRandom;
   /** Logger, category "game". */
   readonly log: Logger;
-  /** The automation API (also installed as window.__toyart in browser Games when enabled). */
-  readonly automation: ToyArtAutomation;
+  /**
+   * The automation API once loaded, else null (also installed as window.__toyart in browser Games
+   * when enabled). Was `ToyArtAutomation` (M04–M21). Browser Games with automation on load it
+   * during start(); every other Game on the first {@link GameBase.loadAutomation} (M24 §5.1).
+   */
+  readonly automation: ToyArtAutomation | null;
+  /**
+   * Loads the automation code (a lazy entry, M24 §5.1) once and returns the object; later calls
+   * return the same object. Usable before start().
+   */
+  loadAutomation(): Promise<ToyArtAutomation>;
   /** Resource "physics". */
   readonly physics: PhysicsWorld;
   /** Resource "haptics". */

@@ -215,6 +215,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       container.style.position = "relative"; // the Overlay root is positioned over the canvas
     }
 
+    // M24 §5.1: the automation entry loads alongside the renderer and the first Level.
+    const automation = this.#resolved.automation ? this.loadAutomation() : null;
+    automation?.catch(() => {}); // awaited (and rethrown) below, before window.__toyart is set
+
     const start = this.#renderPlugin.start;
     if (start === undefined) throw new Error("render Plugin in browser mode has no start()");
     // The renderer and every Plugin's load (Rapier) start together (M02 contract §10.1). Both are
@@ -391,7 +395,11 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // M08 §3.3: F1 toggles the editor through a DOM listener (Ticks may be held in Edit Mode).
     this.#editor.attach({ keyboard: view, container, editorLayer: () => ui.layer("editor") });
 
-    if (this.#resolved.automation) installToyartGlobals(view, this.automation);
+    if (automation !== null) {
+      const loaded = await automation;
+      if (this.isStopped) return;
+      installToyartGlobals(view, loaded);
+    }
     this.#detachPlatform = page.installBrowserPlatform({
       view,
       container,
@@ -500,7 +508,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#connectionScreens = null;
     this.#stopNoticeToasts?.();
     this.#stopNoticeToasts = null;
-    if (this.#view !== null) removeToyartGlobals(this.#view, this.automation);
+    const automation = this.automation;
+    if (this.#view !== null && automation !== null) removeToyartGlobals(this.#view, automation);
     void this.debug.overlay; // remember an F3 toggle before the overlay goes away
     this.#overlayRef.current?.dispose();
     this.#overlayRef.current = null;

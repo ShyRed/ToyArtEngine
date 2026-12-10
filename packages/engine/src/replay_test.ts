@@ -39,10 +39,11 @@ const CHECKPOINT_TICKS = [40, 97];
 async function makeRecording(): Promise<{ recording: InputRecording; hash: number }> {
   const game = createGame({ headless: true, level: course });
   await game.start();
+  await game.loadAutomation();
   try {
     game.input.startRecording({ level: course.name, seed: 1, note: "engine replay test" });
     const checkpoints: { tick: number; position: [number, number, number] }[] = [];
-    const player = game.world.get(game.automation.find({ name: "player" })[0] as never)!;
+    const player = game.world.get(game.automation!.find({ name: "player" })[0] as never)!;
     const position = (): [number, number, number] => {
       const p = player.transform!.position;
       return [p.x, p.y, p.z];
@@ -153,6 +154,7 @@ Deno.test("a recording made in another Level throws TAE9008", async () => {
 Deno.test("a recording started after Tick 0 records meta.startTick and throws TAE9009 on replay", async () => {
   const game = createGame({ headless: true, level: course });
   await game.start();
+  await game.loadAutomation();
   let recording: InputRecording;
   try {
     game.step(37);

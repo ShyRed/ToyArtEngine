@@ -30,11 +30,12 @@ async function gameWithCamera(
     }),
   });
   await game.start();
+  await game.loadAutomation();
   return game;
 }
 
 function cameraOf(game: HeadlessGame, name = "camera") {
-  const [id] = game.automation.find({ name });
+  const [id] = game.automation!.find({ name });
   return game.world.get(id as never)!;
 }
 

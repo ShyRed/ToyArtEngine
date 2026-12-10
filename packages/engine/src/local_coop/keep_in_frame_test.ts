@@ -47,14 +47,15 @@ async function farApart(keepInFrame: "push" | "catchUp", catchUpSeconds: number)
     devices: { getGamepads: () => pads },
   });
   await game.start();
+  await game.loadAutomation();
   pads[0].stick(0.9, 0);
   game.step(1);
   pads[0].stick(0, 0);
   tap(game, pads[1], SOUTH);
   game.step(2);
   assertEquals(game.localPlayers.count, 2);
-  const p2 = game.automation.find({ name: "p2" })[0] as never;
-  const p1 = game.automation.find({ name: "p1" })[0] as never;
+  const p2 = game.automation!.find({ name: "p2" })[0] as never;
+  const p1 = game.automation!.find({ name: "p1" })[0] as never;
   return { game, pads, p1, p2 };
 }
 
@@ -109,6 +110,7 @@ async function close(keepInFrame: "push" | "catchUp", catchUpSeconds?: number) {
     devices: { getGamepads: () => pads },
   });
   await game.start();
+  await game.loadAutomation();
   pads[0].stick(0.9, 0);
   game.step(1);
   pads[0].stick(0, 0);
@@ -116,8 +118,8 @@ async function close(keepInFrame: "push" | "catchUp", catchUpSeconds?: number) {
   game.step(2);
   assertEquals(game.localPlayers.count, 2);
   assert(!game.world.resource("groupFraming").atLimit, "4 m apart fits");
-  const p1 = game.automation.find({ name: "p1" })[0] as never;
-  const p2 = game.automation.find({ name: "p2" })[0] as never;
+  const p1 = game.automation!.find({ name: "p1" })[0] as never;
+  const p2 = game.automation!.find({ name: "p2" })[0] as never;
   return { game, pads, p1, p2 };
 }
 
@@ -208,6 +210,7 @@ Deno.test("without groupCamera nothing is published and intent is untouched", as
     devices: { getGamepads: () => pads },
   });
   await game.start();
+  await game.loadAutomation();
   try {
     pads[0].stick(0.9, 0);
     game.step(1);
@@ -217,7 +220,7 @@ Deno.test("without groupCamera nothing is published and intent is untouched", as
     pads[1].stick(1, 0);
     game.step(2);
     assertEquals(game.world.resource("groupFraming").tick, null);
-    const p2 = game.automation.find({ name: "p2" })[0] as never;
+    const p2 = game.automation!.find({ name: "p2" })[0] as never;
     assertEquals(game.world.get(p2)!.characterIntent!.move.x, 1);
   } finally {
     game.stop();

@@ -5,7 +5,14 @@
  * @module
  */
 
-import { assert, assertAlmostEquals, assertEquals, assertRejects, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertAlmostEquals,
+  assertEquals,
+  assertRejects,
+  assertStrictEquals,
+  assertThrows,
+} from "@std/assert";
 import {
   captureLogs,
   createGame,
@@ -34,7 +41,7 @@ const testLevel = defineLevel({
   },
 });
 
-Deno.test("a headless Game has the documented defaults", () => {
+Deno.test("a headless Game has the documented defaults", async () => {
   try {
     const game = createGame({ headless: true });
     assertEquals(game.kind, "headless");
@@ -45,7 +52,12 @@ Deno.test("a headless Game has the documented defaults", () => {
     assert(!("renderer" in game), "a headless Game has no renderer property");
     // @ts-expect-error: HeadlessGame has no renderer, so capture() fails at compile time.
     game.renderer?.capture();
-    assertEquals(game.automation.state().backend, "none");
+    // M24 §5.1: the automation object loads on the first loadAutomation(), once.
+    assertEquals(game.automation, null);
+    const automation = await game.loadAutomation();
+    assertStrictEquals(game.automation, automation);
+    assertStrictEquals(await game.loadAutomation(), automation);
+    assertEquals(automation.state().backend, "none");
     assertEquals(game.log.category, "game");
     const systems = game.printSystems();
     assert(!systems.includes("render."), systems);
@@ -88,20 +100,21 @@ Deno.test("engine Plugins register first, in order, then the Game's Plugins", ()
 Deno.test("start loads the Level; a second start and calls after stop throw", async () => {
   try {
     const game = createGame({ headless: true, plugins: [engineTestPlugin], level: testLevel });
-    assertEquals(game.automation.state().ready, false);
+    const automation = await game.loadAutomation(); // usable before start()
+    assertEquals(automation.state().ready, false);
     await game.start();
     assertEquals(game.state, "running");
-    assertEquals(game.automation.state().ready, true);
+    assertEquals(automation.state().ready, true);
     // loadLevel despawned the Entity spawned by the Plugin setup.
-    assertEquals(game.automation.find({ name: "fromSetup" }), []);
+    assertEquals(automation.find({ name: "fromSetup" }), []);
     assertEquals(game.world.size, 3);
 
     const again = await assertRejects(() => game.start(), ToyArtError);
     assert(isToyArtError(again, "TAE9006"));
 
     game.step(60);
-    const [a] = game.automation.find({ name: "a" });
-    const moved = game.automation.get(a, "transform") as { position: { x: number } };
+    const [a] = automation.find({ name: "a" });
+    const moved = automation.get(a, "transform") as { position: { x: number } };
     assertAlmostEquals(moved.position.x, 2, 1e-9); // 2 m/s for 60 Ticks of 1/60 s
 
     game.stop();
@@ -111,7 +124,7 @@ Deno.test("start loads the Level; a second start and calls after stop throw", as
     }
     assert(isToyArtError(await assertRejects(() => game.start()), "TAE9003"));
     assert(isToyArtError(await assertRejects(() => game.loadLevel(testLevel)), "TAE9003"));
-    assert(isToyArtError(assertThrows(() => game.automation.state()), "TAE9003"));
+    assert(isToyArtError(assertThrows(() => automation.state()), "TAE9003"));
   } finally {
     restoreLogLevels();
   }
@@ -121,7 +134,8 @@ Deno.test("loadLevel validates every entry before changing anything (TAE1003, TA
   try {
     const game = createGame({ headless: true, plugins: [engineTestPlugin], level: testLevel });
     await game.start();
-    const before = game.automation.find();
+    await game.loadAutomation();
+    const before = game.automation!.find();
 
     const invalid = defineLevel({
       name: "broken",
@@ -138,7 +152,7 @@ Deno.test("loadLevel validates every entry before changing anything (TAE1003, TA
       "entities[1].transform.position.x",
       "entities[2].engineTestMover.speed",
     ]);
-    assertEquals(game.automation.find(), before, "nothing was despawned or spawned");
+    assertEquals(game.automation!.find(), before, "nothing was despawned or spawned");
 
     const unknown = defineLevel({ name: "typo", entities: [{ engineTestMovr: {} }] as never });
     const unknownError = await assertRejects(() => game.loadLevel(unknown), ToyArtError);
@@ -157,8 +171,9 @@ Deno.test("loadLevel replaces every Entity and seeds the Level setup from the Ga
       await game.loadLevel(testLevel);
       await game.loadLevel(testLevel); // the second load replaces the first one's Entities
       assertEquals(game.world.size, 3);
-      const names = game.automation.find({ with: ["name"] })
-        .map((id) => (game.automation.get(id, "name") as { value: string }).value);
+      const automation = await game.loadAutomation();
+      const names = automation.find({ with: ["name"] })
+        .map((id) => (automation.get(id, "name") as { value: string }).value);
       game.stop();
       return names.find((name) => name.startsWith("seeded-"));
     };
@@ -194,7 +209,7 @@ Deno.test("loadLevel inside a phase rejects with TAE1110", async () => {
   }
 });
 
-Deno.test("onSystemError: headless throws by default; 'log' keeps running", () => {
+Deno.test("onSystemError: headless throws by default; 'log' keeps running", async () => {
   const failing = definePlugin({
     name: "engineTestFailing",
     systems: {
@@ -214,7 +229,8 @@ Deno.test("onSystemError: headless throws by default; 'log' keeps running", () =
       logging.step(3);
       assertEquals(logging.time.tick, 3);
       assert(logs.records.some((record) => record.code === "TAE1107"));
-      assert(logging.automation.errors().some((entry) => entry.code === "TAE1107"));
+      const automation = await logging.loadAutomation();
+      assert(automation.errors().some((entry) => entry.code === "TAE1107"));
       logging.stop();
     } finally {
       logs.dispose();
@@ -277,9 +293,10 @@ Deno.test("a browser Game is created without touching the DOM; start needs a con
       assert(systems.includes(line), `${line}\n${systems}`);
     }
 
-    const capture = await assertRejects(() => game.automation.capture(), ToyArtError);
+    const automation = await game.loadAutomation();
+    const capture = await assertRejects(() => automation.capture(), ToyArtError);
     assert(isToyArtError(capture, "TAE2002"));
-    assert(game.automation.errors().some((entry) => entry.code === "TAE2002"));
+    assert(automation.errors().some((entry) => entry.code === "TAE2002"));
 
     // No document in Deno: the container cannot be found. A failed start may be retried.
     assert(isToyArtError(await assertRejects(() => game.start()), "TAE9001"));
@@ -383,6 +400,7 @@ Deno.test("start() awaits every Plugin's load: physics is ready before the first
     const game = createGame({ headless: true, level });
     assertEquals(game.physics.ready, false);
     await game.start();
+    await game.loadAutomation();
     assertEquals(game.physics.ready, true);
     assertEquals(readyAtLevelSetup, true);
     assertEquals(game.world.resource("level").current, "engineTestReady");
@@ -413,8 +431,9 @@ Deno.test("a Game Plugin whose load rejects rolls start() back and rethrows its 
     const error = await assertRejects(() => game.start());
     assertEquals(error, failure, "the Plugin's error, unchanged");
     assertEquals(game.state, "created");
-    assertEquals(game.automation.state().ready, false);
-    assertEquals(game.automation.find({ name: "a" }), [], "the Level was not loaded");
+    const automation = await game.loadAutomation();
+    assertEquals(automation.state().ready, false);
+    assertEquals(automation.find({ name: "a" }), [], "the Level was not loaded");
     // A retry runs the failed load again (Simulation.load() forgets a rejected promise).
     assertEquals(await assertRejects(() => game.start()), failure);
     assertEquals(loads, ["engineTestFailingLoad", "engineTestFailingLoad"]);

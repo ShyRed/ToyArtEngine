@@ -58,13 +58,14 @@ async function portalGame(data: Record<string, unknown>, marker = true): Promise
     }),
   });
   await game.start();
+  await game.loadAutomation();
   game.input.setAxis("move", { x: 1, y: 0 }, { ticks: 60 }); // 6 m/s along +X into the portal
   return game;
 }
 
 /** Position of the Entity named `name`. */
 function positionOf(game: HeadlessGame, name: string) {
-  const [id] = game.automation.find({ name });
+  const [id] = game.automation!.find({ name });
   return game.world.get(id as never)?.transform?.position;
 }
 
@@ -117,7 +118,7 @@ Deno.test("a portal naming both targets logs TAE7302 once and requests nothing",
     game.step(30);
     game.input.setAxis("move", { x: 1, y: 0 }, { ticks: 30 });
     game.step(30);
-    const codes = game.automation.errors().map((error) => error.code);
+    const codes = game.automation!.errors().map((error) => error.code);
     assertEquals(codes.filter((code) => code === "TAE7302").length, 1);
     assertEquals(game.world.resource("level").pending, null);
   } finally {
