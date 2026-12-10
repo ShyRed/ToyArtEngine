@@ -1043,7 +1043,7 @@ export type { FrameRateCap } from "./src/frame_rate/frame_rate_cap.ts";
 export { FRAME_RATE_CAPS } from "./src/frame_rate/frame_rate_cap.ts";
 export type { FrameRateControl, FrameRateState } from "./src/frame_rate/frame_rate_controller.ts";
 export type { ProfileReport, ProfileStat, SystemTiming } from "@toyart/core";
-export type { GameProfiler } from "./src/profiling/game_profiler.ts";
+export type { GameProfiler, GameProfileReport } from "./src/profiling/game_profiler.ts";
 export type { TargetAssist, TargetAssistOptions } from "./src/touch/target_assist.ts";
 export { AssistTarget } from "./src/touch/assist_target_component.ts";
 export { TouchTapped } from "./src/touch/touch_tapped_event.ts";

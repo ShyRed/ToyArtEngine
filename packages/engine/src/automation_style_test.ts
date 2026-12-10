@@ -7,7 +7,13 @@
  * @module
  */
 
-import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertNotStrictEquals,
+  assertRejects,
+  assertThrows,
+} from "@std/assert";
 import {
   createGame,
   defineLevel,
@@ -84,6 +90,7 @@ Deno.test("headless: quality none, renderInfo zeros, setQuality/capturePixels re
     assertEquals([info.backend, info.quality, info.adapter], ["none", "none", "unknown"]);
     assertEquals([info.programs, info.nodeBuilds, info.drawCalls], [0, 0, 0]);
     assertEquals(info.effects.hullRoles, []);
+    assertEquals(info.passes, emptyRenderPassReport(), "M24 §4.3: every pass 0 headless");
     assert(hasCode(await assertRejects(() => automation.setQuality("low")), "TAE2002"));
     assert(hasCode(await assertRejects(() => automation.capturePixels()), "TAE2002"));
     assertEquals(automation.frameTimes(), []);
@@ -225,6 +232,8 @@ Deno.test("with a renderer: quality, setQuality, renderInfo (the built graph's e
     assertEquals([info.drawCalls, info.triangles, info.materials], [12, 3400, 17]);
     assertEquals(info.effects.antialias, "fxaa", "the built graph, not the settings table");
     assertEquals(info.effects.hullRoles, ["player", "collectible", "hazard"]);
+    assertEquals(info.passes, renderer.stats.passes, "M24 §4.3: renderer.stats.passes");
+    assertNotStrictEquals(info.passes, renderer.stats.passes, "a copy, not the live report");
     assertEquals(JSON.parse(JSON.stringify(info)), info);
 
     const pixels = await automation.capturePixels({ width: 2, height: 1, deterministic: true });

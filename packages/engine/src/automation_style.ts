@@ -19,11 +19,13 @@ import {
   qualitySettings,
   type Renderer,
   renderErrors,
+  type RenderPassReport,
   type ScreenRect,
 } from "@toyart/render";
 import type { StyleLayerInfo, StyleSpec, StyleTransitionOptions } from "@toyart/style";
 import type { AutomationHost } from "./automation.ts";
 import { generatedContentStats } from "./generation/generated_content_seam.ts";
+import { copyRenderPassReport, noRenderPasses } from "./profiling/render_pass_entries.ts";
 
 /** The M03 automation methods (merged into ToyArtAutomation). */
 export interface StyleAutomation {
@@ -97,6 +99,11 @@ export interface RenderInfo {
    * and before start().
    */
   readonly generated: GeneratedContentStats;
+  /**
+   * Since M24 (§4.3): `renderer.stats.passes`, the last worked Frame's draws per render pass and
+   * shadow map; their sums equal `drawCalls` and `triangles`. Every pass 0 headless.
+   */
+  readonly passes: RenderPassReport;
 }
 
 /** Hull roles per `qualitySettings().outlineRoles`. */
@@ -191,6 +198,7 @@ export function createStyleAutomation(
           models: modelCounts(renderer),
           wireframe: renderer?.wireframe ?? false,
           generated: { ...generatedContentStats(host.game.world) },
+          passes: stats === undefined ? noRenderPasses() : copyRenderPassReport(stats.passes),
         };
       }),
     async capturePixels(options) {

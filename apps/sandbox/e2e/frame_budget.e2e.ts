@@ -6,9 +6,14 @@
  * highest of several Frames). A `low` case adds 15 wind-up toys around the Player Character
  * through the `spawn` console command (`limits.frame.remotePlayers.mobileLow`), standing in for
  * Remote Copies: they draw like them (skinned, outlined, blob shadows). Since M21 the four Look
- * Target Levels are measured the same way at `high` and `low` after their generated content is
- * applied; a missing Look Target Level file fails the test. A case in `DRAW_CALL_EXCEPTIONS` is
- * held to its own draw-call ceiling until the milestone it names.
+ * Target Levels are measured the same way at `high` and `low`; a missing Look Target Level file
+ * fails the test. A case in `DRAW_CALL_EXCEPTIONS` is held to its own draw-call ceiling until the
+ * milestone it names.
+ *
+ * Since M24 (PERF-17, QA-24, §3.5, §4.3) every case samples inside `measureSettled`, so no Work
+ * Queue has pending work or completes any while it measures; each sample's per-pass draws must sum
+ * to its totals (I3); every case prints its breakdown (`scene 140, shadow[0] 61, …`), a failure
+ * names the largest pass, and the shard writes `frame-budget-passes.json` into its report folder.
  *
  * `TOYART_E2E_FRAME_BUDGET_SHARD=<index>/<count>` runs every `count`-th case starting at `index`
  * (the `frame-budget-*` CI shards: each case is a fresh page whose SwiftShader shader compile
@@ -25,23 +30,58 @@ import { type PerfBudgets, readBudgets } from "../../../tools/perf/budgets.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
 import { openAutomationPage, SANDBOX_URL, waitFrames } from "./perf_page.ts";
 import { drawCallLimit, frameBudgetCases } from "./frame_budget_cases.ts";
+import {
+  type FrameBudgetPassRecord,
+  type FrameSample,
+  largestPass,
+  passBreakdown,
+  passSumError,
+  peakSample,
+  writeFrameBudgetPasses,
+} from "./frame_budget_passes.ts";
 import { requireLevel } from "./look_levels.ts";
+import { measureSettled } from "./settle_page.ts";
 
 /** The Prefab spawned as stand-ins for Remote Copies. */
 const REMOTE_PREFAB = "prefab.windup-toy";
 
-/** Highest draw calls and triangles over `samples` Frames, a few Frames apart. */
-async function peakCounts(page: Page, samples: number) {
-  let drawCalls = 0;
-  let triangles = 0;
-  for (let i = 0; i < samples; i++) {
-    await waitFrames(page, 3);
-    // deno-lint-ignore no-window
-    const info = await page.evaluate(() => window.__toyart!.renderInfo());
-    drawCalls = Math.max(drawCalls, info.drawCalls);
-    triangles = Math.max(triangles, info.triangles);
-  }
-  return { drawCalls, triangles };
+/**
+ * The peak over `samples` Frames a few Frames apart, sampled inside `measureSettled` (M24 §3.5):
+ * the highest draw calls and triangles and the breakdown of the sample with the most draw calls.
+ * Every sample's passes must sum to its totals (I3).
+ */
+function peakCounts(page: Page, label: string, samples: number): Promise<FrameSample> {
+  return measureSettled(page, label, async () => {
+    const taken: FrameSample[] = [];
+    for (let i = 0; i < samples; i++) {
+      await waitFrames(page, 3);
+      const sample = await page.evaluate(() => {
+        // deno-lint-ignore no-window
+        const info = window.__toyart!.renderInfo();
+        return { drawCalls: info.drawCalls, triangles: info.triangles, passes: info.passes };
+      });
+      const sumError = passSumError(sample);
+      assert(sumError === null, `${label}: ${sumError}`);
+      taken.push(sample);
+    }
+    return peakSample(taken);
+  });
+}
+
+/** Prints the case's counts and breakdown, and records it for `frame-budget-passes.json`. */
+async function report(
+  records: FrameBudgetPassRecord[],
+  level: string,
+  quality: "high" | "low",
+  label: string,
+  peak: FrameSample,
+): Promise<void> {
+  console.log(
+    `${label}: ${peak.drawCalls} draw calls, ${peak.triangles} triangles ` +
+      `(${passBreakdown(peak.passes)})`,
+  );
+  records.push({ level, quality, ...peak });
+  await writeFrameBudgetPasses(records);
 }
 
 /** The limits of a Quality level. */
@@ -55,13 +95,14 @@ Deno.test({
   sanitizeResources: false,
   async fn(t) {
     const budgets = await readBudgets();
+    const records: FrameBudgetPassRecord[] = [];
     const browser = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
     try {
       for (const item of frameBudgetCases(Deno.env.get("TOYART_E2E_FRAME_BUDGET_SHARD"))) {
         if (item.kind === "remotePlayers") {
           await t.step(
             "PERF-12: 15 wind-up toys around the Player Character at low",
-            () => remotePlayers(browser, budgets),
+            () => remotePlayers(browser, budgets, records),
           );
           continue;
         }
@@ -76,14 +117,9 @@ Deno.test({
             { context: { viewport: { width: 1280, height: 720 } } },
           );
           try {
-            if (item.look === true) {
-              // deno-lint-ignore no-window
-              await opened.page.evaluate(() => window.__toyart!.generation.whenIdle());
-            }
-            const peak = await peakCounts(opened.page, 5);
-            console.log(
-              `${level} ${quality}: ${peak.drawCalls} draw calls, ${peak.triangles} triangles`,
-            );
+            const label = `${level} ${quality}`;
+            const peak = await peakCounts(opened.page, label, 5);
+            await report(records, level, quality, label, peak);
             if (drawCalls.exception !== null) {
               console.log(
                 `${level} ${quality}: draw-call exception until ${drawCalls.exception.until}, ` +
@@ -92,7 +128,7 @@ Deno.test({
             }
             assert(
               peak.drawCalls <= drawCalls.drawCalls,
-              `${peak.drawCalls} draw calls > ${drawCalls.drawCalls}`,
+              `${peak.drawCalls} draw calls > ${drawCalls.drawCalls}, ${largestPass(peak.passes)}`,
             );
             assert(
               peak.triangles <= limit.triangles,
@@ -110,7 +146,11 @@ Deno.test({
 });
 
 /** PERF-12: 15 wind-up toys around the Player Character at `low` stay within the mobile budget. */
-async function remotePlayers(browser: Browser, budgets: PerfBudgets): Promise<void> {
+async function remotePlayers(
+  browser: Browser,
+  budgets: PerfBudgets,
+  records: FrameBudgetPassRecord[],
+): Promise<void> {
   const remotes = budgets.limits.frame.remotePlayers.mobileLow;
   const limit = budgets.limits.frame.mobileLow;
   const opened = await openAutomationPage(
@@ -138,13 +178,12 @@ async function remotePlayers(browser: Browser, budgets: PerfBudgets): Promise<vo
       );
       assert(result.ok, `spawn failed: ${result.output} ${JSON.stringify(result.error)}`);
     }
-    const peak = await peakCounts(page, 5);
-    console.log(
-      `${remotes} toys at low: ${peak.drawCalls} draw calls, ${peak.triangles} triangles`,
-    );
+    const label = `${remotes} toys at low`;
+    const peak = await peakCounts(page, label, 5);
+    await report(records, "remotePlayers", "low", label, peak);
     assert(
       peak.drawCalls <= limit.drawCalls,
-      `${peak.drawCalls} draw calls > ${limit.drawCalls}`,
+      `${peak.drawCalls} draw calls > ${limit.drawCalls}, ${largestPass(peak.passes)}`,
     );
     assert(
       peak.triangles <= limit.triangles,
