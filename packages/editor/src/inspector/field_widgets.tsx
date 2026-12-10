@@ -6,20 +6,25 @@
  * @module
  */
 
-import { createData } from "@toyart/core";
 import type { VNode } from "preact";
 import { joinFieldPath, parseFieldPath, valueAtPath } from "../commands/field_path.ts";
-import { sessionInternals } from "../session/editor_state.ts";
 import {
   commit,
   defAt,
   defaultOf,
   type FieldProps,
   numberParse,
+  targetDatas,
+  targetUids,
   TextInput,
 } from "./field_edit.tsx";
 import { eulerDegToQuat, parseNumberInput, quatToEulerDeg } from "./field_input.ts";
-import { ITEM_PATH, type NamedWidget } from "./inspector_model.ts";
+import type { NamedWidget } from "./inspector_model.ts";
+import { ColorField } from "./color_field.tsx";
+import { CollectionField, CustomField } from "./collection_field.tsx";
+import { ResetButton, ScrubLabel } from "./field_row.tsx";
+import { isMixed, writeFieldCommand } from "./mixed_values.ts";
+import type { ScrubSpec } from "./scrub.ts";
 
 export type { FieldProps } from "./field_edit.tsx";
 
@@ -29,10 +34,26 @@ export function FieldView(props: FieldProps): VNode {
   const path = props.bind(widget.path);
   const steps = parseFieldPath(path) ?? [];
   const value = valueAtPath(props.data, steps);
-  const row = (body: VNode | VNode[]) => (
-    <div class="tae-field" data-editor-field={path}>
-      <label title={props.doc}>{props.label}</label>
-      <div>{body}</div>
+  const datas = targetDatas(props);
+  const mixedAt = (sub: string) => datas.length > 1 && isMixed(datas, sub);
+  const mixed = mixedAt(path);
+  const row = (body: VNode | VNode[], scrub?: ScrubSpec) => (
+    <div class="tae-field" data-editor-field={path} data-mixed={mixed ? "true" : undefined}>
+      {scrub === undefined ? <label title={props.doc}>{props.label}</label> : (
+        <ScrubLabel
+          field={props}
+          path={path}
+          spec={scrub}
+          start={Number(value)}
+          title={props.doc}
+        >
+          {props.label}
+        </ScrubLabel>
+      )}
+      <div class="tae-field-value">
+        {body}
+        <ResetButton field={props} path={path} />
+      </div>
     </div>
   );
   const text = (
@@ -47,12 +68,25 @@ export function FieldView(props: FieldProps): VNode {
       text={current === undefined ? "" : String(current)}
       parse={numberParse(integer)}
       ariaLabel={ariaLabel}
+      mixed={mixedAt(sub)}
     />
+  );
+  /** One vector axis: its colour bar, a scrub label and its input. */
+  const axisInput = (axis: "x" | "y" | "z", body: VNode, scrub: VNode) => (
+    <span key={axis} class="tae-axis" data-axis={axis}>
+      {scrub}
+      {body}
+    </span>
   );
   switch (widget.kind) {
     case "number":
     case "integer":
-      return row(text(path, props.label, widget.kind === "integer"));
+      return row(text(path, props.label, widget.kind === "integer"), {
+        integer: widget.kind === "integer",
+        min: widget.min,
+        max: widget.max,
+        ...(widget.kind === "number" && widget.step !== undefined ? { step: widget.step } : {}),
+      });
     case "range":
       return row(
         <div class="tae-vector">
@@ -64,30 +98,58 @@ export function FieldView(props: FieldProps): VNode {
     case "vec3":
       return row(
         <div class="tae-vector">
-          {(widget.kind === "vec2" ? ["x", "y"] : ["x", "y", "z"]).map((axis) =>
-            text(joinFieldPath(path, axis), `${props.label} ${axis}`)
-          )}
+          {(widget.kind === "vec2" ? ["x", "y"] as const : ["x", "y", "z"] as const).map((axis) => {
+            const sub = joinFieldPath(path, axis);
+            const current = Number(valueAtPath(props.data, parseFieldPath(sub) ?? []));
+            return axisInput(
+              axis,
+              text(sub, `${props.label} ${axis}`),
+              <ScrubLabel field={props} path={sub} spec={{ integer: false }} start={current}>
+                {axis.toUpperCase()}
+              </ScrubLabel>,
+            );
+          })}
         </div>,
       );
     case "quat": {
       const euler = quatToEulerDeg(value as { x: number; y: number; z: number; w: number });
+      const uids = targetUids(props);
       return row(
         <div class="tae-vector">
-          {(["x", "y", "z"] as const).map((axis) => (
-            <TextInput
-              {...props}
-              key={axis}
-              path={path}
-              text={String(euler[axis])}
-              ariaLabel={`${props.label} ${axis} (degrees)`}
-              parse={(input) => {
-                const degrees = parseNumberInput(input);
-                return degrees === null
-                  ? null
-                  : { value: eulerDegToQuat({ ...euler, [axis]: degrees }) };
-              }}
-            />
-          ))}
+          {(["x", "y", "z"] as const).map((axis) =>
+            axisInput(
+              axis,
+              <TextInput
+                {...props}
+                key={axis}
+                path={path}
+                text={String(euler[axis])}
+                ariaLabel={`${props.label} ${axis} (degrees)`}
+                mixed={mixed}
+                parse={(input) => {
+                  const degrees = parseNumberInput(input);
+                  return degrees === null
+                    ? null
+                    : { value: eulerDegToQuat({ ...euler, [axis]: degrees }) };
+                }}
+              />,
+              <ScrubLabel
+                field={props}
+                path={path}
+                spec={{ integer: false, step: 1 }}
+                start={euler[axis]}
+                write={(degrees) =>
+                  writeFieldCommand(
+                    uids,
+                    props.component.name,
+                    path,
+                    eulerDegToQuat({ ...euler, [axis]: degrees }),
+                  )}
+              >
+                {axis.toUpperCase()}
+              </ScrubLabel>,
+            )
+          )}
         </div>,
       );
     }
@@ -95,8 +157,10 @@ export function FieldView(props: FieldProps): VNode {
       return row(
         <input
           type="checkbox"
-          aria-label={props.label}
-          checked={value === true}
+          aria-label={mixed ? `${props.label}: mixed` : props.label}
+          aria-checked={mixed ? "mixed" : undefined}
+          data-mixed={mixed ? "true" : undefined}
+          checked={!mixed && value === true}
           onChange={(event) =>
             commit(props, path, (event.currentTarget as HTMLInputElement).checked)}
         />,
@@ -104,26 +168,38 @@ export function FieldView(props: FieldProps): VNode {
     case "enum":
       return row(
         <select
-          aria-label={props.label}
-          value={String(value)}
+          aria-label={mixed ? `${props.label}: mixed` : props.label}
+          data-mixed={mixed ? "true" : undefined}
+          value={mixed ? "" : String(value)}
           onChange={(event) =>
             commit(props, path, (event.currentTarget as HTMLSelectElement).value)}
         >
+          {mixed ? <option value="" disabled>—</option> : null}
           {widget.values.map((option) => <option key={option} value={option}>{option}</option>)}
         </select>,
       );
     case "literal":
       return row(<output aria-label={props.label}>{String(widget.value)}</output>);
+    case "color":
+      return row(
+        <ColorField
+          field={props}
+          path={path}
+          value={value}
+          paletteSlots={widget.paletteSlots}
+          mixed={mixed}
+        />,
+      );
     case "text":
     case "assetId":
     case "stableId":
-    case "color":
       return row(
         <TextInput
           {...props}
           path={path}
           text={typeof value === "string" ? value : ""}
           ariaLabel={props.label}
+          mixed={mixed}
           parse={(input) => ({ value: input })}
         />,
       );
@@ -202,104 +278,4 @@ export function NamedFieldView(
 ): VNode {
   const { named, ...rest } = props;
   return <FieldView {...rest} widget={named.widget} label={named.name} doc={named.doc} />;
-}
-
-/** A registered field editor. */
-function CustomField(
-  props: FieldProps & { readonly path: string; readonly value: unknown; readonly name: string },
-): VNode {
-  const editor = [...sessionInternals(props.context.session).extensions.fieldEditors.values()].find(
-    (candidate) => candidate.name === props.name,
-  );
-  if (editor === undefined) return <span>{props.name}</span>;
-  return editor.render({
-    value: props.value,
-    onChange: (value) => void commit(props, props.path, value),
-    context: props.context,
-    uid: props.uid,
-    data: props.data,
-  });
-}
-
-/** Lists, records and variants. */
-function CollectionField(
-  props: FieldProps & { readonly path: string; readonly value: unknown },
-): VNode {
-  const { widget, path, value } = props;
-  const def = defAt(props, path);
-  if (widget.kind === "variant") {
-    const record = (value ?? {}) as Record<string, unknown>;
-    const tag = String(record[widget.tag] ?? "");
-    const cases = Object.keys(widget.cases);
-    return (
-      <fieldset class="tae-nested" data-editor-field={path}>
-        <legend>{props.label}</legend>
-        <select
-          aria-label={`${props.label} ${widget.tag}`}
-          value={tag}
-          onChange={(event) => {
-            const name = (event.currentTarget as HTMLSelectElement).value;
-            if (def?.kind !== "variant") return;
-            commit(props, path, { ...createData(def.cases[name], {}), [widget.tag]: name });
-          }}
-        >
-          {cases.map((name) => <option key={name} value={name}>{name}</option>)}
-        </select>
-        {(widget.cases[tag] ?? []).map((named) => (
-          <NamedFieldView key={named.name} {...props} named={named} />
-        ))}
-      </fieldset>
-    );
-  }
-  const template = `${widget.path}${ITEM_PATH}`;
-  const item = widget.kind === "list"
-    ? widget.item
-    : widget.kind === "record"
-    ? widget.value
-    : widget;
-  const entries: [string, string][] = widget.kind === "list"
-    ? (Array.isArray(value) ? value : []).map((_, index) => [String(index), `${path}[${index}]`])
-    : Object.keys((value ?? {}) as object).map((key) => [key, joinFieldPath(path, key)]);
-  const itemDef = def?.kind === "list" ? def.item : def?.kind === "record" ? def.value : null;
-  return (
-    <fieldset class="tae-nested" data-editor-field={path}>
-      <legend>{props.label}</legend>
-      {entries.map(([key, concrete]) => (
-        <div key={key} class="tae-vector">
-          <FieldView
-            {...props}
-            widget={item}
-            label={key}
-            bind={(
-              p,
-            ) => (p.startsWith(template) ? concrete + p.slice(template.length) : props.bind(p))}
-          />
-          {widget.kind === "list"
-            ? (
-              <button
-                type="button"
-                aria-label={`Remove item ${key}`}
-                onClick={() =>
-                  commit(props, path, (value as unknown[]).filter((_, i) => String(i) !== key))}
-              >
-                ×
-              </button>
-            )
-            : null}
-        </div>
-      ))}
-      {widget.kind === "list" && itemDef !== null
-        ? (
-          <button
-            type="button"
-            aria-label={`Add item to ${props.label}`}
-            onClick={() =>
-              commit(props, path, [...((value as unknown[]) ?? []), defaultOf(itemDef)])}
-          >
-            +
-          </button>
-        )
-        : null}
-    </fieldset>
-  );
 }

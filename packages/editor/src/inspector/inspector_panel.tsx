@@ -1,8 +1,10 @@
 /** @jsxImportSource preact */
 /**
- * The inspector panel (EDT-06, M08 §10.1): the primary selected Entity's authored Components,
- * generated from their schemas (`inspectorModel`), with Add Component (Behaviors first) and a
- * Remove item per Component. Sections carry `data-editor-component`.
+ * The inspector panel (EDT-06, M08 §10.1; Inspector v2, M22 §9): the selected Entities'
+ * Components, generated from their schemas. With several Entities selected it shows the
+ * Components all of them have; a field whose values differ shows the mixed state and an edit
+ * writes every Entity in one undo step. A search box filters fields (Esc clears); sections
+ * collapse; Add Component (Behaviors first) adds to every selected Entity.
  *
  * @module
  */
@@ -10,17 +12,15 @@
 import { useSignal } from "@preact/signals";
 import type { VNode } from "preact";
 import { useEffect } from "preact/hooks";
+import { compositeCommand } from "../commands/command.ts";
+import { commandLabels } from "../commands/command_labels.ts";
 import { setComponentCommand } from "../commands/field_commands.ts";
 import { entityByUid } from "../commands/entity_values.ts";
 import type { EditorContext } from "../extensions/define_extension.ts";
 import { sessionInternals } from "../session/editor_state.ts";
-import { NamedFieldView } from "./field_widgets.tsx";
-import {
-  addableComponents,
-  canRemoveComponent,
-  inspectedComponents,
-  inspectorModel,
-} from "./inspector_model.ts";
+import { addableComponents } from "./inspector_model.ts";
+import { InspectorSection } from "./inspector_section.tsx";
+import { sharedComponents } from "./mixed_values.ts";
 
 /** The inspector panel body. */
 export function InspectorPanel({ context }: { readonly context: EditorContext }): VNode {
@@ -28,59 +28,70 @@ export function InspectorPanel({ context }: { readonly context: EditorContext })
   const internals = sessionInternals(session);
   const adding = useSignal(false);
   const search = useSignal("");
+  const query = useSignal("");
   useFieldFocus(context);
   void internals.changes.value;
-  const uid = session.selection.primary.value;
-  const entity = uid === null ? undefined : entityByUid(host.world, uid);
-  if (uid === null || entity === undefined) {
+  const live = session.selection.uids.value.filter((uid) =>
+    entityByUid(host.world, uid) !== undefined
+  );
+  // The primary Entity goes last: its values fill single-value widgets.
+  const chosen = session.selection.primary.value;
+  const uids = chosen !== null && live.includes(chosen)
+    ? [...live.filter((uid) => uid !== chosen), chosen]
+    : live;
+  const primary = uids.at(-1);
+  if (primary === undefined) {
     return <p>Select an Entity with a Stable ID to inspect it.</p>;
   }
-  const record = entity as unknown as Record<string, unknown>;
+  const records = uids.map((uid) =>
+    entityByUid(host.world, uid) as unknown as Record<string, unknown>
+  );
   const registered = host.registry.components();
-  const shown = inspectedComponents(registered, record);
-  const addable = addableComponents(registered, record, search.value);
+  const shown = sharedComponents(registered, records);
+  const addable = addableComponents(registered, records.at(-1)!, search.value);
   const add = (name: string) => {
-    session.commands.run(setComponentCommand(uid, name, {}));
+    const make = (uid: string) => setComponentCommand(uid, name, {});
+    session.commands.run(
+      uids.length === 1 ? make(uids[0]) : compositeCommand(
+        `${commandLabels.addComponent(name)} to ${uids.length} Entities`,
+        uids.map(make),
+      ),
+    );
     adding.value = false;
     search.value = "";
   };
+  const entity = entityByUid(host.world, primary);
   return (
     <div class="tae-inspector">
       <div class="tae-section-title">
-        <span>{entity.name?.value ?? uid}</span>
-        <code>{uid}</code>
+        <span>
+          {uids.length === 1 ? entity?.name?.value ?? primary : `${uids.length} Entities`}
+        </span>
+        <code>{uids.length === 1 ? primary : `${primary} …`}</code>
       </div>
+      <input
+        type="search"
+        class="tae-inspector-search"
+        aria-label="Search fields"
+        placeholder="Search fields"
+        value={query.value}
+        onInput={(event) => (query.value = (event.currentTarget as HTMLInputElement).value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || query.value === "") return;
+          event.preventDefault();
+          event.stopPropagation();
+          query.value = "";
+        }}
+      />
       {shown.map((component) => (
-        <section key={component.name} class="tae-section" data-editor-component={component.name}>
-          <div class="tae-section-title">
-            <span title={component.doc}>{component.name}</span>
-            {canRemoveComponent(component)
-              ? (
-                <button
-                  type="button"
-                  data-editor-action={`editor.removeComponent.${component.name}`}
-                  aria-label={`Remove ${component.name}`}
-                  onClick={() =>
-                    session.commands.run(setComponentCommand(uid, component.name, undefined))}
-                >
-                  ×
-                </button>
-              )
-              : null}
-          </div>
-          {inspectorModel(component, internals.extensions.fieldEditors).map((named) => (
-            <NamedFieldView
-              key={named.name}
-              named={named}
-              bind={(path) =>
-                path}
-              uid={uid}
-              component={component}
-              data={record[component.name] as Record<string, unknown>}
-              context={context}
-            />
-          ))}
-        </section>
+        <InspectorSection
+          key={component.name}
+          context={context}
+          component={component}
+          uids={uids}
+          records={records}
+          query={query.value}
+        />
       ))}
       {adding.value
         ? (

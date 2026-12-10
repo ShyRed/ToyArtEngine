@@ -10,7 +10,8 @@
 import { createData, type FieldDef, type RegisteredComponent } from "@toyart/core";
 import type { VNode } from "preact";
 import { useRef, useState } from "preact/hooks";
-import { setFieldCommand } from "../commands/field_commands.ts";
+import { commandLabels } from "../commands/command_labels.ts";
+import { writeFieldCommand } from "./mixed_values.ts";
 import { fieldAtPath, parseFieldPath } from "../commands/field_path.ts";
 import type { EditorContext } from "../extensions/define_extension.ts";
 import { parseNumberInput, validateFieldInput } from "./field_input.ts";
@@ -23,17 +24,40 @@ export interface FieldProps {
   readonly doc?: string;
   /** Maps a template path (with `[]`) to the concrete one. */
   readonly bind: (path: string) => string;
+  /** The primary inspected Entity. */
   readonly uid: string;
   readonly component: RegisteredComponent;
+  /** The primary Entity's Component data. */
   readonly data: Readonly<Record<string, unknown>>;
   readonly context: EditorContext;
+  /** Since M22 (§9): every inspected Entity (default: `uid` alone); writes go to all of them. */
+  readonly uids?: readonly string[];
+  /** Since M22: their Component data, parallel to `uids` (default: `data` alone). */
+  readonly datas?: readonly Readonly<Record<string, unknown>>[];
 }
 
-/** Writes `value` at `path` after validation; returns the first problem message, or null. */
+/** Every Entity a field edit writes to. */
+export function targetUids(props: FieldProps): readonly string[] {
+  return props.uids ?? [props.uid];
+}
+
+/** The Component data of every inspected Entity. */
+export function targetDatas(props: FieldProps): readonly Readonly<Record<string, unknown>>[] {
+  return props.datas ?? [props.data];
+}
+
+/**
+ * Writes `value` at `path` on every inspected Entity after validation (one undo step); returns
+ * the first problem message, or null.
+ */
 export function commit(props: FieldProps, path: string, value: unknown): string | null {
-  const problems = validateFieldInput(props.component, props.data, path, value);
-  if (problems.length > 0) return problems[0].message;
-  props.context.session.commands.run(setFieldCommand(props.uid, props.component.name, path, value));
+  for (const data of targetDatas(props)) {
+    const problems = validateFieldInput(props.component, data, path, value);
+    if (problems.length > 0) return problems[0].message;
+  }
+  props.context.session.commands.run(
+    writeFieldCommand(targetUids(props), props.component.name, path, value),
+  );
   return null;
 }
 
@@ -62,6 +86,8 @@ export function TextInput(
     readonly text: string;
     readonly parse: (text: string) => { value: unknown } | null;
     readonly ariaLabel: string;
+    /** Since M22 (§9): the Entities' values differ (shown empty with an em dash placeholder). */
+    readonly mixed?: boolean;
   },
 ): VNode {
   const [draft, setDraft] = useState<string | null>(null);
@@ -70,13 +96,15 @@ export function TextInput(
   return (
     <input
       type="text"
-      value={draft ?? props.text}
-      aria-label={props.ariaLabel}
+      value={draft ?? (props.mixed === true ? "" : props.text)}
+      placeholder={props.mixed === true ? "\u2014" : undefined}
+      data-mixed={props.mixed === true ? "true" : undefined}
+      aria-label={props.mixed === true ? `${props.ariaLabel}: mixed` : props.ariaLabel}
       aria-invalid={error === null ? undefined : "true"}
       title={error ?? undefined}
       onFocus={() => {
         gesture.current = props.context.session.commands.beginGesture(
-          `Edit ${props.component.name}.${props.path}`,
+          commandLabels.setField(props.component.name, props.path, targetUids(props).length),
         );
       }}
       onInput={(event) => {
