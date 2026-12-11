@@ -95,7 +95,11 @@ export interface GameOptionsBase {
    * `serveGenerationWorker({ generators })` from `@toyart/procgen/worker`.
    */
   readonly generationWorker?: () => Worker;
-  /** Generation Pool size override; 0 runs generation inline (the headless default). */
+  /**
+   * Generation Pool size override; 0 runs generation inline (the headless default). A browser
+   * Game without it sizes the pool from the Capability Report's cores and device memory
+   * (`generationPoolSize`, M23 §9.2).
+   */
   readonly generationWorkers?: number;
   /**
    * Audio (M14 §16.1): voice cap, ducking rules, Mix Snapshots, Game SFX Presets (appended after

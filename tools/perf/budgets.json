@@ -19,7 +19,7 @@
       "absoluteMs": {
         "packages/procgen/src/mesh/mesh_detail_bench.ts#computeMeshDetail, 6 000 vertices in two parts (budget 4 ms)": 4
       },
-      "referenceCalibrationMs": 0
+      "referenceCalibrationMs": 6.7
     },
     "compileHitchMs": 50,
     "download": {

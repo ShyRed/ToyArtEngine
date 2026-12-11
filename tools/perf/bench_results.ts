@@ -143,3 +143,20 @@ export function calibratedRatios(means: BenchMeans): Map<string, number> {
   }
   return ratios;
 }
+
+/**
+ * A TypeScript bench's mean in reference milliseconds (M23 §9.1): `mean × referenceCalibrationMs /
+ * runCalibrationMean`, what the bench would measure on the reference machine. Null when the bench
+ * or the run's calibration did not run, or the reference is not measured (0).
+ */
+export function referenceMs(
+  id: string,
+  means: BenchMeans,
+  referenceCalibrationMs: number,
+): number | null {
+  const mean = means.get(id);
+  const calibration = means.get(TS_CALIBRATION_ID);
+  if (mean === undefined || calibration === undefined || !(calibration > 0)) return null;
+  if (!(referenceCalibrationMs > 0)) return null;
+  return (mean * referenceCalibrationMs) / calibration;
+}

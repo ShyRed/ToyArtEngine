@@ -8,6 +8,7 @@
  * @module
  */
 
+import { hypot3 } from "./hypot3.ts";
 import type { MeshData } from "./mesh_data.ts";
 
 /** Radius-to-curvature scale, meters (TUNED): a 10 cm rounded edge maps to tanh(1) ≈ 0.76. */
@@ -38,7 +39,7 @@ export function vertexCurvature(part: MeshData, out: Float32Array): void {
     position[w + 2] = p[v * 3 + 2];
   }
   for (let w = 0; w < welds * 3; w += 3) {
-    const length = Math.hypot(normal[w], normal[w + 1], normal[w + 2]);
+    const length = hypot3(normal[w], normal[w + 1], normal[w + 2]);
     if (length > 1e-9) {
       normal[w] /= length;
       normal[w + 1] /= length;

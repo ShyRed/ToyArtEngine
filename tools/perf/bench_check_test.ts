@@ -1,20 +1,26 @@
 /**
  * `bench:check` and `bench:accept` (M18 §15.1, ADR 0117): Calibrated Ratios against the calibration
  * bench of the same run, the confirmation rerun (a bench fails only when the rerun is over too),
- * the absolute PERF-04 server limits, TAE9719 for benches without a baseline, the artifact, and
- * the median of several artifacts.
+ * the absolute PERF-04 server limits, the reference-calibrated absolute TS limits (M23 §9.1),
+ * TAE9719 for benches without a baseline, the artifact, and the median of several artifacts.
  *
  * @module
  */
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { DEFAULT_PERF_LIMITS, type PerfBudgets, readBudgets } from "./budgets.ts";
+import {
+  DEFAULT_PERF_LIMITS,
+  MESH_DETAIL_BENCH_ID,
+  type PerfBudgets,
+  readBudgets,
+} from "./budgets.ts";
 import {
   type BenchMeans,
   calibratedRatios,
   failedDenoBenches,
   parseDenoBench,
   parseServerBench,
+  referenceMs,
   SERVER_CALIBRATION_ID,
   TS_CALIBRATION_ID,
 } from "./bench_results.ts";
@@ -23,6 +29,7 @@ import {
   isBenchFile,
   judgeBenchmarks,
   overAbsoluteLimit,
+  overReferenceLimit,
   parseBenchCheckArgs,
   splitByFilter,
 } from "./bench_check.ts";
@@ -164,6 +171,80 @@ Deno.test("judgeBenchmarks: absolute server limits fail with a confirming rerun,
   assertEquals(result.problems.length, 1);
   assert(result.problems[0].includes("server/critical.chunk: mean 25.00 ms and 30.00 ms"));
   assertEquals(result.cleared, ["server/room.openWorld.tick64"]);
+});
+
+/** Budgets whose absolute TS limits use `referenceCalibrationMs` (M23 §9.1). */
+function calibratedBudgets(referenceCalibrationMs: number): PerfBudgets {
+  const base = budgets({});
+  return {
+    ...base,
+    limits: {
+      ...base.limits,
+      benchmarks: { referenceCalibrationMs, absoluteMs: { [MESH_DETAIL_BENCH_ID]: 4 } },
+    },
+  };
+}
+
+Deno.test("referenceMs converts a bench mean by the run's calibration (M23 §9.1)", () => {
+  const run = means({ [TS_CALIBRATION_ID]: 10, [MESH_DETAIL_BENCH_ID]: 6 });
+  // A runner twice as slow as the reference (calibration 10 ms against 5 ms) halves the mean.
+  assertEquals(referenceMs(MESH_DETAIL_BENCH_ID, run, 5), 3);
+  assertEquals(referenceMs(MESH_DETAIL_BENCH_ID, run, 0), null, "no reference yet");
+  assertEquals(referenceMs(WORLD, run, 5), null, "the bench did not run");
+  assertEquals(
+    referenceMs(MESH_DETAIL_BENCH_ID, means({ [MESH_DETAIL_BENCH_ID]: 6 }), 5),
+    null,
+    "no calibration in the run",
+  );
+});
+
+Deno.test("judgeBenchmarks: an absolute TS limit fails only when the rerun is over too", async () => {
+  // Calibration 5 ms = the reference: the bench's 4.5 ms is 4.5 reference ms, over 4.
+  const run = { means: means({ [TS_CALIBRATION_ID]: 5, [MESH_DETAIL_BENCH_ID]: 4.5 }) };
+  const limits = calibratedBudgets(5);
+  assertEquals(overReferenceLimit(run.means, limits.limits.benchmarks), [
+    [MESH_DETAIL_BENCH_ID, 4.5, 4],
+  ]);
+  const confirmed = await judgeBenchmarks(
+    run,
+    limits,
+    () => Promise.resolve(means({ [TS_CALIBRATION_ID]: 5, [MESH_DETAIL_BENCH_ID]: 4.4 })),
+  );
+  assertEquals(confirmed.problems.length, 1);
+  assert(confirmed.problems[0].includes("4.50 reference ms and 4.40 on the rerun"));
+  assert(confirmed.problems[0].includes("absolute limit of 4 ms"));
+  const cleared = await judgeBenchmarks(
+    run,
+    limits,
+    () => Promise.resolve(means({ [TS_CALIBRATION_ID]: 5, [MESH_DETAIL_BENCH_ID]: 3.9 })),
+  );
+  assertEquals(cleared.problems, []);
+  assertEquals(cleared.cleared, [MESH_DETAIL_BENCH_ID]);
+  // A slower runner: 6 ms on a runner whose calibration is 10 ms is 3 reference ms.
+  const slowRunner = await judgeBenchmarks(
+    { means: means({ [TS_CALIBRATION_ID]: 10, [MESH_DETAIL_BENCH_ID]: 6 }) },
+    limits,
+    () => Promise.reject(new Error("unexpected rerun")),
+  );
+  assertEquals(slowRunner.problems, []);
+  assertEquals(slowRunner.uncalibrated, []);
+});
+
+Deno.test("judgeBenchmarks: a referenceCalibrationMs of 0 skips the absolute TS limits (TAE9719)", async () => {
+  const result = await judgeBenchmarks(
+    { means: means({ [TS_CALIBRATION_ID]: 5, [MESH_DETAIL_BENCH_ID]: 40 }) },
+    calibratedBudgets(0),
+    () => Promise.reject(new Error("unexpected rerun")),
+  );
+  assertEquals(result.problems, []);
+  assertEquals(result.uncalibrated, [MESH_DETAIL_BENCH_ID]);
+  // Not measured in this run (another --filter): nothing to warn about.
+  const filtered = await judgeBenchmarks(
+    { means: means({ [TS_CALIBRATION_ID]: 5 }), expected: () => false },
+    calibratedBudgets(0),
+    () => Promise.reject(new Error("unexpected rerun")),
+  );
+  assertEquals(filtered.uncalibrated, []);
 });
 
 Deno.test("judgeBenchmarks: benches without a baseline are listed (TAE9719) and pass", async () => {

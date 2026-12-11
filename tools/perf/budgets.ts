@@ -108,8 +108,8 @@ export interface PerfLimits {
   readonly benchmarks: {
     /**
      * The TS calibration bench's mean on the reference machine, ms; `bench:check` converts a
-     * bench mean to reference ms as `mean × referenceCalibrationMs / runCalibrationMean`. 0 until
-     * it is measured (no absolute limit is checked then).
+     * bench mean to reference ms as `mean × referenceCalibrationMs / runCalibrationMean`. 0 turns
+     * the absolute limits off (`bench:check` warns with TAE9719).
      */
     readonly referenceCalibrationMs: number;
     /** Reference ms per bench id (`<path>#<bench name>`, as `bench_results.ts` names them). */
@@ -165,7 +165,7 @@ export const DEFAULT_PERF_LIMITS: PerfLimits = {
   download: { firstPlayableGzipBytes: 3_145_728 },
   fonts: { preloadBytes: 43_041, playerLatinBytes: 80_437, studioLatinBytes: 97_526 },
   benchmarks: {
-    referenceCalibrationMs: 0,
+    referenceCalibrationMs: 6.7, // VERIFIED on the development machine, 2026-12-11 (M23 §9.1)
     absoluteMs: { [MESH_DETAIL_BENCH_ID]: 4 },
   },
 };

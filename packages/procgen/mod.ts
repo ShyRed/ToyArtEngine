@@ -35,6 +35,9 @@ export { createGeneratorRegistry } from "./src/generator_registry.ts";
 export type { GenerationPoolHandle, ProcgenPluginOptions } from "./src/procgen_plugin.ts";
 export { createProcgenPlugin, generationPoolOf, recipesOf } from "./src/procgen_plugin.ts";
 export { generatorsLoaded, loadGenerators } from "./src/generators_loading.ts";
+// M23 §9.2 (PERF-22): the Generation Pool size from the Capability Report.
+export type { GenerationPoolCapabilities } from "./src/worker/generation_pool_size.ts";
+export { generationPoolSize } from "./src/worker/generation_pool_size.ts";
 export type {
   RecipeClosureOptions,
   RecipeLibrary,

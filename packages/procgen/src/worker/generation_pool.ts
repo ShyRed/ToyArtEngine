@@ -17,7 +17,11 @@ import { createDefaultGenerationWorker } from "./default_worker_factory.ts";
 import type { GenerationJob, GenerationResult } from "./generation_job.ts";
 import type { GenerationResponse } from "./generation_worker.ts";
 import { describeJob, runGenerationJob, seedOfJob } from "./inline_runner.ts";
-import { checkGenerationPoolSize, MAX_GENERATION_WORKERS } from "./generation_pool_size.ts";
+import {
+  checkGenerationPoolSize,
+  generationPoolSize,
+  MAX_GENERATION_WORKERS,
+} from "./generation_pool_size.ts";
 import { generatorsOfJob } from "./job_generators.ts";
 import { decodeJobResult, encodeJobResult, jobCacheKey } from "./job_cache.ts";
 import { collectTransferables } from "./transferables.ts";
@@ -28,7 +32,7 @@ export { MAX_GENERATION_WORKERS };
 export interface GenerationPoolOptions {
   /**
    * Workers, an integer in 0..4 (anything else: TAE7916). Default
-   * min(4, max(1, hardwareConcurrency − 1)); 0 = run inline (tests, headless).
+   * {@link defaultGenerationPoolSize}; 0 = run inline (tests, headless).
    */
   readonly size?: number;
   /** Creates one worker. Default: the engine's default worker entry (shipped Generators). */
@@ -153,11 +157,15 @@ function timingKeyOf(job: GenerationJob): string {
 
 const log = getLogger("procgen");
 
-/** The default worker count: min(4, max(1, hardwareConcurrency − 1)). */
+/**
+ * The default worker count without a Capability Report (headless use): `generationPoolSize` of
+ * `navigator.hardwareConcurrency` with no device memory (M23 §9.2). Browser Games get theirs from
+ * the Capability Report through the engine.
+ */
 export function defaultGenerationPoolSize(): number {
   const cores = (globalThis.navigator as { hardwareConcurrency?: number } | undefined)
-    ?.hardwareConcurrency ?? 2;
-  return Math.min(MAX_GENERATION_WORKERS, Math.max(1, cores - 1));
+    ?.hardwareConcurrency ?? 0;
+  return generationPoolSize({ hardwareConcurrency: cores, deviceMemoryGb: null });
 }
 
 function abortError(): DOMException {
