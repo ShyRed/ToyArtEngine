@@ -4,7 +4,8 @@
  * `perf:accept` and `bench:accept` only). Every perf tool reads it through {@link readBudgets},
  * which throws TAE9722 listing every invalid field. M21 (§18.2) adds the pipeline and grass blade
  * limits per Quality (equal to `QualitySettings.pipelineBudget` and `grassBlades`), the
- * generation load limits and the compile hitch limit.
+ * generation load limits and the compile hitch limit. M23 (§7.1, §9.1) adds the Long Frame
+ * threshold and the reference-calibrated absolute limits of TypeScript benches.
  *
  * @module
  */
@@ -35,6 +36,8 @@ export interface PerfLimits {
       readonly triangles: number;
     };
     readonly remotePlayers: { readonly desktopHigh: number; readonly mobileLow: number };
+    /** A worked Frame longer than this is a Long Frame, ms (= `LONG_FRAME_MS`, M23 §7.1). */
+    readonly longFrameMs: number;
   };
   readonly memory: {
     readonly desktopHeapMb: number;
@@ -101,6 +104,17 @@ export interface PerfLimits {
   readonly download: { readonly firstPlayableGzipBytes: number };
   /** Longest Frame allowed in the first 10 s after the warm-up (shader compile hitches), ms. */
   readonly compileHitchMs: number;
+  /** Absolute limits of TypeScript benches on the reference machine (M23 §9.1). */
+  readonly benchmarks: {
+    /**
+     * The TS calibration bench's mean on the reference machine, ms; `bench:check` converts a
+     * bench mean to reference ms as `mean × referenceCalibrationMs / runCalibrationMean`. 0 until
+     * it is measured (no absolute limit is checked then).
+     */
+    readonly referenceCalibrationMs: number;
+    /** Reference ms per bench id (`<path>#<bench name>`, as `bench_results.ts` names them). */
+    readonly absoluteMs: Readonly<Record<string, number>>;
+  };
 }
 
 /** The budget file. */
@@ -116,6 +130,10 @@ export interface PerfBudgets {
   readonly benchmarks: Readonly<Record<string, number>>;
 }
 
+/** The bench id of `computeMeshDetail`'s 6,000-vertex case, held to 4 reference ms (M23 §9.1). */
+export const MESH_DETAIL_BENCH_ID =
+  "packages/procgen/src/mesh/mesh_detail_bench.ts#computeMeshDetail, 6 000 vertices in two parts (budget 4 ms)";
+
 /** The limits of the M18 contract (§4.1) and M21 (§18.2); the shape `readBudgets` checks against. */
 export const DEFAULT_PERF_LIMITS: PerfLimits = {
   frame: {
@@ -128,6 +146,7 @@ export const DEFAULT_PERF_LIMITS: PerfLimits = {
     },
     mobileLow: { fps: 30, drawCalls: 120, triangles: 300_000 },
     remotePlayers: { desktopHigh: 63, mobileLow: 15 },
+    longFrameMs: 50,
   },
   memory: { desktopHeapMb: 512, mobileHeapMb: 512, desktopTextureMb: 1024, mobileTextureMb: 256 },
   load: {
@@ -145,7 +164,14 @@ export const DEFAULT_PERF_LIMITS: PerfLimits = {
   compileHitchMs: 50,
   download: { firstPlayableGzipBytes: 3_145_728 },
   fonts: { preloadBytes: 43_041, playerLatinBytes: 80_437, studioLatinBytes: 97_526 },
+  benchmarks: {
+    referenceCalibrationMs: 0,
+    absoluteMs: { [MESH_DETAIL_BENCH_ID]: 4 },
+  },
 };
+
+/** Paths of `limits` whose value is a record of any keys to non-negative numbers. */
+const RECORD_PATHS: ReadonlySet<string> = new Set(["limits.benchmarks.absoluteMs"]);
 
 const BUNDLE_GROUPS = ["eager", "core", "total"] as const;
 
@@ -161,6 +187,12 @@ function isAmount(value: unknown): value is number {
 function checkShape(value: unknown, template: object, path: string, problems: string[]): void {
   if (!isRecord(value)) {
     problems.push(`${path}: must be an object`);
+    return;
+  }
+  if (RECORD_PATHS.has(path)) {
+    for (const [key, amount] of Object.entries(value)) {
+      if (!isAmount(amount)) problems.push(`${path}.${key}: must be a non-negative number`);
+    }
     return;
   }
   for (const [key, expected] of Object.entries(template)) {

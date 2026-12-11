@@ -466,6 +466,21 @@ meshes beyond the Quality's Impostor distance, cross-faded by dither. A **specie
 marked `"impostor": true` plus its variant seed.
 _Avoid_: Billboard (only one Impostor kind), sprite, LOD (a LOD is a simpler mesh)
 
+**Impostor Variant**:
+One of a few fixed seeds (`impostorVariants`, default 6) that the derived placements of an
+Impostor Recipe share, so a species bakes a handful of atlases instead of one per placement.
+Cosmetic only; an authored seed is kept.
+_Avoid_: Impostor LOD, atlas variant
+
+**Owner Batch**:
+One instanced draw of the near Impostor owners of one species, part and cell; fading or hiding an
+owner changes its instance state, never the draw count.
+_Avoid_: owner group, near batch
+
+**Decor Cell**:
+The 32 m bin a large decor placement is split into so the CPU can cull it by cell.
+_Avoid_: decor chunk (a Chunk is the streaming unit), tile
+
 ## Art style
 
 **Toy Art**:
@@ -1813,6 +1828,11 @@ _Avoid_: fake player, dummy client
 Draw calls, triangles and materials per render pass (scene, outline, Impostor, grass, decal, ...)
 and per shadow map in one Frame (`renderer.stats.passes`); the passes sum to the Frame's totals.
 _Avoid_: draw breakdown, pass stats
+
+**Long Frame**:
+A worked Frame over 50 ms (`LONG_FRAME_MS`) after warm-up, with its attribution (a System, render,
+a Work Queue or work outside the engine); `game.profiler.longFrames()` records them.
+_Avoid_: hitch, jank, stutter
 
 ## Continuous integration
 

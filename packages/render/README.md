@@ -374,7 +374,7 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   `environmentReflections`, `lightShafts`, `godRayResolution`, `shadowCascades`, `shadowFilter`,
   `contactShadows`, `aoResolution`, `textureBakeSize`, `textureBakeGpuBytes`, `grassBlades`,
   `grassBladeRangeM`, `impostorDistanceM`, `impostorViewSize`, `figureDetail`, `figureTriangles`
-  and `pipelineBudget` (values: `docs/art-style/style-system.md`, Quality presets). `antialias`
+  and `pipelineBudget` (M23 adds `shadowFarCasterTexels`) (values: `docs/art-style/style-system.md`, Quality presets). `antialias`
   is `AntialiasMethod` (`fxaa | smaa | msaa4`): SMAA (`SMAANode`) replaces the FXAA downgrade
   wherever the scene pass cannot multisample; `renderer.effects.antialias` reports the result.
 - **`renderer.time`** (`RenderTime`: `nowS`, `frozen`, `freeze(atS)`, `unfreeze()`): the one

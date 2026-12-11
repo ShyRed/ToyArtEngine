@@ -359,6 +359,13 @@ variants)`). A Level Entity whose `recipe` Component was authored keeps its own 
 is cosmetic only (I5): the Gameplay Object proxy, its collider and every Critical Data value are
 unchanged; the C# Critical Generators are untouched.
 
+- Implementation note (Seed): the hash is FNV-1a over the Recipe name's UTF-16 code units and the
+  four bytes of `seed mod variants` (the non-negative remainder of the truncated seed), finished
+  with a 32-bit avalanche mix and masked to 31 bits; `variants` below 1 counts as 1. Pinned values
+  are in `impostor_variants_test.ts`. `validateRecipeDocument` throws TAE7966 when every problem of
+  a Recipe is its `impostorVariants`; next to other problems it is listed in the one TAE7904, and
+  the import pipeline's document check lists it like any other Recipe problem.
+
 ### 4.7 Stats
 
 ```ts
@@ -623,6 +630,13 @@ written by the stream that measures it). `bench:check` converts a bench mean to 
 `absoluteMs` limit in the run and its rerun, like the server's PERF-04 limits. The bench's name
 states "budget 4 ms".
 
+- Implementation note (Seed): a TS bench id is `<path>#<full bench name>` (`bench_results.ts`), so
+  the key is
+  `packages/procgen/src/mesh/mesh_detail_bench.ts#computeMeshDetail, 6 000 vertices in two parts (budget 4 ms)`
+  (`MESH_DETAIL_BENCH_ID` in `tools/perf/budgets.ts`); the bench was renamed from "budget 5 ms".
+  `budgets.ts` checks `limits.benchmarks.absoluteMs` as a record of any bench id to a
+  non-negative number.
+
 ### 9.2 Generation Pool size
 
 ```ts
@@ -660,6 +674,12 @@ export function generationPoolSize(capabilities: {
 | TAE7966 | Invalid Impostor Variants     | procgen Recipe validation | `impostorVariants` outside 1–16 or without `"impostor": true`                     |
 
 Each gets its `## TAEnnnn` entry in `docs/errors.md` and its catalog line (`errors_catalog_test`).
+
+- Implementation note (Seed): the factories are `toolchainErrors.starterOverFrameBudget`
+  (`{ template, testCase, drawCalls, limit, largestPass, largestPassDraws }`),
+  `toolchainErrors.longFrameAfterWarmUp` (`{ app, frames }`, one attributed line per Long Frame),
+  `toolchainErrors.loadProbeOverBudget` (`{ app, measure, value, limit, unit }`) and
+  `procgenErrors.invalidImpostorVariants` (`{ name, problems }`).
 
 ## 11. Tests, CI, streams, ADRs, terms and doc updates
 

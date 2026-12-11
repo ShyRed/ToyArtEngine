@@ -37,6 +37,12 @@ export interface RecipeDocument {
    * the mesh. Absent = false; the format stays version 1.
    */
   readonly impostor?: boolean;
+  /**
+   * Optional (M23 §4.6): how many Impostor Variants (fixed seeds) the derived placements of this
+   * Impostor Recipe share, an integer 1–16; only with `impostor: true` (TAE7966). Absent = the
+   * render default `IMPOSTOR_VARIANTS_DEFAULT` (6); the format stays version 1.
+   */
+  readonly impostorVariants?: number;
 }
 
 /** One step of a step Recipe. */

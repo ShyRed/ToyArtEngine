@@ -18,6 +18,12 @@ export const MIN_PLACEMENT_VARIANTS = 1;
 export const MAX_PLACEMENT_VARIANTS = 16;
 /** Variants of a placement that does not say. */
 export const DEFAULT_PLACEMENT_VARIANTS = 4;
+/** Fewest Impostor Variants a Recipe may set (M23 §4.6). */
+export const MIN_IMPOSTOR_VARIANTS = 1;
+/** Most Impostor Variants a Recipe may set (M23 §4.6). */
+export const MAX_IMPOSTOR_VARIANTS = 16;
+/** The problem path of an invalid `impostorVariants` (TAE7966 when it is the only problem). */
+export const IMPOSTOR_VARIANTS_PATH = "impostorVariants";
 /** The Generator whose steps may `place` without `input.points` (it outputs points itself). */
 export const POINTS_GENERATOR = "decorScatter";
 
@@ -41,6 +47,7 @@ const BODY_KEYS = [
   "params",
   "steps",
   "impostor",
+  "impostorVariants",
 ];
 const STEP_KEYS = ["id", "side", "generator", "generatorVersion", "params", "input", "place"];
 const INPUT_KEYS = ["points", "avoid"];
@@ -87,6 +94,7 @@ export function collectRecipeProblems(
   if (body.impostor !== undefined && typeof body.impostor !== "boolean") {
     out.push({ path: "impostor", message: "expected true or false (M21: an Impostor species)" });
   }
+  checkImpostorVariants(body, out);
   // A missing key is a problem of its own (not a step Recipe), like the schema says.
   const hasGenerator = Object.hasOwn(body, "generator");
   if (!hasGenerator) {
@@ -120,6 +128,27 @@ export function collectRecipeProblems(
     if (isObject(body.params) && Object.keys(body.params).length > 0) {
       out.push({ path: "params", message: "a step Recipe keeps its params in its steps" });
     }
+  }
+}
+
+/** `impostorVariants`: an integer 1..16, only next to `"impostor": true` (M23 §4.6, TAE7966). */
+function checkImpostorVariants(body: Json, out: Problems): void {
+  const variants = body.impostorVariants;
+  if (variants === undefined) return;
+  if (
+    !(Number.isSafeInteger(variants) && (variants as number) >= MIN_IMPOSTOR_VARIANTS &&
+      (variants as number) <= MAX_IMPOSTOR_VARIANTS)
+  ) {
+    out.push({
+      path: IMPOSTOR_VARIANTS_PATH,
+      message: `expected an integer ${MIN_IMPOSTOR_VARIANTS}..${MAX_IMPOSTOR_VARIANTS} (TAE7966)`,
+      received: JSON.stringify(variants),
+    });
+  } else if (body.impostor !== true) {
+    out.push({
+      path: IMPOSTOR_VARIANTS_PATH,
+      message: 'only a Recipe with "impostor": true has Impostor Variants (TAE7966)',
+    });
   }
 }
 

@@ -1054,6 +1054,8 @@ export { FRAME_RATE_CAPS } from "./src/frame_rate/frame_rate_cap.ts";
 export type { FrameRateControl, FrameRateState } from "./src/frame_rate/frame_rate_controller.ts";
 export type { ProfileReport, ProfileStat, SystemTiming } from "@toyart/core";
 export type { GameProfiler, GameProfileReport } from "./src/profiling/game_profiler.ts";
+export type { LongFrame, LongFrameCause } from "@toyart/core";
+export { LONG_FRAME_MS } from "@toyart/core";
 export type { TargetAssist, TargetAssistOptions } from "./src/touch/target_assist.ts";
 export { AssistTarget } from "./src/touch/assist_target_component.ts";
 export { TouchTapped } from "./src/touch/touch_tapped_event.ts";
@@ -1126,6 +1128,13 @@ export {
   openGenerationCache,
   TOY_RIG_BONES,
 } from "@toyart/procgen";
+// M23 additions (§2.2): Impostor Variants and far shadow cascade caster sizes.
+export {
+  casterRadiusM,
+  farCasterMinRadiusM,
+  IMPOSTOR_VARIANTS_DEFAULT,
+  impostorVariantSeed,
+} from "@toyart/render";
 export type { ToyFigureClipName } from "@toyart/animation";
 export {
   retargetClip,

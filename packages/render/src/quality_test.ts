@@ -57,6 +57,7 @@ Deno.test("qualitySettings: the M21 §3.2 rows, ultra included", () => {
   assertEquals(row("godRayResolution"), [0, 0, 0.5, 1]);
   assertEquals(row("shadowCascades"), [0, 2, 2, 2]);
   assertEquals(row("shadowFilter"), ["pcf", "pcf", "pcf", "pcss"]);
+  assertEquals(row("shadowFarCasterTexels"), [0, 6, 8, 6], "M23 §5.2 (TUNED)");
   assertEquals(row("contactShadows"), [false, false, false, true]);
   assertEquals(row("aoResolution"), [0, 0.5, 0.5, 1]);
   assertEquals(row("textureBakeSize"), [256, 512, 512, 1024]);
@@ -81,6 +82,7 @@ Deno.test("qualitySettings: ultra keeps every other field as high", () => {
     "animationLodScale",
     "godRayResolution",
     "shadowFilter",
+    "shadowFarCasterTexels",
     "contactShadows",
     "aoResolution",
     "textureBakeSize",

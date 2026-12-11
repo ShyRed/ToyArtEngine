@@ -2608,6 +2608,12 @@
       "title": "Toy Figure over its triangle budget"
     },
     {
+      "code": "TAE7966",
+      "level": "error",
+      "package": "procgen",
+      "title": "Invalid Impostor Variants"
+    },
+    {
       "code": "TAE8001",
       "level": "warn",
       "package": "net",

@@ -2091,6 +2091,18 @@ problems with the setting are [TAE7312](#tae7312). Codes are never renumbered or
   `QualitySettings.figureTriangles` for its `detail` (M21 §15.1)
 - Fix: lower the part tessellation of that detail level in the Generator.
 
+<a id="tae7966"></a>
+
+## TAE7966 Invalid Impostor Variants
+
+- Level: error (thrown, every problem listed)
+- Factory: `procgenErrors.invalidImpostorVariants` in `@toyart/procgen`
+- Raised by: Recipe validation (`validateRecipeDocument`, PERF-15, M23 §4.6) when
+  `impostorVariants` is not an integer 1–16, or is set on a Recipe without `"impostor": true`;
+  next to other problems of the Recipe it is listed in TAE7904
+- Fix: set an integer 1–16 next to `"impostor": true`, or remove `impostorVariants` (the default
+  is `IMPOSTOR_VARIANTS_DEFAULT`, 6).
+
 <a id="tae8001"></a>
 
 ## TAE8001 Server unavailable
@@ -4779,6 +4791,41 @@ and text.
   missing
 - Fix: measure the `dist/` folder the page was served from (the same build, without a base path
   the page adds), then rerun the check.
+
+<a id="tae9733"></a>
+
+## TAE9733 Starter over the frame budget
+
+- Level: error (the `template:smoke` step fails)
+- Factory: `toolchainErrors.starterOverFrameBudget` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: the `frame-budget` step of `deno task template:smoke` (PERF-01, M23 §3.2) when a
+  Starter Template's case draws more than its limit; the message names the template, the case
+  and its largest pass
+- Fix: reduce the draws of the largest pass (batching, culling, fewer decor pieces); never raise
+  the limit (M23 I1).
+
+<a id="tae9734"></a>
+
+## TAE9734 Long Frame after warm-up
+
+- Level: error (`probe:fps` exits 1)
+- Factory: `toolchainErrors.longFrameAfterWarmUp` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: `deno task probe:fps` (PERF-18, M23 §7.4) when a worked Frame after warm-up is longer
+  than `limits.frame.longFrameMs` of the Budget File (`LONG_FRAME_MS`, 50 ms); the message lists
+  each Long Frame with its attribution (M23 §7.3)
+- Fix: fix the attributed cause: slice the named Work Queue, speed up the named System or the
+  render work, or move the named script out of the Frame.
+
+<a id="tae9735"></a>
+
+## TAE9735 Load probe over budget
+
+- Level: error (`probe:load` exits 1)
+- Factory: `toolchainErrors.loadProbeOverBudget` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: `deno task probe:load` (PERF-19, M23 §8.1) when the cold first playable time or the
+  warm-to-cold ratio is over its limit in `tools/perf/budgets.json`
+- Fix: load less before the first playable Frame or let the Generation Cache cover more; raise
+  the limit only with a reason in the same change.
 
 <a id="tae9801"></a>
 

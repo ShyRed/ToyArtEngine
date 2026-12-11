@@ -166,6 +166,15 @@ export const procgenErrorTemplates = {
     why: () => "Every figure must stay within QualitySettings.figureTriangles for its detail.",
     fix: () => "This is a Generator bug: lower the part tessellation for that detail level.",
   }),
+  invalidImpostorVariants: errorTemplate<{ name: string; problems: readonly string[] }>()({
+    code: "TAE7966",
+    title: "Invalid Impostor Variants",
+    level: "error",
+    what: (p) => `Recipe "${p.name}": invalid impostorVariants:\n- ${p.problems.join("\n- ")}`,
+    why: () =>
+      'impostorVariants is an integer 1–16 and only an Impostor Recipe ("impostor": true) has Impostor Variants (M23 §4.6).',
+    fix: () => 'Set an integer 1–16 next to "impostor": true, or remove impostorVariants.',
+  }),
   generatorsNotLoaded: startup.generatorsNotLoaded,
   invalidGenerationPoolSize: startup.invalidGenerationPoolSize,
   invalidSfxPreset: sfxErrorTemplates.invalidSfxPreset,

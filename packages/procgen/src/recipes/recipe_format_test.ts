@@ -168,3 +168,35 @@ Deno.test("TAE7904: critical step limits of the CriticalData message", () => {
   assertEquals(problemPaths(stepRecipe("a.b", many)), ["steps"]);
   assertEquals(validateRecipeDocument(stepRecipe("a.b", many.slice(0, 16))).name, "a.b");
 });
+
+Deno.test("impostorVariants: an integer 1..16 next to impostor: true passes (M23 §4.6)", () => {
+  for (const impostorVariants of [1, 6, 16]) {
+    const recipe = singleRecipe("tree.oak", "plant", { impostor: true, impostorVariants });
+    assertEquals(validateRecipeDocument(recipe), recipe);
+  }
+  const schema = recipeJsonSchema() as { properties: Record<string, Record<string, unknown>> };
+  assertEquals(schema.properties.impostorVariants.minimum, 1);
+  assertEquals(schema.properties.impostorVariants.maximum, 16);
+});
+
+Deno.test("TAE7966: impostorVariants out of range or without impostor: true", () => {
+  const invalid = [
+    { impostor: true, impostorVariants: 0 },
+    { impostor: true, impostorVariants: 17 },
+    { impostor: true, impostorVariants: 2.5 },
+    { impostorVariants: 4 },
+    { impostor: false, impostorVariants: 4 },
+  ];
+  for (const fields of invalid) {
+    const error = assertThrows(() =>
+      validateRecipeDocument(singleRecipe("tree.oak", "plant", fields))
+    );
+    assert(isToyArtError(error, "TAE7966"), `${JSON.stringify(fields)}: ${error}`);
+    assertEquals((error.problems ?? []).map((problem) => problem.path), ["impostorVariants"]);
+  }
+});
+
+Deno.test("TAE7904 lists an invalid impostorVariants with the Recipe's other problems", () => {
+  const recipe = { ...singleRecipe("tree.oak", "plant", { impostorVariants: 99 }), doc: 3 };
+  assertEquals(problemPaths(recipe), ["doc", "impostorVariants"]);
+});
