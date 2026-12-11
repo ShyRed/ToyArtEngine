@@ -10,6 +10,7 @@ import { assert, assertEquals } from "@std/assert";
 import { generationPoolOf, type RecipeDocument, recipesOf } from "@toyart/procgen";
 import { qualitySettings } from "../../quality.ts";
 import { generatedBench } from "./generated_test_kit.ts";
+import { OWNER_STATE_ATTRIBUTE, OWNER_STATE_PHASE } from "./generated_attributes.ts";
 import { hasGenerationSupport } from "./generated_content.ts";
 
 /** Trees and boulders on scatter points (a small step Recipe). */
@@ -78,8 +79,8 @@ Deno.test("generated content: a Kit Grid draws every cell; equal pieces share on
   const instancedMeshes = bench.content.drawables.instanced.meshesOf(a.id);
   assert(instancedMeshes.length > 0);
   for (const mesh of instancedMeshes) {
-    const phases = mesh.geometry.getAttribute("instancePhase").array;
-    assertEquals(phases[0], -1, "Kit Grid instances never fade");
+    const state = mesh.geometry.getAttribute(OWNER_STATE_ATTRIBUTE).array;
+    assertEquals(state[OWNER_STATE_PHASE], -1, "Kit Grid instances never fade");
   }
   const kitMeshes = bench.content.drawables.cache.size;
   assert(kitMeshes <= stats.batches, "both grids share each Kit Piece mesh");

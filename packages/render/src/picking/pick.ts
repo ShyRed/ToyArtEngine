@@ -5,6 +5,8 @@
  *
  * - Candidates are the drawn Entities' render objects (mesh slots, glTF model slots, Paper
  *   Cutouts), each tagged with its Entity id; a hit on any descendant mesh maps to that Entity.
+ *   A batch of several Entities (an Owner Batch, M23 §4.1) resolves each hit's instance to its
+ *   Entity through the candidate's `ownerAt`; the nearest accepted instance wins.
  * - Never hit: outline hulls and the selection outline (children named `hull:` / `selection:`),
  *   invisible objects (culled, `hidden`, editor-hidden), and whatever the caller rejects
  *   (editor-locked Entities, `PickOptions.ignore`, layers outside `PickOptions.layers`). Debug lines
@@ -35,6 +37,12 @@ export interface PickCandidate {
   readonly object: Object3D;
   /** The culling class (`mesh.layer`, `model.layer`; cutouts are "props"). */
   readonly layer: MeshLayer;
+  /**
+   * Since M23 (§4.1): set for a batch that draws several Entities (an Owner Batch). A hit on
+   * instance `instanceId` of `object` belongs to the Entity it returns (null: none, a hidden
+   * instance); `id` is then only a representative, and `accept` sees the resolved Entity.
+   */
+  readonly ownerAt?: (object: Object3D, instanceId: number) => EntityId | null;
 }
 
 /** The closest hit of one pick, render space. */
@@ -133,16 +141,28 @@ export class Picker {
     const meshes = this.#meshes;
     const hits = this.#hits;
     for (const candidate of candidates) {
-      if (!accept(candidate)) continue;
+      const ownerAt = candidate.ownerAt;
+      if (ownerAt === undefined && !accept(candidate)) continue;
       meshes.length = 0;
       collectPickableMeshes(candidate.object, meshes);
       for (let m = 0; m < meshes.length; m++) {
         hits.length = 0;
         raycaster.intersectObject(meshes[m], false, hits);
-        const hit = hits[0];
+        let hit: Intersection | undefined = hits[0];
+        let id = candidate.id;
+        if (ownerAt !== undefined) {
+          hit = undefined;
+          for (const each of hits) { // nearest first
+            const owner = ownerAt(each.object, each.instanceId ?? -1);
+            if (owner === null || !accept({ ...candidate, id: owner })) continue;
+            hit = each;
+            id = owner;
+            break;
+          }
+        }
         if (hit !== undefined && (best === null || hit.distance < best.distance)) {
           best = hit;
-          bestId = candidate.id;
+          bestId = id;
         }
       }
     }

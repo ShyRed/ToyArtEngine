@@ -1,6 +1,7 @@
 /**
- * Impostor card batches (REN-39; M21 §13) without a GPU: one card material per species shared by
- * its batches, batches left empty for `IMPOSTOR_BATCH_IDLE_FRAMES` removed, species removed whole.
+ * Impostor card batches (REN-39; M21 §13) without a GPU: one batch and one card material per
+ * species however many cells its cards span (M23 §4.5), a batch left empty for
+ * `IMPOSTOR_BATCH_IDLE_FRAMES` removed, species removed whole.
  *
  * @module
  */
@@ -92,7 +93,7 @@ function setup() {
   return { scene, materials, batches };
 }
 
-Deno.test("ImpostorBatches: one card material per species, shared by every cell's batch", () => {
+Deno.test("ImpostorBatches: one batch and one card material per species, however many cells (M23 §4.5)", () => {
   const { scene, materials, batches } = setup();
   batches.begin();
   for (let cell = 0; cell < 5; cell++) {
@@ -100,12 +101,13 @@ Deno.test("ImpostorBatches: one card material per species, shared by every cell'
   }
   batches.add("bush#2", card(1, 0, 1, 1));
   batches.end();
-  assertEquals(batches.batchCount, 6);
+  assertEquals(batches.batchCount, 2, "one draw per species");
+  assertEquals(batches.instances, 6);
   assertEquals(materials.length, 2, "two species, two materials, however many cells");
-  const oakMaterials = new Set(
-    [...scene.children].filter((mesh) => mesh.material === materials[0]),
-  );
-  assertEquals(oakMaterials.size, 5);
+  const oakMeshes = [...scene.children].filter((mesh) => mesh.material === materials[0]);
+  assertEquals(oakMeshes.length, 1);
+  assertEquals(oakMeshes[0].geometry.instanceCount, 5);
+  assertEquals(oakMeshes[0].userData.toyartMaxInstanceScale, 2, "the card radius (M23 §5.2)");
   for (const mesh of scene.children) {
     assertEquals(renderPassTagOf(mesh), "impostor", "tagged for the pass report (M24 §4.2)");
   }
@@ -117,19 +119,19 @@ Deno.test("ImpostorBatches: a batch empty for IMPOSTOR_BATCH_IDLE_FRAMES Frames 
   const { scene, batches } = setup();
   batches.begin();
   batches.add("oak#1", card(1, 0, 1, 1));
-  batches.add("oak#1", card(IMPOSTOR_BATCH_CELL_M + 1, 0, 1, 1));
+  batches.add("bush#2", card(IMPOSTOR_BATCH_CELL_M + 1, 0, 1, 1));
   batches.end();
   assertEquals(batches.batchCount, 2);
   for (let frame = 0; frame < IMPOSTOR_BATCH_IDLE_FRAMES; frame++) {
     batches.begin();
-    batches.add("oak#1", card(1, 0, 1, 1)); // only the first cell keeps drawing
+    batches.add("oak#1", card(1, 0, 1, 1)); // only the oak keeps drawing
     batches.end();
   }
-  assertEquals(batches.batchCount, 1, "the idle cell's batch is gone");
+  assertEquals(batches.batchCount, 1, "the idle species' batch is gone");
   assertEquals(scene.children.size, 1);
   assertEquals(batches.instances, 1);
   batches.begin();
-  batches.add("oak#1", card(IMPOSTOR_BATCH_CELL_M + 1, 0, 1, 1)); // the cell comes back
+  batches.add("bush#2", card(IMPOSTOR_BATCH_CELL_M + 1, 0, 1, 1)); // the bush comes back
   batches.end();
   assertEquals(batches.batchCount, 2);
 });

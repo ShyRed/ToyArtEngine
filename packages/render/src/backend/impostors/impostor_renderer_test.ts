@@ -2,8 +2,9 @@
  * The Impostor renderer (REN-39; M21 §13) without a GPU: generated trees from the generated-content
  * bench, the real three.js objects and a Generation Cache stand-in that always hits, so no species
  * is baked on the GPU. Covers the camera-space key light (turning the camera never re-bakes; one
- * Mood turn asks the cache once), hidden Entities (no card), the species of a previous Level (their
- * atlases freed) and owners without meshes (no scene walk per scan).
+ * Mood turn asks the cache once), hidden Entities (no card, hidden instances), the species of a
+ * previous Level (their atlases freed), owners whose content lands later (counted as pending) and
+ * the per-owner Owner Batch state the Frames write (M23 §4.4).
  *
  * @module
  */
@@ -22,8 +23,6 @@ import { ImpostorRenderer } from "./impostor_renderer.ts";
 const SETTINGS = qualitySettings("high");
 /** Far beyond the Impostor distance: every ready instance draws only its card. */
 const FAR_CAMERA = { x: 0, y: 2, z: 600 };
-/** More Frames than the play mesh scan interval (30). */
-const MESH_SCAN_FRAMES = 31;
 
 /** A Generation Cache stand-in that answers every lookup with a blank atlas. */
 function hittingStore() {
@@ -67,6 +66,7 @@ function setup(options: { editorHidden?: (entity: EntityId) => boolean } = {}) {
     settings: SETTINGS,
     backend: "webgpu",
     store: store as unknown as ImpostorAtlasStore,
+    owners: bench.content.drawables.owners,
     ...options,
   });
   impostors.start();
@@ -158,24 +158,43 @@ Deno.test("ImpostorRenderer: pending counts drawn unbaked species and lookups; w
   bench.content.dispose();
 });
 
-Deno.test("ImpostorRenderer: pending counts meshes that landed after the last scan (M24 impostor-bakes)", async () => {
+Deno.test("ImpostorRenderer: pending counts owners whose content landed after the last Frame (M24 impostor-bakes)", async () => {
   const { bench, world, store, impostors } = setup();
   world.spawn({ transform: {}, recipe: { recipe: "tree.layered-oak", seed: 1 } });
   world.flush();
-  impostors.frame(FAR_CAMERA); // Frame 0 scans: the generated content has drawn nothing yet
+  impostors.frame(FAR_CAMERA); // the generated content has drawn nothing yet
   await impostors.whenIdle();
-  assertEquals(impostors.pending, 0, "no meshes, nothing to bake");
+  assertEquals(impostors.pending, 0, "not drawn, nothing to bake");
   const completed = impostors.completed;
 
-  await bench.settle(); // the generated meshes join the scene between two play scans
-  assertEquals(impostors.pending, 1, "a scan is due before the next play scan");
+  await bench.settle(); // the owner joins its Owner Batch between two Frames
+  assertEquals(impostors.pending, 1, "a drawn owner's species waits for its atlas");
   await impostors.whenIdle();
   assertEquals(impostors.pending, 0);
-  assert(impostors.completed > completed, "whenIdle found the meshes and asked the cache");
+  assert(impostors.completed > completed, "whenIdle asked the cache for the species");
   const loads = store.loads;
-  await frames(impostors, MESH_SCAN_FRAMES);
+  await frames(impostors, 31);
   assertEquals(store.loads, loads, "nothing lands in the Frames after whenIdle");
   assertEquals(impostors.completed, completed + 1);
+  impostors.dispose();
+  bench.content.dispose();
+});
+
+Deno.test("ImpostorRenderer: a far owner's instances hide behind its card; a near one's draw (M23 §4.4)", async () => {
+  const { bench, world, impostors } = setup();
+  world.spawn({ transform: {}, recipe: { recipe: "tree.layered-oak", seed: 1 } });
+  await bench.settle();
+  await impostors.loadCached();
+  const stats = { batches: 0, owners: 0, drawnOwners: 0 };
+  const owners = bench.content.drawables.owners;
+  await frames(impostors, 2);
+  owners.writeStats(stats);
+  assertEquals(stats.owners, 1);
+  assertEquals(stats.drawnOwners, 0, "card only: the mesh instances are hidden");
+  impostors.frame({ x: 0, y: 2, z: 5 });
+  owners.writeStats(stats);
+  assertEquals(stats.drawnOwners, 1, "near: the mesh draws");
+  assert(stats.batches > 0);
   impostors.dispose();
   bench.content.dispose();
 });

@@ -31,8 +31,9 @@ import {
   type World,
 } from "@toyart/core";
 import { heightfieldFromTerrain, proxyCollider, wallBoxes } from "@toyart/physics";
-import { recipesOf, variantSeed } from "@toyart/procgen";
+import { recipesOf } from "@toyart/procgen";
 import { procgenErrors, sortKitCells } from "@toyart/procgen/generators";
+import { criticalPlacementSeed } from "./critical_placement_seed.ts";
 
 /** Name prefix of every runtime Entity built from a Level's Critical Data. */
 export const CRITICAL_ENTITY_PREFIX = "critical ";
@@ -212,7 +213,9 @@ function spawnObject(
     },
   };
   if (visual !== null) {
-    data.recipe = { recipe: visual, seed: variantSeed(seed, visual, object.variantSeed % 4) };
+    // An Impostor Recipe draws one of its Impostor Variants (M23 §4.6); cosmetic only.
+    const recipeSeed = criticalPlacementSeed(recipesOf(world), visual, seed, object.variantSeed);
+    data.recipe = { recipe: visual, seed: recipeSeed };
   }
   if (collider !== null) {
     data.rigidBody = { kind: "fixed" };

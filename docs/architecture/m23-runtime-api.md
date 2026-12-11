@@ -282,6 +282,28 @@ material. It replaces the per-owner instanced draws M21's integration fix introd
 - Picking: a batch maps an `instanceId` to its owner Entity (`ownerAt(instanceId)`), and the
   editor's pick path resolves batched owners through it, so selecting a tree in the editor still
   selects its Entity.
+- Implementation note (A): generated mesh keys are owner-scoped (`entity:<id>@<rev>/<key>`), so
+  `OwnerBatches` caches the species' meshes under its own key
+  `${speciesKey}|${meshKey without the owner prefix}|${vertex counts per part}` (the vertex counts
+  tell LOD and Mesh Detail variants apart). The batch key is that key plus `|${part}|${cellX},${cellZ}`.
+  The cell is the floor of the owner's position over 64 m. Instance matrices are relative to the
+  cell's corner, and the mesh sits at `corner − Floating Origin` (float64), like the Static Batch
+  Chunks.
+- Implementation note (A): growth replaces the batch's geometry and `InstancedMesh` on the same
+  material: three.js sizes an `InstancedMesh`'s draw from its attributes at first use, so replacing
+  only the attribute is not enough. Growth happens on structural changes only, never per Frame.
+- Implementation note (A): `hidden` (Component) and editor-hidden owners are applied by
+  `OwnerBatches.sync` (called from the generated content's per-Frame sync, which also places the
+  batches, follows moved owners and disposes idle batches). The stored hidden flag is
+  `stateHidden || componentOrEditorHidden`.
+- Implementation note (A): the decor density thinning of `InstancedBatches` (`decorDensity`) is
+  not applied to Owner Batches. Impostor owners are whole Recipe Entities (trees, bushes, rocks),
+  not decor scatter. A thinned placement (`thins`) draws without shadow casting, as in
+  `InstancedBatches`.
+- Implementation note (A): picking goes through an optional `PickCandidate.ownerAt(object,
+  instanceId)`. `Picker` resolves each instance hit to its owner, skips hidden owners and passes
+  the resolved Entity to `accept`. `pickRectCandidates` aggregates per-instance bounds per owner.
+  `GeneratedContent.pickCandidates()` returns the Owner Batches with `ownerAt`.
 
 ### 4.2 `OwnerBatches` (internal)
 
@@ -304,6 +326,22 @@ export class OwnerBatches {
 }
 ```
 
+- Implementation note (A): `OwnerBatches` also has the internal members `has(owner)`,
+  `sync(origin)`, `setEditorHidden(ids)` and `pickCandidates()`, plus
+  `acquireMesh`/`releaseMesh` for the species mesh cache. `PlacedMesh` is the generated content's
+  `ReadyPlacement`. `GeneratedDrawables` owns the instance (`drawables.owners`), and
+  `createImpostors` passes it to `ImpostorRenderer` as the required option `owners`.
+- Implementation note (A): `speciesMeshes(species)` returns bake meshes built from one owner of
+  the species: an `InstancedMesh` per placement and part, outside the scene, carrying the owner's
+  rotation and scale. The meshes are positioned at the render-space origin, with no fade phase and
+  zero `ownerState`. The baker uses the Floating Origin position as the pivot. The meshes are kept
+  until the species' meshes change.
+- Implementation note (A): `flush()` sets one reused range object in `updateRanges` and needs no
+  allocation while the ranges stay set (the headless gate in `owner_batches_alloc_test.ts`, with
+  `setOwnerState` over a fade ramp, `flush` and `sync`). three.js clears `updateRanges` after a
+  GPU upload, so in a real backend re-adding the range costs one small array slot per changed
+  batch per Frame.
+
 ### 4.3 Owner Index
 
 `OwnerIndex` maps an owner `EntityId` to its slots (`{ batch, index }[]`, one per part and
@@ -315,6 +353,11 @@ the Impostor renderer never walks the scene and never reads `userData.entityId` 
 Required tests: an owner that moves inside its cell, moves to another cell, despawns (the swapped
 instance keeps its owner's state), changes species (Recipe or seed), becomes `hidden`, and two
 owners of one species in one cell drawing in one batch.
+
+- Implementation note (A): `ImpostorOwners` takes `(world, isDrawn)`. It tracks owners with their
+  Recipe, seed and species, and `refreshSpecies()` follows Recipe and seed changes. Each owner
+  exposes `drawn` (it has slots in the Owner Batches). The bake queue's owner is
+  `{ species, drawn }`, and a species waits while no owner of it is drawn.
 
 ### 4.4 `ownerState` and the material
 
@@ -332,6 +375,17 @@ owners of one species in one cell drawing in one batch.
   follow. Should a hull ever be built for a `generatedInstanced` mesh, it shares the geometry and
   therefore `ownerState`, and its material MUST read the hidden flag (test in
   `owner_state_term_test.ts` over the hull material builder).
+- Implementation note (A): `ownerState` is a `vec3` (x fade, y hidden, z the sway phase). It
+  replaces M11's `instancePhase` attribute. A separate `vec2` would make nine vertex buffers per
+  instanced draw (eight attributes plus the instance matrix). three.js shares one build between
+  instanced meshes only up to eight (`MAX_SHARED_BUILD_VERTEX_BUFFERS`,
+  `instanced_batches_test.ts`), so every batch would compile its own programs. The phase is
+  written once when an instance is added. The per-Frame upload range covers the instance's three
+  floats.
+- Implementation note (A): the vertex stage multiplies the fade-scaled offset from the instance
+  origin by `1 − step(0.5, ownerState.y)` (`owner_state_term.ts`). The hull material factory takes
+  an optional second parameter `ownerState`. With it the hull's clip position becomes a point
+  outside the clip volume when the owner is hidden.
 
 ### 4.5 Card batches per species
 
@@ -339,6 +393,10 @@ owners of one species in one cell drawing in one batch.
 Batches). Cards are never frustum-culled, so cells only multiplied draws. Card positions stay
 relative to the Floating Origin, so a recenter rewrites them as before (`static_far_test.ts`
 precision case extended to cards).
+
+- Implementation note (A): Owner Batches set `userData.toyartMaxInstanceScale` (the constant
+  `MAX_INSTANCE_SCALE_USER_DATA` in `owner_batch.ts`) to the largest instance scale written. A card
+  batch sets it to its largest card radius. Stream B's caster radius should read the same key.
 
 ### 4.6 Impostor Variants
 
@@ -365,6 +423,13 @@ unchanged; the C# Critical Generators are untouched.
   are in `impostor_variants_test.ts`. `validateRecipeDocument` throws TAE7966 when every problem of
   a Recipe is its `impostorVariants`; next to other problems it is listed in the one TAE7904, and
   the import pipeline's document check lists it like any other Recipe problem.
+- Implementation note (A): the mapping is applied to Critical placements
+  (`criticalPlacementSeed` in `packages/engine/src/critical/critical_placement_seed.ts`, used by
+  the Critical build), the only derived seeds that create Impostor owners. Decor scatter and Recipe
+  sub-placements are drawn inside their owner's meshes, not as Impostor owners, and their seeds
+  are already bounded by the Recipe's `variants`, so they are not mapped. Visual baselines of
+  Levels with Critical-placed Impostor Recipes (generated yards, Open World samples, starters) may
+  need re-acceptance.
 
 ### 4.7 Stats
 

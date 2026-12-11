@@ -12,6 +12,10 @@ import type { MutableRenderStats } from "./render_backend.ts";
 import { FrameTimes } from "./frame_times.ts";
 import type { MutableGeneratedStats } from "./generated/generated_content.ts";
 import { EMPTY_GENERATED_STATS } from "./generated/generated_types.ts";
+import {
+  EMPTY_OWNER_BATCH_STATS,
+  type MutableOwnerBatchStats,
+} from "../impostors/impostor_types.ts";
 import type { RenderCountersApi } from "./seams.ts";
 import type { RenderPassCounter } from "./passes/render_pass_counter.ts";
 import type { WebGPURenderer } from "./three_types.ts";
@@ -25,6 +29,8 @@ export class FrameStats {
   readonly #stats: MutableRenderStats;
   /** `renderer.stats.generated`, written in place each Frame (M11 §11.7). */
   readonly generated: MutableGeneratedStats;
+  /** `renderer.stats.owners`, written in place each Frame (M23 §4.7). */
+  readonly owners: MutableOwnerBatchStats;
   readonly #passes: RenderPassCounter | null;
   #frames = 0;
   #seconds = 0;
@@ -34,6 +40,8 @@ export class FrameStats {
     this.#stats = stats;
     this.generated = { ...EMPTY_GENERATED_STATS };
     stats.generated = this.generated;
+    this.owners = { ...EMPTY_OWNER_BATCH_STATS };
+    stats.owners = this.owners;
     this.#passes = passes;
     if (passes !== null) stats.passes = passes.report;
   }

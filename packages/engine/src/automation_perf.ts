@@ -96,6 +96,7 @@ const NO_STATS: RenderStats = {
     pendingJobs: 0,
     appliedJobs: 0,
   },
+  owners: { batches: 0, owners: 0, drawnOwners: 0 },
 };
 
 const MIB = 1024 * 1024;

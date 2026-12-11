@@ -1,6 +1,6 @@
 /**
  * Which Impostor species bakes next (REN-39; M21 contract §9.1, §13): the species of the first
- * owner whose meshes are drawn and whose species is not baked and not waiting for a Generation
+ * owner that is drawn (it has Owner Batch instances, M23 §4.3) and whose species is not baked and not waiting for a Generation
  * Cache answer. Play bakes (or asks the cache for) one species per Frame;
  * the Level warm-up bakes until none is left (`ImpostorRenderer.bakePending`). Three-free, so it
  * is tested without a GPU.
@@ -19,7 +19,8 @@ export interface ImpostorBakeState {
 /** An owner as the queue reads it. */
 export interface ImpostorBakeOwner {
   readonly species: string;
-  readonly meshes: readonly unknown[];
+  /** True once the generated content draws the owner (since M23: it has Owner Batch instances). */
+  readonly drawn: boolean;
 }
 
 /**
@@ -38,7 +39,7 @@ export function nextImpostorToBake<O extends ImpostorBakeOwner, S extends Impost
       state = create(owner.species);
       species.set(owner.species, state);
     }
-    if (state.baked || state.lookup === "pending" || owner.meshes.length === 0) continue;
+    if (state.baked || state.lookup === "pending" || !owner.drawn) continue;
     return { owner, species: state };
   }
   return null;
@@ -55,7 +56,7 @@ export function hasImpostorToBake<O extends ImpostorBakeOwner, S extends Imposto
 ): boolean {
   for (let i = 0; i < owners.length; i++) {
     const owner = owners[i];
-    if (owner.meshes.length === 0) continue;
+    if (!owner.drawn) continue;
     const state = species.get(owner.species);
     if (state === undefined || (!state.baked && state.lookup !== "pending")) return true;
   }

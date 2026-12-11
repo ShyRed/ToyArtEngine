@@ -1,0 +1,131 @@
+/**
+ * Owner Batches (PERF-15; M23 §4.2, §4.8): fading and hiding owners over a ramp changes no draw
+ * count and builds no material or graph (headless: the batches drawn and the recording material
+ * source stay constant); a flush uploads only the written `ownerState` range; the baker gets one
+ * owner's meshes per species; picking resolves an instance to its owner Entity. The GPU half
+ * (dither and hidden pixels) is in `impostor_gpu_test.ts`.
+ *
+ * @module
+ */
+
+import { assert, assertEquals } from "@std/assert";
+import { generatedBench } from "../generated/generated_test_kit.ts";
+import { OWNER_STATE_ATTRIBUTE, OWNER_STATE_FLOATS } from "../generated/generated_attributes.ts";
+import type { Any } from "../grass/grass_material.ts";
+import { Picker } from "../../picking/pick.ts";
+import { three } from "../particles/renderable_test_kit.ts";
+import { MAX_INSTANCE_SCALE_USER_DATA } from "./owner_batch.ts";
+
+/** Draws the scene would issue: visible Owner Batch meshes with instances. */
+function ownerDraws(scene: Any): number {
+  return scene.children.filter((child: Any) =>
+    String(child.name).startsWith("generated:owners:") && child.visible && child.count > 0
+  ).length;
+}
+
+async function grove() {
+  const bench = generatedBench();
+  const world = bench.sim.world;
+  const entities = [];
+  for (let i = 0; i < 6; i++) {
+    entities.push(world.spawn({
+      transform: { position: { x: i * 4, y: 0, z: 2 }, scale: { x: 1.5, y: 1.5, z: 1.5 } },
+      recipe: { recipe: i < 4 ? "tree.layered-oak" : "bush.clump", seed: 1 },
+    }));
+  }
+  await bench.settle();
+  return { bench, entities, owners: bench.content.drawables.owners };
+}
+
+Deno.test("Owner Batches: a fade ramp and hiding change no draw count and build no material", async () => {
+  const { bench, entities, owners } = await grove();
+  const draws = ownerDraws(bench.scene);
+  const acquired = bench.materials.acquired.length;
+  const live = bench.materials.live;
+  const children = bench.scene.children.length;
+  assert(draws > 0);
+  for (let step = 0; step <= 10; step++) {
+    for (const [i, entity] of entities.entries()) {
+      const fade = Math.min(1, step / 10 + i * 0.05);
+      owners.setOwnerState(entity.id, fade, fade >= 1);
+    }
+    owners.flush();
+    bench.content.sync({ x: 0, y: 0, z: 0 });
+    assertEquals(ownerDraws(bench.scene), draws, `step ${step}: same draws`);
+    assertEquals(bench.materials.acquired.length, acquired, "no material acquired");
+    assertEquals(bench.materials.live, live);
+    assertEquals(bench.scene.children.length, children, "no mesh built");
+  }
+  const stats = { batches: 0, owners: 0, drawnOwners: 0 };
+  owners.writeStats(stats);
+  assertEquals(stats.owners, 6);
+  assertEquals(stats.drawnOwners, 0, "every owner behind its card");
+  bench.content.dispose();
+});
+
+Deno.test("Owner Batches: flush uploads only the written ownerState range", async () => {
+  const { bench, entities, owners } = await grove();
+  owners.flush(); // the first full upload
+  const oaks = (bench.scene.children as Any[]).filter((child: Any) =>
+    String(child.name).includes("tree.layered-oak") && child.count > 0
+  );
+  const state = oaks[0].geometry.getAttribute(OWNER_STATE_ATTRIBUTE);
+  state.updateRanges.length = 0; // as the backend leaves it after an upload
+  const version = state.version;
+  owners.setOwnerState(entities[2].id, 0.5, false);
+  owners.flush();
+  assertEquals(state.version, version + 1, "marked for upload");
+  assertEquals(state.updateRanges.length, 1);
+  assertEquals(state.updateRanges[0].count, OWNER_STATE_FLOATS, "one instance's floats");
+  const range = state.updateRanges[0];
+  owners.setOwnerState(entities[3].id, 0.5, false);
+  owners.flush();
+  assertEquals(state.updateRanges, [range], "the range object is reused (no allocation)");
+  bench.content.dispose();
+});
+
+Deno.test("Owner Batches: the baker gets one owner's meshes per species, at the origin", async () => {
+  const { bench, owners } = await grove();
+  const oak = owners.speciesMeshes("tree.layered-oak#1") as Any[];
+  assert(oak.length > 0);
+  for (const mesh of oak) {
+    assertEquals(mesh.parent, null, "not in the scene");
+    assertEquals(mesh.count, 1, "one owner's instances");
+    assertEquals([mesh.position.x, mesh.position.z], [0, 0], "at the render-space origin");
+    assertEquals(mesh.scale.x, 1.5, "with the owner's scale");
+  }
+  assertEquals(owners.speciesMeshes("tree.layered-oak#1"), oak, "kept between bake steps");
+  assertEquals(owners.speciesMeshes("rock.stack#9").length, 0, "no owner, no meshes");
+  for (const child of bench.scene.children as Any[]) {
+    if (!String(child.name).startsWith("generated:owners:")) continue;
+    assert(child.userData[MAX_INSTANCE_SCALE_USER_DATA] >= 1.5, "largest instance scale");
+  }
+  bench.content.dispose();
+});
+
+Deno.test("Owner Batches: a pick on a batch selects the owner Entity of the hit instance", async () => {
+  const { bench, entities, owners } = await grove();
+  bench.scene.updateMatrixWorld(true);
+  const picker = new Picker(three);
+  const pick = (x: number) =>
+    picker.pick(
+      bench.content.pickCandidates(),
+      { x, y: 1.5, z: 30 },
+      { x: 0, y: 0, z: -1 },
+      100,
+      () => true,
+    );
+  assertEquals(pick(8)?.id, entities[2].id);
+  assertEquals(pick(12)?.id, entities[3].id);
+  owners.setOwnerState(entities[2].id, 0, true);
+  assert(pick(8)?.id !== entities[2].id, "a hidden owner is not picked");
+  const only3 = picker.pick(
+    bench.content.pickCandidates(),
+    { x: 12, y: 1.5, z: 30 },
+    { x: 0, y: 0, z: -1 },
+    100,
+    (candidate) => candidate.id !== entities[3].id,
+  );
+  assert(only3?.id !== entities[3].id, "accept sees the resolved Entity");
+  bench.content.dispose();
+});

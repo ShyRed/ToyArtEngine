@@ -81,6 +81,7 @@ async function backendWithCamera(options: { shakeScale: number }) {
       pendingJobs: 0,
       appliedJobs: 0,
     },
+    owners: { batches: 0, owners: 0, drawnOwners: 0 },
   };
   const backend: RenderBackend = await createRenderBackend({
     three,

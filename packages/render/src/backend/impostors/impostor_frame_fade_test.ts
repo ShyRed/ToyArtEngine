@@ -1,7 +1,8 @@
 /**
- * `ImpostorRenderer.frame` writes each owner mesh's card share with the fade math written out
- * (M21 I7: no boxed call arguments per owner); these tests hold it equal to `impostorFrameFade`,
- * in play and in the Level warm-up's hidden Frames.
+ * `ImpostorRenderer.frame` writes each owner's card share into its Owner Batch instances'
+ * `ownerState` (M23 §4.4) with the fade math written out (M21 I7: no boxed call arguments per
+ * owner); these tests hold it equal to `impostorFrameFade`, in play and in the Level warm-up's
+ * hidden Frames, and hold an owner past the band hidden.
  *
  * @module
  */
@@ -16,7 +17,7 @@ import {
 import { qualitySettings } from "../../quality.ts";
 import type { Any } from "../grass/grass_material.ts";
 import { generatedBench } from "../generated/generated_test_kit.ts";
-import { IMPOSTOR_FADE_USER_DATA, ImpostorFadeValue } from "../materials/impostor_fade_term.ts";
+import { OWNER_STATE_ATTRIBUTE, OWNER_STATE_FLOATS } from "../generated/generated_attributes.ts";
 import { three } from "../particles/renderable_test_kit.ts";
 import { atlasSize } from "./impostor_atlas.ts";
 import { encodeImpostorEntry, ImpostorAtlasStore } from "./impostor_cache.ts";
@@ -44,6 +45,7 @@ async function impostorBench() {
     settings,
     backend: "webgl2",
     store,
+    owners: bench.content.drawables.owners,
   });
   impostors.start();
   const distances: number[] = [];
@@ -61,14 +63,22 @@ async function impostorBench() {
   return { bench, impostors, distances, start };
 }
 
-/** The distinct card shares written into the scene's mesh `userData`, ascending. */
+/** The distinct card shares written into the Owner Batches' `ownerState`, ascending. */
 function writtenShares(scene: Any): number[] {
-  const shares = new Set<number>();
+  return [...new Set(ownerStates(scene).map(([fade]) => fade))].sort((a, b) => a - b);
+}
+
+/** Every Owner Batch instance's (fade, hidden) in the scene. */
+function ownerStates(scene: Any): [number, number][] {
+  const states: [number, number][] = [];
   scene.traverse((object: Any) => {
-    const holder = object.userData?.[IMPOSTOR_FADE_USER_DATA];
-    if (holder instanceof ImpostorFadeValue) shares.add(holder.value);
+    if (!String(object.name).startsWith("generated:owners:")) return;
+    const array = object.geometry.getAttribute(OWNER_STATE_ATTRIBUTE).array as Float32Array;
+    for (let i = 0; i < object.count; i++) {
+      states.push([array[i * OWNER_STATE_FLOATS], array[i * OWNER_STATE_FLOATS + 1]]);
+    }
   });
-  return [...shares].sort((a, b) => a - b);
+  return states;
 }
 
 Deno.test("ImpostorRenderer.frame writes impostorFrameFade into every owner mesh", async () => {
@@ -81,7 +91,10 @@ Deno.test("ImpostorRenderer.frame writes impostorFrameFade into every owner mesh
     const written = writtenShares(bench.scene);
     assert(expected.some((fade) => fade > 0 && fade < 1), "some trees inside the fade band");
     assertEquals(written.length, expected.length);
-    for (let i = 0; i < expected.length; i++) assertAlmostEquals(written[i], expected[i], 1e-9);
+    for (let i = 0; i < expected.length; i++) assertAlmostEquals(written[i], expected[i], 1e-6);
+    for (const [fade, hidden] of ownerStates(bench.scene)) {
+      assertEquals(hidden, fade >= 1 ? 1 : 0, `fade ${fade}: hidden only behind the whole card`);
+    }
   } finally {
     impostors.dispose();
     bench.content.dispose();

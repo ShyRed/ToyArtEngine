@@ -54,6 +54,7 @@ function backendFor(sim: Simulation): Promise<RenderBackend> {
       pendingJobs: 0,
       appliedJobs: 0,
     },
+    owners: { batches: 0, owners: 0, drawnOwners: 0 },
   };
   return createRenderBackend({
     three: standInThree().three,
@@ -186,6 +187,7 @@ Deno.test("setViewOverride projects through the new view before the next Frame (
       pendingJobs: 0,
       appliedJobs: 0,
     },
+    owners: { batches: 0, owners: 0, drawnOwners: 0 },
   };
   const { three, members } = standInThree();
   // Real cameras, so the projection has real matrices.

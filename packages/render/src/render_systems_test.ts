@@ -155,6 +155,7 @@ Deno.test("renderer: exists from creation, with no backend and no canvas before 
       pendingJobs: 0,
       appliedJobs: 0,
     },
+    owners: { batches: 0, owners: 0, drawnOwners: 0 },
   });
   assertEquals([renderer.adapter, renderer.quality, renderer.qualitySwitching], [
     "unknown",

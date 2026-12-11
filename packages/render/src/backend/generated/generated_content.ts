@@ -24,7 +24,8 @@ import type { QualitySettings } from "../../quality.ts";
 import type { ColorResolver } from "../color_resolver.ts";
 import type { GeneratedMaterialSource } from "../materials/toy_materials.ts";
 import { generatorsOf } from "../scatter/world_generators.ts";
-import type { Object3D, Scene, ThreeModule } from "../three_types.ts";
+import type { Scene, ThreeModule } from "../three_types.ts";
+import type { PickCandidate } from "../../picking/pick.ts";
 import { GeneratedDrawables, type RevisedPaletteFrame } from "./generated_drawables.ts";
 import { EMPTY_GENERATED_STATS, type GeneratedContentStats } from "./generated_types.ts";
 import { addGeneratedWarmUp } from "./generated_warm_up.ts";
@@ -175,14 +176,15 @@ export class GeneratedContent implements GeneratedContentApi {
   }
 
   /**
-   * Generated content as editor picking candidates, by owner Entity: each instanced draw, and a
-   * bounds box per owner of Static Batch items (layer "props").
+   * Generated content as editor picking candidates, by owner Entity: each instanced draw, a
+   * bounds box per owner of Static Batch items, and each Owner Batch, whose hits resolve to the
+   * instance's owner through `ownerAt` (M23 §4.1); layer "props".
    */
-  *pickCandidates(): IterableIterator<
-    { readonly id: EntityId; readonly object: Object3D; readonly layer: "props" }
-  > {
-    for (const { id, object } of this.drawables.pickCandidates()) {
-      yield { id, object, layer: "props" };
+  *pickCandidates(): IterableIterator<PickCandidate & { readonly layer: "props" }> {
+    for (const { id, object, ownerAt } of this.drawables.pickCandidates()) {
+      yield ownerAt === undefined
+        ? { id, object, layer: "props" }
+        : { id, object, layer: "props", ownerAt };
     }
   }
 

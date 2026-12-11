@@ -550,6 +550,7 @@ export class BrowserRenderBackend implements RenderBackend {
       time.realDelta,
     );
     parts.generated.writeStats(this.#stats.generated);
+    parts.generated.drawables.owners.writeStats(this.#stats.owners); // M23 §4.7
     this.#afterFrame(time);
   }
 

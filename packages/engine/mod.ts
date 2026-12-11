@@ -1087,6 +1087,7 @@ export type {
   EnvironmentStats,
   GrassStats,
   ImpostorStats,
+  OwnerBatchStats,
   RenderEnvironment,
   RenderGrass,
   RenderImpostors,
