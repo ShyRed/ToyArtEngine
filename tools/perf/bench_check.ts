@@ -10,6 +10,10 @@
  *    and fails (TAE9717) only when the rerun's ratio is over the limit too;
  * 4. absolute PERF-04 limits: `server/room.openWorld.tick64` ≤ `limits.server.tickMs` and
  *    `server/critical.chunk` ≤ `limits.server.criticalChunkMs` (confirmed by a rerun as well);
+ *    absolute TypeScript limits (M23 §9.1): each bench of `limits.benchmarks.absoluteMs`,
+ *    converted to reference ms (`mean × referenceCalibrationMs / runCalibrationMean`), is at most
+ *    its limit (confirmed by a rerun as well); while `referenceCalibrationMs` is 0 they are not
+ *    checked and listed with TAE9719 (a warning);
  * 5. `--artifact` gets `{ benchmarks: { id: ratio }, raw: { means, ... } }`, what `bench:accept`
  *    reads;
  * 6. a bench without a baseline is listed with TAE9719 (a warning) and passes;
@@ -32,6 +36,7 @@ import {
   failedDenoBenches,
   parseDenoBench,
   parseServerBench,
+  referenceMs,
   TS_CALIBRATION_ID,
 } from "./bench_results.ts";
 
@@ -72,6 +77,11 @@ export interface BenchJudgement {
   readonly absent: string[];
   /** Benches over the limit in the first run that the rerun cleared. */
   readonly cleared: string[];
+  /**
+   * Measured benches with an absolute TS limit that was not checked because
+   * `limits.benchmarks.referenceCalibrationMs` is 0 (listed with TAE9719, a warning).
+   */
+  readonly uncalibrated: string[];
 }
 
 /** Ratio formatted for reports. */
@@ -106,6 +116,32 @@ export function overAbsoluteLimit(
 }
 
 /**
+ * The absolute TS limit breaches of a run (M23 §9.1): `[id, reference ms, limit]` for each bench
+ * of `limits.absoluteMs` whose mean converted to reference ms is over its limit. Nothing while
+ * `limits.referenceCalibrationMs` is 0.
+ */
+export function overReferenceLimit(
+  means: BenchMeans,
+  limits: PerfBudgets["limits"]["benchmarks"],
+): [string, number, number][] {
+  const breaches: [string, number, number][] = [];
+  for (const [id, limit] of Object.entries(limits.absoluteMs)) {
+    const reference = referenceMs(id, means, limits.referenceCalibrationMs);
+    if (reference !== null && reference > limit) breaches.push([id, reference, limit]);
+  }
+  return breaches;
+}
+
+/** The measured benches whose absolute TS limit is not checked (no reference calibration yet). */
+export function uncalibratedLimits(
+  means: BenchMeans,
+  limits: PerfBudgets["limits"]["benchmarks"],
+): string[] {
+  if (limits.referenceCalibrationMs > 0) return [];
+  return Object.keys(limits.absoluteMs).filter((id) => means.has(id)).sort();
+}
+
+/**
  * Steps 2 to 4, 6 and 7: ratios, the confirmation rerun (`rerun(id)` measures that bench again with
  * its calibration) and the absolute limits.
  */
@@ -135,6 +171,7 @@ export async function judgeBenchmarks(
   const suspects = new Set([
     ...overRegression(ratios, budgets.benchmarks, budgets.regression),
     ...overAbsoluteLimit(run.means, budgets.limits.server).map(([id]) => id),
+    ...overReferenceLimit(run.means, budgets.limits.benchmarks).map(([id]) => id),
   ]);
   for (const id of [...suspects].sort()) {
     const again = await rerun(id);
@@ -168,9 +205,28 @@ export async function judgeBenchmarks(
         );
       }
     }
+    const referenceBreach = overReferenceLimit(run.means, budgets.limits.benchmarks)
+      .find(([b]) => b === id);
+    if (referenceBreach !== undefined) {
+      const [, reference, limit] = referenceBreach;
+      const rerunReference = referenceMs(
+        id,
+        again,
+        budgets.limits.benchmarks.referenceCalibrationMs,
+      );
+      if (rerunReference === null || rerunReference > limit) {
+        confirmed = true;
+        problems.push(
+          `${id}: ${reference.toFixed(2)} reference ms${
+            rerunReference === null ? "" : ` and ${rerunReference.toFixed(2)} on the rerun`
+          }, over the absolute limit of ${limit} ms (M23 §9.1; mean × ${budgets.limits.benchmarks.referenceCalibrationMs} ms reference calibration / this run's calibration)`,
+        );
+      }
+    }
     if (!confirmed) cleared.push(id);
   }
-  return { ratios, problems, missing, absent, cleared };
+  const uncalibrated = uncalibratedLimits(run.means, budgets.limits.benchmarks);
+  return { ratios, problems, missing, absent, cleared, uncalibrated };
 }
 
 /** The artifact `--artifact` writes and `bench:accept` reads. */
@@ -391,6 +447,16 @@ async function main(args: readonly string[]): Promise<number> {
   }
   if (judgement.missing.length > 0) {
     console.warn(toolchainErrors.missingBaseline({ ids: judgement.missing }).message);
+  }
+  if (judgement.uncalibrated.length > 0) {
+    // M23 §9.1: no reference calibration yet, so the absolute TS limits are not checked.
+    console.warn(
+      toolchainErrors.missingBaseline({
+        ids: judgement.uncalibrated.map((id) =>
+          `limits.benchmarks.referenceCalibrationMs (0: the absolute limit of ${id} is not checked)`
+        ),
+      }).message,
+    );
   }
   if (judgement.problems.length > 0) {
     console.error(toolchainErrors.benchmarkOverBudget({ problems: judgement.problems }).message);

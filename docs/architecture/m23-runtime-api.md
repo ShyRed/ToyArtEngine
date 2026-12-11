@@ -636,6 +636,39 @@ states "budget 4 ms".
   (`MESH_DETAIL_BENCH_ID` in `tools/perf/budgets.ts`); the bench was renamed from "budget 5 ms".
   `budgets.ts` checks `limits.benchmarks.absoluteMs` as a record of any bench id to a
   non-negative number.
+- Implementation note (Stream F): exact speed-ups, which change no value. The AO tracer moved to
+  `mesh_ao.ts` (`AoTracer`). Its per-vertex call takes only integers and arrays, because V8 boxes a
+  fractional argument of a call it does not inline. The march is written inline. The origin cell is
+  read once per vertex, and a ground hit within reach ends the march. `rasterizePart` computes a
+  row's base once, refills its `j / steps` table only when `steps` changes, sizes that table up
+  front (its growth path deoptimised the OSR'd loop), and skips the bounds test for triangles inside
+  the grid. `hypot3` (`hypot3.ts`) replaces `Math.hypot`: it returns bit-identical results without
+  the builtin's per-call allocation (tested on 100,000 values).
+- Implementation note (Stream F): the AO values changed. M21's strided Hammersley set put the first
+  8 of its 16 rays at even indices, so the open probe only looked at half the hemisphere (φ < π).
+  The ray set is now the two-dimensional Sobol sequence, centred in its cells, whose 2^k prefixes
+  are stratified over the whole hemisphere. TUNED, and written into `mesh_detail.ts` /
+  `mesh_ao.ts`: `rays` 16 → 12 and `PROBE_RAYS` 8 → 4. The Mesh Detail version
+  (`MESH_DETAIL_VERSION`, `mesh_detail_version.ts`) is now 2. Every Generation Cache key carries it
+  as `meshDetail@2` after the engine's major.minor, so bakes, figures and Impostors cached with
+  version 1 values miss. Pinned mesh hashes in `mesh_detail_test.ts`, `toy_figure_generator_test.ts`
+  and `nature_recipes_test.ts` were updated; the generators' versions are unchanged because the
+  shapes are unchanged.
+- Implementation note (Stream F): the 256-ray reference of the error test traces every ray, through
+  the internal `traceMeshDetail(mesh, options, openProbe)`. With the open probe, the reference
+  itself called a vertex open after its first 8 rays, and against it the M21 code measured 0.0289,
+  not the 0.0209 of §0.1. Against the converged reference: M21 (16 rays) measures 0.0213, the
+  shipped 12 Sobol rays with a probe of 4 measure 0.0197, and 8 Sobol rays measure 0.0214. The test
+  asserts ≤ 0.023 and that 24 rays come closer.
+- Implementation note (Stream F): measured on the development machine on 2026-12-11 with
+  `deno bench --allow-read`, over four runs side by side: M21 code 4.9–5.1 ms, M23 code 3.4 ms. The
+  exact speed-ups alone gave 4.0–4.4 ms, which was not a safe margin under 4 ms; the profile was AO
+  ~59 %, voxelizing ~19 %, curvature ~13 %.
+- Implementation note (Stream F): `referenceCalibrationMs` is 6.7 (VERIFIED). It is the median of
+  seven `tools/perf/calibration_bench.ts` means on the development machine on 2026-12-11 (6.6–6.7 ms
+  with the machine quiet; 7.2–9.2 ms while other jobs ran). A limit is checked only when the run and
+  its rerun are both over. With `referenceCalibrationMs` 0, `bench:check` lists the unchecked
+  limits through the TAE9719 warning (`toolchainErrors.missingBaseline`) and passes.
 
 ### 9.2 Generation Pool size
 
@@ -651,6 +684,11 @@ export function generationPoolSize(capabilities: {
   then at most 2 when `deviceMemoryGb ≤ 4` and 1 when `≤ 2`. A missing core count counts as 2.
 - `@toyart/engine` passes it to the procgen Plugin when the Game set no `generationWorkers`;
   `defaultGenerationPoolSize()` stays for headless use and delegates with a null memory.
+- Implementation note (Stream F): the procgen Plugin is created before `game.platform` exists, so
+  `resolveProcgenOptions` reads `detectCapabilities(globalThis)` itself, as the Capability Report
+  does. A Game with `devices: "none"` still gets 0 workers. The capabilities type is exported as
+  `GenerationPoolCapabilities` from `@toyart/procgen`. A core count that is not finite or is below
+  1 counts as missing.
 
 ### 9.3 One per-Frame bake budget
 

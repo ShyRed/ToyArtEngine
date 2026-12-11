@@ -26,7 +26,12 @@ import {
 import { createInputPlugin, type InputOptions } from "@toyart/input";
 import { netSchemaPlugin } from "@toyart/net";
 import { createPhysicsPlugin } from "@toyart/physics";
-import { createProcgenPlugin, type ProcgenPluginOptions } from "@toyart/procgen";
+import {
+  createProcgenPlugin,
+  type GenerationPoolCapabilities,
+  generationPoolSize,
+  type ProcgenPluginOptions,
+} from "@toyart/procgen";
 import type { QualityLevel, RendererPreference, RenderPlugin } from "@toyart/render";
 import { createStylePlugin, type StyleSpec } from "@toyart/style";
 import { createUiPlugin, type UiDocument, type UiOptions } from "@toyart/ui";
@@ -150,12 +155,18 @@ export function resolveGameAudioOptions(options: GameOptionsBase): AudioOptions 
 /**
  * The procgen Plugin options of a Game (M11 §12.1): its Generators, worker factory and pool size;
  * headless Games (`devices` "none") run generation inline unless `generationWorkers` says otherwise.
+ * A browser Game without `generationWorkers` sizes its pool from the synchronous part of the
+ * Capability Report (cores and device memory; M23 §9.2), read here because the procgen Plugin is
+ * created before `game.platform`; `capabilities` is a test seam.
  */
 export function resolveProcgenOptions(
   options: GameOptionsBase,
   devices: "browser" | "none",
+  capabilities?: GenerationPoolCapabilities,
 ): ProcgenPluginOptions {
-  const workers = options.generationWorkers ?? (devices === "none" ? 0 : undefined);
+  const workers = options.generationWorkers ?? (devices === "none" ? 0 : generationPoolSize(
+    capabilities ?? detectCapabilities(globalThis as unknown as PlatformEnvironment),
+  ));
   return {
     ...(options.generators === undefined ? {} : { generators: options.generators }),
     ...(options.generationWorker === undefined
