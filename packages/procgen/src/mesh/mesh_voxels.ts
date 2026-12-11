@@ -60,12 +60,23 @@ export function voxelizeParts(
 /**
  * Marks (distance 0) every cell a triangle of `part` passes through, by sampling it at half-cell
  * spacing. Samples outside the grid (never: the grid holds the bounds) are skipped.
+ *
+ * Speed (M23 §9.1, exact: the same samples mark the same cells): a row's `a + ab·u` is computed
+ * once per row and the `j / steps` table only when `steps` changes, and a triangle whose corners
+ * lie half a cell or more inside the grid skips the per-sample bounds test.
  */
 function rasterizePart(part: MeshData, grid: VoxelGrid): void {
   const { nx, ny, nz, originX, originY, originZ, cell, distance } = grid;
   const p = part.positions;
   const indices = part.indices;
   const inverse = 1 / cell;
+  // `j / steps` per sample row, refilled when `steps` changes (neighbouring triangles are alike);
+  // sized for a triangle spanning the grid's diagonal, so it only grows for a triangle outside the
+  // bounds the grid was built for.
+  let fractions = new Float64Array(
+    Math.ceil(Math.sqrt(nx * nx + ny * ny + nz * nz) / SAMPLE_SPACING_CELLS) + 2,
+  );
+  let fractionSteps = -1;
   for (let t = 0; t + 2 < indices.length; t += 3) {
     const a = indices[t] * 3, b = indices[t + 1] * 3, c = indices[t + 2] * 3;
     const ax = (p[a] - originX) * inverse;
@@ -82,16 +93,40 @@ function rasterizePart(part: MeshData, grid: VoxelGrid): void {
       bcx * bcx + bcy * bcy + bcz * bcz,
     ));
     const steps = Math.max(1, Math.ceil(longestEdge / SAMPLE_SPACING_CELLS));
+    if (steps !== fractionSteps) {
+      if (fractions.length <= steps) fractions = new Float64Array(steps * 2);
+      for (let j = 0; j <= steps; j++) fractions[j] = j / steps;
+      fractionSteps = steps;
+    }
+    // Every sample lies in the triangle (up to rounding far below half a cell).
+    const inside = cornersInside(ax, abx, acx, nx) && cornersInside(ay, aby, acy, ny) &&
+      cornersInside(az, abz, acz, nz);
     for (let i = 0; i <= steps; i++) {
-      const u = i / steps;
-      for (let j = 0; i + j <= steps; j++) {
-        const v = j / steps;
-        const x = ax + abx * u + acx * v, y = ay + aby * u + acy * v, z = az + abz * u + acz * v;
-        if (!(x >= 0 && y >= 0 && z >= 0 && x < nx && y < ny && z < nz)) continue;
-        distance[((z | 0) * ny + (y | 0)) * nx + (x | 0)] = 0;
+      const u = fractions[i];
+      const rowX = ax + abx * u, rowY = ay + aby * u, rowZ = az + abz * u;
+      const last = steps - i;
+      if (inside) {
+        for (let j = 0; j <= last; j++) {
+          const v = fractions[j];
+          const x = rowX + acx * v, y = rowY + acy * v, z = rowZ + acz * v;
+          distance[((z | 0) * ny + (y | 0)) * nx + (x | 0)] = 0;
+        }
+      } else {
+        for (let j = 0; j <= last; j++) {
+          const v = fractions[j];
+          const x = rowX + acx * v, y = rowY + acy * v, z = rowZ + acz * v;
+          if (!(x >= 0 && y >= 0 && z >= 0 && x < nx && y < ny && z < nz)) continue;
+          distance[((z | 0) * ny + (y | 0)) * nx + (x | 0)] = 0;
+        }
       }
     }
   }
+}
+
+/** Whether a triangle's corners on one axis (`a`, `a + ab`, `a + ac`) lie in `[0.5, size − 0.5)`. */
+function cornersInside(a: number, ab: number, ac: number, size: number): boolean {
+  const b = a + ab, c = a + ac;
+  return a >= 0.5 && b >= 0.5 && c >= 0.5 && a < size - 0.5 && b < size - 0.5 && c < size - 0.5;
 }
 
 /** The chamfer weights as float32 (the distance field's precision). */

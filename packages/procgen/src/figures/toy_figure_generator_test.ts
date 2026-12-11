@@ -45,8 +45,8 @@ function heaviest(spec: ToyFigureSpec, index: number): ToyFigureSpec {
 
 /** Pinned mesh hash per archetype (seed 7, its random spec, detail 2). */
 const PINNED: Record<"humanoid" | "critter", string> = {
-  humanoid: "b910c7e594e61034",
-  critter: "1a6735f82664ce17",
+  humanoid: "cc5b286eea02aae7",
+  critter: "27bbf7c3f5267d05",
 };
 
 Deno.test("toyFigure@1 is deterministic and pinned per archetype", () => {

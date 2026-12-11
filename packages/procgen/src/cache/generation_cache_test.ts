@@ -1,12 +1,13 @@
 /**
  * The Generation Cache (M21 contract §11.3, §20.1) against the in-memory store: hits and misses,
- * hashed keys with the engine's major.minor, least-recently-used eviction by the injected clock,
- * and failures that turn the cache into a no-op for the session.
+ * hashed keys with the engine's major.minor and the Mesh Detail version, least-recently-used
+ * eviction by the injected clock, and failures that turn the cache into a no-op for the session.
  */
 
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { captureLogs, setLogLevel } from "@toyart/core";
 import { engineMajorMinor, generationCacheKey } from "./cache_key.ts";
+import { MESH_DETAIL_VERSION } from "../mesh/mesh_detail_version.ts";
 import { createNoopGenerationCache, openGenerationCache } from "./generation_cache.ts";
 import { createMemoryGenerationCache, createMemoryGenerationCacheStore } from "./memory_cache.ts";
 
@@ -25,6 +26,21 @@ Deno.test("a put is a hit afterwards; an unknown key is a miss", async () => {
   assertEquals(await cache.get("bake", "a"), bytes(16, 3));
   assertEquals(await cache.get("impostor", "a"), null, "namespaces are separate");
   assertEquals(cache.stats, { hits: 1, misses: 2, bytes: 16, failures: 0 });
+});
+
+Deno.test("keys carry the Mesh Detail version, so new Mesh Detail values miss old entries (M23 §9.1)", async () => {
+  const canonical = JSON.stringify([
+    "toyart-generation",
+    "job",
+    "k",
+    "0.1",
+    `meshDetail@${MESH_DETAIL_VERSION}`,
+  ]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  const expected = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join(
+    "",
+  );
+  assertEquals(await generationCacheKey("job", "k", "0.1.0"), expected);
 });
 
 Deno.test("keys are sha-256 hex of the parts and the engine's major.minor", async () => {
