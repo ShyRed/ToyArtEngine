@@ -37,6 +37,12 @@ Deno.test("parseProbeArgs: defaults, --case, --url, --mobile, --bots, --seconds"
   assertEquals(parseProbeArgs(["--seconds", "30"]).seconds, 30);
 });
 
+Deno.test("--mobile measures 60 s by default; --seconds still overrides (M23 §7.4)", () => {
+  assertEquals(parseProbeArgs(["--mobile"]).seconds, 60);
+  assertEquals(parseProbeArgs(["--mobile", "--seconds", "15"]).seconds, 15);
+  assertEquals(parseProbeArgs(["--ultra"]).seconds, 10);
+});
+
 Deno.test("parseProbeArgs rejects bots without --url, bad numbers and unknown flags", () => {
   assertThrows(() => parseProbeArgs(["--bots", "4"]), Error, "--bots needs --url");
   assertThrows(() => parseProbeArgs(["--url", "x", "--bots", "-1"]), Error, "whole number");
@@ -104,6 +110,17 @@ Deno.test("M21 §18.3: --ultra measures at ultra, records with no pass mark, not
     recordFailures(slow, { mobile: false, ultra: false }, limits),
     probeFailures(slow, false, limits),
   );
+});
+
+Deno.test("M23 §7.4: a Long Frame failure joins the record's failures, except with --ultra", () => {
+  const limits = DEFAULT_PERF_LIMITS.frame.desktopHigh;
+  const good = record(60, 17, 2, 5);
+  const longFrame = "TAE9734 Long Frame after warm-up: fps: 1 Long Frame(s) after warm-up";
+  assertEquals(recordFailures(good, { mobile: true, ultra: false }, limits, longFrame), [
+    longFrame,
+  ]);
+  assertEquals(recordFailures(good, { mobile: false, ultra: false }, limits, null), []);
+  assertEquals(recordFailures(good, { mobile: false, ultra: true }, limits, longFrame), []);
 });
 
 Deno.test("--pop-screens asks the probe to close the open Screens before measuring", () => {

@@ -11,9 +11,10 @@
  * 3. Open `/?level=referenceDiorama&quality=high&renderer=webgpu&automation=1&profile=1` (not
  *    paused: idle motion, cutout wobble and dust motes run).
  * 4. Fail unless `renderInfo().backend` is `webgpu` (the criterion is about the WebGPU path).
- * 5. Settle (`__toyart.settle()`, M24 §3.5), warm up 3 s, measure 10 s, read `__toyart.frameTimes()` (the last 600 Frame durations) and
- *    `__toyart.perf()`; only the Frames of the 10 s window count (`windowFrames`: at 30 fps the
- *    600 Frames reach back past the warm-up into the Level's load).
+ * 5. Settle (`__toyart.settle()`, M24 §3.5): the warm-up ends when the Game is ready and settled
+ *    (M23 §7.1). Then measure the window (`probe_window.ts`): every Frame of it, polled from
+ *    `__toyart.frameTimes()` and `state().frame`, the engine's Long Frames from
+ *    `__toyart.perf().longFrames` and the browser's Long Animation Frames.
  * 6. Pass: mean fps ≥ 58 and p95 Frame time ≤ 18.5 ms. Print and write
  *    `apps/sandbox/perf/out/fps-<yyyy-mm-dd>.json` (git-ignored).
  *
@@ -30,7 +31,7 @@
  *   `quality=low`; pass is mean ≥ 29 fps and p95 ≤ 36 ms (`*-mobile-<date>.json`).
  * - `--bots <n>` (with `--url`) runs `deno task soak --url <origin> --bots <n>` alongside the
  *   measurement and stops it afterwards.
- * - `--seconds <n>` sets the measuring window (default 10).
+ * - `--seconds <n>` sets the measuring window (default 10; 60 with `--mobile` since M23).
  * - Every record adds `simulationMs`, `renderCpuMs`, `gpuMs` (mean, p95) from `__toyart.perf()`,
  *   draw calls, triangles, the dynamic resolution scale and the Quality level
  *   (`probe_verdict.ts`); desktop runs also need the simulation and render CPU means within
@@ -40,6 +41,10 @@
  * (PERF-01 on the Look Target Levels, `high`; skipped with a note while a Level does not exist
  * yet), and `--ultra`, which measures at `quality=ultra` and records the frame time with no pass
  * mark (`*-ultra-<date>.json`, "RECORDED").
+ *
+ * Since M23 (§7.4): any Frame of the window over `limits.frame.longFrameMs` fails the run with
+ * TAE9734, listing each Long Frame with its attribution (`long_frames.ts`, §7.3); the record gains
+ * `longFrames` (count and the attributed list) and `windowSeconds`.
  *
  * @module
  */
@@ -56,7 +61,14 @@ import {
 import { waitUntilReady } from "../e2e/hello_scenario.ts";
 import { perf, PHONE_CONTEXT, PHONE_CPU_THROTTLE, throttleCpu } from "../e2e/perf_page.ts";
 import { readBudgets } from "../../../tools/perf/budgets.ts";
-import { type FpsRecord, frameStats, windowFrames } from "./frame_stats.ts";
+import { type FpsRecord, frameStats } from "./frame_stats.ts";
+import {
+  largestPass,
+  longFrameFailure,
+  type LongFrameSummary,
+  longFrameSummary,
+} from "./long_frames.ts";
+import { measureWindow } from "./probe_window.ts";
 import { caseQuery, parseProbeArgs, type ProbeArgs, probeUrl } from "./probe_args.ts";
 import { PROBE_CASES, type ProbeCase } from "./probe_cases.ts";
 import { levelAvailable, missingLevelNote } from "../e2e/look_levels.ts";
@@ -66,9 +78,6 @@ import {
   type ProbePerfColumns,
   recordFailures,
 } from "./probe_verdict.ts";
-
-/** Warm-up before the measuring window, ms. */
-const WARM_UP_MS = 3_000;
 
 /** Time the Soak Bots get to join and spread out before the warm-up, ms. */
 const BOTS_SETTLE_MS = 10_000;
@@ -94,6 +103,14 @@ type ProbeRecord = FpsRecord & ProbePerfColumns & {
   readonly ultra: boolean;
   readonly bots: number;
   readonly seconds: number;
+  /** The window's measured length, s (M23 §7.4). */
+  readonly windowSeconds: number;
+  /** The Long Frames of the window with their attribution (M23 §7.3, §7.4). */
+  readonly longFrames: LongFrameSummary;
+  /** Whether the browser reported Long Animation Frames for the attribution. */
+  readonly longAnimationFrames: boolean;
+  /** Frames between two polls the 600-Frame ring dropped (0 normally). */
+  readonly missedFrames: number;
   readonly generatedInstances?: number;
 };
 
@@ -107,7 +124,11 @@ function launchProbeBrowser(): Promise<Browser> {
 }
 
 /** Steps 2 to 5 for one target. */
-async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecord> {
+async function measure(
+  target: ProbeTarget,
+  args: ProbeArgs,
+  longFrameMs: number,
+): Promise<ProbeRecord> {
   const browser = await launchProbeBrowser();
   try {
     const context = await browser.newContext(
@@ -121,8 +142,9 @@ async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecor
     await page.goto(target.pageUrl);
     await waitUntilReady(page, consoleErrors);
     if (args.popScreens) await popScreens(page);
-    // M24 §3.5: settle (every Work Queue idle), then the warm-up delay. A Game that does not settle
-    // (Soak Bots keep streaming Chunks) is measured anyway, with the pending queues logged.
+    // M24 §3.5, M23 §7.1: ready and settled (every Work Queue idle) ends the warm-up. A Game that
+    // does not settle (Soak Bots keep streaming Chunks) is measured anyway, with the pending queues
+    // logged.
     // deno-lint-ignore no-window
     const settled = await page.evaluate(() => window.__toyart!.settle());
     if (!settled.settled) {
@@ -137,11 +159,9 @@ async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecor
       );
     }
     await perf(page); // enables profiling where `profile=1` did not
-    await delay(WARM_UP_MS);
-    const windowStart = await page.evaluate(() => performance.now());
-    await delay(args.seconds * 1000);
+    const measured = await measureWindow(page, args.seconds);
     const snapshot = await perf(page);
-    const result = await page.evaluate(async (start) => {
+    const result = await page.evaluate(async () => {
       // deno-lint-ignore no-window
       const t = window.__toyart!;
       const gpu = navigator as unknown as {
@@ -153,15 +173,19 @@ async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecor
       const info = t.renderInfo();
       return {
         gpu: adapter?.info?.description || adapter?.info?.vendor || "unknown",
-        frameTimes: t.frameTimes(),
-        windowMs: performance.now() - start,
         drawCalls: info.drawCalls,
         programs: info.programs,
         generatedInstances: info.generated.visibleInstances,
       };
-    }, windowStart);
-    const frameTimes = windowFrames(result.frameTimes, result.windowMs);
+    });
+    const frameTimes = measured.frameTimes;
     if (frameTimes.length === 0) throw new Error("__toyart.frameTimes() is empty");
+    const longFrames = longFrameSummary(
+      measured.longFrames,
+      measured.loafs,
+      { startMs: measured.startMs, limitMs: longFrameMs },
+      largestPass(measured.renderPasses),
+    );
     return {
       gpu: result.gpu,
       browser: browser.version(),
@@ -174,6 +198,10 @@ async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecor
       ultra: args.ultra,
       bots: args.bots,
       seconds: args.seconds,
+      windowSeconds: measured.windowSeconds,
+      longFrames,
+      longAnimationFrames: measured.loafSupported,
+      missedFrames: measured.missedFrames,
       ...(target.recordGeneratedInstances ? { generatedInstances: result.generatedInstances } : {}),
     };
   } finally {
@@ -208,16 +236,18 @@ async function report(
   record: ProbeRecord,
   limits: DesktopCpuLimits,
 ): Promise<boolean> {
-  const failures = recordFailures(record, record, limits);
+  const suffix = record.mobile ? "-mobile" : record.ultra ? "-ultra" : "";
+  const longFrames = longFrameFailure(`${target.name}${suffix}`, record.longFrames);
+  const failures = recordFailures(record, record, limits, longFrames);
   const json = JSON.stringify({ case: target.name, ...record, failures }, null, 2);
   console.log(json);
   const outDir = new URL("./out/", import.meta.url);
   await Deno.mkdir(outDir, { recursive: true });
   const date = new Date().toISOString().slice(0, 10);
   const prefix = target.name === PROBE_CASES[0].name ? "fps" : `fps-${target.name}`;
-  const suffix = record.mobile ? "-mobile" : record.ultra ? "-ultra" : "";
   await Deno.writeTextFile(new URL(`${prefix}${suffix}-${date}.json`, outDir), `${json}\n`);
-  const summary = `mean ${record.meanFps.toFixed(1)} fps, p95 ${record.p95Ms.toFixed(2)} ms`;
+  const summary = `mean ${record.meanFps.toFixed(1)} fps, p95 ${record.p95Ms.toFixed(2)} ms, ` +
+    `${record.longFrames.count} Long Frame(s) in ${record.windowSeconds.toFixed(1)} s`;
   console.log(
     record.ultra
       ? `RECORDED ${target.name} (ultra, no pass mark): ${summary}`
@@ -241,10 +271,11 @@ function caseTarget(origin: string, probe: ProbeCase, args: ProbeArgs): ProbeTar
 
 /** Measures every target; returns the number that failed. */
 async function runTargets(targets: readonly ProbeTarget[], args: ProbeArgs): Promise<number> {
-  const limits = (await readBudgets()).limits.frame.desktopHigh;
+  const frameLimits = (await readBudgets()).limits.frame;
   let failed = 0;
   for (const target of targets) {
-    if (!await report(target, await measure(target, args), limits)) failed++;
+    const record = await measure(target, args, frameLimits.longFrameMs);
+    if (!await report(target, record, frameLimits.desktopHigh)) failed++;
   }
   return failed;
 }

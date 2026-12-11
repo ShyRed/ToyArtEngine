@@ -634,6 +634,17 @@ export const LONG_FRAME_MS = 50;
   enabled (`?profile=1`, `game.profiler.enable()`), into a preallocated ring (I4); the Work Queue
   counts are read once per Frame from the registry's existing counters.
 - `__toyart.perf()` gains `longFrames: LongFrame[]` (same data).
+- Implementation note (D): a Frame's duration runs to the next Frame's start, so the profiler
+  judges a Frame at the next `beginFrame` (while `systemMs` and `phaseMs` still hold its numbers);
+  `RingSimulationProfiler.beginFrame(lastFrame)` takes the worked Frame counter before the new
+  Frame. The Frame after a disabled one is never judged against the gap. `topSystem` is the System
+  with the most ms over the whole Frame (any phase). `work` lists the queues whose `completed()`
+  grew between the two Frame starts (read once per profiled Frame into a Map keyed by queue; at
+  most `LONG_FRAME_MAX_WORK = 16` names). The registry exposes its live list for that as
+  `WorkQueuesSeams.liveQueues`, and the core `SimulationProfiler` gains `longFrames()`, which
+  `GameProfiler.longFrames()` forwards. When none of the four causes holds (the engine measured at
+  least half the Frame, spread over several Systems), the cause is `render` when render CPU is the
+  larger part, else `system`.
 
 ### 7.3 Attribution
 
@@ -644,6 +655,13 @@ reported attribution is, in order: `work:<queue>` when the engine cause is `work
 `system:<name>`; `render` (with the Frame's largest render pass by draw calls); a LoAF script
 outside the engine's Frame callback (`script:<function>`); else `gc-or-browser`.
 
+- Implementation note (D): `work:<queue>` joins several queues with `,`; `system:<name>` needs the
+  engine cause `system`. The Long Frame record has no per-Frame passes, so the largest render pass
+  comes from the Render Pass Report of the probe's last poll. A script is "outside the engine's
+  Frame callback" when it is not a `user-callback` whose `invoker` is a `FrameRequestCallback`; it
+  is named by `sourceFunctionName`, else `invoker`, else `sourceURL`. Pure logic in
+  `apps/sandbox/perf/long_frames.ts`, the in-page observer in `loaf_observer.ts`.
+
 ### 7.4 `probe:fps`
 
 - New: after warm-up the probe records every Frame of its window and fails when any Frame is
@@ -652,6 +670,12 @@ outside the engine's Frame callback (`script:<function>`); else `gc-or-browser`.
 - The record gains `longFrames` (count, the attributed list) and `windowSeconds`.
 - Pass rules otherwise unchanged (mobile: mean ≥ 29 fps, p95 ≤ 36 ms; desktop: mean ≥ 58 fps, p95
   ≤ 18.5 ms).
+- Implementation note (D): the window starts right after `settle()` (the fixed 3 s warm-up delay is
+  gone, §7.1). `probe_window.ts` polls the page every 4 s: `frameTimes()` keeps only 600 Frames,
+  so the Frames are stitched by the growth of `state().frame`, and `perf().longFrames` (64) is
+  collected and de-duplicated by Frame number. The record also carries `longAnimationFrames`
+  (whether the browser reports them) and `missedFrames` (Frames the 600-Frame ring dropped between
+  polls, 0 normally). `--ultra` records the Long Frames without failing (no pass mark).
 
 ### 7.5 Fixes
 

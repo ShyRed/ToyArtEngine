@@ -6,7 +6,13 @@
  */
 
 import { assertAlmostEquals, assertEquals } from "@std/assert";
-import { frameStats, meetsCriterion, percentile, windowFrames } from "./frame_stats.ts";
+import {
+  appendNewFrames,
+  frameStats,
+  meetsCriterion,
+  percentile,
+  windowFrames,
+} from "./frame_stats.ts";
 
 Deno.test("percentiles use the nearest rank", () => {
   const sorted = Array.from({ length: 100 }, (_, i) => i + 1);
@@ -40,4 +46,16 @@ Deno.test("only the Frames of the measuring window count, not the load Frames be
   assertEquals(windowFrames([250, 33, 33], 50), [33, 33]);
   assertEquals(windowFrames([250, 33, 33], 70), [250, 33, 33]);
   assertEquals(windowFrames([], 1000), []);
+});
+
+Deno.test("polls append only the Frames worked since the last poll (M23 §7.4)", () => {
+  const collected: number[] = [];
+  assertEquals(appendNewFrames(collected, [40, 16, 17], 2), 0);
+  assertEquals(collected, [16, 17]);
+  assertEquals(appendNewFrames(collected, [40, 16, 17, 18, 60], 2), 0);
+  assertEquals(collected, [16, 17, 18, 60]);
+  assertEquals(appendNewFrames(collected, [1, 2], 5), 3, "the ring dropped three Frames");
+  assertEquals(collected, [16, 17, 18, 60, 1, 2]);
+  assertEquals(appendNewFrames(collected, [1, 2], 0), 0);
+  assertEquals(collected.length, 6);
 });

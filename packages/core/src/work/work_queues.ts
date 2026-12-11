@@ -75,6 +75,11 @@ export interface WorkQueuesSeams {
   settleWith(options: SettleOptions | undefined, nextFrame: NextFrame): Promise<SettleReport>;
   /** The Game is disposed: waiting and later settles reject with TAE1111. Idempotent. */
   dispose(): void;
+  /**
+   * The registered queues as a live, read-only view (not a copy): the Long Frame record reads
+   * their `completed()` once per profiled Frame without allocating (M23 §7.2).
+   */
+  readonly liveQueues: readonly WorkQueue[];
 }
 
 /** A new, empty Work Queue Registry. */
@@ -112,6 +117,10 @@ class WorkQueueRegistry implements WorkQueues, WorkQueuesSeams {
   constructor(options: WorkQueuesOptions) {
     this.#nextFrame = options.nextFrame ?? nextTask;
     this.#now = options.now ?? (() => performance.now());
+  }
+
+  get liveQueues(): readonly WorkQueue[] {
+    return this.#queues;
   }
 
   register(queue: WorkQueue): () => void {

@@ -3,7 +3,7 @@
  *
  * ```text
  * deno task probe:fps [--case <name>|all] [--url <game url>] [--mobile | --ultra] [--bots <n>]
- *                     [--seconds 10]
+ *                     [--seconds <n>] [--pop-screens]
  * ```
  *
  * - `--case` picks sandbox probe cases (`probe_cases.ts`); ignored with `--url`.
@@ -11,11 +11,13 @@
  *   sandbox build; the probe adds `automation=1`, `quality=high` and `profile=1` unless the URL
  *   sets them.
  * - `--mobile` emulates the phone (390 × 844, touch, device scale 3, 4× CPU throttle) at
- *   `quality=low`.
+ *   `quality=low`, over a 60 s window by default (M23 §7.4).
  * - `--ultra` (M21 §18.3) measures at `quality=ultra` and records the frame time with no pass mark
  *   (`ultra` has no frame budget); not with `--mobile`.
  * - `--bots <n>` starts n Soak Bots in the Game's Open World first; needs `--url`.
- * - `--seconds` is the measuring window after the warm-up (default 10).
+ * - `--seconds` is the measuring window after the warm-up (default 10, 60 with `--mobile`). The
+ *   warm-up ends when the Game is ready and `__toyart.settle()` resolved (M23 §7.1); every Frame of
+ *   the window counts, and any Long Frame (over `limits.frame.longFrameMs`) fails with TAE9734.
  * - `--pop-screens` closes every open Screen (`__toyart.popScreen()`) once the Game is ready, so a
  *   Game whose title Screen holds Ticks (and so runs at the 30 fps paused rate) is measured in play.
  *
@@ -45,6 +47,9 @@ export interface ProbeArgs {
 
 /** Default measuring window (§4.4). */
 export const DEFAULT_PROBE_SECONDS = 10;
+
+/** Default measuring window of `--mobile` (M23 §7.4): long enough to catch rare Long Frames. */
+export const DEFAULT_MOBILE_PROBE_SECONDS = 60;
 
 /** The value after `flag` (`--flag value` or `--flag=value`), or undefined. */
 function valueOf(args: readonly string[], flag: string): string | undefined {
@@ -79,13 +84,13 @@ export function parseProbeArgs(args: readonly string[]): ProbeArgs {
   if (bots > 0 && url === undefined) {
     throw new Error("--bots needs --url of a Game whose start Level is an Open World");
   }
+  const mobile = args.includes("--mobile");
   const secondsText = valueOf(args, "--seconds");
   const seconds = secondsText === undefined
-    ? DEFAULT_PROBE_SECONDS
+    ? mobile ? DEFAULT_MOBILE_PROBE_SECONDS : DEFAULT_PROBE_SECONDS
     : positiveInteger(secondsText, "--seconds");
   if (seconds < 1) throw new Error("--seconds must be at least 1");
   if (url !== undefined) new URL(url); // throws on a malformed URL
-  const mobile = args.includes("--mobile");
   const ultra = args.includes("--ultra");
   if (mobile && ultra) throw new Error("--ultra and --mobile exclude each other");
   return {

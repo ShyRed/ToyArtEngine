@@ -4,7 +4,9 @@
  * - desktop runs: the M03 frame rule (mean ≥ 58 fps, p95 ≤ 18.5 ms) **and** the simulation and
  *   render CPU means within `limits.frame.desktopHigh` of the budget file (4 ms, 6 ms);
  * - `--mobile` runs: mean ≥ 29 fps and p95 ≤ 36 ms (the 30 fps cap);
- * - `--ultra` runs (M21 §18.3): recorded only, no pass mark ({@link recordFailures}).
+ * - `--ultra` runs (M21 §18.3): recorded only, no pass mark ({@link recordFailures});
+ * - since M23 (§7.4) every other run also fails on a Long Frame after warm-up (TAE9734, built by
+ *   `long_frames.ts`).
  *
  * The columns come from `__toyart.perf()`: simulation, render CPU and GPU ms (mean, p95), draw
  * calls, triangles, the final dynamic resolution scale and the Quality level.
@@ -106,12 +108,17 @@ export function probeFailures(
 
 /**
  * The failures of a record in its run mode: `--ultra` records the frame time with no pass mark
- * (always empty); otherwise {@link probeFailures}.
+ * (always empty); otherwise {@link probeFailures} plus the TAE9734 Long Frame failure when there
+ * is one (M23 §7.4).
  */
 export function recordFailures(
   record: { readonly meanFps: number; readonly p95Ms: number } & ProbePerfColumns,
   mode: { readonly mobile: boolean; readonly ultra: boolean },
   limits: DesktopCpuLimits,
+  longFrameFailure: string | null = null,
 ): string[] {
-  return mode.ultra ? [] : probeFailures(record, mode.mobile, limits);
+  if (mode.ultra) return [];
+  const failures = probeFailures(record, mode.mobile, limits);
+  if (longFrameFailure !== null) failures.push(longFrameFailure);
+  return failures;
 }
