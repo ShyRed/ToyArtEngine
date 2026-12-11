@@ -15,8 +15,8 @@
  *    `Server.Tests` RoomFixture tests) and `deno task test` in `client/` (M16 §19.3);
  *    `dotnet run` in Development, then Playwright (SwiftShader
  *    Chromium) waits for `window.__toyart.state().ready`, then for the automatic Room join
- *    (`__toyart.state().room.status === "connected"` with a Room id within 10 s, M09 §15.3), then
- *    F1 enters Edit Mode
+ *    (`__toyart.state().room.status === "connected"` with a Room id; reported past 10 s, M09
+ *    §15.3, and failed past 60 s), then F1 enters Edit Mode
  *    (`[data-toyart-editor]`, M08 §21.3) and F1 again leaves it, with no console errors (the base
  *    template then also checks its generated yard and its Open World); the process tree is
  *    stopped; an automation build served by `vite preview` reports its First Playable Set
@@ -103,8 +103,13 @@ const SERVER_TIMEOUT_MS = 150_000;
 const CLIENT_TIMEOUT_MS = 90_000;
 /** SwiftShader on a CI runner compiles shaders slowly before the first Frame. */
 const READY_TIMEOUT_MS = 90_000;
-/** M09 §15.3: the Game auto-joins a Room this soon after its first Frame. */
-const ROOM_TIMEOUT_MS = 10_000;
+/** M09 §15.3: the Game auto-joins a Room this soon after its first Frame (reported, not failed). */
+const ROOM_TARGET_MS = 10_000;
+/**
+ * The hang guard of the Room join (ADR 0136: runner speed never fails a check). A slow runner's
+ * first Vite answer once took the join past {@link ROOM_TARGET_MS}.
+ */
+const ROOM_TIMEOUT_MS = 60_000;
 /** How often {@link roomJoined} reads the Room state, ms. */
 const ROOM_POLL_MS = 100;
 
@@ -489,11 +494,13 @@ type RoomProbe = { __toyart?: { state(): { room?: { status: string; roomId: stri
 
 /**
  * M09 §15.3: after the first Frame the template Game signs in, connects to `/ws` and quick joins a
- * Room of its start Level by itself, within {@link ROOM_TIMEOUT_MS}. The check polls on a timer,
+ * Room of its start Level by itself, within {@link ROOM_TARGET_MS}: a slower join is reported, and
+ * only {@link ROOM_TIMEOUT_MS} fails the check. The check polls on a timer,
  * not in `requestAnimationFrame` (Playwright's default): a SwiftShader page may run no Frame for
  * seconds while its GPU process works, and the Room state does not depend on Frames.
  */
 async function roomJoined(page: Page, deadline: number): Promise<void> {
+  const started = Date.now();
   await page.waitForFunction(
     () => {
       const room = (globalThis as unknown as RoomProbe).__toyart?.state().room;
@@ -502,7 +509,16 @@ async function roomJoined(page: Page, deadline: number): Promise<void> {
     undefined,
     { polling: ROOM_POLL_MS, timeout: timeoutWithin(deadline, Date.now(), ROOM_TIMEOUT_MS) },
   );
-  console.log("template:smoke: the Game auto-joined a Room");
+  const joinMs = Date.now() - started;
+  console.log(`template:smoke: the Game auto-joined a Room in ${(joinMs / 1000).toFixed(1)} s`);
+  if (joinMs > ROOM_TARGET_MS) {
+    console.warn(
+      `template:smoke: the Room join took longer than the ${
+        ROOM_TARGET_MS / 1000
+      } s of M09 §15.3 ` +
+        "(reported only, ADR 0136)",
+    );
+  }
 }
 
 /** `__toyart.state().editor.mode` of the page. */

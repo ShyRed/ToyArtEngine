@@ -42,3 +42,9 @@ Deno.test("the editor CSS reads Design Tokens only: no literal colour, no --edit
   const named = /:\s*(?:[^;{}]*\s)?(black|white|red|green|blue|gray|grey|orange|yellow)\b/g;
   assertEquals([...EDITOR_CSS.matchAll(named)].map((match) => match[1]), []);
 });
+
+Deno.test("live status cells keep their width, so the cells after them do not move", () => {
+  // "9 fps" and "60 fps" moved "Saved" and the jobs cell sideways (the QA-23 editor captures).
+  assert(EDITOR_CSS.includes('.tae-status-bar [data-status="fps"] { min-width: 7ch;'));
+  assert(EDITOR_CSS.includes('.tae-status-bar [data-status="connection"] { min-width:'));
+});

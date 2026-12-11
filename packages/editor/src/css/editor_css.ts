@@ -186,6 +186,8 @@ const EDITOR_SHELL_CSS = `
   overflow: hidden;
 }
 [data-toyart-editor] .tae-status-bar [data-dirty="true"] { color: var(--toy-color-accent); }
+[data-toyart-editor] .tae-status-bar [data-status="fps"] { min-width: 7ch; font-variant-numeric: tabular-nums; }
+[data-toyart-editor] .tae-status-bar [data-status="connection"] { min-width: calc(16ch + 1.5em); font-variant-numeric: tabular-nums; }
 [data-toyart-editor] .tae-drop-preview {
   position: fixed;
   pointer-events: none;
