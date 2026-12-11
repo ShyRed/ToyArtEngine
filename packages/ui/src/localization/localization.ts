@@ -5,7 +5,9 @@
  *
  * Lookup for key `k` in the resolved locale `L`: the Game tables of `L`, of `L`'s language, of the
  * default locale, then the engine tables in the same order and finally the engine `en` table. The
- * engine `en` and `de` tables are code-imported JSON (like Style Presets, ADR 0039).
+ * engine `en` and `de` tables are code-imported JSON (like Style Presets, ADR 0039); since M22
+ * (§2.3) the `de` table loads on demand when a lookup chain needs it, counted by the Work Queue
+ * `ui-modules`, and the texts re-localize once it is there.
  *
  * @module
  */
@@ -90,11 +92,28 @@ interface BrowserView {
   readonly defaultView?: { readonly navigator?: { readonly languages?: readonly string[] } } | null;
 }
 
+/**
+ * True in dev and automation builds (the literal gate of M05 §15.2): the Pseudo-locale `qps` is
+ * listed there only (M22 §19.2). Deno tests count as dev.
+ */
+function pseudoLocaleAvailable(): boolean {
+  // @ts-expect-error: Vite replaces import.meta.env at build time; Deno does not declare it.
+  return import.meta.env?.DEV !== false || import.meta.env?.VITE_TOYART_AUTOMATION === "true";
+}
+
 /** Creates the localization part of one runtime. */
 export function createLocalization(deps: UiPartDeps): UiLocalizationPart {
   const log = getLogger("ui");
   const defaultLocale = deps.options.defaultLocale ?? "en";
-  const tables = new StringTables(defaultLocale);
+  const tables = new StringTables(defaultLocale, {
+    track: (loading) => deps.modules.track(loading),
+    loaded: () => {
+      refresh(true, false);
+      checkUnknown();
+      checkDeferredMissing();
+    },
+  });
+  if (pseudoLocaleAvailable()) tables.enablePseudoLocale();
   const listeners = new Set<() => void>();
   const warned = new Set<string>();
   const roots = new Set<UiElement>();
@@ -140,7 +159,7 @@ export function createLocalization(deps: UiPartDeps): UiLocalizationPart {
     }
     if (localeChanged || tablesChanged || requestChanged) notify();
   };
-  const loading = () => pendingLoads > 0 || awaitingOptionTables;
+  const loading = () => pendingLoads > 0 || awaitingOptionTables || tables.lazyPending > 0;
   const warnMissing = (key: string, locale: string) =>
     warnOnce(`key|${locale}|${key}`, () => uiErrors.missingString({ key, locale }));
   /** After the last pending load: TAE9502 for each deferred key that is still missing. */

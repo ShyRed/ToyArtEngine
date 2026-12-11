@@ -1,7 +1,7 @@
 {
   "$schema": "../../../schemas/style-preset.schema.json",
   "id": "diorama",
-  "version": 3,
+  "version": 4,
   "mood": "warm-afternoon",
   "moods": {
     "warm-afternoon": {
@@ -736,7 +736,11 @@
         "bump": "sfx.bonk",
         "hurt": "sfx.hurt",
         "uiConfirm": "sfx.uiClick",
-        "uiHover": "sfx.uiTick"
+        "uiHover": "sfx.uiTick",
+        "uiMove": "sfx.uiTick",
+        "uiBack": "sfx.plasticClick",
+        "uiOpen": "sfx.pop",
+        "uiClose": "sfx.whoosh"
       }
     }
   },
@@ -748,8 +752,8 @@
     },
     "borderWidth": 3,
     "depth": 4,
-    "fontDisplay": "\"Fredoka\", \"Baloo 2\", system-ui, sans-serif",
-    "fontBody": "\"Nunito\", system-ui, sans-serif",
+    "fontDisplay": "\"Nunito\", \"Nunito Fallback\", system-ui, sans-serif",
+    "fontBody": "\"Nunito\", \"Nunito Fallback\", system-ui, sans-serif",
     "colors": {
       "panel": "#FFF7EA",
       "border": "#A27650",

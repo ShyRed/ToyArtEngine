@@ -10,13 +10,16 @@
  * the Look Target Levels and the Toy Figure crowd as case Levels and the optional case fields
  * `pending` (the case is listed but skipped until its Level exists), `viewpoint` (an Entity the
  * Player Character moves to before the capture) and `series` (captures compared pairwise by the
- * "no pop" rule); see the Implementation note in §17.2 of the M21 contract.
+ * "no pop" rule); see the Implementation note in §17.2 of the M21 contract. M22 (§19.1) adds the
+ * optional case object `ui`: the case captures a UI state as a page screenshot
+ * (`visual_case_ui.ts`).
  *
  * @module
  */
 
 import { toolchainErrors } from "../toolchain/toolchain_errors.ts";
 import { isObject, Problems } from "./manifest_problems.ts";
+import { uiCaseViewport } from "./visual_case_ui.ts";
 import {
   checkCases,
   type DiffThresholds,
@@ -35,6 +38,15 @@ export {
   type VisualCase,
   type VisualLevel,
 } from "./visual_case.ts";
+export {
+  DEFAULT_UI_VIEWPORT,
+  MOBILE_SAFE_AREA_INSETS,
+  uiCaseQuery,
+  uiCaseViewport,
+  VISUAL_UI_SCREENS,
+  type VisualCaseUi,
+  type VisualUiScreen,
+} from "./visual_case_ui.ts";
 
 /** The render time of frozen captures when the manifest names none, seconds (M21 §17.2). */
 export const DEFAULT_FROZEN_TIME_S = 12.5;
@@ -138,6 +150,18 @@ export function caseThresholds(manifest: VisualManifest, visualCase: VisualCase)
 /** The cases of `series` in manifest order. */
 export function seriesCases(manifest: VisualManifest, series: string): VisualCase[] {
   return manifest.cases.filter((item) => item.series === series);
+}
+
+/**
+ * The image size of a case's capture: the manifest's capture size, or for a UI case (M22 §19.1)
+ * its page viewport (a page screenshot at device scale 1).
+ */
+export function caseCaptureSize(
+  manifest: VisualManifest,
+  visualCase: VisualCase,
+): { width: number; height: number } {
+  if (visualCase.ui !== undefined) return uiCaseViewport(visualCase.ui);
+  return { width: manifest.capture.width, height: manifest.capture.height };
 }
 
 /** The render time a `frozen` case is captured at, seconds. */

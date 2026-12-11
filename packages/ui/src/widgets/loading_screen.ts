@@ -14,6 +14,15 @@
  * text under the progress bar, and the screen stays up through the phases after the Assets
  * loaded.
  *
+ * Since M22 (§13.3) the default view also shows the Level's display name
+ * (`LoadingProgress.levelNameKey`) and one loading tip at a time: the engine's default Screens set
+ * the tips (`setLoadingTips`, {@link LoadingTipCycle}); a tip changes every few seconds, or only
+ * between loads with reduced motion. Its rules (`LOADING_CSS`) load with the first view.
+ *
+ * The default view (`loading_view.ts`) loads on demand (M22 §2.3, Work Queue `ui-modules`): the
+ * import starts when the loading source is set (the engine sets it after the first playable
+ * Frame), and the screen shows once both the delay has passed and the view is in.
+ *
  * A Game replaces the view with `createGame({ ui: { loadingScreen: factory } })` (stacking,
  * `blocked` and `inert` still apply) or disables it with `loadingScreen: false`.
  *
@@ -22,10 +31,11 @@
 
 import type { LoadProgress } from "@toyart/assets";
 import type { UiFramePart } from "../bindings/flush.ts";
-import type { UiDocument, UiElement } from "../dom/ui_dom.ts";
+import type { UiElement } from "../dom/ui_dom.ts";
 import { PlayerContextHold } from "../screens/player_context_hold.ts";
 import { screensInternal } from "../screens/screens_internal.ts";
 import type { UiPartDeps, UiRuntime } from "../ui_runtime.ts";
+import { LoadingTipCycle } from "./loading_tip_cycle.ts";
 
 /** What the loading source reports: Asset progress and, since M21 (§9.1), a Loading Phase. */
 export interface LoadingProgress extends LoadProgress {
@@ -34,6 +44,8 @@ export interface LoadingProgress extends LoadProgress {
    * `engine.loading.warmingUp`); absent while Assets load.
    */
   readonly phase?: string;
+  /** Since M22 (§13.3): String Table key of the loading Level's display name, when it has one. */
+  readonly levelNameKey?: string;
 }
 
 /** A loading view built by a factory. */
@@ -52,67 +64,25 @@ export interface UiLoadingPart extends UiFramePart {
   setSource(read: () => Readonly<LoadingProgress> | null): void;
   /** True while the loading view is shown. */
   readonly visible: boolean;
+  /** The loading tips (String Table keys) and the seconds between them (M22 §13.3); [] for none. */
+  setTips(tips: readonly string[], intervalS: number): void;
+}
+
+/** The default view: a {@link LoadingView} that also shows a loading tip. */
+export interface DefaultLoadingView extends LoadingView {
+  /** Shows the tip `key` (null hides the tip row). */
+  showTip(key: string | null): void;
+}
+
+/** True for the default view (it shows tips; a Game's view does not). */
+function showsTips(view: LoadingView): view is DefaultLoadingView {
+  return typeof (view as Partial<DefaultLoadingView>).showTip === "function";
 }
 
 /** Seconds of loading before the screen shows (TUNED). */
 export const LOADING_SCREEN_DELAY_S = 0.2;
 /** Seconds the screen stays at least once shown (TUNED). */
 export const LOADING_SCREEN_MIN_VISIBLE_S = 0.3;
-
-/**
- * The default view: a `.toy-loading` panel with a heading, a progress bar, the percentage and the
- * Loading Phase's text.
- */
-export function defaultLoadingView(element: UiElement, ui: UiRuntime): LoadingView {
-  const document = ui.document as UiDocument;
-  const create = (tag: string, className: string) => {
-    const created = document.createElement(tag);
-    created.setAttribute("class", className);
-    return created;
-  };
-  element.classList.add("toy-loading", "toy-panel");
-  const title = create("h2", "toy-heading");
-  title.id = screensInternal(ui.screens).nextId("toy-loading-title");
-  title.setAttribute("data-toy-text", "engine.loading.title");
-  title.append(ui.localization.t("engine.loading.title"));
-  element.setAttribute("aria-labelledby", title.id);
-  const bar = create("div", "toy-loading__bar");
-  bar.setAttribute("role", "progressbar");
-  bar.setAttribute("aria-valuemin", "0");
-  bar.setAttribute("aria-valuemax", "100");
-  bar.setAttribute("aria-valuenow", "0");
-  bar.setAttribute("aria-labelledby", title.id);
-  const fill = create("div", "toy-loading__fill");
-  fill.setAttribute("aria-hidden", "true");
-  bar.append(fill);
-  const percent = create("p", "toy-text toy-loading__percent");
-  const phase = create("p", "toy-text toy-loading__phase");
-  phase.setAttribute("aria-live", "polite");
-  element.append(title, bar, percent, phase);
-  let shown = -1;
-  let shownPhase = "";
-  return {
-    update(progress) {
-      const phaseKey = progress.phase ?? "";
-      if (phaseKey !== shownPhase) {
-        shownPhase = phaseKey;
-        if (phaseKey === "") phase.removeAttribute("data-toy-text");
-        else phase.setAttribute("data-toy-text", phaseKey);
-        phase.textContent = phaseKey === "" ? "" : ui.localization.t(phaseKey);
-      }
-      const fraction = Number.isFinite(progress.fraction)
-        ? Math.min(1, Math.max(0, progress.fraction))
-        : 0;
-      const value = Math.round(fraction * 100);
-      if (value === shown) return;
-      shown = value;
-      bar.setAttribute("aria-valuenow", String(value));
-      bar.style.setProperty("--toy-bar-value", String(value / 100));
-      percent.textContent = ui.localization.t("engine.loading.progress", { fraction: value / 100 });
-    },
-    dispose() {},
-  };
-}
 
 /** Creates the loading screen part of one runtime. */
 export function createLoadingScreen(deps: UiPartDeps): UiLoadingPart {
@@ -127,6 +97,23 @@ export function createLoadingScreen(deps: UiPartDeps): UiLoadingPart {
   let host: UiElement | null = null;
   let view: LoadingView | null = null;
   let blocking: PlayerContextHold | null = null;
+  const tips = new LoadingTipCycle();
+  /** The tip changed since the view last showed one. */
+  let tipChanged = false;
+  /** The view factory: a Game's at once, the default one once `loading_view.ts` is in. */
+  let viewFactory: LoadingScreenFactory | null = typeof factory === "function" ? factory : null;
+  /** Starts loading the default view (once; a failed load is retried by the next call). */
+  let viewLoading: Promise<void> | null = null;
+  const loadView = () => {
+    if (viewFactory !== null || viewLoading !== null || deps.document === null) return;
+    viewLoading = deps.modules.track(
+      import("./loading_view.ts").then((module) => {
+        viewFactory = module.defaultLoadingView;
+      }, () => {
+        viewLoading = null;
+      }),
+    );
+  };
 
   const show = () => {
     const document = deps.document;
@@ -142,10 +129,9 @@ export function createLoadingScreen(deps: UiPartDeps): UiLoadingPart {
     panel.setAttribute("aria-busy", "true");
     host.append(backdrop, panel);
     slot.append(host);
-    view = (factory === undefined || factory === false ? defaultLoadingView : factory)(
-      panel,
-      deps.ui,
-    );
+    view = viewFactory!(panel, deps.ui);
+    tips.start();
+    tipChanged = true;
     blocking = new PlayerContextHold(deps.input, deps.input.owner, "blocked", "ui.loading", true);
     screensInternal(deps.ui.screens).setLoadingBlock(host);
     deps.ui.announce(deps.ui.localization.t("engine.loading.title"));
@@ -166,20 +152,29 @@ export function createLoadingScreen(deps: UiPartDeps): UiLoadingPart {
   return {
     setSource(read) {
       source = read;
+      if (factory !== false) loadView();
     },
     get visible() {
       return host !== null;
+    },
+    setTips(keys, intervalS) {
+      tips.set(keys, intervalS);
+      tipChanged = true;
     },
     evaluate(frame) {
       if (factory === false || !deps.overlay.attached) return;
       progress = source();
       if (host === null) {
         loadingFor = progress === null ? 0 : loadingFor + frame.realDelta;
-        if (progress !== null && loadingFor + 1e-9 >= LOADING_SCREEN_DELAY_S) pending = "show";
+        if (progress !== null && loadingFor + 1e-9 >= LOADING_SCREEN_DELAY_S) {
+          loadView();
+          if (viewFactory !== null) pending = "show";
+        }
         return;
       }
       blocking?.sync();
       visibleFor += frame.realDelta;
+      if (tips.advance(frame, deps.overlay.reduceMotion)) tipChanged = true;
       if (progress === null && visibleFor + 1e-9 >= LOADING_SCREEN_MIN_VISIBLE_S) pending = "hide";
     },
     write() {
@@ -195,6 +190,10 @@ export function createLoadingScreen(deps: UiPartDeps): UiLoadingPart {
       if (view !== null && progress !== null && progress !== updated) {
         updated = progress;
         view.update(progress);
+      }
+      if (view !== null && tipChanged) {
+        tipChanged = false;
+        if (showsTips(view)) view.showTip(tips.current);
       }
     },
     dispose() {

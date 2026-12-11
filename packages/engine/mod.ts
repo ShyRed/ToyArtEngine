@@ -529,6 +529,10 @@ export type {
 } from "./src/generation/generation_facade.ts";
 export type { GenerationAutomation } from "./src/automation_generation.ts";
 
+// Toy Figure portraits (M22 §15.2): game.figures
+export type { GameFigures } from "./src/figures/game_figures.ts";
+export { PORTRAIT_SIZE_PX } from "./src/figures/game_figures.ts";
+
 // Critical Data on the client (M12 §13): game.critical, the editor's working-setting seam and
 // automation types
 export type {
@@ -1032,7 +1036,9 @@ export type {
   SettingsStore,
 } from "./src/settings/settings_store.ts";
 export type { SettingsOptions } from "./src/game_options.ts";
-export type { UiAutomation } from "./src/automation_ui.ts";
+export type { UiAutomation, UiAutomationCall, UiSnapshot } from "./src/automation_ui.ts";
+export type { PageLoadReport } from "./src/automation/page_load_report.ts";
+export type { UiCaseScreen } from "./src/automation/ui_case_states.ts";
 export { settingsFormat } from "./src/settings/settings_format.ts";
 export { localSettingsStorage, memorySettingsStorage } from "./src/settings/settings_store.ts";
 

@@ -10,7 +10,13 @@ import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import { type Entity, type HeadlessGame, teleport } from "@toyart/engine";
 import { BONK_COOLDOWN_S } from "./enemies/mouse_bonk.ts";
 import { MOUSE_ARRIVE_DISTANCE } from "./enemies/mouse_patrol.ts";
-import { entityByUid, playerOf, startDemo, stepUntil } from "./testing/demo_test_kit.ts";
+import {
+  entityByUid,
+  playerOf,
+  startDemo,
+  stepUntil,
+  TOY_FIGURE_ACTION_LAYER,
+} from "./testing/demo_test_kit.ts";
 
 /** The Tabletop's mouse: patrols z = -3.5 from x = -10.5 to x = -4. */
 function tabletopMouse(game: HeadlessGame): Entity {
@@ -56,8 +62,8 @@ Deno.test("a mouse bonks the Player: knockback away and up, hurt on both toys, t
   assertEquals(mouse.windupMouse!.returning, true, "the mouse turned around");
   assertEquals(game.world.resource("progress").collected.size, 0, "a bonk costs nothing");
   game.step(1);
-  assertEquals(player.animatorPose!.layers[0].state, "hurt");
-  assertEquals(mouse.animatorPose!.layers[0].state, "hurt");
+  assertEquals(player.animatorPose!.layers[TOY_FIGURE_ACTION_LAYER].state, "hurt");
+  assertEquals(mouse.animatorPose!.layers[TOY_FIGURE_ACTION_LAYER].state, "hurt");
   game.stop();
 });
 

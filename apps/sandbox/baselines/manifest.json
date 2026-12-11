@@ -280,6 +280,144 @@
       "against": "look-village-high",
       "differsAtMost": { "diffFraction": 0.8 },
       "probesPass": ["noPureBlack", "heroReadable"]
+    },
+    {
+      "id": "ui-title-100",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "title" }
+    },
+    {
+      "id": "ui-title-200",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "title", "textScale": 2 }
+    },
+    {
+      "id": "ui-title-qps",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "title", "locale": "qps" }
+    },
+    {
+      "id": "ui-pause-100",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "pause" }
+    },
+    {
+      "id": "ui-pause-200",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "pause", "textScale": 2 }
+    },
+    {
+      "id": "ui-pause-qps",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "pause", "locale": "qps" }
+    },
+    {
+      "id": "ui-settings-100",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "settings" }
+    },
+    {
+      "id": "ui-settings-200",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "settings", "textScale": 2 }
+    },
+    {
+      "id": "ui-settings-qps",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "settings", "locale": "qps" }
+    },
+    {
+      "id": "ui-loading-100",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "loading" }
+    },
+    {
+      "id": "ui-loading-200",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "loading", "textScale": 2 }
+    },
+    {
+      "id": "ui-loading-qps",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "loading", "locale": "qps" }
+    },
+    {
+      "id": "ui-hud-100",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "hud" }
+    },
+    {
+      "id": "ui-hud-200",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "hud", "textScale": 2 }
+    },
+    {
+      "id": "ui-hud-qps",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "hud", "locale": "qps" }
+    },
+    {
+      "id": "ui-dialogue-100",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "dialogue" }
+    },
+    {
+      "id": "ui-dialogue-200",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "dialogue", "textScale": 2 }
+    },
+    {
+      "id": "ui-dialogue-qps",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "dialogue", "locale": "qps" }
+    },
+    {
+      "id": "ui-editor-dark-1280",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "editor", "studio": "dark", "viewport": { "width": 1280, "height": 720 } }
+    },
+    {
+      "id": "ui-editor-dark-1920",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "editor", "studio": "dark", "viewport": { "width": 1920, "height": 1080 } }
+    },
+    {
+      "id": "ui-editor-light-1280",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "editor", "studio": "light", "viewport": { "width": 1280, "height": 720 } }
+    },
+    {
+      "id": "ui-editor-light-1920",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "editor", "studio": "light", "viewport": { "width": 1920, "height": 1080 } }
+    },
+    {
+      "id": "ui-hud-mobile",
+      "level": "referenceDiorama",
+      "quality": "medium",
+      "ui": { "screen": "hud", "mobile": true, "viewport": { "width": 390, "height": 844 } }
     }
   ]
 }

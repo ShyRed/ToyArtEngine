@@ -1,9 +1,10 @@
 /**
- * `renderer.thumbnail` (AST-08 thumbnails part, M08 contract §14.3): a PNG data URL of a mesh Asset
- * or a Prefab rendered alone, in a three-quarter view with the active Style's lighting and post
+ * `renderer.thumbnail` (AST-08 thumbnails part, M08 contract §14.3): a PNG data URL of a mesh Asset,
+ * a Prefab, a Recipe or a Toy Figure (M22 §10) rendered alone, in a three-quarter view with the active Style's lighting and post
  * chain, {@link THUMBNAIL_SIZE_PX} px square by default.
  *
- * 1. `thumbnail_parts.ts` resolves the target into drawn parts (poses relative to its root).
+ * 1. `thumbnail_parts.ts` resolves the target into drawn parts (poses relative to its root);
+ *    `thumbnail_generated.ts` does it for Recipes and Toy Figures (generated meshes).
  * 2. {@link buildThumbnail} builds derived three.js objects for them with the backend's geometry
  *    cache, toy materials, hulls and loaded mesh Assets (awaiting their handles), in one group.
  * 3. The backend captures with that group alone in the scene (every other drawn object hidden for
@@ -34,6 +35,8 @@ import { materialPartsOf, readSlotStyle } from "../backend/slot_style.ts";
 import type { Box3, Mesh, Object3D, ThreeModule } from "../backend/three_types.ts";
 import type { Entity } from "@toyart/core";
 import type { ThumbnailPart } from "./thumbnail_parts.ts";
+import type { GeneratedThumbnailPart } from "./thumbnail_generated.ts";
+import { addGeneratedParts, type GeneratedThumbnailContext } from "./thumbnail_generated_build.ts";
 
 /** TUNED (M08 §14.3): the default thumbnail size in px (square). */
 export const THUMBNAIL_SIZE_PX = 96;
@@ -51,6 +54,8 @@ export interface ThumbnailBuildContext {
   readonly materials: ToyMaterials;
   readonly hulls: Hulls;
   readonly assets: AssetRegistry | null;
+  /** Since M22: what generated parts are built with (absent: generated parts are an error). */
+  readonly generated?: Omit<GeneratedThumbnailContext, "three">;
 }
 
 /** A built thumbnail: the group to draw, its bounding sphere and the release of its resources. */
@@ -75,10 +80,14 @@ function placePart(object: Object3D, part: ThumbnailPart, size: Readonly<Vec3>):
   object.scale.set(part.scale.x * size.x, part.scale.y * size.y, part.scale.z * size.z);
 }
 
-/** Builds the objects of every part into one group (mesh Assets are awaited). */
+/**
+ * Builds the objects of every part into one group (mesh Assets are awaited); `generated` adds the
+ * generated meshes of a Recipe or Toy Figure (M22 §10).
+ */
 export async function buildThumbnail(
   ctx: ThumbnailBuildContext,
   parts: readonly ThumbnailPart[],
+  generated: readonly GeneratedThumbnailPart[] = [],
 ): Promise<BuiltThumbnail> {
   const group = new ctx.three.Group();
   group.name = "editor:thumbnail";
@@ -89,6 +98,12 @@ export async function buildThumbnail(
     nextHullId: () => nextHullId--,
   };
   try {
+    if (generated.length > 0) {
+      if (ctx.generated === undefined) {
+        throw new Error("Generated thumbnails need generated content.");
+      }
+      releases.push(addGeneratedParts({ three: ctx.three, ...ctx.generated }, group, generated));
+    }
     for (const part of parts) {
       if (part.kind === "mesh") {
         releases.push(addMeshPart(ctx, group, part));

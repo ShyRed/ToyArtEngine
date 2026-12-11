@@ -140,6 +140,27 @@
     },
     {
       "bindings": [
+        "Control+Digit3"
+      ],
+      "kind": "button",
+      "name": "editorWorkspaceDebug"
+    },
+    {
+      "bindings": [
+        "Control+Digit1"
+      ],
+      "kind": "button",
+      "name": "editorWorkspaceLevel"
+    },
+    {
+      "bindings": [
+        "Control+Digit2"
+      ],
+      "kind": "button",
+      "name": "editorWorkspaceTerrain"
+    },
+    {
+      "bindings": [
         "KeyE",
         "Gamepad.West",
         "Touch.ButtonB"
@@ -1220,12 +1241,13 @@
     },
     {
       "type": "stylePreset",
-      "formatVersion": 3,
+      "formatVersion": 4,
       "assetType": "data",
       "fileSuffix": ".stylepreset.json",
       "migrations": [
         "Style Preset version 2: Audio Feel gains listener, stereoWidth, sfx.pitchSemitones and sfx.roles (Diorama values).",
-        "Style Preset version 3: one empty Lighting Mood \"default\", shafts, environment light, fog.skyAmount and Material Family bakes, all off."
+        "Style Preset version 3: one empty Lighting Mood \"default\", shafts, environment light, fog.skyAmount and Material Family bakes, all off.",
+        "Style Preset version 4: Audio Feel roles gain the UI sound roles uiMove, uiBack, uiOpen and uiClose (engine defaults)."
       ],
       "schema": null
     },
@@ -1612,6 +1634,18 @@
       "level": "error",
       "package": "render",
       "title": "Invalid grass density grid"
+    },
+    {
+      "code": "TAE2026",
+      "level": "warn",
+      "package": "ui",
+      "title": "Font file failed to load"
+    },
+    {
+      "code": "TAE2027",
+      "level": "warn",
+      "package": "ui",
+      "title": "Unknown icon name"
     },
     {
       "code": "TAE3001",
@@ -3054,6 +3088,12 @@
       "title": "Work landed during a measurement"
     },
     {
+      "code": "TAE9053",
+      "level": "error",
+      "package": "engine",
+      "title": "Portrait of an Entity without a Toy Figure"
+    },
+    {
       "code": "TAE9401",
       "level": "warn",
       "package": "ui",
@@ -3244,6 +3284,18 @@
       "level": "warn",
       "package": "editor",
       "title": "World Map needs an Open World"
+    },
+    {
+      "code": "TAE9615",
+      "level": "warn",
+      "package": "editor",
+      "title": "Invalid Workspace State"
+    },
+    {
+      "code": "TAE9616",
+      "level": "error",
+      "package": "editor",
+      "title": "Invalid Workspace Layout"
     },
     {
       "code": "TAE9801",

@@ -16,7 +16,7 @@ import de from "../strings/de.strings.json" with { type: "json" };
 import en from "../strings/en.strings.json" with { type: "json" };
 
 /** The opt-in engine tables, English first. */
-export const OPT_IN_STRING_TABLES: readonly StringTableDocument[] = Object.freeze([
+export const OPT_IN_STRING_TABLES: readonly StringTableDocument[] = /* @__PURE__ */ Object.freeze([
   en as StringTableDocument,
   de as StringTableDocument,
 ]);

@@ -2,9 +2,9 @@
 
 A game built with ToyArtEngine: a C# server and a Deno + Vite TypeScript client. The starter is a
 small top-down toy that collects marbles on a felt playroom floor, carries and throws toy boxes and
-dodges a toy car, with a HUD counter and a pause Screen. With the Game server the marbles go into a
-server-side inventory that is saved, like the Player's position and the dropped marbles, across
-server restarts.
+dodges a toy car, with a title Screen over the live playroom, a HUD counter and the engine's pause
+and settings Screens. With the Game server the marbles go into a server-side inventory that is
+saved, like the Player's position and the dropped marbles, across server restarts.
 
 ## Before you start
 
@@ -29,9 +29,10 @@ engine into `client/.toyart/engine/` (Client Sync) and the server starts the Vit
 signing key and the Content Folder `client/content/` (`Server/appsettings.Development.json`).
 
 Controls: WASD / arrows / left stick move, E grabs the nearest toy box (E again puts it down), Q
-throws it, R drops a marble (with the server), Escape / Start pauses. F1 opens the in-game editor
-and F3 toggles the debug overlay in dev builds. On a touch screen a stick moves, A jumps, B grabs, C
-throws and D drops a marble (`client/src/game_input.ts`).
+throws it, R drops a marble (with the server), Escape / Start pauses. Dev builds add the developer
+tools: F1 opens the in-game editor, and F2 (Dev Tools), F3 (profiler) and Shift+F2 (Network) toggle
+panels in the Tool Dock. On a touch screen a stick moves, A jumps, B grabs, C throws and D drops a
+marble (`client/src/game_input.ts`).
 
 Without the server (no sign-in): `cd client && deno task dev:vite`, then http://localhost:5173.
 
@@ -62,9 +63,9 @@ those Accounts the `editor` role.
 With the Game server running, every tab joins a Room of the current Level on its own: each Player
 moves their own toy at once, and the other Players' toys follow smoothly. To try it, open
 http://localhost:5000/#tab-guest in two tabs: `#tab-guest` signs each tab in as its own guest (dev
-builds only; two plain tabs share one Account and the second replaces the first). F3 shows the
-connection rows (status, Join Code, round-trip time, bytes/s); F2 → Network simulates latency and
-loss and switches to readable JSON messages. `#join=CODE` in the URL joins a given Room.
+builds only; two plain tabs share one Account and the second replaces the first). Shift+F2 opens the
+Network panel: the connection rows (status, Join Code, round-trip time, bytes/s), simulated latency
+and loss, and readable JSON messages. `#join=CODE` in the URL joins a given Room.
 
 Without the server (`deno task dev:vite`) the Game runs offline. Settings live in the Project
 Definition (`multiplayer: { mode, join, replicate, playerPrefab, ... }`; `mode: "off"` disables it),
@@ -158,9 +159,9 @@ music, captions and the rest.
 Two Players can share one screen: uncomment `localPlayers: { max: 2 }` in
 `client/toyart.project.ts`, and a face button on a second gamepad drops Player 2 in beside Player 1,
 with one shared camera (add a `groupCamera` Component to the Level's camera) and a corner panel per
-Player. The pause Screen's Leave button lets Player 2 leave (it is disabled while one Player plays).
-The engine repository's `docs/local-coop.md` explains devices, joining, the Group Camera, spawns,
-HUD panels and recordings.
+Player. Player 2 leaves through Leave in the pause menu they open (Escape / Start on their pad). The
+engine repository's `docs/local-coop.md` explains devices, joining, the Group Camera, spawns, HUD
+panels and recordings.
 
 ## Check and test
 
@@ -202,7 +203,7 @@ without one.
 | `Server/Generated/`        | `GameProtocol.g.cs`, generated from `protocol/schema.ts` by `deno task codegen`. Do not edit.                                                             |
 | `Server.Tests/`            | xUnit tests of the Rule Handlers with `RoomFixture` (`ToyArtEngine.Testing`); `dotnet test` runs them.                                                    |
 | `protocol/`                | The Game protocol: `schema.ts` (actions, events, Entity messages, data tables) and `protocol.lock.json`.                                                  |
-| `client/main.ts`           | The page: creates the Game and adds the HUD and pause Screen.                                                                                             |
+| `client/main.ts`           | The page: creates the Game, adds the HUD and links the Room; `client/src/online.ts` installs the menus (`src/ui/game_screens.ts`).                        |
 | `client/toyart.project.ts` | The Project Definition: Content Folder, Plugin, Level Scripts, first Level, String Tables.                                                                |
 | `client/src/`              | Gameplay (Components, Resources, Systems in a Plugin), the UI (`src/ui/`) and the generated Game protocol (`src/generated/`).                             |
 | `client/content/`          | Level and Prefab documents, data tables, String Tables, the Asset Manifest. Assets are referenced by Asset ID.                                            |

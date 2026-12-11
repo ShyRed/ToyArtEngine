@@ -73,6 +73,7 @@ Deno.test("one selected root becomes the Prefab and is replaced by one instance"
   });
   assert(outcome.ok);
   assertEquals(outcome.prefabId, "prefab.big-crate");
+  assertEquals(outcome.command.label, "Create Prefab big-crate");
   assert((await documents.get("prefab.big-crate")) !== null, "the Prefab is written first");
   assertEquals(
     uidsOf(world),
@@ -237,6 +238,11 @@ Deno.test("apply writes the Prefab; revert respawns the instance; field revert r
   assertEquals(factories.fieldSets, [["lamp-1/bulb", "transform", "position.y", 1]]);
 
   const revert = revertInstanceCommand(world, "lamp-1", factories)!;
+  assertEquals(
+    revert.label,
+    "Revert lamp-red Overrides",
+    "named after the Prefab, not a Stable ID",
+  );
   revert.do(world);
   assertEquals(liveEntity(world, "lamp-1")!.transform?.position, { x: 5, y: 0, z: 0 });
   assertEquals(revertInstanceCommand(world, "crate-1", factories), null);

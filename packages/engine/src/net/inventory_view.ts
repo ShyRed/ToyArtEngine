@@ -22,7 +22,7 @@ import {
 import type { GameActions } from "./game_actions.ts";
 import type { InventoryView } from "./room_extras.ts";
 
-const NO_SLOTS: readonly InventorySlot[] = Object.freeze([]);
+const NO_SLOTS: readonly InventorySlot[] = /* @__PURE__ */ Object.freeze([]);
 
 /** The inventory of this Player in the current Room. */
 export class RealtimeInventoryView implements InventoryView {

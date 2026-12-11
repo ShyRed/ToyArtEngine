@@ -29,6 +29,8 @@
 
 import { getLogger, isToyArtError, type Simulation, workQueuesSeams } from "@toyart/core";
 import { attachDevices } from "@toyart/input";
+import { GamepadActivity } from "./frame_rate/gamepad_activity.ts";
+import { waitForUiModules } from "./glue/ui_modules_wait.ts";
 import { registerRenderAssetLoaders, type Renderer, type RenderPlugin } from "@toyart/render";
 import type { ContentHotChannel } from "@toyart/assets";
 import { createDebugHandle, type DebugHandle } from "./dev/debug_handle.ts";
@@ -38,6 +40,7 @@ import type { BrowserGame } from "./game.ts";
 import { GameHandle } from "./game_handle.ts";
 import type { BrowserGameOptions } from "./game_options.ts";
 import { createLevelWarmUpRun, createLoadingSource, type LevelPrewarm } from "./level_prewarm.ts";
+import { createGameLoadingSource } from "./glue/loading_source.ts";
 import type { GenerationLoadRecorder, GenerationLoadReport } from "./generation/load_report.ts";
 import { toyFigureModelsOf } from "./figures/toy_figure_models.ts";
 import { sessionGenerationCacheOf } from "@toyart/procgen";
@@ -45,7 +48,10 @@ import { uiRuntimeInternal } from "@toyart/ui";
 import { levelWiringOf } from "./level_wiring.ts";
 import { createLevelFade, type FadeElement, type LevelFade } from "./glue/level_fade.ts";
 import { createUiProjector } from "./glue/ui_projector.ts";
-import { attachUiWiring, type DevKeys, installDevKeys, type UiWiring } from "./glue/ui_wiring.ts";
+import { attachFontWiring, type FontWiring } from "./glue/font_wiring.ts";
+import { attachUiWiring, type UiWiring } from "./glue/ui_wiring.ts";
+import { type DevKeys, installDevKeys } from "./glue/dev_keys.ts";
+import { toolDockStorageKey } from "./dev/tool_dock_state.ts";
 import { installToyartGlobals, removeToyartGlobals } from "./toyart_global.ts";
 import type { LogBook } from "./log_book.ts";
 import { isTouchDevice, type ResolvedBrowser, resolveStartLevel } from "./resolve_options.ts";
@@ -59,6 +65,7 @@ import { installServerNoticeToasts } from "./net/server_notice_toasts.ts";
 import { FrameRateController, holdsPause } from "./frame_rate/frame_rate_controller.ts";
 import { DisplayRateEstimator } from "./frame_rate/display_rate_estimator.ts";
 import { installTouchGlue, type TouchGlue } from "./touch/touch_lazy.ts";
+import { writeQualityAttribute } from "./quality_attribute.ts";
 import { attachRenderEngineSeams } from "./glue/render_engine_seams.ts";
 import { WorkFrames } from "./work/work_frames.ts";
 
@@ -88,6 +95,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #fade: LevelFade | null = null;
   #disconnectContent: (() => void) | null = null;
   #uiWiring: UiWiring | null = null;
+  #fonts: FontWiring | null = null;
   #devKeys: DevKeys | null = null;
   /** registerRenderAssetLoaders ran (a retried start must not register twice, TAE7006). */
   #loadersRegistered = false;
@@ -98,10 +106,14 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #detachRenderSeams: (() => void) | null = null;
   /** The lazy touch controls (M18 §12.3). */
   #touchGlue: TouchGlue | null = null;
+  /** Stops writing `data-toy-quality` on the Overlay root (M22). */
+  #stopQualityAttribute: (() => void) | null = null;
   #frameRequest: number | null = null;
   #lastFrameTime: number | null = null;
   /** The display rate from every animation frame (M18 §6). */
   readonly #displayRate = new DisplayRateEstimator();
+  /** Pad activity while the loop is held still (M22 §13.2). */
+  readonly #gamepadActivity = new GamepadActivity();
   /** The target fps last handed to the renderer (M18 §7). */
   #rendererTargetFps = 0;
   #rendererTargetRelaxed = false;
@@ -124,7 +136,12 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   /** Stops showing Server Notices as toasts (M17 §5.3). */
   #stopNoticeToasts: (() => void) | null = null;
   /** The quiet Frames of `game.work.settle()`: this loop's worked Frames (M24 §3.2). */
-  readonly #workFrames = new WorkFrames();
+  /** Settle's Frame source; each wait asks for a Frame, so a still or idle loop advances it. */
+  readonly #workFrames = new WorkFrames(
+    undefined,
+    undefined,
+    () => (this.frameRate as FrameRateController | undefined)?.requestFrame(),
+  );
 
   constructor(
     simulation: Simulation,
@@ -164,19 +181,27 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       paused: () => this.time.paused || holdsPause(this.time.holds),
       focused: () => this.#view?.document.hasFocus() ?? true,
       editing: () => this.editor.mode === "edit",
+      // M22 §13.2: a toast still expires (and a Server Notice shows) on a held-still title.
+      uiBusy: () => this.ui.toasts.count > 0,
+      // A connected Game keeps working Ticks even when something holds the loop still.
+      online: () => this.room.status !== "offline",
     });
     // ?profile (M18 §5.2): the first Frames are measured too.
     if (resolved.profile !== false) {
       void this.profiler.enable({ marks: resolved.profile === "marks" });
     }
+    // M22 §12.2: the profiler starts hidden; a stored Tool Dock with its tab shows it again.
     this.debug = createDebugHandle(
       overlayRef,
-      resolved.debug,
+      false,
       this.world.resource("debugDraw"),
       this.world.resource("physics"),
       this.renderer,
     );
-    this.#editor = createBrowserEditor(this, options, () => this.#hot);
+    this.#editor = createBrowserEditor(this, options, () => this.#hot, {
+      // M22 §12: the engine tool panels load with the dev panels (dev and automation builds).
+      toolPanels: () => this.#devKeys?.toolPanels() ?? Promise.resolve([]),
+    });
     this.editor = this.#editor.control;
   }
 
@@ -218,6 +243,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // M24 §5.1: the automation entry loads alongside the renderer and the first Level.
     const automation = this.#resolved.automation ? this.loadAutomation() : null;
     automation?.catch(() => {}); // awaited (and rethrown) below, before window.__toyart is set
+    // M22 §18: `__toyart.loadReport()` lists every resource fetched before the first playable
+    // Frame; the default Resource Timing buffer keeps only 250 entries (= RESOURCE_TIMING_BUFFER_SIZE
+    // of automation/page_load_report.ts, repeated so eager code does not import it).
+    if (this.#resolved.automation) view.performance?.setResourceTimingBufferSize?.(5000);
 
     const start = this.#renderPlugin.start;
     if (start === undefined) throw new Error("render Plugin in browser mode has no start()");
@@ -268,6 +297,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       editor: this.editor.available,
     });
     this.#uiWiring = ui;
+    // M22 §4.4: the display and body fonts load now; the first playable Frame waits for them.
+    this.#fonts = attachFontWiring({ ui: this.ui, work: this.work });
 
     const canvas = this.renderer.canvas;
     if (canvas === null) throw new Error("the renderer started without a canvas");
@@ -295,6 +326,11 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     });
     // M21 §16: ?frozen=<s> freezes the render clock from the first Frame.
     if (this.#resolved.frozen !== null) this.renderer.time.freeze(this.#resolved.frozen);
+    // M22 §19.2: `?locale` requests a locale like a Player's choice (qps in dev builds only).
+    const urlLocale = this.#resolved.locale ?? null;
+    if (urlLocale !== null) this.ui.localization.setLocale(urlLocale);
+    // M22 §1 invariant 5: the Quality on the Overlay root (no pause blur at `low`).
+    this.#stopQualityAttribute = writeQualityAttribute(this.ui, () => this.renderer.quality);
 
     // M18 §12.3: touch controls load lazily once they become visible; §12.6: sticky aim projects
     // Assist Targets through the renderer.
@@ -331,8 +367,9 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     });
     if (this.isStopped) return;
 
-    this.#overlayRef.current = createDebugOverlay(
-      ui.layer("dev") as unknown as HTMLElement,
+    // M22 §12.2: the profiler switch (F3 lives with the dev keys, F4 here) and its rows' source.
+    const overlay = createDebugOverlay(
+      view,
       {
         world: this.world,
         time: this.time,
@@ -342,9 +379,11 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
         rebuilds: () => this.logBook.codeCount("TAE2013"),
         room: this.room,
         profiler: this.profiler,
+        work: this.work,
       },
       { visible: this.debug.overlay, bindDebugKeys: this.#resolved.debug },
     );
+    this.#overlayRef.current = overlay;
 
     this.#fade = createLevelFade(this.world, ui.layer("fade") as unknown as FadeElement);
     const realtime = realtimeGlueOf(this.world);
@@ -363,14 +402,24 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       );
     }
     if (this.#resolved.debug) {
-      // Backquote and F2; the panels load on the first press (gated inside, §15.2).
+      // Backquote, F2, Shift+F2 and F3 (M22 §12.3); the panels and the Tool Dock load on the
+      // first press, or at once to restore a stored Tool Dock (gated inside, §15.2).
+      const project = this.#options.project?.name ?? "game";
+      const storage = pageStorage(view);
       this.#devKeys = installDevKeys(this.world, {
         keyboard: view,
+        editing: () => this.editor.mode === "edit",
+        overlay,
+        restore: () => readStorage(storage, toolDockStorageKey(project)) !== null,
         host: () => ({
           game: this,
           devLayer: ui.layer("dev"),
           exitPointerLock: () => ui.exitPointerLock(),
           stylePresets: stylePresetIds(this.#options),
+          overlay,
+          project,
+          storage,
+          prefersLight: () => view.matchMedia?.("(prefers-color-scheme: light)").matches ?? false,
         }),
       });
     }
@@ -447,6 +496,12 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // M06 §13.3: the Account's settings apply before Frame 1 (bounded by restoreTimeoutMs).
     await this.awaitAccountRestore();
     if (this.isStopped) return;
+    await this.#fonts?.ready(); // at most FONT_LOAD_WAIT_S, then the fallback shows
+    // M22 §2.3: the ui modules loading on demand (the German engine table, area style sheets of
+    // widgets built so far) arrive before Frame 1, so it shows their texts and styles; at most
+    // UI_MODULES_WAIT_S, then a late module re-localizes or restyles in place.
+    await waitForUiModules(uiRuntimeInternal(this.ui).modulesQueue);
+    if (this.isStopped) return;
     this.#startLoop(view.document);
     // The first Level compiles through the scene pass before start() resolves (M03 §11.4).
     await this.#prewarm.idle();
@@ -455,9 +510,14 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     // start-up load never shows the loading Screen (M05 §12.5).
     if (!this.isStopped) {
       const level = this.world.resource("level");
-      uiRuntimeInternal(this.ui).setLoadingSource(
-        createLoadingSource(() => level.progress, this.#prewarm),
-      );
+      const internal = uiRuntimeInternal(this.ui);
+      // M22 §4.4, §13.3: the Screen also waits for the fonts and names the Level when it can.
+      internal.setLoadingSource(createGameLoadingSource({
+        base: createLoadingSource(() => level.progress, this.#prewarm),
+        levelId: () => level.pending ?? level.currentId,
+        strings: this.ui.localization,
+        fonts: internal.fontsQueue,
+      }));
     }
   }
 
@@ -495,6 +555,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#devKeys = null;
     this.#touchGlue?.dispose();
     this.#touchGlue = null;
+    this.#stopQualityAttribute?.();
+    this.#stopQualityAttribute = null;
     this.#detachRenderSeams?.();
     this.#detachRenderSeams = null;
     this.targetAssist.view = null;
@@ -513,6 +575,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     void this.debug.overlay; // remember an F3 toggle before the overlay goes away
     this.#overlayRef.current?.dispose();
     this.#overlayRef.current = null;
+    this.#fonts?.detach();
+    this.#fonts = null;
     this.#uiWiring?.detach();
     this.#uiWiring = null;
     this.#overlayRoot?.remove();
@@ -542,6 +606,10 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     const frame = (now: number) => {
       this.#frameRequest = null;
       if (this.#displayRate.sample(now)) this.platform.setDisplayHz(this.#displayRate.hz);
+      // M22 §13.2: pads raise no events, so a held-still loop polls them for activity.
+      if (this.frameRate.heldStill && this.#pollGamepads()) {
+        this.frameRate.noteActivity();
+      }
       if (!this.frameRate.shouldWork(now)) {
         this.#frameRequest = requestAnimationFrame(frame);
         return;
@@ -578,6 +646,12 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
     this.#frameRequest = requestAnimationFrame(frame);
   }
 
+  /** True when a pad is in use or changed since the last poll (see `gamepad_activity.ts`). */
+  #pollGamepads(): boolean {
+    const pads = this.#view?.navigator.getGamepads?.();
+    return pads !== undefined && this.#gamepadActivity.poll(pads);
+  }
+
   /**
    * Hands a changed target fps to the renderer, which judges frame times against it (M18 §7, §8).
    * The seam is optional so renderers without it (test doubles) keep working.
@@ -600,6 +674,24 @@ function resolveContainer(container: HTMLElement | string): HTMLElement {
     throw engineErrors.containerNotFound({ container });
   }
   return element;
+}
+
+/** The page's localStorage, or null where reading it throws (blocked storage). */
+function pageStorage(view: Window): Storage | null {
+  try {
+    return view.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** `storage.getItem(key)`, null when it throws. */
+function readStorage(storage: Storage | null, key: string): string | null {
+  try {
+    return storage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Style Preset ids the dev tools panel offers: the shipped ones and the Game's own. */

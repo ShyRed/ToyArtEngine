@@ -84,6 +84,21 @@ export interface PerfLimits {
     /** Gzip bytes a Level's generation inputs may add (Recipes, specs). */
     readonly levelGzipBytes: number;
   };
+  /**
+   * Vendored font bytes (M22 §4.6, WOFF2: bytes, not gzip): the start preload, every Player Latin
+   * file and every Studio Latin file; set to the vendored sizes + 10 %.
+   */
+  readonly fonts: {
+    readonly preloadBytes: number;
+    readonly playerLatinBytes: number;
+    readonly studioLatinBytes: number;
+  };
+  /**
+   * The showcase download budget (PERF-13, M22 §18): gzip bytes of the First Playable Set (every
+   * same-origin resource fetched before the first playable Frame, plus the document) of the demo
+   * and of every template's Game (`download_budget.ts`).
+   */
+  readonly download: { readonly firstPlayableGzipBytes: number };
   /** Longest Frame allowed in the first 10 s after the warm-up (shader compile hitches), ms. */
   readonly compileHitchMs: number;
 }
@@ -128,6 +143,8 @@ export const DEFAULT_PERF_LIMITS: PerfLimits = {
   grassBlades: { low: 20_000, medium: 60_000, high: 150_000, ultra: 300_000 },
   generation: { warmCacheRatio: 0.5, levelGzipBytes: 153_600 },
   compileHitchMs: 50,
+  download: { firstPlayableGzipBytes: 3_145_728 },
+  fonts: { preloadBytes: 43_041, playerLatinBytes: 80_437, studioLatinBytes: 97_526 },
 };
 
 const BUNDLE_GROUPS = ["eager", "core", "total"] as const;

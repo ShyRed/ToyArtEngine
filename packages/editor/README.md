@@ -5,7 +5,8 @@ dynamic `import()` on the first F1 and runs it inside the Game page, on the same
 runs. User guide: [docs/editor.md](../../docs/editor.md). Binding contract:
 [M08 runtime API](../../docs/architecture/m08-runtime-api.md).
 
-Status: M08 "Editor v1".
+Status: M08 "Editor v1", with the M22 Studio polish
+([M22 runtime API](../../docs/architecture/m22-runtime-api.md) §6.2, §7–§12).
 
 ## What it does
 
@@ -47,6 +48,30 @@ Status: M08 "Editor v1".
   undo step. Code in `src/grass_brush/`; the density helpers come from `@toyart/procgen` (the
   editor never loads a render module). No new public API. Guide:
   [docs/editor.md](../../docs/editor.md#grass).
+- **Studio Theme and workspace** (M22 §6.2, §7): the root carries `data-toyart-studio` (dark,
+  light or system, `editorToggleTheme`); `src/css/` reads Design Tokens only. Docks hold Tab Groups
+  that drag, split, resize and collapse; the built-in Workspace Layouts `level`, `terrain` and
+  `debug` (Ctrl+1/2/3, `editorWorkspace.<name>`, `editorWorkspaceReset`) and a Game's
+  `EditorExtension.workspaceLayouts` (TAE9616 when invalid) are stored per Project as the
+  Workspace State document (`toyart.<project>.editor.workspace`, TAE9615 when unreadable; the
+  M08 layout key migrates once).
+- **Toolbars and status bar** (M22 §8): icon buttons with delayed tooltips that show bindings, a
+  viewport toolbar (tools, space, snap scale, views, Quality and Style previews) and a status bar
+  fed by `EditorHost.status`.
+- **Inspector v2** (M22 §9): several Entities at once with mixed values, label scrubbing (Shift
+  ×10, Alt ×0.1) as one undo step, axis colours, a Palette Slot popover, per-field reset, field
+  search and collapsible sections.
+- **Asset grid** (M22 §10): grid or list, tile size, type chips and tags; thumbnails of meshes,
+  Prefabs and Recipes cached through `EditorHost.thumbnailCache`.
+- **History panel** (M22 §11): human command labels (`commands/command_labels.ts`), a jump to any
+  row (`CommandStack.entries`, `position`, `undoLabel`, `redoLabel`, `jumpTo`; one call is one
+  history move), undo and redo tooltips.
+- **Tool panels** (M22 §12.1): `EditorHost.toolPanels` dock as panels with "Open …" palette
+  commands; F2, F3, Backquote and Shift+F2 toggle them in Edit Mode (bound before the editor
+  Actions, so F2 opens the Dev Tools rather than renaming while tool panels exist).
+- **Extension panels** (M22 §2.2): `EditorPanel.icon` (an `IconName`, checked at compile time) and
+  `minSize`; build them from `Icon`, `IconButton` and the `tae-*` classes on Design Tokens
+  ([docs/ui-design.md](../../docs/ui-design.md)).
 
 ## Public API (`mod.ts`)
 
@@ -59,6 +84,7 @@ Status: M08 "Editor v1".
 | `inspectorModel`, `FieldWidget`, `NamedWidget`                                                                                                                                                                                   | The inspector's widgets for a Component's authored fields (§10.1)                               |
 | `defineEditorExtension`, `EditorExtension`, `EditorContext`, `EditorPanel`, `FieldEditor`, `EditorGizmo`, `EditorTool`, `EditorPointerEvent`, `EditorKeyEvent`, `PaletteCommand`, `FieldEditorRegistry`                          | Editor Extensions (§10.2; M11 adds tool keys, overlays and Alt drags)                           |
 | `setKitCellsCommand`, `KitCell`, `KitBrushMode`, `KitBrushTestState`                                                                                                                                                             | The Kit brush (M11 §13.1): one mergeable cell edit of a `kitGrid`, so a stroke is one undo step |
+| `Icon`, `IconButton`, `WorkspaceLayout`, `WorkspaceState`, `BUILT_IN_WORKSPACE_LAYOUTS`, `HistoryEntry`, `EditorStatusSource`, `HostToolPanel`, `EditorThumbnailCache`                                                           | M22 Studio parts and host seams (M22 §2.2)                                                      |
 | `collectProblems`, `EditorProblem`                                                                                                                                                                                               | The Problems panel's checks (§17)                                                               |
 | `editorErrors`                                                                                                                                                                                                                   | Error catalog TAE96xx ([docs/errors.md](../../docs/errors.md#tae9601))                          |
 
@@ -104,6 +130,7 @@ export default defineEditorExtension({
 | `src/shortcuts/`, `src/palette/`, `src/shell/`, `src/css/`               | B1     | Shortcuts, command palette, toolbar and docks, scoped CSS       |
 | `src/save/`, `src/levels/`, `src/assets_panel/`, `src/prefab_editing/`   | B2     | Saving, conflicts, Drafts, Levels, assets, Prefabs              |
 | `src/style_panel/`, `src/physics_panel/`, `src/layers/`, `src/problems/` | B2     | Style, physics, side-scroller layers, problems                  |
+| `src/workspace/`, `src/ui/`, `src/history/`, `src/tools/`                | M22    | Workspace model and store, Studio primitives, History, tools    |
 
 ## Must NOT
 
@@ -129,5 +156,6 @@ export default defineEditorExtension({
 
 `deno test packages/editor` runs one `*_test.ts` per module with logic (commands and the undo
 fuzz test, selection, gizmo math, camera math, inspector model, palette ranking, problems, Drafts,
-save flow, layers, Prefab flows) without a DOM. The panels are covered by the browser tests
+save flow, layers, Prefab flows; since M22 the workspace model, store and migrations, command
+labels, history jumps, mixed values, scrubbing and the thumbnail cache) without a DOM. The panels are covered by the browser tests
 `apps/sandbox/e2e/editor.e2e.ts`, `editor_server.e2e.ts` and `editor_dev.e2e.ts`.

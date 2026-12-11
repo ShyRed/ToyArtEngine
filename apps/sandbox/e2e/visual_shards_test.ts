@@ -75,10 +75,11 @@ Deno.test("balanceByWeight puts the heaviest unit first into the emptiest shard"
 });
 
 /**
- * M24 §7.2: every SwiftShader shard's `deno task e2e` at most 6.5 minutes (TUNED); about 40 s of
- * that is the build and the browser before the first case.
+ * Every SwiftShader shard's cases at most 8.5 minutes, so the job stays under 10 minutes with its
+ * 1 to 1.5 minutes of setup, build and browser start (M22 §19.1, Implementation note (CI); M24
+ * §7.2 had 6.5 minutes before the cases were measured: `look-glade-ultra` alone takes 8 minutes).
  */
-const SHARD_LIMIT_SECONDS = 6.5 * 60 - 40;
+const SHARD_LIMIT_SECONDS = 8.5 * 60;
 
 Deno.test("shards balance the weights: within a quarter of the mean, or one costly case alone", () => {
   const seconds = estimatedShardSeconds(manifest.cases, VISUAL_SHARD_COUNT);

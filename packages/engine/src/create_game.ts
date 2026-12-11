@@ -264,7 +264,7 @@ function attachGameServices(
 }
 
 /** No URL fragment: headless Games and pages without one. */
-const NO_FRAGMENT: NetFragment = Object.freeze({ tabGuest: false, joinCode: null });
+const NO_FRAGMENT: NetFragment = /* @__PURE__ */ Object.freeze({ tabGuest: false, joinCode: null });
 
 /**
  * The page's URL fragment for the net glue (M09 §11.1, §12): `#join=CODE` always, `#tab-guest`

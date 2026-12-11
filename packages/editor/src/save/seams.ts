@@ -77,13 +77,20 @@ export type ProjectAssetsClient = Pick<
 /** The NetClient members M08 adds (§12.1). */
 export type ProjectNetLike = Pick<NetClient, "projectDocuments" | "projectAssets">;
 
+/**
+ * What `renderer.thumbnail` draws (M08 §14.3; Recipes and Toy Figures since M22 §10), mirroring
+ * the render package's `ThumbnailTarget` (the editor does not import render).
+ */
+export type ContentThumbnailTarget =
+  | { readonly mesh: string }
+  | { readonly prefab: string }
+  | { readonly recipe: string; readonly seed: number }
+  | { readonly toyFigure: { readonly archetype: "humanoid" | "critter"; readonly seed: number } };
+
 /** The renderer seams (§6.1, §14.3, §15.3) the content tools use; all optional (backend "none"). */
 export interface ContentRendererLike {
   pick?(x: number, y: number): { readonly point: Vec3 } | null;
-  thumbnail?(
-    target: { readonly mesh: string } | { readonly prefab: string },
-    size?: number,
-  ): Promise<string>;
+  thumbnail?(target: ContentThumbnailTarget, size?: number): Promise<string>;
   capture?(
     options?: { readonly width?: number; readonly height?: number; readonly editor?: boolean },
   ): Promise<Blob>;
@@ -114,6 +121,11 @@ export interface EditorHostLike {
   /** The Game's container element (drops onto the viewport land here). */
   readonly container: HTMLElement;
   readonly renderer: ContentRendererLike;
+  /** The persistent thumbnail cache (M22 §10); absent: thumbnails live for the session. */
+  readonly thumbnailCache?: {
+    get(key: string): Promise<Blob | undefined>;
+    put(key: string, png: Blob): Promise<void>;
+  };
   /** The type of game.style (the members the style panel uses). */
   readonly style: { set(spec: StyleSpec): void };
   /** The type of game.physics (§15.2 members), or null without physics. */

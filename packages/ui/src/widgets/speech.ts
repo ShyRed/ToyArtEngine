@@ -9,15 +9,19 @@
  * the full text has been shown for `holdSeconds` the bubble closes (null keeps it until
  * dismissed). Reduced motion shows everything at once. A despawned Entity closes its bubble.
  *
+ * Since M22 (§2.3) this module loads through `import()` with the first `ui.speech` call
+ * (`lazy_speech.ts`), so it stays out of a Game's eager chunks.
+ *
  * @module
  */
 
-import type { Entity, ValidationProblem, Vec3 } from "@toyart/core";
+import type { Entity, Vec3 } from "@toyart/core";
 import type { Anchor } from "../anchors/anchors.ts";
 import type { UiElement, UiText } from "../dom/ui_dom.ts";
 import type { MessageArgs } from "../localization/message_format.ts";
 import { uiErrors } from "../ui_errors.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
+import { speechProblems } from "./speech_problems.ts";
 
 /** Options of ui.speech. */
 export interface SpeechOptions {
@@ -79,23 +83,6 @@ export interface UiSpeechBubbles {
   dispose(): void;
 }
 
-/** Problems of the options. */
-function validate(options: SpeechOptions): ValidationProblem[] {
-  const problems: ValidationProblem[] = [];
-  if ((options.text === undefined) === (options.key === undefined)) {
-    problems.push({ path: "text", message: "exactly one of text and key" });
-  }
-  const speed = options.charactersPerSecond;
-  if (speed !== undefined && !(Number.isFinite(speed) && speed >= 0)) {
-    problems.push({ path: "charactersPerSecond", message: "0 or more characters per second" });
-  }
-  const hold = options.holdSeconds;
-  if (hold !== undefined && hold !== null && !(Number.isFinite(hold) && hold >= 0)) {
-    problems.push({ path: "holdSeconds", message: "0 or more seconds, or null" });
-  }
-  return problems;
-}
-
 /** Creates the speech bubbles of one runtime. */
 export function createSpeechBubbles(deps: UiPartDeps): UiSpeechBubbles {
   const bubbles: Bubble[] = [];
@@ -139,7 +126,7 @@ export function createSpeechBubbles(deps: UiPartDeps): UiSpeechBubbles {
 
   return {
     show(entity, options) {
-      const problems = validate(options);
+      const problems = speechProblems(options);
       if (problems.length > 0) throw uiErrors.invalidUiArguments({ site: "ui.speech" }, problems);
       const text = options.text ?? deps.ui.localization.t(options.key!, options.args);
       const speed = deps.ui.reduceMotion

@@ -14,12 +14,14 @@ import type { LocalPlayerSlot } from "@toyart/input";
 import type { UiElement } from "../dom/ui_dom.ts";
 import { uiErrors } from "../ui_errors.ts";
 import type { UiPartDeps } from "../ui_runtime.ts";
+import { emitUiSound } from "../ui_sounds.ts";
 import { defineScreen, type ScreenDefinition } from "./define_screen.ts";
 import { contextBelow, PlayerContextHold } from "./player_context_hold.ts";
 import { createScreenEntry, type ScreenEntry } from "./screen_entry.ts";
 import { containTab } from "./screen_focus.ts";
 import { ScreenFocusKeeper } from "./screen_focus_keeper.ts";
 import { buildScreenRoot, removeScreenRoot } from "./screen_root.ts";
+import { ensureFocusRingCss } from "./focus_ring_css.ts";
 
 /** Seconds of real time after which a leaving root is removed without `animationend` (TUNED). */
 export const LEAVE_FALLBACK_S = 0.3;
@@ -130,6 +132,7 @@ export class ScreenController {
     });
     this.entries.push(entry);
     this.#changed();
+    if (entry.modal) emitUiSound(deps.ui, "open");
     if (deps.overlay.attached) this.attach(entry, true);
     return { entry, closed };
   }
@@ -157,6 +160,7 @@ export class ScreenController {
       this.#leaving.push(entry);
     }
     this.applyInert();
+    if (wasTop && entry.modal && options.restoreFocus) emitUiSound(this.#deps.ui, "close");
     if (!wasTop) return;
     if (options.restoreFocus) this.#focus.restore(entry, this.top, this.loadingElement !== null);
     if (options.resume) this.top?.view?.onResume?.();
@@ -169,6 +173,8 @@ export class ScreenController {
     const slot = deps.overlay.slot(entry.definition.slot ?? "modal");
     if (document === null || slot === null || entry.root !== null) return;
     if (entry.remembered === null) entry.remembered = document.activeElement;
+    const overlayRoot = deps.overlay.root;
+    if (overlayRoot !== null) ensureFocusRingCss(overlayRoot, document); // M22 §13.4
     const loading = this.loadingElement;
     const built = buildScreenRoot(entry, {
       document,

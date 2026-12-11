@@ -5,9 +5,12 @@
  *   `core` and `total` gzip groups of `apps/sandbox/dist` and `apps/demo/dist`
  *   (`bundle_budget.ts`) and fails with TAE9718 when a group is more than the budget file's
  *   `regression` (10 %) above its accepted baseline or `core` is above `limits.load.coreGzipBytes`
- *   (1.5 MB). An app without a baseline is reported with TAE9719 and passes.
+ *   (1.5 MB). An app without a baseline is reported with TAE9719 and passes. M22 (§4.6): it also
+ *   sums the vendored fonts (`font_budget.ts`) and fails with TAE9718 above `limits.fonts`.
  * - `perf:accept` (`perf_check.ts --accept`) writes the measured groups into the budget file's
  *   `bundles`. The build output is deterministic, so a local plain `deno task build` is fine.
+ * - `perf:check --download <report.json>` (M22 §18) checks a saved First Playable Set report
+ *   (`download_budget.ts`) instead and fails with TAE9730 over `limits.download`.
  *
  * Both need a plain production build: `deno task e2e` rebuilds `dist` with automation on.
  *
@@ -23,6 +26,12 @@ import {
   readBudgets,
 } from "./budgets.ts";
 import { compareBundles, measureApps } from "./bundle_budget.ts";
+import {
+  checkDownloadBudget,
+  describeDownloadReport,
+  readDownloadReport,
+} from "./download_budget.ts";
+import { compareFonts, measureFonts } from "./font_budget.ts";
 
 /** The budget file with `bundles` replaced by `measured` (other apps' baselines kept). */
 export function acceptBundles(
@@ -60,19 +69,57 @@ export async function runPerfCheck(options: PerfCheckOptions): Promise<number> {
     budgets.limits.load.coreGzipBytes,
   );
   console.log(`Bundle groups (gzip):\n- ${result.lines.join("\n- ")}`);
+  const fonts = compareFonts(await measureFonts(), budgets.limits.fonts);
+  console.log(`Vendored fonts (WOFF2 bytes):\n- ${fonts.lines.join("\n- ")}`);
+  const problems = [...result.problems, ...fonts.problems];
   if (result.missing.length > 0) {
     console.warn(toolchainErrors.missingBaseline({ ids: result.missing }).message);
   }
-  if (result.problems.length > 0) {
-    console.error(toolchainErrors.bundleOverBudget({ problems: result.problems }).message);
+  if (problems.length > 0) {
+    console.error(toolchainErrors.bundleOverBudget({ problems }).message);
     return 1;
   }
   console.log("perf:check passed.");
   return 0;
 }
 
+/**
+ * `perf:check --download <report.json>` (M22 §18): checks a saved First Playable Set report (the
+ * demo e2e's or `template:smoke`'s `download-report.json`) against
+ * `limits.download.firstPlayableGzipBytes`; prints the report, returns 1 with TAE9730 over it.
+ */
+export async function runDownloadCheck(
+  reportPath: string,
+  budgetsPath: string | URL = BUDGETS_PATH,
+): Promise<number> {
+  const budgets = await readBudgets(budgetsPath);
+  const report = await readDownloadReport(reportPath);
+  console.log(describeDownloadReport(report, budgets.limits.download.firstPlayableGzipBytes));
+  try {
+    checkDownloadBudget(report, budgets);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 1;
+  }
+  console.log("perf:check --download passed.");
+  return 0;
+}
+
+/** The report path after `--download`, null without the flag; throws when the path is missing. */
+export function downloadArgument(args: readonly string[]): string | null {
+  const index = args.indexOf("--download");
+  if (index < 0) return null;
+  const path = args[index + 1];
+  if (path === undefined || path.startsWith("--")) {
+    throw new Error("perf:check --download needs the path of a download-report.json");
+  }
+  return path;
+}
+
 if (import.meta.main) {
   try {
+    const download = downloadArgument(Deno.args);
+    if (download !== null) Deno.exit(await runDownloadCheck(download));
     Deno.exit(await runPerfCheck({ accept: Deno.args.includes("--accept") }));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

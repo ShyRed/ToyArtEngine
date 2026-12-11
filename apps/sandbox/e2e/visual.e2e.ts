@@ -50,11 +50,16 @@
  * task visual:accept` merges their artifacts).
  * Each case logs where its time goes (`visual timing <id>`).
  *
+ * M22 (§19.1, §19.3): a case with a `ui` object captures a UI state (a default Screen, the HUD,
+ * the dialogue box, the editor shell) as a page screenshot in its own browser context
+ * (`visual_ui_capture.ts`), held to the overflow probe (TAE9731, `ui_overflow_probe.ts`) instead
+ * of the checklist probes. A missing baseline is a new case like any other (ADR 0130).
+ *
  * @module
  */
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import type { Page } from "playwright";
+import type { Browser, Page } from "playwright";
 import { DETAIL_RECIPE_VERSIONS } from "@toyart/render";
 import { readVisualManifest, type VisualCase } from "../../../tools/visual/visual_manifest.ts";
 import type { VisualCaseReport, VisualReport } from "../../../tools/visual/visual_report.ts";
@@ -75,6 +80,7 @@ import {
   seriesPops,
 } from "./visual_cases.ts";
 import { runsFakeQueueTest, shardVisualCases } from "./visual_shards.ts";
+import { captureUiCase } from "./visual_ui_capture.ts";
 import { measureSettled, measureUnchanged, settlePage } from "./settle_page.ts";
 import { sharedCacheContext } from "./shared_cache_context.ts";
 import { registerFakeWorkQueue } from "./fake_work_queue.ts";
@@ -184,6 +190,43 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((value, i) => value === b[i]);
 }
 
+/**
+ * M22 §19.1: one UI case, a page screenshot of a UI state (`visual_ui_capture.ts`) held to the
+ * overflow probe (TAE9731, §19.3) and the guard log, then compared like every `match` case.
+ */
+async function runUiCase(
+  browser: Browser,
+  visualCase: VisualCase,
+  writeLocal: boolean,
+): Promise<{ key: string; entry: VisualCaseReport }> {
+  const started = performance.now();
+  const captured = await captureUiCase(browser, manifest, visualCase);
+  try {
+    console.log(
+      `visual timing ${visualCase.id}: ${
+        JSON.stringify({
+          totalMs: Math.round(performance.now() - started),
+          ...captured.stepsMs,
+        })
+      }`,
+    );
+    const key = backendKey(captured.render.backend, captured.render.adapter);
+    const guard = await guardWarnings(captured.page, ["TAE2013", "TAE2023"]);
+    const capture: CaseCapture = {
+      actual: captured.image,
+      repeatable: true, // one capture of a held-still page (visual_ui_capture.ts, step 5)
+      programs: captured.render.programs,
+      drawCalls: captured.render.drawCalls,
+      probes: [captured.probe],
+      badCodes: [...guard, ...captured.consoleErrors.map((text) => `console error: ${text}`)],
+    };
+    const entry = await evaluateCase(manifest, visualCase, key, capture, { writeLocal });
+    return { key, entry };
+  } finally {
+    await captured.context.close();
+  }
+}
+
 Deno.test({
   name: "QA-04: every manifest case matches its baseline and every negative control differs",
   // Playwright keeps its connection and timers alive between calls.
@@ -222,6 +265,13 @@ Deno.test({
         if (pending !== null) {
           console.log(pending);
           skipped++;
+          continue;
+        }
+        if (visualCase.ui !== undefined) {
+          const report = await runUiCase(browser, visualCase, writeLocal);
+          key = report.key;
+          measuredKeys.add(key);
+          cases.push(report.entry);
           continue;
         }
         const query = caseQuery(manifest, visualCase);

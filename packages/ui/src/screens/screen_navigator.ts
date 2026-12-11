@@ -17,6 +17,7 @@ import {
   moveFocus,
   stepValueControl,
 } from "./navigation.ts";
+import type { UiSoundEvent } from "../ui_sounds.ts";
 import type { OpenOnTrigger } from "./open_on.ts";
 import type { ScreenEntry } from "./screen_entry.ts";
 
@@ -39,6 +40,8 @@ export interface ScreenNavigatorDeps {
   /** The Input of the Player whose press `pressedTrigger` last found (M20 §5). */
   triggerInput(): Input;
   open(trigger: OpenOnTrigger): void;
+  /** Emits a UI sound event on `ui.sounds` (M22 §15.3). */
+  sound?(event: UiSoundEvent): void;
 }
 
 /** The navigation state of one runtime. */
@@ -50,6 +53,11 @@ export class ScreenNavigator {
 
   constructor(deps: ScreenNavigatorDeps) {
     this.#deps = deps;
+  }
+
+  /** Sets the hold-to-repeat delay and interval in seconds (settings v5, M22 §13.5). */
+  setRepeatTiming(delayS: number, intervalS: number): void {
+    this.#repeat.setTiming(delayS, intervalS);
   }
 
   /** Forgets a held direction (Screen changes). */
@@ -79,20 +87,26 @@ export class ScreenNavigator {
     repeat.update(deps.input, frame);
     const direction = repeat.direction;
     if (direction !== null) {
+      const focusedBefore = document.activeElement;
+      let stepped = false;
       for (let i = 0; i < repeat.moves && deps.top() === top; i++) {
         const item = focusedItem(document, top.root);
         const horizontal = direction === "left" || direction === "right";
         if (horizontal && item !== null && stepValueControl(item, direction === "left" ? -1 : 1)) {
+          stepped = true;
           continue;
         }
         moveFocus(top, item, direction);
       }
+      // One `move` per Frame: focus moved or a value control stepped (§15.3).
+      if (stepped || document.activeElement !== focusedBefore) deps.sound?.("move");
     }
     if (deps.top() !== top || top.root === null) return;
     if (deps.input.pressed("menuConfirm")) {
       const item = focusedItem(document, top.root);
       if (item !== null && isChoiceStepper(item)) {
         stepValueControl(item, 1);
+        deps.sound?.("confirm");
       } else if (item !== null) {
         this.lastActivation = this.#source();
         item.click?.();
@@ -101,6 +115,7 @@ export class ScreenNavigator {
     }
     if (deps.input.pressed("menuBack")) {
       this.#repeat.reset();
+      deps.sound?.("back");
       deps.back(top);
     }
   }

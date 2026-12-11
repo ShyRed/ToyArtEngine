@@ -30,7 +30,7 @@ export interface KitGridFrame {
 }
 
 /** Kit Grid defaults when no Kit Grid of the Kit Set exists yet (the Component's defaults). */
-export const DEFAULT_KIT_FRAME: KitGridFrame = Object.freeze({
+export const DEFAULT_KIT_FRAME: KitGridFrame = /* @__PURE__ */ Object.freeze({
   origin: Object.freeze({ x: 0, y: 0, z: 0 }),
   cellSize: 1,
   layerHeight: 0.5,

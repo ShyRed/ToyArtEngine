@@ -16,6 +16,8 @@
  *   (`ultra` has no frame budget); not with `--mobile`.
  * - `--bots <n>` starts n Soak Bots in the Game's Open World first; needs `--url`.
  * - `--seconds` is the measuring window after the warm-up (default 10).
+ * - `--pop-screens` closes every open Screen (`__toyart.popScreen()`) once the Game is ready, so a
+ *   Game whose title Screen holds Ticks (and so runs at the 30 fps paused rate) is measured in play.
  *
  * Pure; `fps_probe.ts` runs what this returns.
  *
@@ -37,6 +39,8 @@ export interface ProbeArgs {
   readonly bots: number;
   /** Measuring window in seconds. */
   readonly seconds: number;
+  /** `--pop-screens`: close the open Screens (a title) before measuring. */
+  readonly popScreens: boolean;
 }
 
 /** Default measuring window (§4.4). */
@@ -63,7 +67,7 @@ function positiveInteger(text: string, flag: string): number {
 
 /** Parses the probe's arguments; throws with a readable message on a bad combination. */
 export function parseProbeArgs(args: readonly string[]): ProbeArgs {
-  const known = ["--case", "--url", "--mobile", "--ultra", "--bots", "--seconds"];
+  const known = ["--case", "--url", "--mobile", "--ultra", "--bots", "--seconds", "--pop-screens"];
   for (const arg of args) {
     if (arg.startsWith("--") && !known.includes(arg.split("=")[0])) {
       throw new Error(`Unknown argument ${arg}; known: ${known.join(", ")}`);
@@ -91,6 +95,7 @@ export function parseProbeArgs(args: readonly string[]): ProbeArgs {
     ultra,
     bots,
     seconds,
+    popScreens: args.includes("--pop-screens"),
   };
 }
 

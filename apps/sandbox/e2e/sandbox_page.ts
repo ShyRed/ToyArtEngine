@@ -18,6 +18,17 @@ export function launchSwiftShader(): Promise<Browser> {
   return chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
 }
 
+/**
+ * The browser of a DOM-level spec (fonts, focus, the editor): headed on the real GPU of an installed browser
+ * channel when `TOYART_E2E_CHANNEL` names one (a local sanity run, for example `msedge`), else
+ * SwiftShader Chromium as in CI.
+ */
+export function launchDomBrowser(): Promise<Browser> {
+  const channel = Deno.env.get("TOYART_E2E_CHANNEL");
+  if (channel === undefined || channel === "") return launchSwiftShader();
+  return chromium.launch({ channel, headless: false });
+}
+
 /** A sandbox page with its console errors collected. */
 export interface SandboxPage {
   readonly page: Page;
@@ -29,6 +40,8 @@ export interface SandboxPage {
 export interface OpenSandboxOptions {
   /** How long the page may take to become ready, ms (default: the hello scenario's 60 s). */
   readonly readyTimeoutMs?: number;
+  /** Runs on the new page before it navigates (device emulation the first layout must see). */
+  readonly beforeLoad?: (page: Page) => Promise<void>;
 }
 
 /**
@@ -56,6 +69,7 @@ export async function openSandbox(
     if (m.type() === "error") consoleErrors.push(m.text());
   });
   page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
+  await options.beforeLoad?.(page);
   await page.goto(`${baseUrl}/?${query}`);
   await waitUntilReady(page, consoleErrors, readyTimeoutMs);
   return { page, consoleErrors };

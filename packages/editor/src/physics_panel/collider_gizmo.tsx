@@ -7,6 +7,7 @@
  * @module
  */
 
+import { commandLabels } from "../commands/command_labels.ts";
 import type { Entity, Quat, Vec3 } from "@toyart/core";
 import type { VNode } from "preact";
 import { liveEntity } from "../prefab_editing/create_prefab.ts";
@@ -80,7 +81,7 @@ function startDrag(
   );
   if (t0 === null) return;
   event.preventDefault();
-  const gesture = context.session.commands.beginGesture("Resize collider");
+  const gesture = context.session.commands.beginGesture(commandLabels.resizeCollider());
   const tools = contentTools();
   const move = (pointer: PointerEvent) => {
     const point = local(pointer);
@@ -90,7 +91,7 @@ function startDrag(
       : closestAlongLine(handle.position, handle.direction, ray.origin, ray.direction);
     if (t === null) return;
     const resized = resizeCollider(start.shape, start.offset, start.pose.scale, handle.id, t - t0);
-    context.session.commands.run(tools.compositeCommand("Resize collider", [
+    context.session.commands.run(tools.compositeCommand(commandLabels.resizeCollider(), [
       tools.setFieldCommand(uid, "collider", "shape", resized.shape),
       tools.setFieldCommand(uid, "collider", "offset.position", resized.offset),
     ]));

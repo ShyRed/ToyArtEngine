@@ -1,30 +1,23 @@
 /**
- * Plugin "gameUi": the HUD and the pause Screen on the engine's Overlay. The page (`main.ts`) adds
- * it, not the Project Definition, because HUD elements need a document (headless tests that want
- * the UI pass `createGame({ ui: { document } })` with a fake one).
+ * Plugin "gameUi": the HUD on the engine's Overlay. The page (`main.ts`) adds it, not the Project
+ * Definition, because HUD elements need a document (headless tests that want the UI pass
+ * `createGame({ ui: { document } })` with a fake one).
  *
- * The pause Screen is the engine's default one (`@toyart/engine/screens`): Resume, and Leave for a
- * second Local Player. `installDefaultScreens(game)` adds the settings, Room browser and account
- * Screens to it and a main menu; see docs/gameplay-kit.md in the ToyArtEngine repository.
+ * The menus (title, pause on Escape / Start, settings) are the engine's default Screens, which
+ * `connectOnline` (`../online.ts`) installs through `game_screens.ts`; see docs/gameplay-kit.md in
+ * the ToyArtEngine repository.
  *
  * @module
  */
 
 import { definePlugin } from "@toyart/engine";
-import { PAUSE_SCREEN } from "@toyart/engine/screens";
 import { mountItemCounters } from "./item_counters.ts";
 
-/** Plugin "gameUi": the key and flower counters and the pause Screen on Escape / Start. */
+/** Plugin "gameUi": the key and flower counters. */
 export const gameUiPlugin = definePlugin({
   name: "gameUi",
-  doc: "The HUD key and flower counters and the default pause Screen on Escape / gamepad Start.",
+  doc: "The HUD key and flower counters (HUD kit v2 plates with icons).",
   setup(world) {
-    const ui = world.resource("ui");
-    const removeCounters = mountItemCounters(ui);
-    const stopPause = ui.screens.openOn("pause", PAUSE_SCREEN);
-    return () => {
-      stopPause();
-      removeCounters();
-    };
+    return mountItemCounters(world.resource("ui"));
   },
 });

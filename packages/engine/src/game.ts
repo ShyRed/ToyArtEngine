@@ -21,6 +21,7 @@ import type { PhysicsWorld } from "@toyart/physics";
 import type { Renderer } from "@toyart/render";
 import type { GeneratorRegistry } from "@toyart/procgen";
 import type { GenerationFacade } from "./generation/generation_facade.ts";
+import type { GameFigures } from "./figures/game_figures.ts";
 import type { GameCriticalFacade } from "./critical/critical_facade.ts";
 import type { GameOpenWorldFacade } from "./open_world/open_world_types.ts";
 import type { GameAssetBundles } from "./open_world/asset_bundles.ts";
@@ -95,6 +96,11 @@ export interface GameBase {
    * Pool, `whenIdle()` until generated content is applied, and `stats()`.
    */
   readonly generation: GenerationFacade;
+  /**
+   * Toy Figures (M22 §15.2): `portrait(entity)`, a head-and-shoulders PNG object URL of an
+   * Entity's Toy Figure (`""` headless; TAE9053 without a `toyFigure`).
+   */
+  readonly figures: GameFigures;
   /**
    * Critical Data (M12 §13.5): the Level's decoded Critical Data, terrain heights, spawn points,
    * `whenReady()` until its colliders exist, the editor's `preview()` and `stats()`.
@@ -209,7 +215,8 @@ export interface BrowserGame extends GameBase {
   /** The renderer: backend, canvas, stats and capture. Exists from creation; draws after start(). */
   readonly renderer: Renderer;
   /**
-   * `overlay`: the F3 debug panel is shown (setting it shows/hides it). `physics` mirrors
+   * `overlay`: the F3 profiler panel is open (setting it opens/closes it; since M22 it lives in
+   * the Tool Dock of dev and automation builds and starts closed). `physics` mirrors
    * physics.debugView (F4 toggles it when `debug` is on). `wireframe` (since M05, DEV-20):
    * wireframe on every toy material. `draw`: debug drawing.
    */

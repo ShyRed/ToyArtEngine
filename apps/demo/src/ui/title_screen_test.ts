@@ -1,6 +1,7 @@
 /**
  * The title Screen (M05 contract §16.7) headless on the fake document: what it shows, Play focused
- * and closing it, the device hints, and that Escape / Start do nothing on it.
+ * and closing it, the device hints, and that Escape / Start do nothing on it. M22 §13.2: the
+ * Screens v2 title classes (the backdrop itself is tested in `title_backdrop_test.ts`).
  *
  * @module
  */
@@ -19,7 +20,11 @@ Deno.test("the title Screen shows the name, focuses Play and offers the language
     assertEquals(root.getAttribute("aria-labelledby"), title.id, "the heading names the Screen");
     assertEquals(document.activeElement, byId(document, "demo-play"));
     assertEquals(focusedItem(document), "Play");
+    assert(byId(document, "demo-play").hasAttribute("data-toy-default-focus"));
     assert(root.querySelector('[data-toy-text="menu.language"]') !== null);
+    // Screens v2 title layout; headless there is no renderer, so the backdrop is a plain panel.
+    assert(root.classList.contains("toy-title"));
+    assert(root.classList.contains("toy-title--none"));
   } finally {
     game.stop();
   }

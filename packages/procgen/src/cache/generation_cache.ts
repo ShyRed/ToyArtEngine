@@ -12,8 +12,9 @@
  * @module
  */
 
-/** What a cache entry holds (`job`: a Generation Pool result). */
-export type GenerationCacheNamespace = "bake" | "impostor" | "figure" | "job";
+import type { GenerationCacheNamespace } from "./cache_namespaces.ts";
+
+export type { GenerationCacheNamespace } from "./cache_namespaces.ts";
 
 /** Hit, miss, size and failure counters of a Generation Cache. */
 export interface GenerationCacheStats {
@@ -50,7 +51,7 @@ export interface GenerationCacheOptions {
 /** Default size cap of the Generation Cache: 96 MiB (TUNED). */
 export const GENERATION_CACHE_MAX_BYTES: number = 96 * 1024 * 1024;
 
-/** Opens IndexedDB `toyart-generation` v2 (one store per namespace); falls back to a no-op cache. */
+/** Opens IndexedDB `toyart-generation` v3 (one store per namespace); falls back to a no-op cache. */
 export async function openGenerationCache(
   options: GenerationCacheOptions = {},
 ): Promise<GenerationCache> {

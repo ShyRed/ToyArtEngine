@@ -145,3 +145,23 @@ Deno.test("loaders of a Renderer before start fail their loads with TAE7003", as
   assert(handle.error?.code === "TAE7003", handle.error?.code);
   logs.dispose();
 });
+
+Deno.test("the loader code loads once, with the first load (M22 §2.3); dispose before a load is a no-op", async () => {
+  const assets = registryWith({ "mesh.a": glb([]), "mesh.b": glb([]) });
+  const registered: { type: string; dispose(value: unknown): void }[] = [];
+  const register = assets.registerLoader.bind(assets);
+  assets.registerLoader = (loader) => {
+    registered.push(loader as never);
+    register(loader);
+  };
+  const { imports, imported } = recordingImports();
+  registerRenderLoadersWith(assets, () => ({ three, renderer: null }), new GltfAddons(imports));
+  assertEquals(registered.map((loader) => loader.type), ["mesh", "texture"]);
+  registered[0].dispose({});
+  const [a, b] = [assets.acquire("mesh.a"), assets.acquire("mesh.b")];
+  await Promise.all([a.ready, b.ready]);
+  assertEquals([a.status, b.status], ["ready", "ready"]);
+  assertEquals([...new Set(imported)], ["GLTFLoader"]);
+  a.release();
+  b.release();
+});

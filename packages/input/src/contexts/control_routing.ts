@@ -50,7 +50,7 @@ export function bindingControls(binding: Binding): string[] {
 }
 
 /** The Binding list of a slot that was never compiled (identity differs from every real list). */
-export const UNCOMPILED: readonly Binding[] = Object.freeze([]);
+export const UNCOMPILED: readonly Binding[] = /* @__PURE__ */ Object.freeze([]);
 
 /**
  * The active contexts, highest first (§8.3 rule 1): the top, then further down while the context

@@ -2,7 +2,9 @@
  * Focus handling of the Screen Stack for one runtime (M05 contract §11.2 steps 4–5, §11.4,
  * §11.5): focus groups wired to the focus ring and TAE9407, focusing a Screen's group item when
  * focus may move ("inside this Game"), restoring focus on pop, the recovery check of each flush,
- * and the pointer-lock exit of a modal push.
+ * and the pointer-lock exit of a modal push. Since M22 (§13.4) the first focus of a Screen and the
+ * fallback on pop go to its default control (`default_focus.ts`), and a Screen without a
+ * focusable control focuses its root.
  *
  * @module
  */
@@ -11,6 +13,7 @@ import { getLogger } from "@toyart/core";
 import type { UiDocument, UiElement } from "../dom/ui_dom.ts";
 import type { UiOverlay } from "../overlay/overlay.ts";
 import { uiErrors } from "../ui_errors.ts";
+import { defaultFocusTarget, focusableRoot, groupOf } from "./default_focus.ts";
 import { type FocusGroupOptions, ScreenFocusGroup } from "./focus_group.ts";
 import type { ScreenEntry } from "./screen_entry.ts";
 import {
@@ -73,11 +76,16 @@ export class ScreenFocusKeeper {
     const box = this.#container();
     if (document === null || box === null || !entry.modal || entry.root === null) return;
     const last = entry.lastGroup;
+    const may = !blocked && (force || mayTakeFocus(document, box, document.activeElement));
+    if (index === null && (last === null || last.items.length === 0)) {
+      this.#focusDefault(entry, may);
+      return;
+    }
     const group = last !== null && last.items.length > 0
       ? last
       : entry.groups.find((candidate) => candidate.items.length > 0);
     if (group === undefined) return;
-    if (!blocked && (force || mayTakeFocus(document, box, document.activeElement))) {
+    if (may) {
       group.focusAt(index ?? group.index, this.#ringForCalls());
       entry.lastGroup = group;
     } else {
@@ -102,10 +110,30 @@ export class ScreenFocusKeeper {
       this.ring.focus(remembered, this.#ringForCalls());
       return;
     }
-    if (top !== null) this.focusEntry(top, 0, true, blocked);
-    else if (closing.root?.contains(document.activeElement) === true) {
+    if (top !== null) {
+      top.lastGroup = null; // its last control is gone: the default control (§13.4)
+      this.focusEntry(top, null, true, blocked);
+    } else if (closing.root?.contains(document.activeElement) === true) {
       (document.activeElement as UiElement).blur?.();
     }
+  }
+
+  /**
+   * Focuses (`may`) or only selects the default control of `entry` (M22 §13.4); the root when the
+   * Screen has no focusable control.
+   */
+  #focusDefault(entry: ScreenEntry, may: boolean): void {
+    const root = entry.root!;
+    const target = defaultFocusTarget(root, entry.definition.defaultFocus, entry.groups);
+    const found = target === null ? null : groupOf(entry.groups, target);
+    if (found !== null) {
+      entry.lastGroup = found.group;
+      if (may) found.group.focusAt(found.index, this.#ringForCalls());
+      else found.group.select(found.index);
+      return;
+    }
+    if (!may) return;
+    this.ring.focus(target ?? focusableRoot(root), this.#ringForCalls());
   }
 
   /** Read pass: true when the top modal Screen must get focus back (§11.5 recovery). */

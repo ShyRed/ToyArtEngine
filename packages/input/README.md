@@ -68,7 +68,9 @@ only the option types and `touchControlsVisible`. Hold-to-toggle (`toggleActions
   devices. `parseInputRecording` validates JSON and lists every problem (TAE3006); recording and
   replay are exclusive (TAE3007). A recording started after Tick 0 stores `meta.startTick`
   (`replayRecording` needs 0). During a replay, Frame-phase reads see the replayed Tick values,
-  with `pressed`/`released` only in the Frame that latched them (never doubled).
+  with `pressed`/`released` only in the Frame that latched them (never doubled). The recorder,
+  replayer and checks load on demand (`recording/recording_loader.ts`, M22 §2.3); the input
+  Plugin's load awaits them, so they are ready once `game.start()` resolves (TAE3007 before).
 
 Units of the relative controls: `Mouse.Delta` and `Touch.Drag` are pixels per Frame (y+ = up),
 `Mouse.Wheel` is notches and `Touch.Pinch` steps of 100 px (positive = zoom in). Their Tick value is

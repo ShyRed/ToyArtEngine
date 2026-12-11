@@ -48,6 +48,8 @@ import { frameRateErrorTemplates } from "./frame_rate/frame_rate_errors.ts";
 import { targetAssistErrorTemplates } from "./touch/target_assist_errors.ts";
 import { gameSpeedErrorTemplates } from "./settings/game_speed_errors.ts";
 import { settleErrorTemplates } from "./work/settle_errors.ts";
+import { figureErrorTemplates } from "./figures/figure_errors.ts";
+import { uiAssetErrorTemplates } from "../../ui/src/ui_asset_errors.ts";
 
 /** Package -> its catalog and the code prefix its codes must start with. */
 const CATALOGS: readonly {
@@ -125,6 +127,9 @@ const TOOL_CATALOGS: readonly {
   { pkg: "engine/gameSpeed", prefix: /^TAE904\d$/, templates: gameSpeedErrorTemplates },
   // M24 §10: the settle errors of TestWorld.settle() and the e2e settle helpers.
   { pkg: "engine/settle", prefix: /^TAE905[12]$/, templates: settleErrorTemplates },
+  // M22 §20: the font and icon codes of @toyart/ui and the Toy Figure portrait code.
+  { pkg: "ui/assets", prefix: /^TAE202[67]$/, templates: uiAssetErrorTemplates },
+  { pkg: "engine/figures", prefix: /^TAE9053$/, templates: figureErrorTemplates },
 ];
 
 const allTemplates = [...CATALOGS, ...TOOL_CATALOGS].flatMap(({ pkg, templates }) =>

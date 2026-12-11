@@ -25,20 +25,34 @@ Every limit lives in one file, `tools/perf/budgets.json` (read by `readBudgets` 
   - Server: tick ≤ 10 ms at 64 Players, ≤ 16 KB/s downstream per client, a Critical Chunk
     ≤ 20 ms.
   - Soak: live heap growth ≤ 10 % plus 16 MB slack.
+  - Download (M22): the First Playable Set of the demo and of every template ≤ 3 MB gzip
+    (`download.firstPlayableGzipBytes`).
 - `bundles`: gzip bytes per app (`sandbox`, `demo`) and group (`eager`, `core`, `total`) from the
   last accepted build.
 - `benchmarks`: the Calibrated Ratio per bench id from the last accepted CI run.
 
 | Budget                          | Check                                                                    | Where                         |
 | ------------------------------- | ------------------------------------------------------------------------ | ----------------------------- |
-| fps, simulation, render CPU     | `deno task probe:fps` (sandbox cases, `--url` per Starter Template)      | reference machine (recorded)  |
+| fps, simulation, render CPU     | `deno task probe:fps` (sandbox cases, `--url` per Game, `--pop-screens`) | reference machine (recorded)  |
 | mobile 30 fps                   | `probe:fps --mobile`; the reference phone (release checklist below)      | reference machine, manual     |
 | draw calls, triangles           | `frame_budget.e2e.ts`                                                    | CI shard `perf-e2e`           |
 | JS heap, textures               | `memory.e2e.ts` (2 min)                                                  | CI shards `memory-*`          |
 | `core` size, bundle regressions | `deno task perf:check` (after `deno task build`)                         | `ci:static`                   |
 | first playable Frame            | `load_budget.e2e.ts` (demo production build, 20 Mbit/s, 40 ms, no cache) | CI shard `perf-e2e`           |
+| First Playable Set ≤ 3 MB       | `demo.e2e.ts`, `template:smoke --mode run`; `perf:check --download`      | CI shard `demo`, `template`   |
 | tick, downstream, Critical      | `deno task bench:check` (server benches); `deno task soak`               | CI jobs `bench`, `soak-smoke` |
 | benchmark regressions           | `deno task bench:check`                                                  | CI job `bench`                |
+
+### Download budget
+
+The **First Playable Set** is what a cold load fetched from its own origin before the first
+playable Frame, plus the document: `__toyart.loadReport().resources` in an automation build.
+`tools/perf/download_budget.ts` maps each path to its file in `dist/`, gzips text at level 9 and
+counts already compressed files (WOFF2, PNG, KTX2, audio) by their bytes. Above
+`limits.download.firstPlayableGzipBytes` it fails with **TAE9730**, naming the five largest
+resources. The demo smoke e2e and the `download` step of `template:smoke --mode run` write
+`download-report.json` (CI artifacts `e2e-report-demo` and `download-report-<template>`), also
+when it fails; `deno task perf:check --download <report.json>` checks a saved report again.
 
 ### Bundle groups
 

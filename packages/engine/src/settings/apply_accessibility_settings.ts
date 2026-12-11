@@ -7,11 +7,12 @@
  * | `textScale`          | `ui.theme.textScale`                                                  |
  * | `colorVision`        | Style Layer `colorVision.<mode>` (lazy) and `ui.theme.colorVision`    |
  * | `highContrast`       | `ui.theme.highContrast`; `renderer.accessibility` outline scale 2, floor 1 |
- * | `reduceFlashing`     | `renderer.accessibility` flash intensity and bloom × 0.5              |
+ * | `reduceFlashing`     | `renderer.accessibility` flash intensity and bloom × 0.5; HUD blinks off |
  * | `holdToToggle`       | `input.toggleMode` of every Local Player (slots 1–3 also on join)     |
  * | `gameSpeed`          | `time.assistScale` while offline; 1 in a Room (TAE9049 at info)       |
  * | `jumpAssist`         | `physics.assists` { coyoteTimeScale 2, jumpBufferScale 1.5 }          |
  * | `aimAssist`          | `game.targetAssist.alwaysOn`                                          |
+ * | `menuRepeatDelayS`, `menuRepeatIntervalS` | the ui navigation's hold-to-repeat (M22 §13.5) |
  *
  * Targets the store attaches without (headless Games have no renderer, test doubles lack the
  * newer members) apply nothing. `game.*` targets come through the `gameLink` Resource, which
@@ -27,14 +28,14 @@ import { getLogger, type TimeControl } from "@toyart/core";
 import { DEFAULT_PHYSICS_ASSISTS, type PhysicsAssists } from "@toyart/physics";
 import type { RenderAccessibility } from "@toyart/render";
 import type { ColorVisionMode, StyleLayer, StyleState } from "@toyart/style";
-import type { UiRuntime, UiTheme } from "@toyart/ui";
+import type { UiRuntime, UiRuntimeInternal, UiTheme } from "@toyart/ui";
 import type { FrameRateCap } from "../frame_rate/frame_rate_cap.ts";
 import type { FieldApplier } from "./settings_field_applier.ts";
 import { DEFAULT_SETTINGS, type SettingsDocument } from "./settings_format.ts";
 import { gameSpeedErrors } from "./game_speed_errors.ts";
 
 /** The Physics Assists while Jump Assist is on (M18 §13.6). */
-export const JUMP_ASSIST: PhysicsAssists = Object.freeze({
+export const JUMP_ASSIST: PhysicsAssists = /* @__PURE__ */ Object.freeze({
   coyoteTimeScale: 2,
   jumpBufferScale: 1.5,
 });
@@ -244,6 +245,15 @@ export function accessibilityFieldAppliers(
   };
   const defaults = DEFAULT_SETTINGS.accessibility;
   const reset = (patch: Partial<SettingsDocument["accessibility"]>) => ({ accessibility: patch });
+  // M22 §13.5: the two menu repeat fields drive one seam; each field keeps its half here. The
+  // composed ui runtime carries the seam itself; test doubles without it apply nothing.
+  const repeat = new Float64Array([defaults.menuRepeatDelayS, defaults.menuRepeatIntervalS]);
+  const menuRepeat = ui as UiRuntime & Partial<Pick<UiRuntimeInternal, "setMenuRepeat">>;
+  const applyMenuRepeat = () => {
+    if (typeof menuRepeat.setMenuRepeat === "function") {
+      menuRepeat.setMenuRepeat(repeat[0], repeat[1]);
+    }
+  };
 
   const gameSpeed: FieldApplier = {
     field: "accessibility.gameSpeed",
@@ -310,6 +320,8 @@ export function accessibilityFieldAppliers(
       field: "accessibility.reduceFlashing",
       read: (document) => document.accessibility.reduceFlashing,
       apply(value) {
+        // M22 §14: the HUD drops its reduced-motion blinks (absent on ui test doubles).
+        (ui as Partial<UiRuntimeInternal>).setReduceFlashing?.(value === true);
         if (knobs === undefined) return;
         const scale = value === true ? REDUCE_FLASHING_SCALE : 1;
         knobs.flashIntensityScale = scale;
@@ -341,6 +353,24 @@ export function accessibilityFieldAppliers(
       reset: reset({ jumpAssist: defaults.jumpAssist }),
     },
     aimAssist,
+    {
+      field: "accessibility.menuRepeatDelayS",
+      read: (document) => document.accessibility.menuRepeatDelayS,
+      apply(value) {
+        repeat[0] = value as number;
+        applyMenuRepeat();
+      },
+      reset: reset({ menuRepeatDelayS: defaults.menuRepeatDelayS }),
+    },
+    {
+      field: "accessibility.menuRepeatIntervalS",
+      read: (document) => document.accessibility.menuRepeatIntervalS,
+      apply(value) {
+        repeat[1] = value as number;
+        applyMenuRepeat();
+      },
+      reset: reset({ menuRepeatIntervalS: defaults.menuRepeatIntervalS }),
+    },
   ];
 
   return {

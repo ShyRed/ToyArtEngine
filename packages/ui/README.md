@@ -11,7 +11,11 @@ decisions in [ADR 0051](../../docs/adr/0051-ui-state-is-pulled-once-per-frame.md
 Frame, the Preact adapter), [ADR 0054](../../docs/adr/0054-string-tables-and-an-icu-subset.md)
 (String Tables) and [ADR 0055](../../docs/adr/0055-error-codes-for-toyart-ui.md) (TAE94xx–95xx).
 M20 adds Menu Owners for local co-op and the Player Colours (INP-18, UI-18;
-[m20-runtime-api.md §5, §10.1](../../docs/architecture/m20-runtime-api.md)).
+[m20-runtime-api.md §5, §10.1](../../docs/architecture/m20-runtime-api.md)). M22 adds the Design
+Tokens, bundled fonts, the icon sprite, the Studio Theme, Screens v2 with default focus, HUD kit
+v2, the dialogue box, toasts v2, UI sounds and the Pseudo-locale (UI-19 to UI-24, EDT-27, QA-23;
+[m22-runtime-api.md §3–§6, §13–§15, §19](../../docs/architecture/m22-runtime-api.md); guide
+[docs/ui-design.md](../../docs/ui-design.md)).
 
 Game code imports everything from `@toyart/engine` (the ui Plugin is part of every Game; the
 Resource `ui` is `game.ui`) and Preact helpers from `@toyart/engine/preact`, never from
@@ -169,8 +173,28 @@ export const pauseScreen = defineScreen({
   name as `data-toy-screen`.
 - **Focus Groups** (`host.focusGroup(container, { orientation, columns, wrap })`) use a roving
   tabindex. The menu Actions move focus inside a group, cross to the next or previous group at its
-  edges and wrap at Screen level; holding repeats after 400 ms, then every 120 ms. `menuConfirm`
-  clicks the focused item. There is no spatial navigation between arbitrary elements.
+  edges and wrap at Screen level; holding repeats after 0.4 s, then every 0.12 s; since M22 the
+  engine sets both from the Player's settings
+  (`accessibility.menuRepeatDelayS`, `menuRepeatIntervalS`). `menuConfirm` clicks the focused
+  item. There is no spatial navigation between arbitrary elements.
+- **Default focus (M22 §13.4).** A Screen focuses its default control on push and when it becomes
+  top again: `defineScreen({ defaultFocus: "<selector>" })`, else the first
+  `[data-toy-default-focus]` (`menuList` marks its first item), else the selected item of the
+  first Focus Group, else the first tabbable element, else the Screen root (`tabindex="-1"`,
+  TAE9407). On pop the last focused control comes back while it is still connected.
+- **Input device (M22 §13.4).** The Overlay root carries `data-toy-input` (`InputDevice`:
+  `keyboard`, `gamepad`, `pointer`, `touch`), the device of the last input. The focus ring rules
+  (`<style data-toyart-focus-ring>`) show the ring on every focused control while it is `keyboard`
+  or `gamepad`, else only on `:focus-visible`.
+- **Screens v2 (M22 §13).** `menuList` items take an `icon` (the button gets `toy-button--icon`,
+  the label moves into `.toy-button__label`). `ensureScreensCss(ui)` mounts `SCREENS_CSS` once
+  (`<style data-toyart-screens>`): the title (`toy-title`, `toy-title--live|still|none`), the
+  pause dim with a `PAUSE_BLUR_PX` blur only while `data-toy-quality` is `medium` or above, and
+  the settings side panel (`toy-settings--side`) with its preview card (`.toy-settings__preview`);
+  below 600 CSS px they take the full width. The engine's Default Screens use them.
+- **UI sounds (M22 §15.3).** `ui.sounds.on(listener)` emits `move` (focus moved by navigation),
+  `confirm` (a button activated by any device), `back`, `open` (a modal Screen pushed) and `close`
+  (the top modal closed); `UI_SOUND_EVENTS` lists them. The ui package never plays audio.
 - **Choice Stepper** (`choiceStepper(ui, { labelKey, choices, value, onChange, wrap })`): a
   `role="slider"` item with `aria-valuetext` that `menuLeft`/`menuRight` change. Its previous and
   next buttons sit beside the slider inside `.toy-stepper` (never inside it: a slider holds no
@@ -236,10 +260,31 @@ With one Player that is always slot 0, so nothing changes.
   the rounded position changes.
 - HUD factories return `{ element, dispose }`: `hudCounter`, `hudHearts`, `hudBar`, `hudTimer`,
   `hudObjective`, `hudMinimap`. They take String Table keys and selectors.
+- Since M22 ([contract](../../docs/architecture/m22-runtime-api.md) §14, §15): every HUD widget
+  takes an `icon` (an `IconName`, shown as `<toy-icon class="toy-hud__icon">` first) and sits on a
+  `.toy-hud__plate` (`--toy-hud-plate-bg`/`-fg`). Counters count up over `HUD_COUNT_UP_S` and pulse
+  (`data-toy-motion`), pickups bump the icon, hearts shake on damage, bars write `--toy-hud-fill`
+  on `.toy-bar__fill`; at text scale > 1.5 on a touch device widgets set
+  `data-toy-compact="true"`. Motion animates `transform` and `opacity` only; reduced motion keeps a
+  120 ms blink, reduced flashing (`data-toy-reduce-flashing`) none. The HUD, toast and dialogue
+  rules are mounted once per area (`<style data-toyart-css="hud|toasts|dialogue">`).
+- Toasts v2: a `<toy-icon class="toy-toast__icon">` per kind (`info`, `success`, `warning`,
+  `danger`; `TOAST_ICONS`), a `.toy-toast__progress` line of the time left (paused with
+  `data-toy-paused`) and a `.toy-toast-more` "+n" chip for queued toasts.
+- `dialogBox(ui, container, { speakerKey, textKey, portrait, speakerColor, choices, choose })`:
+  the dialogue box v2 the kit's dialogue Screen builds: `.toy-dialog__portrait` (the speaker's
+  initial under an optional image), the `.toy-dialog__plate` on `--toy-dialog-plate-bg`, the line
+  typed by `typewriter(ui, { text })` at `TYPEWRITER_CPS` (45; the whole line in an `aria-live`
+  region, the typed text `aria-hidden`), then the choices. A confirm while typing shows the line.
+- `ui.sounds.on(listener)`: the UI sound events `move`, `confirm`, `back`, `open`, `close`
+  (`UI_SOUND_EVENTS`) of Screen navigation; the engine plays them as `feel.ui*` on the `ui` Bus.
 - The default **loading screen** appears for Level loads after `start()`: shown after 200 ms, kept for
   at least 300 ms, above every Screen, with input blocked. Replace it with
   `createGame({ ui: { loadingScreen } })` or turn it off with `false`. The start-up load shows none;
-  put a static splash in `index.html`.
+  put a static splash in `index.html`. Since M22 (§13.3) the default view also shows the Level's
+  display name (`LoadingProgress.levelNameKey`, `.toy-loading__level`) and one loading tip at a
+  time (`.toy-loading__tip`, changed every few seconds, only between loads with reduced motion);
+  the engine's Default Screens set the tips.
 
 ## Controls (M16)
 
@@ -268,11 +313,19 @@ on every change (no Apply step). The first control appends the controls' CSS onc
 
 ## UI Theme
 
-`ui.flush` writes the `--toy-*` custom properties on the Overlay root from the evaluated Style
-Vector: `--toy-color-<key>` for the preset's `ui.colors`, radii, border width and depth, fonts, and
-derived tokens (`--toy-color-<key>-depth`, `--toy-color-on-danger|success|warning`,
-`--toy-shadow-soft`, `--toy-glyph-bg`, `--toy-glyph-accent`). Only changed variables are written. The
-full list is `UI_THEME_VARIABLES`; `themeVariables(tokens)` computes them without a Game.
+Since M22 ([m22-runtime-api.md §3](../../docs/architecture/m22-runtime-api.md)) the theme has three
+Design Token tiers (`TOKEN_TIERS`). `ui.flush` writes only **primitives** (`--toy-p-*`) on the
+Overlay root from the evaluated Style Vector: the preset's `ui.colors`, their `-depth` and `on-*`
+variants, the derived `surface-raised`, `surface-sunken`, `text-muted`, `selection` and
+`axis-x|y|z` (computed in OKLab with a guaranteed contrast), radii, border width, depth, soft
+shadow and fonts. Only changed variables are written; the full list is `UI_THEME_VARIABLES`, and
+`themeVariables(tokens)` computes them without a Game. **Semantic** tokens (`SEMANTIC_TOKENS`:
+`--toy-color-*`, `--toy-space-1..8`, `--toy-text-xs..xxl`, `--toy-motion-*`, `--toy-focus-ring-*`)
+and **component** tokens (`COMPONENT_TOKENS`: `--toy-button-bg`, `--toy-panel-bg`, …) are defined
+over them in CSS (`tokensCss(scope)`); `ANIMATED_TOKENS` are registered with `@property`. Game CSS
+reads semantic or component tokens, never primitives, and a Game's inline override on the Overlay
+root still wins. Component CSS holds no literal colour (`tools/ui/no_literal_colors_scan_test.ts`);
+`TOKEN_CONTRAST_PAIRS` are checked for every preset, high contrast and Studio variant.
 `ui.theme.setSource("storybook")` pins the UI Theme to one Style Preset; `"style"` follows the world.
 `ui.theme.readableFont` swaps in `--toy-font-readable`. Token defaults and contrast rules:
 [principles.md §11](../../docs/art-style/principles.md#11-ui-htmlcss).
@@ -295,6 +348,30 @@ Public class names (stable API): `.toy-panel`, `.toy-button` with `--primary`, `
 property `--toy-subtitle-bg-opacity`), `.toy-sound-cue`, `.toy-hint--keyboard`, `.toy-hint--gamepad`, `.toy-hint--touch`
 (shown only on that device), `.toy-focus-ring` and `.toy-visually-hidden`. Every rule is scoped to
 `[data-toyart-overlay]`, so nothing leaks into the host page or the editor.
+
+The **Studio Theme** (`STUDIO_THEME`, `studioThemeCss()` of the subpath `@toyart/ui/studio`) is the
+dark and light theme of the editor and dev tools under `[data-toyart-studio="dark|light"]`
+(`STUDIO_SCOPE`). It is a subpath of its own so a plain production build emits neither Inter nor
+JetBrains Mono: only the editor and the dev tools import it. Its shared
+classes: `.tae-panel`, `.tae-surface-raised`, `.tae-surface-sunken`, `.tae-icon`,
+`.tae-icon-button` (`--small`), `.tae-button` (`--primary`), `.tae-toolbar`, `.tae-separator`,
+`.tae-tooltip`, `.tae-kbd`, `.tae-tabs`, `.tae-tab`, `.tae-field` (`--mono`, `--mixed`), `.tae-row`
+(`__label`, `__value`), `.tae-section` (`__header`, `__body`), `.tae-muted`, `.tae-mono`.
+
+## Fonts and icons
+
+`ui.fonts` loads the vendored WOFF2 fonts (M22 §4): `load(roles)` adds the `@font-face` rules of
+those roles (`display`, `body`, `readable`, and the Studio `ui` and `mono`, whose files are known
+once `studioThemeCss()` ran) with metric-matched fallback faces, `check(role)` says whether a role is ready, and `failed` lists files that did not
+load (TAE2026, logged once per file). A browser Game preloads Nunito Latin and waits for the
+display and body roles at most `FONT_LOAD_WAIT_S` through the `fonts` Work Queue. `fontStack(role)`
+gives a role's CSS stack; `FONT_FAMILIES` names the families. Sizes are budgeted in `limits.fonts`
+of `tools/perf/budgets.json`.
+
+Icons come from one SVG sprite (`ICON_SPRITE_URL`, names in `ICON_NAMES`): write
+`<toy-icon name="check" label="Done">` (defined when the Overlay mounts, or with `defineToyIcon()`),
+or call `toyIcon(document, name, { label })`. An unknown name logs TAE2027 with the nearest known
+name. Icons follow `currentColor`.
 
 ## String Tables
 
@@ -335,6 +412,10 @@ A **String Table** is a `stringTable` Data Document per locale in the Content Fo
   `deno task assets:check` runs it. Engine keys (`engine.*`) live in `strings/en.strings.json` and
   `strings/de.strings.json`; a Game table may override them.
 - Offer language names as endonyms (`language.de` = "Deutsch" in every table) with `lang` set.
+- **Pseudo-locale (M22 §19.2).** Where dev tools are allowed (dev and automation builds) `qps`
+  (`PSEUDO_LOCALE`) is one of `ui.localization.locales`: every lookup returns
+  `pseudoLocalize(en message)`, accented, about 40 % longer and wrapped in `⟦ ⟧`, with
+  placeholders kept. Select it with `?locale=qps` or `setLocale("qps")` to find clipped text.
 
 ## Glyphs
 
@@ -418,11 +499,18 @@ navigation repeat with `game.advance(seconds)` or `advanceFrames` from `src/test
   seam and loading progress through `setLoadingSource`, both set by engine glue.
 - Use `<dialog>.showModal()`: the top layer would cover the `dev` layer.
 - Name any console vendor, product or button legend in Glyphs, String Tables or docs.
+- Put a literal colour in component CSS (only the token-definition files may; M22 §3.4), read a
+  primitive (`--toy-p-*`) outside the token files, or animate anything but `transform`,
+  `opacity` and the `ANIMATED_TOKENS`.
+- Import a font or icon npm package at runtime: the vendored files under `assets/` are the only
+  source (`deno task ui:vendor`).
 
 ## Errors
 
 TAE94xx (Overlay, Bound Values, Screens, widgets) and TAE95xx (localization, Glyphs, theme) in the
-`uiErrors` catalog; every code is documented in [docs/errors.md](../../docs/errors.md).
+`uiErrors` catalog, plus TAE2026 (a font file failed to load) and TAE2027 (unknown icon name) since
+M22; every code is documented in [docs/errors.md](../../docs/errors.md). Design system guide:
+[docs/ui-design.md](../../docs/ui-design.md).
 
 ## Dependencies
 

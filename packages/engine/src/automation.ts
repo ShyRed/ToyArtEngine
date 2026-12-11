@@ -10,6 +10,7 @@
  */
 
 import type { GenerationLoadReport } from "./generation/load_report.ts";
+import { type PageLoadReport, pageLoadReport } from "./automation/page_load_report.ts";
 import {
   type ComponentName,
   coreErrors,
@@ -217,6 +218,11 @@ export interface ToyArtAutomation
   }[];
   /** Set a log category's level (process-wide), like `?log=category:level`. */
   setLogLevel(category: string, level: LogLevel): void;
+  /**
+   * The page's First Playable Set (M22 §18): the document's path and every same-origin resource
+   * path fetched before the first playable Frame; null before that Frame and in headless Games.
+   */
+  loadReport(): PageLoadReport | null;
 }
 
 declare global {
@@ -414,6 +420,7 @@ export function createAutomation(host: AutomationHost): ToyArtAutomation {
       }),
     errors: () => guard("errors", () => logBook.errors()),
     setLogLevel: (category, level) => guard("setLogLevel", () => setLogLevel(category, level)),
+    loadReport: () => guard("loadReport", () => pageLoadReport(host.firstPlayableMs?.() ?? null)),
     ...createStyleAutomation(host, guard),
     ...createWorldAutomation(host, guard),
     ...createUiAutomation(host, guard),

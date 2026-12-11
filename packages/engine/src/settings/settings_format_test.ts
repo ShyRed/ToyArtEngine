@@ -58,7 +58,7 @@ Deno.test("out-of-range values, bad locales and bad game keys are problems", () 
 });
 
 Deno.test("v2 defaults: Bus volumes 1 (music 0.8), no mono, subtitles on, captions and cues off", () => {
-  assertEquals(DEFAULT_SETTINGS.formatVersion, 4);
+  assertEquals(DEFAULT_SETTINGS.formatVersion, 5);
   assertEquals(DEFAULT_SETTINGS.audio, {
     volumes: { master: 1, music: 0.8, sfx: 1, ui: 1, ambience: 1, voice: 1 },
     mono: false,
@@ -72,13 +72,13 @@ Deno.test("v2 defaults: Bus volumes 1 (music 0.8), no mono, subtitles on, captio
   );
 });
 
-Deno.test("the v1 fixture migrates to v4: v1 values kept, the new fields at their defaults", async () => {
+Deno.test("the v1 fixture migrates to v5: v1 values kept, the new fields at their defaults", async () => {
   const text = await Deno.readTextFile(
     new URL("../../testdata/settings_v1.settings.json", import.meta.url),
   );
   assertEquals(JSON.parse(text).formatVersion, 1);
   const loaded = load(text);
-  assertEquals(loaded.formatVersion, 4);
+  assertEquals(loaded.formatVersion, 5);
   assertEquals(loaded.locale, "de");
   assertEquals(loaded.input.bindings, { jump: ["KeyK", "Gamepad.South"] });
   assertEquals(loaded.accessibility, {
@@ -96,14 +96,14 @@ Deno.test("v3 defaults: resolution scale 1", () => {
   assertEquals(DEFAULT_SETTINGS.graphics.resolutionScale, 1);
 });
 
-Deno.test("the v2 fixture migrates to v4: every v2 value kept, resolution scale 1", async () => {
+Deno.test("the v2 fixture migrates to v5: every v2 value kept, resolution scale 1", async () => {
   const text = await Deno.readTextFile(
     new URL("./testdata/settings_v2.settings.json", import.meta.url),
   );
   const raw = JSON.parse(text);
   assertEquals(raw.formatVersion, 2);
   const loaded = load(text);
-  assertEquals(loaded.formatVersion, 4);
+  assertEquals(loaded.formatVersion, 5);
   assertEquals(loaded.graphics, DEFAULT_SETTINGS.graphics);
   const { type: _type, formatVersion: _version, ...v2Fields } = raw;
   const { type: _t, formatVersion: _v, graphics: _graphics, ...kept } = loaded;

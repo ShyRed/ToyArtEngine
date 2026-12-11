@@ -12,6 +12,10 @@ import { isToyArtError, type Vec2 } from "@toyart/core";
 import type { InputRecording } from "../recording/input_recording.ts";
 import { parseInputRecording } from "../recording/input_recording.ts";
 import { createLocalPlayersHarness } from "../testing/local_players_harness.ts";
+import { loadInputRecordingCode } from "../recording/recording_loader.ts";
+
+// The recording code loads on demand (M22 §2.3); the input Plugin load awaits it in Games.
+await loadInputRecordingCode();
 
 type Harness = ReturnType<typeof createLocalPlayersHarness>;
 

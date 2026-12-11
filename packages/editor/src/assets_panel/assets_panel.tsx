@@ -28,8 +28,11 @@ import {
   findAssetUsages,
   uploadFiles,
 } from "./asset_actions.ts";
-import { ASSET_GROUP_ORDER, assetListItems, filterAssets, groupAssets } from "./asset_list.ts";
-import { ASSET_DRAG_TYPE, AssetRow } from "./asset_row.tsx";
+import { sessionInternals } from "../session/editor_state.ts";
+import type { EditorSession } from "../session/editor_session.ts";
+import { AssetGrid } from "./asset_grid.tsx";
+import { assetListItems } from "./asset_list.ts";
+import { ASSET_DRAG_TYPE } from "./asset_row.tsx";
 import { dropPoint, editingPlane } from "./viewport_drop.ts";
 import { dropRecipeCommand } from "../recipes/recipe_drop.ts";
 import { droppedRecipeName, RecipeList } from "../recipes/recipe_list.tsx";
@@ -119,7 +122,6 @@ function AssetsView(props: { readonly context: ContentContext }): VNode {
   const { context } = props;
   const state = contentStateOf(context);
   const [query, setQuery] = useState("");
-  const [type, setType] = useState<AssetType | null>(null);
   const [uploads, setUploads] = useState<readonly UploadedAssetInfo[]>([]);
   const [usages, setUsages] = useState<(AssetUsages & { readonly id: string }) | null>(null);
   const [variantOf, setVariantOf] = useState<string | null>(null);
@@ -128,7 +130,9 @@ function AssetsView(props: { readonly context: ContentContext }): VNode {
   useEffect(() => {
     void state.uploads?.list().then(setUploads, () => setUploads([]));
   }, [state.save.toasts.value.length]); // refetch after each toast (uploads report one)
-  const items = filterAssets(assetListItems(context.host.assets.manifest, uploads), query, type);
+  const items = assetListItems(context.host.assets.manifest, uploads);
+  // Content panels receive the session's real EditorContext; its Workspace State keeps the view.
+  const workspace = sessionInternals(context.session as unknown as EditorSession).workspace;
   // Uploaded images load through the uploads client (the blob route needs the access token), as
   // object URLs revoked when the list changes or the panel closes.
   const [imageUrls, setImageUrls] = useState<ReadonlyMap<string, string>>(new Map());
@@ -178,41 +182,18 @@ function AssetsView(props: { readonly context: ContentContext }): VNode {
       }}
     >
       <PrefabIsolationBar context={context} />
-      <div class="toyart-editor-toolbar-row">
-        <input
-          type="search"
-          aria-label="Search Assets"
-          placeholder="Search id, alias or file"
-          value={query}
-          onInput={(event) => setQuery(event.currentTarget.value)}
-        />
-        <select
-          aria-label="Asset type"
-          value={type ?? ""}
-          onChange={(event) => setType((event.currentTarget.value || null) as AssetType | null)}
-        >
-          <option value="">All types</option>
-          {ASSET_GROUP_ORDER.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
-      </div>
-      {groupAssets(items).map((group) => (
-        <details key={group.type} open>
-          <summary>{group.type} ({group.items.length})</summary>
-          <ul class="toyart-editor-list">
-            {group.items.map((item) => (
-              <AssetRow
-                key={item.id}
-                item={item}
-                renderer={context.host.renderer}
-                imageUrl={uploadUrl(item.id)}
-                onFindUsages={() => findUsages(item.id)}
-                onEditPrefab={() => void editPrefab(context, item.id)}
-                onCreateVariant={() => setVariantOf(item.id)}
-              />
-            ))}
-          </ul>
-        </details>
-      ))}
+      <AssetGrid
+        context={context}
+        items={items}
+        view={workspace.state.value.assets}
+        onView={(view) => workspace.setAssetsView(view)}
+        query={query}
+        onQuery={setQuery}
+        imageUrl={uploadUrl}
+        onFindUsages={findUsages}
+        onEditPrefab={(id) => void editPrefab(context, id)}
+        onCreateVariant={setVariantOf}
+      />
       <RecipeList context={context} query={query} />
       {usages !== null && (
         <div role="region" aria-label={`Usages of ${usages.id}`}>

@@ -13,7 +13,12 @@ import { TOUCH_CSS } from "../overlay/touch_css.ts";
 import type { FakeUiElement } from "../testing/fake_dom.ts";
 import { createTestUi } from "../testing/ui_test_kit.ts";
 import { uiRuntimeInternal } from "../ui_runtime.ts";
-import { CONTROL_CSS } from "../widgets/control_css.ts";
+import { CONTROL_CSS } from "../widgets/controls_css.ts";
+import { DIALOGUE_CSS } from "../widgets/dialogue_css.ts";
+import { HUD_CSS } from "../widgets/hud/hud_css.ts";
+import { LOADING_CSS } from "../widgets/loading_css.ts";
+import { SCREENS_CSS } from "../widgets/screens_css.ts";
+import { TOASTS_CSS } from "../widgets/toasts_css.ts";
 
 /** Every value of `property` in `css`. */
 function declarations(css: string, property: string): string[] {
@@ -26,14 +31,24 @@ const SHEETS: Readonly<Record<string, string>> = {
   BASE_CSS,
   CONTROL_CSS,
   TOUCH_CSS,
+  // M22 §2.3: the per-area style sheets.
+  SCREENS_CSS,
+  LOADING_CSS,
+  HUD_CSS,
+  TOASTS_CSS,
+  DIALOGUE_CSS,
 };
+
+/** The semantic type scale (M22 §3.1): each step is already × `--toy-text-scale`. */
+const TYPE_SCALE_TOKEN = /var\(--toy-text-(xs|s|m|l|xl|xxl)\b/;
 
 Deno.test("every font-size follows the Text Scale (directly or through --toy-text-min)", () => {
   for (const [name, css] of Object.entries(SHEETS)) {
     const sizes = declarations(css, "font-size");
     for (const size of sizes) {
       assert(
-        size.includes("var(--toy-text-scale") || size.includes("var(--toy-text-min)"),
+        size.includes("var(--toy-text-scale") || size.includes("var(--toy-text-min)") ||
+          TYPE_SCALE_TOKEN.test(size),
         `${name}: font-size ${size}`,
       );
     }

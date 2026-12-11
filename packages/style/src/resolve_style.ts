@@ -110,7 +110,7 @@ export function mergeAndValidateStyle(
 
 /** True for a preset-shaped value whose Mood can be expanded (a v3 preset). */
 function hasMoods(value: unknown): value is StylePreset {
-  return isRecord(value) && value.version === 3 && typeof value.id === "string" &&
+  return isRecord(value) && value.version === 4 && typeof value.id === "string" &&
     typeof value.mood === "string" && isRecord(value.moods);
 }
 

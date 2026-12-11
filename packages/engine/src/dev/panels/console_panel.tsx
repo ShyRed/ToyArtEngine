@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 /**
- * The dev console (M05 §15.2, DEV-13): a `.toy-panel` with an output log (`role="log"`, the last
+ * The dev console (M05 §15.2, DEV-13; an engine tool panel since M22 §12.2, Backquote,
+ * Studio-themed without inline style): a section with an output log (`role="log"`, the last
  * {@link CONSOLE_MAX_LINES} lines) and a text input (`aria-label` from `engine.console.input`).
  * Enter runs the line through `game.commands`; ArrowUp/ArrowDown walk the in-memory history (the
  * last {@link CONSOLE_HISTORY} lines); Tab completes a command name; Escape closes (Backquote too,
@@ -62,15 +63,6 @@ export function completeConsoleLine(line: string, names: readonly string[]): str
   }
   return matches.length === 1 ? `${prefix} ` : prefix;
 }
-
-/** Inline layout of the panel (the dev layer has no stylesheet of its own). */
-const PANEL_STYLE = { width: "min(32rem, 90vw)", display: "grid", gap: "8px" };
-const LOG_STYLE = {
-  maxHeight: "12rem",
-  overflowY: "auto",
-  font: "13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-  whiteSpace: "pre-wrap",
-};
 
 /** Props of {@link ConsolePanel}. */
 export interface ConsolePanelProps {
@@ -139,12 +131,16 @@ export function ConsolePanel({ game, state, onClose }: ConsolePanelProps) {
   };
 
   return (
-    <section class="toy-panel toy-dev-console" data-toyart-dev-console="" style={PANEL_STYLE}>
-      <div class="toy-dev-console__log" role="log" ref={log} style={LOG_STYLE}>
+    <section
+      class="tae-section toy-dev-panel toy-dev-console"
+      data-toyart-dev-console=""
+      aria-label={ui.localization.t("engine.console.title")}
+    >
+      <div class="toy-dev-console__log" role="log" ref={log}>
         {state.lines.map((line, index) => <div key={index}>{line}</div>)}
       </div>
       <input
-        class="toy-dev-console__input"
+        class="tae-field toy-dev-console__input"
         type="text"
         autocomplete="off"
         spellcheck={false}

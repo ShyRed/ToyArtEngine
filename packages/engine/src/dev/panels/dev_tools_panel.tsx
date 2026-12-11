@@ -1,13 +1,15 @@
 /** @jsxImportSource preact */
 /**
- * The dev tools panel (M05 §15.2, DEV-20): a docked `.toy-panel` in the `dev` layer (top right,
- * below the safe area) that pushes no Binding Context. Rows: pause / resume / step 1, a time scale
+ * The Dev Tools panel (M05 §15.2, DEV-20; an engine tool panel since M22 §12.2, F2): mounted in the
+ * Tool Dock or the editor's docks, Studio-themed (M22 §12.4: no inline style), and it pushes no
+ * Binding Context. Rows: pause / resume / step 1 (icon buttons with tooltips), a time scale
  * slider 0–4, the Quality Preset, the Style Preset with a "transition 2 s" checkbox, toggles for
- * physics debug, wireframe and the F3 overlay, the locale, the UI Theme and the gamepad Glyph style
- * (M09's JSON debug toggle lives in the Network panel, `network_panel.tsx`). Every label comes from an `engine.dev.*` String Table key
- * (I15); every control carries `data-toyart-dev-tool="<name>"` for tests. It is mouse-driven, so
- * native `select` elements are fine here (I12 covers Game menus only). Marker attribute
- * `data-toyart-dev-tools` (a `check:bundle` forbidden string).
+ * physics debug, wireframe and the profiler (F3), the locale, the UI Theme and the gamepad Glyph
+ * style. The M09 Network section is its own panel since M22 (`network_panel.tsx`, Shift+F2). Every
+ * label comes from an `engine.dev.*` String Table key (I15); every control carries
+ * `data-toyart-dev-tool="<name>"` for tests. It is mouse-driven, so native `select` elements are
+ * fine here (I12 covers Game menus only). Marker attribute `data-toyart-dev-tools` (a
+ * `check:bundle` forbidden string).
  *
  * @module
  */
@@ -17,8 +19,8 @@ import type { StylePresetId } from "@toyart/style";
 import type { GamepadGlyphStyle } from "@toyart/ui";
 import { useBound, useUi } from "@toyart/ui/preact";
 import { useState } from "preact/hooks";
-import type { ComponentChildren } from "preact";
 import type { BrowserGame } from "../../game.ts";
+import { ToolIconButton, ToolRow as Row } from "./tool_controls.tsx";
 
 /** Quality choices of the panel ("auto" turns the step-down monitor on). */
 const QUALITIES: readonly ("auto" | QualityLevel)[] = ["auto", ...QUALITY_LEVELS];
@@ -27,25 +29,11 @@ const GLYPH_STYLES: readonly GamepadGlyphStyle[] = ["position", "numbered"];
 /** Seconds of the Style Preset transition when its checkbox is on. */
 const STYLE_TRANSITION_S = 2;
 
-/** Inline layout (the dev layer has no stylesheet of its own). */
-const PANEL_STYLE = { display: "grid", gap: "6px", maxWidth: "min(22rem, 90vw)" };
-const ROW_STYLE = { display: "flex", justifyContent: "space-between", gap: "12px" };
-
 /** Props of {@link DevToolsPanel}. */
 export interface DevToolsPanelProps {
   readonly game: BrowserGame;
   /** Style Preset ids offered by the Style and UI Theme selects. */
   readonly stylePresets: readonly string[];
-}
-
-/** One labelled row; `label` is already localized. */
-function Row(props: { readonly label: string; readonly children?: ComponentChildren }) {
-  return (
-    <label class="toy-dev-tools__row" style={ROW_STYLE}>
-      <span class="toy-dev-tools__label">{props.label}</span>
-      {props.children}
-    </label>
-  );
 }
 
 /** The current value of an input or select event target. */
@@ -83,35 +71,35 @@ export function DevToolsPanel({ game, stylePresets }: DevToolsPanelProps) {
 
   return (
     <section
-      class="toy-panel toy-dev-tools"
+      class="tae-section toy-dev-panel toy-dev-tools"
       data-toyart-dev-tools=""
       aria-label={t("engine.dev.title")}
-      style={PANEL_STYLE}
     >
-      <h2 class="toy-dev-tools__title">{t("engine.dev.title")}</h2>
-      <div class="toy-dev-tools__buttons">
-        <button
-          type="button"
-          data-toyart-dev-tool="pause"
+      <div class="toy-dev-panel__buttons" role="toolbar" aria-label={t("engine.dev.time")}>
+        <ToolIconButton
+          icon="pause"
+          label={t("engine.dev.pause")}
+          tool="pause"
           disabled={paused}
           onClick={() => game.time.pause()}
-        >
-          {t("engine.dev.pause")}
-        </button>
-        <button
-          type="button"
-          data-toyart-dev-tool="resume"
+        />
+        <ToolIconButton
+          icon="play"
+          label={t("engine.dev.resume")}
+          tool="resume"
           disabled={!paused}
           onClick={() => game.time.resume()}
-        >
-          {t("engine.dev.resume")}
-        </button>
-        <button type="button" data-toyart-dev-tool="step" onClick={() => game.step(1)}>
-          {t("engine.dev.step")}
-        </button>
+        />
+        <ToolIconButton
+          icon="step"
+          label={t("engine.dev.step")}
+          tool="step"
+          onClick={() => game.step(1)}
+        />
       </div>
       <Row label={t("engine.dev.timeScale")}>
         <input
+          class="tae-field"
           type="range"
           min="0"
           max="4"
@@ -125,6 +113,7 @@ export function DevToolsPanel({ game, stylePresets }: DevToolsPanelProps) {
       </Row>
       <Row label={t("engine.dev.quality")}>
         <select
+          class="tae-field"
           value={quality}
           data-toyart-dev-tool="quality"
           onChange={(event) => changeQuality(valueOf(event))}
@@ -134,6 +123,7 @@ export function DevToolsPanel({ game, stylePresets }: DevToolsPanelProps) {
       </Row>
       <Row label={t("engine.dev.style")}>
         <select
+          class="tae-field"
           value={style}
           data-toyart-dev-tool="style"
           onChange={(event) => changeStyle(valueOf(event))}
@@ -175,6 +165,7 @@ export function DevToolsPanel({ game, stylePresets }: DevToolsPanelProps) {
       </Row>
       <Row label={t("engine.dev.locale")}>
         <select
+          class="tae-field"
           value={locale}
           data-toyart-dev-tool="locale"
           onChange={(event) => ui.localization.setLocale(valueOf(event))}
@@ -184,6 +175,7 @@ export function DevToolsPanel({ game, stylePresets }: DevToolsPanelProps) {
       </Row>
       <Row label={t("engine.dev.theme")}>
         <select
+          class="tae-field"
           value={theme}
           data-toyart-dev-tool="theme"
           onChange={(event) => game.settings.update({ theme: valueOf(event) })}
@@ -193,6 +185,7 @@ export function DevToolsPanel({ game, stylePresets }: DevToolsPanelProps) {
       </Row>
       <Row label={t("engine.dev.gamepadGlyphs")}>
         <select
+          class="tae-field"
           value={glyphStyle}
           data-toyart-dev-tool="gamepadGlyphs"
           onChange={(event) =>

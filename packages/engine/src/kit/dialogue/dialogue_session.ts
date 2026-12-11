@@ -3,6 +3,11 @@
  * choices, the Screen `engine.kit.dialogue` for choices), applies choices offline or asks the
  * server online, and ends. The `kitDialogue.run` System drives its Tick-timed parts.
  *
+ * Portraits (M22 §15.1): when the speaking Entity has a `toyFigure`, `begin` asks
+ * `game.figures.portrait` for it; nodes spoken by the session's first speaker (the first node with a
+ * `speakerKey`) show it, other speakers none. A node shown while it renders gets `""` (the frame
+ * shows the speaker's initial); nodes shown later get the image.
+ *
  * Internal; the public entry is `startDialogue`.
  *
  * @module
@@ -74,6 +79,10 @@ export class DialogueSessionImpl implements DialogueSession {
   #waitTicks = -1;
   /** True while a choice-less line is waiting (with or without a bubble). */
   #waiting = false;
+  /** The speaker's portrait URL (`""` while rendering), or null without a Toy Figure. */
+  #portrait: string | null = null;
+  /** The `speakerKey` of the first node that names one (the speaker the portrait shows). */
+  #firstSpeakerKey: string | undefined = undefined;
   readonly #context: DialogueSessionContext;
 
   constructor(context: DialogueSessionContext) {
@@ -101,6 +110,7 @@ export class DialogueSessionImpl implements DialogueSession {
   begin(): void {
     const { document, speaker, slot } = this.#context;
     this.#context.queue({ kind: "dialogueStarted", dialogue: document.id, speaker, slot });
+    this.#requestPortrait();
     this.#show(document.start);
   }
 
@@ -179,6 +189,7 @@ export class DialogueSessionImpl implements DialogueSession {
       return;
     }
     this.#node = node.id;
+    this.#firstSpeakerKey ??= node.speakerKey;
     if (node.choices !== undefined) this.#showChoices(node);
     else this.#showLine(node);
   }
@@ -191,13 +202,36 @@ export class DialogueSessionImpl implements DialogueSession {
     }
     const ui = this.#context.game.ui;
     if (ui.document === null) return;
+    const portrait = this.#portraitFor(node);
     this.#screen = ui.screens.push(DIALOGUE_SCREEN, {
       ...(node.speakerKey === undefined ? {} : { speakerKey: node.speakerKey }),
+      ...(portrait === null ? {} : { portrait }),
       textKey: node.textKey,
       choices,
       choose: (choiceId) => void this.choose(choiceId).catch(() => {}),
       close: () => this.close(),
     }, { player: this.slot as LocalPlayerSlot });
+  }
+
+  /** Asks for the speaker's portrait when it has a Toy Figure and the Game shows UI. */
+  #requestPortrait(): void {
+    const { world, game, speaker } = this.#context;
+    if (speaker === null || game.ui.document === null) return;
+    const entity = world.get(speaker);
+    if (entity?.toyFigure === undefined) return;
+    this.#portrait = "";
+    game.figures.portrait(entity).then(
+      (url) => {
+        if (!this.#ended) this.#portrait = url;
+      },
+      () => {}, // the frame keeps the initial
+    );
+  }
+
+  /** The portrait a node shows: the first speaker's, else none. */
+  #portraitFor(node: DialogueNode): string | null {
+    if (this.#portrait === null || node.speakerKey === undefined) return null;
+    return node.speakerKey === this.#firstSpeakerKey ? this.#portrait : null;
   }
 
   #showLine(node: DialogueNode): void {

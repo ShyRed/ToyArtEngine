@@ -11,13 +11,21 @@
     "camera": 1,
     "characterController": 1,
     "collider": 1,
+    "lean": 1,
     "mesh": 1,
     "musicZone": 1,
+    "particleEmitter": 1,
     "playerInput": 2,
+    "readability": 1,
+    "recipe": 1,
+    "shaftCard": 1,
     "spawnPoint": 1,
+    "squash": 1,
+    "styleAnchor": 1,
+    "toyFigure": 1,
     "transform": 1
   },
-  "doc": "The starter's Open World: an unbounded meadow with ponds, trees and rocks, generated per Chunk on the Game server from the Level Recipe openworld.meadow and streamed in Streaming Rings around each Player; all Players share one Open World Room. The home Chunk holds the camp: a wooden deck (its top at 3 m, just above the generated ground there) with the spring bell and logs of wood to build with.",
+  "doc": "The starter's Open World, a misty forest glade: an unbounded meadow with ponds, layered trees and stone stacks, generated per Chunk on the Game server from the Level Recipe openworld.meadow and streamed in Streaming Rings around each Player; all Players share one Open World Room. Diorama in the misty-morning Lighting Mood with light shafts and motes. The home Chunk holds the camp: a wooden deck (its top at 3 m, just above the generated ground there) with the spring bell, logs of wood to build with and plants at its edges.",
   "entities": [
     {
       "id": "player",
@@ -26,16 +34,40 @@
           "mode": "thirdPerson"
         }
       },
-      "mesh": {
-        "color": "hero-primary",
-        "shape": "capsule",
-        "size": {
-          "x": 0.6,
-          "y": 1,
-          "z": 0.6
+      "lean": {},
+      "playerInput": {},
+      "readability": {
+        "role": "player"
+      },
+      "squash": {},
+      "styleAnchor": {},
+      "toyFigure": {
+        "archetype": "humanoid",
+        "seed": 1,
+        "spec": {
+          "archetype": "humanoid",
+          "bodyRoundness": 0.55,
+          "colors": {
+            "accent": "hero-accent",
+            "body": "hero-primary",
+            "face": "ink",
+            "skin": "cream"
+          },
+          "detail": 2,
+          "face": {
+            "eyes": "oval",
+            "mouth": "smile"
+          },
+          "headScale": 0.6,
+          "height": 1,
+          "legLength": 0.45,
+          "limbThickness": 0.5,
+          "parts": {
+            "backpack": "wind-up-key",
+            "hat": "straw-hat"
+          }
         }
       },
-      "playerInput": {},
       "transform": {
         "position": {
           "x": 32,
@@ -193,6 +225,159 @@
           "z": 32
         }
       }
+    },
+    {
+      "id": "camp-fern-1",
+      "recipe": {
+        "recipe": "fern.clump",
+        "seed": 40
+      },
+      "transform": {
+        "position": {
+          "x": 27.8,
+          "y": 3,
+          "z": 27.8
+        }
+      }
+    },
+    {
+      "id": "camp-flowers-1",
+      "recipe": {
+        "recipe": "flower.cluster",
+        "seed": 41
+      },
+      "transform": {
+        "position": {
+          "x": 36.2,
+          "y": 3,
+          "z": 27.8
+        }
+      }
+    },
+    {
+      "id": "camp-mushrooms-1",
+      "recipe": {
+        "recipe": "mushroom.small-cluster",
+        "seed": 42
+      },
+      "transform": {
+        "position": {
+          "x": 27.8,
+          "y": 3,
+          "z": 36.2
+        }
+      }
+    },
+    {
+      "id": "camp-fern-2",
+      "recipe": {
+        "recipe": "fern.clump",
+        "seed": 43
+      },
+      "transform": {
+        "position": {
+          "x": 36.2,
+          "y": 3,
+          "z": 36.2
+        }
+      }
+    },
+    {
+      "id": "camp-flowers-2",
+      "recipe": {
+        "recipe": "flower.cluster",
+        "seed": 44
+      },
+      "transform": {
+        "position": {
+          "x": 30.2,
+          "y": 3,
+          "z": 28
+        }
+      }
+    },
+    {
+      "id": "camp-mushrooms-2",
+      "recipe": {
+        "recipe": "mushroom.small-cluster",
+        "seed": 45
+      },
+      "transform": {
+        "position": {
+          "x": 33.8,
+          "y": 3,
+          "z": 28
+        }
+      }
+    },
+    {
+      "id": "shaft-1",
+      "shaftCard": {
+        "seed": 1,
+        "size": {
+          "x": 2.5,
+          "y": 14
+        },
+        "strength": 1
+      },
+      "transform": {
+        "position": {
+          "x": 26,
+          "y": 1,
+          "z": 24
+        }
+      }
+    },
+    {
+      "id": "shaft-2",
+      "shaftCard": {
+        "seed": 2,
+        "size": {
+          "x": 1.8,
+          "y": 12
+        },
+        "strength": 0.8
+      },
+      "transform": {
+        "position": {
+          "x": 38,
+          "y": 1,
+          "z": 26
+        }
+      }
+    },
+    {
+      "id": "shaft-3",
+      "shaftCard": {
+        "seed": 3,
+        "size": {
+          "x": 2.2,
+          "y": 13
+        },
+        "strength": 0.7
+      },
+      "transform": {
+        "position": {
+          "x": 24,
+          "y": 1,
+          "z": 38
+        }
+      }
+    },
+    {
+      "id": "motes",
+      "particleEmitter": {
+        "preset": "dustMotes",
+        "rate": 6,
+        "seed": 7
+      },
+      "transform": {
+        "position": {
+          "x": 32,
+          "y": 5,
+          "z": 32
+        }
+      }
     }
   ],
   "name": "meadow",
@@ -207,6 +392,13 @@
       "overrides": {},
       "seed": 13
     },
-    "style": "diorama"
+    "style": {
+      "blend": {
+        "diorama": 1
+      },
+      "overrides": {
+        "mood": "misty-morning"
+      }
+    }
   }
 }

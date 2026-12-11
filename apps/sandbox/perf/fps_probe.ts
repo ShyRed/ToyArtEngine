@@ -44,7 +44,7 @@
  * @module
  */
 
-import { type Browser, chromium } from "playwright";
+import { type Browser, chromium, type Page } from "playwright";
 import type {} from "@toyart/engine"; // the Window.__toyart declaration
 import {
   buildApps,
@@ -120,6 +120,7 @@ async function measure(target: ProbeTarget, args: ProbeArgs): Promise<ProbeRecor
     const consoleErrors: string[] = [];
     await page.goto(target.pageUrl);
     await waitUntilReady(page, consoleErrors);
+    if (args.popScreens) await popScreens(page);
     // M24 §3.5: settle (every Work Queue idle), then the warm-up delay. A Game that does not settle
     // (Soak Bots keep streaming Chunks) is measured anyway, with the pending queues logged.
     // deno-lint-ignore no-window
@@ -298,3 +299,13 @@ async function main(): Promise<number> {
 }
 
 if (import.meta.main) Deno.exit(await main());
+
+/** `--pop-screens`: pops Screens until none is open (at most 8, a title and what it opened). */
+async function popScreens(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (let i = 0; i < 8 && document.querySelector("[data-toy-screen]") !== null; i++) {
+      // deno-lint-ignore no-window
+      window.__toyart!.popScreen();
+    }
+  });
+}

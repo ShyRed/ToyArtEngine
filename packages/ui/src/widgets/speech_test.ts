@@ -9,9 +9,15 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import type { FakeUiElement, FakeUiText } from "../testing/fake_dom.ts";
-import { advanceFrames } from "../testing/ui_test_kit.ts";
+import { advanceFrames, uiModulesLoaded } from "../testing/ui_test_kit.ts";
 import { uiRuntimeInternal } from "../ui_runtime.ts";
 import { createScreenTestUi } from "../screens/screen_test_support.ts";
+
+/** Loads the bubble code first (M22 §2.3: it loads with the first `ui.speech`). */
+async function loadSpeech(test: ReturnType<typeof createScreenTestUi>): Promise<void> {
+  test.ui.speech(test.game.world.spawn({ transform: {} }), { text: "." }).dismiss();
+  await uiModulesLoaded(test.ui);
+}
 
 /** The bubble element and its text node. */
 function bubbleOf(test: ReturnType<typeof createScreenTestUi>) {
@@ -22,6 +28,7 @@ function bubbleOf(test: ReturnType<typeof createScreenTestUi>) {
 Deno.test("the typewriter reveals by real time, one write per flush, and closes after holdSeconds", async () => {
   const test = createScreenTestUi();
   try {
+    await loadSpeech(test);
     const { game, ui } = test;
     const toy = game.world.spawn({ transform: {} });
     const handle = ui.speech(toy, { text: "Hi toy!", charactersPerSecond: 10, holdSeconds: 1 });
@@ -47,9 +54,10 @@ Deno.test("the typewriter reveals by real time, one write per flush, and closes 
   }
 });
 
-Deno.test("graphemes, not code units: an emoji with a modifier is one step", () => {
+Deno.test("graphemes, not code units: an emoji with a modifier is one step", async () => {
   const test = createScreenTestUi();
   try {
+    await loadSpeech(test);
     const toy = test.game.world.spawn({ transform: {} });
     test.ui.speech(toy, { text: "a👋🏽b", charactersPerSecond: 10 });
     test.game.advance(0.2);
@@ -59,9 +67,10 @@ Deno.test("graphemes, not code units: an emoji with a modifier is one step", () 
   }
 });
 
-Deno.test("the full text is announced once when the bubble opens", () => {
+Deno.test("the full text is announced once when the bubble opens", async () => {
   const test = createScreenTestUi();
   try {
+    await loadSpeech(test);
     const toy = test.game.world.spawn({ transform: {} });
     test.ui.speech(toy, { key: "speech.hello", args: { name: "Bolt" } });
     test.game.advance(0.01);
@@ -78,6 +87,7 @@ Deno.test("the full text is announced once when the bubble opens", () => {
 Deno.test("skip shows the rest at once; dismiss and holdSeconds: null", async () => {
   const test = createScreenTestUi();
   try {
+    await loadSpeech(test);
     const toy = test.game.world.spawn({ transform: {} });
     const handle = test.ui.speech(toy, { text: "A long line", holdSeconds: null });
     handle.skip();
@@ -97,6 +107,7 @@ Deno.test("skip shows the rest at once; dismiss and holdSeconds: null", async ()
 Deno.test("reduced motion shows everything at once; a despawned Entity closes its bubble", async () => {
   const test = createScreenTestUi();
   try {
+    await loadSpeech(test);
     uiRuntimeInternal(test.ui).setReduceMotion(true);
     const toy = test.game.world.spawn({ transform: {} });
     const handle = test.ui.speech(toy, { text: "Quick", charactersPerSecond: 1 });
@@ -128,9 +139,10 @@ Deno.test("TAE9405: text and key both or neither, a negative speed", () => {
   }
 });
 
-Deno.test("the unrevealed rest is laid out but invisible, so the bubble's size is final from the start", () => {
+Deno.test("the unrevealed rest is laid out but invisible, so the bubble's size is final from the start", async () => {
   const test = createScreenTestUi();
   try {
+    await loadSpeech(test);
     const toy = test.game.world.spawn({ transform: {} });
     test.ui.speech(toy, { text: "Hello there", charactersPerSecond: 10 });
     const { element, text } = bubbleOf(test);

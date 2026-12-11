@@ -1,8 +1,8 @@
 # Mobile
 
 How a Game built on ToyArtEngine plays on phones and tablets: Touch Controls, tap-to-interact,
-Target Assist, the start Quality, the Frame Rate Cap, Dynamic Resolution and Adaptive Quality,
-platform services, and how to test on a phone. The binding API is
+Target Assist, the HUD on small screens, the start Quality, the Frame Rate Cap, Dynamic Resolution
+and Adaptive Quality, platform services, and how to test on a phone. The binding API is
 [the M18 contract](architecture/m18-runtime-api.md) (§6–§8, §12); ADRs 0119 and 0120 record the
 design. Budgets and the reference phone class are in [performance.md](performance.md); the
 accessibility settings that also apply to Touch Controls are in [accessibility.md](accessibility.md).
@@ -201,6 +201,26 @@ Invalid values throw TAE9048. The Aim Assist setting owns `alwaysOn` (it is writ
 Frame and on every change), so a Game that wants assist everywhere writes the setting
 (`game.settings.update({ accessibility: { aimAssist: true } })`) instead of `alwaysOn`. Online, the
 assist changes only the local Player's intents, which the server validates like any input.
+
+## HUD on small screens
+
+The HUD kit v2 widgets of `@toyart/ui` (M22 §14) adapt to phones without Game code:
+
+- **Compact variant.** When the Player's text size is above 150 % on a coarse pointer
+  (`HUD_COMPACT_TEXT_SCALE`), every HUD widget sets `data-toy-compact="true"` and shows only its
+  icon and value: a counter with an icon shows the bare count instead of its message ("3" next to
+  the gear icon instead of "3 parts of 11"), hearts shrink, labels hide. Give every HUD widget an
+  `icon` so its compact form still says what it counts; a counter without one keeps its message.
+- **Plates.** HUD text over the 3D view sits on a plate (`--toy-hud-plate-bg`) that keeps 4.5:1
+  whatever the scene behind it, so it stays readable in sunlight and on small screens.
+- **Safe areas.** The HUD, modal and toast layers pad by
+  `max(var(--toy-gutter), var(--toy-safe-*))`, where `--toy-safe-*` are the
+  `env(safe-area-inset-*)` values. Add `viewport-fit=cover` to the page's `<meta name="viewport">`
+  (the templates do) so a notch or a rounded corner reports its inset; the `ui-hud-mobile` visual
+  case checks that nothing of the HUD lies in an inset (QA-23).
+- **Default Screens.** Below 600 CSS px width (`SCREENS_PHONE_MAX_WIDTH_PX`) the title menu and the
+  settings panel take the full width, and the settings preview card collapses into a toggle.
+  Every control keeps the 48 px touch minimum (`--toy-touch-min`).
 
 ## Quality on mobile
 

@@ -21,7 +21,7 @@ import { localPlayerCharacter } from "./local_player_characters.ts";
 /** Distance (CSS px) kept between an arrow's centre and the viewport edge. TUNED. */
 export const ARROW_INSET_PX = 28;
 /** The projected point: half a metre above the Character's origin. */
-const CHARACTER_OFFSET: Readonly<Vec3> = Object.freeze({ x: 0, y: 0.5, z: 0 });
+const CHARACTER_OFFSET: Readonly<Vec3> = /* @__PURE__ */ Object.freeze({ x: 0, y: 0.5, z: 0 });
 
 /** One slot's arrow and the values last written to it. */
 interface Arrow {

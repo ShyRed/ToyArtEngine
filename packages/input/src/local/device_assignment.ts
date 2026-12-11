@@ -27,7 +27,7 @@ export const KEYBOARD_LEFT_PRESET = "keyboardLeftHand";
 export const KEYBOARD_RIGHT_PRESET = "keyboardRightHand";
 
 /** Shared frozen device values (the Player views are frozen too). */
-export const ANY_DEVICE: LocalPlayerDevice = Object.freeze({ kind: "any" });
+export const ANY_DEVICE: LocalPlayerDevice = /* @__PURE__ */ Object.freeze({ kind: "any" });
 
 /** The devices of slots 0–3 and whether each is lost. */
 export class DeviceAssignment {

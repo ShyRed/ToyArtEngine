@@ -1,11 +1,17 @@
 # ToyGame
 
 A game built with ToyArtEngine from the **Open World starter**: a C# server and a Deno + Vite
-TypeScript client. Players share one endless meadow, generated Chunk by Chunk on the Game server. At
-the camp they gather logs of wood, build fences, walls, paths, crates and barrels in Build Mode, and
-ring a bell whose first ring brings spring to everyone at once: the colours turn storybook, the
-music gains a sparkle layer and confetti flies. Most of it is the engine's Gameplay Kit
-(`@toyart/engine/kit`); the Game's own code is a few small files.
+TypeScript client. Players share one endless, misty forest glade, generated Chunk by Chunk on the
+Game server. At the camp they gather logs of wood, build fences, walls, paths, crates and barrels in
+Build Mode, and ring a bell whose first ring brings spring to everyone at once: the colours turn
+storybook, the music gains a sparkle layer and confetti flies. Most of it is the engine's Gameplay
+Kit (`@toyart/engine/kit`); the Game's own code is a few small files.
+
+The glade is built only from the engine's procedural art: the `diorama` Style in the
+`misty-morning` Lighting Mood (soft light through haze, light shafts and drifting motes), layered
+trees and stone stacks, an understory of ferns, flower clusters, bushes and small mushrooms, the
+terrain's own grass, and a hero that is a Toy Figure. The game opens on a title over the glade
+itself, with the camera slowly circling the camp.
 
 ## Before you start
 
@@ -28,9 +34,11 @@ engine into `client/.toyart/engine/` (Client Sync) and the server starts the Vit
 `client/` and proxies it: saving a file in `client/` or `client/content/` updates the running Game.
 
 Controls: WASD / arrows / left stick move, the mouse or right stick looks around, Space jumps, E
-rings the bell, B enters and leaves Build Mode, Escape / Start pauses. In Build Mode E places, Shift
+rings the bell, B enters and leaves Build Mode, Escape / Start opens the pause menu with the
+settings. In Build Mode E places, Shift
 removes, the arrow keys pick a palette entry and the mouse wheel turns the piece. F1 opens the
-in-game editor and F3 the debug overlay in dev builds. On a touch screen the left half is a stick,
+in-game editor, and F2 (Dev Tools), F3 (profiler) and Shift+F2 (Network) toggle panels in the Tool
+Dock in dev builds. On a touch screen the left half is a stick,
 the right half looks around, A jumps, B rings and places, C enters and leaves Build Mode, D removes
 (dash), E picks the next palette entry and a pinch turns the piece (`client/src/game_input.ts`).
 
@@ -46,7 +54,9 @@ in the sky, and the generated land around it is missing (TAE9025).
 | Build Mode                | `client/src/building.ts` (palette), `Server/Rules/ToyGameRules.cs` (costs)                | built locally, not kept | `EditKitPiece`, `BuildPlace`, `BuildRemove`: permission, range, quota, cost |
 | The bell (`interactable`) | `client/src/bell.ts`, `client/content/prefabs/bell.prefab.json`                           | plays spring here       | Game Action `RingBell` → `Server/Rules/RingBellHandler.cs`                  |
 | Spring (a transformation) | `client/content/transformations/spring.transformation.json`                               | style, music, confetti  | starts for every Player in the same Tick; later joiners see spring at once  |
-| HUD and pause             | `client/src/ui/`                                                                          | the wood picked up      | the wood in the server's inventory                                          |
+| HUD                       | `client/src/ui/`: the wood counter and the spring objective (HUD kit v2, with icons)      | the wood picked up      | the wood in the server's inventory; the objective ends with the Flag        |
+| Title, pause, settings    | `client/src/ui/screens.ts`: the engine's default Screens, the title over a live backdrop  | the same                | the same; the Room join runs behind the title                               |
+| The look                  | the Level's `settings.style`, its camp plants and light shafts, the Recipe's understory   | the camp only           | the whole glade                                                             |
 
 Building costs wood in a Room: a crate 2, a barrel 3 (Kit Pieces are free). The server keeps every
 build, the inventory and the `springArrived` Flag in its SQLite database across restarts
@@ -65,6 +75,14 @@ build, the inventory and the `springArrived` Flag in its SQLite database across 
 - **Make the camp yours:** press F1, move the deck, the bell and the logs, and save with Ctrl+S.
   Everything in the Level document lives in the home Chunk; the generated land comes from the Recipe
   (`openworld.meadow`: seed, hills, trees, rocks).
+- **Change the look:** the Level's `settings.style` picks the Style and its Lighting Mood
+  (`warm-afternoon` or `bright-noon` instead of `misty-morning`); the Recipe's cosmetic
+  `understory` step lists the plants every client scatters over the land. The critical steps
+  (`terrain`, `objects`) decide where the ground, trees and rocks are for every Player, so changing
+  them changes the world itself.
+- **Rename the game or the glade:** `game.title` and `level.meadow` (the name the loading Screen
+  shows) in `client/content/strings/en.strings.json`; the loading tips are listed in
+  `client/src/ui/screens.ts`.
 - **Who may build:** `ToyArt:OpenWorld:EditPermission` is `Players` (everyone), `Editors` or `None`.
 - **Add a rule of your own:** declare a Game Action in `protocol/schema.ts`, run `deno task codegen`
   in `client/`, call it with `game.actions.call(...)` and answer it with a Rule Handler in
@@ -78,7 +96,8 @@ The engine repository's guides go further: `docs/gameplay-kit.md` (every kit fea
 
 With the Game server running, every tab joins the meadow's one Open World Room on its own. To try
 it, open http://localhost:5000/#tab-guest in two tabs: `#tab-guest` signs each tab in as its own
-guest (dev builds only). F3 shows the connection rows; F2 → Network simulates latency and loss.
+guest (dev builds only). Shift+F2 opens the Network panel: the connection rows, simulated latency
+and loss.
 
 ## Check and test
 
@@ -92,7 +111,9 @@ deno task test     # headless tests (src/*_test.ts)
 The client tests use the Game test kit, `createTestWorld()` from `@toyart/engine/testing`: a
 headless Game of the Project Definition with input injected into Player 1's slot.
 `src/building_test.ts` places a Kit Piece offline, `src/bell_test.ts` rings in spring offline and
-`src/online_test.ts` checks that a ring in a Room asks the server instead.
+`src/online_test.ts` checks that a ring in a Room asks the server instead. `src/glade_look_test.ts`
+checks the look (Style, Lighting Mood, the Toy Figure hero, the Recipe's critical terrain) and
+`src/look_size_test.ts` keeps the Level with its Recipe within 150 kB gzip.
 
 The server tests use `RoomFixture` from the `ToyArtEngine.Testing` package: the meadow's Open World
 Room runs in-process with the Game's own registrations, a manual clock and fake Players.

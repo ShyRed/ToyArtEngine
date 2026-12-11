@@ -6,7 +6,9 @@
  * `generatedContent.whenIdle()`'s hidden-page fallback (M21 §11.2). A visible page waits for a
  * worked Frame however long it takes (an Edit Mode Frame every second, a slow software-GPU Frame):
  * counting a quiet Frame that no Frame worked would let settle resolve before the next Frame's
- * work starts.
+ * work starts. Each wait asks the loop for a Frame ({@link RequestFrame}, `game.frameRate.requestFrame`),
+ * so a loop that works Frames only on request (a still title's `holdStill()`, an idle Edit Mode)
+ * still advances the work settle waits for instead of leaving it to time out (M22 §13.2).
  *
  * Headless Games keep the registry's default (the next task); `TestWorld.settle()` steps a Tick
  * per quiet Frame instead.
@@ -21,6 +23,9 @@ export const HIDDEN_PAGE_FRAME_WAIT_MS = 1_000;
 
 /** True while the page is hidden; default: `document.visibilityState === "hidden"`. */
 export type PageHidden = () => boolean;
+
+/** Asks the browser loop to work a Frame soon (`game.frameRate.requestFrame`). */
+export type RequestFrame = () => void;
 
 /** One wait of {@link WorkFrames.next}. */
 interface FrameWaiter {
@@ -40,14 +45,21 @@ export class WorkFrames {
   #waiters: FrameWaiter[] = [];
   readonly #hidden: PageHidden;
   readonly #hiddenWaitMs: number;
+  readonly #requestFrame: RequestFrame;
 
   /**
    * @param hidden Whether the page is hidden now (tests pass their own).
    * @param hiddenWaitMs The hidden-page fallback, ms (tests shorten it).
+   * @param requestFrame Asks the loop for a Frame on every wait (default: nothing).
    */
-  constructor(hidden: PageHidden = documentHidden, hiddenWaitMs = HIDDEN_PAGE_FRAME_WAIT_MS) {
+  constructor(
+    hidden: PageHidden = documentHidden,
+    hiddenWaitMs = HIDDEN_PAGE_FRAME_WAIT_MS,
+    requestFrame: RequestFrame = () => {},
+  ) {
     this.#hidden = hidden;
     this.#hiddenWaitMs = hiddenWaitMs;
+    this.#requestFrame = requestFrame;
   }
 
   /** After a worked Frame: wakes every wait. Allocation-free when nothing waits. */
@@ -75,13 +87,14 @@ export class WorkFrames {
 
   /**
    * Resolves after the next worked Frame, or after {@link HIDDEN_PAGE_FRAME_WAIT_MS} while the page
-   * is hidden.
+   * is hidden. Asks the loop for that Frame.
    */
   readonly next = (): Promise<void> =>
     new Promise((resolve) => {
       const waiter: FrameWaiter = { resolve, timer: undefined };
       this.#waiters.push(waiter);
       if (this.#hidden()) this.#arm(waiter);
+      this.#requestFrame();
     });
 
   /** Number of waits not resolved yet (for tests). */

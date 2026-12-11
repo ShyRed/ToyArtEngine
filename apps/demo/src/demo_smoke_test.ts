@@ -3,7 +3,8 @@
  * load through the demo project, the Player is driven with injected input, gears are collected,
  * gear-gated portals switch Levels at Tick boundaries (with their fade and the documents' load) and
  * collected gears stay collected. M05 §16.7: with the UI on a fake document, the title Screen holds
- * Ticks until Play and the HUD parts counter follows a collected gear.
+ * Ticks until Play and the HUD parts counter follows a collected gear. M22 §17: every Level loads
+ * with the Toy Figure Player, and the journey goes on from Shelf 1 to the windowsill and home.
  *
  * @module
  */
@@ -35,23 +36,27 @@ function assertNear(actual: Readonly<Vec3>, expected: Vec3): void {
   }
 }
 
-Deno.test("both Level documents load headless through the demo project", async () => {
+Deno.test("every Level document loads headless through the demo project", async () => {
   const logs = captureLogs();
   for (
     const [id, name, perspective] of [
       ["level.tabletop", "tabletop", "topDown"],
       ["level.shelf-one", "shelfOne", "sideScroller"],
+      ["level.windowsill", "windowsill", "topDown"],
     ] as const
   ) {
     const game = await startDemo(id);
     const level = game.world.resource("level");
     assertEquals([level.current, level.currentId], [name, id]);
     assertEquals(game.world.resource("perspective").current, perspective);
+    // M22 §17: the Player is a Toy Figure humanoid on the engine's Toy Figure graph.
     const player = playerOf(game);
-    assertEquals(player.model?.asset, "mesh.char-windup-player");
-    assertEquals(player.animator?.graph, "anim.windup-player");
+    assertEquals(player.toyFigure?.spec?.archetype, "humanoid");
+    assertEquals(player.model?.asset, "mesh.toy-figure");
+    assertEquals(player.animator?.graph, "anim.toy-figure");
     assert(entityByUid(game, "camera")?.camera !== undefined, `${name} has its camera`);
     assert(gearsInLevel(game).length > 0, `${name} has gears`);
+    await game.generation.whenIdle(); // the figures are generated before the Game stops
     game.stop();
   }
   assertEquals(logs.records.filter((record) => record.level !== "debug"), []);
@@ -93,7 +98,7 @@ Deno.test("Tabletop: the gear gate keeps the shelf portal shut with fewer than 3
   game.stop();
 });
 
-Deno.test("the journey: 3 Tabletop gears open the portal, Shelf 1, a shelf gear, landing rumble, back", async () => {
+Deno.test("the journey: 3 Tabletop gears open the portal, Shelf 1, a shelf gear, landing rumble, the windowsill, home", async () => {
   const logs = captureLogs();
   const game = await startDemo();
   const level = game.world.resource("level");
@@ -139,9 +144,17 @@ Deno.test("the journey: 3 Tabletop gears open the portal, Shelf 1, a shelf gear,
   assertEquals(game.haptics.lastPlay?.effect, "thud");
   assert(playerOf(game).characterState!.grounded, "landed again");
 
-  // The shelf-goal portal (no gear gate) returns to the Tabletop.
+  // The shelf-goal portal (no gear gate) leads on to the windowsill (M22 §17).
   teleport(game.world, playerOf(game).id, { x: 56.5, y: 4.5, z: 0 });
   game.input.setAxis("move", { x: 1, y: 0 });
+  await stepUntil(game, () => level.current === "windowsill", 120, "the switch to the windowsill");
+  game.input.clear();
+  assertEquals(game.world.resource("perspective").current, "topDown");
+  assertNear(playerPosition(game), { x: -8, y: 0.5, z: 0.5 }); // the windowsill's Spawn Point
+
+  // Its portal by the window returns to the Tabletop.
+  teleport(game.world, playerOf(game).id, { x: 8.9, y: 0.5, z: 0.2 });
+  game.input.setAxis("move", { x: 0, y: 1 });
   await stepUntil(game, () => level.current === "tabletop", 120, "the switch back");
   game.input.clear();
   assertEquals(game.world.resource("perspective").current, "topDown");
@@ -186,12 +199,12 @@ Deno.test("UI: the title Screen holds Ticks until Play; the parts counter follow
     assert(game.time.tick > tick, "Ticks run after Play");
 
     const counter = byId(document, "parts-counter");
-    assertEquals(counter.textContent, "0 parts of 11");
+    assertEquals(counter.textContent, "0 parts of 14");
     game.input.setAxis("move", { x: 0, y: 1 }); // north: the first gear is on the table
     await stepUntil(game, () => collectedGears(game).length === 1, 240, "the first gear");
     game.input.clear();
     game.step(1); // the Frame's flush writes the counter
-    assertEquals(counter.textContent, "1 part of 11");
+    assertEquals(counter.textContent, "1 part of 14");
   } finally {
     game.stop();
   }

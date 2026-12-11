@@ -15,15 +15,16 @@ import { uiRuntimeInternal } from "../ui_runtime.ts";
 import { defineScreen } from "../screens/define_screen.ts";
 import { buttonList, createScreenTestUi, focusedId } from "../screens/screen_test_support.ts";
 import { LOADING_SCREEN_DELAY_S, LOADING_SCREEN_MIN_VISIBLE_S } from "./loading_screen.ts";
-import type { TestUiOptions } from "../testing/ui_test_kit.ts";
+import { type TestUiOptions, uiModulesLoaded } from "../testing/ui_test_kit.ts";
 
 const STEP_S = 0.01;
 
-/** A loading source the test switches on and off. */
-function loadingTest(options: TestUiOptions = {}) {
+/** A loading source the test switches on and off (the default view loaded, M22 §2.3). */
+async function loadingTest(options: TestUiOptions = {}) {
   const test = createScreenTestUi(options);
   const source: { progress: Readonly<LoadingProgress> | null } = { progress: null };
   uiRuntimeInternal(test.ui).setLoadingSource(() => source.progress);
+  await uiModulesLoaded(test.ui);
   const panel = () =>
     (test.ui.slot("modal") as FakeUiElement).querySelector("[data-toy-loading]") as
       | FakeUiElement
@@ -45,8 +46,8 @@ const menu = defineScreen({
   mount: (host) => void host.focusGroup(buttonList(host, ["play", "options"])),
 });
 
-Deno.test("the screen shows after 200 ms of loading; a faster load never shows", () => {
-  const test = loadingTest();
+Deno.test("the screen shows after 200 ms of loading; a faster load never shows", async () => {
+  const test = await loadingTest();
   try {
     assertEquals([LOADING_SCREEN_DELAY_S, LOADING_SCREEN_MIN_VISIBLE_S], [0.2, 0.3]);
     test.source.progress = progress(0);
@@ -66,8 +67,8 @@ Deno.test("the screen shows after 200 ms of loading; a faster load never shows",
   }
 });
 
-Deno.test("a load ending at 210 ms keeps the screen for 300 ms (no flicker)", () => {
-  const test = loadingTest();
+Deno.test("a load ending at 210 ms keeps the screen for 300 ms (no flicker)", async () => {
+  const test = await loadingTest();
   try {
     test.source.progress = progress(0.2);
     let frame = 0;
@@ -86,8 +87,8 @@ Deno.test("a load ending at 210 ms keeps the screen for 300 ms (no flicker)", ()
   }
 });
 
-Deno.test("above an open Screen: last child, blocked pushed, Screens inert, navigation stopped", () => {
-  const test = loadingTest();
+Deno.test("above an open Screen: last child, blocked pushed, Screens inert, navigation stopped", async () => {
+  const test = await loadingTest();
   try {
     const { game, ui, document, source } = test;
     ui.screens.push(menu);
@@ -124,8 +125,8 @@ Deno.test("above an open Screen: last child, blocked pushed, Screens inert, navi
   }
 });
 
-Deno.test("the default view: a named dialog, aria-busy, a progressbar written on change, the percentage", () => {
-  const test = loadingTest();
+Deno.test("the default view: a named dialog, aria-busy, a progressbar written on change, the percentage", async () => {
+  const test = await loadingTest();
   try {
     const { game, document, source } = test;
     const polite = document.querySelectorAll('[data-toy-announce="polite"]')[0];
@@ -167,10 +168,10 @@ Deno.test("the default view: a named dialog, aria-busy, a progressbar written on
   }
 });
 
-Deno.test("a factory replaces the view (stacking and blocked still apply); false disables it", () => {
+Deno.test("a factory replaces the view (stacking and blocked still apply); false disables it", async () => {
   const updates: number[] = [];
   let disposed = 0;
-  const custom = loadingTest({
+  const custom = await loadingTest({
     ui: {
       loadingScreen: (element) => {
         element.setAttribute("class", "my-loading");
@@ -190,7 +191,7 @@ Deno.test("a factory replaces the view (stacking and blocked still apply); false
   } finally {
     custom.game.stop();
   }
-  const disabled = loadingTest({ ui: { loadingScreen: false } });
+  const disabled = await loadingTest({ ui: { loadingScreen: false } });
   try {
     disabled.source.progress = progress(0.25);
     for (let i = 0; i < 60; i++) disabled.game.advance(STEP_S);
@@ -201,8 +202,46 @@ Deno.test("a factory replaces the view (stacking and blocked still apply); false
   }
 });
 
-Deno.test("the default view shows the Loading Phase's text (M21 §9.1)", () => {
-  const test = loadingTest();
+Deno.test("the default view loads on demand: setting the source starts it, the screen waits for it", async () => {
+  const test = createScreenTestUi();
+  try {
+    const queue = uiRuntimeInternal(test.ui).modulesQueue;
+    await uiModulesLoaded(test.ui);
+    const before = queue.completed();
+    let loading: Readonly<LoadingProgress> | null = progress(0);
+    uiRuntimeInternal(test.ui).setLoadingSource(() => loading);
+    assertEquals(queue.pending(), 1, "the view module loads with the source");
+    for (let i = 0; i < 25; i++) test.game.advance(STEP_S);
+    const panel = () =>
+      (test.ui.slot("modal") as FakeUiElement).querySelector("[data-toy-loading]");
+    assertEquals(panel(), null, "not shown before the view is in");
+    await uiModulesLoaded(test.ui);
+    test.game.advance(STEP_S);
+    assert(panel() !== null, "shown in the first Frame after the view arrived");
+    assertEquals(queue.completed(), before + 1);
+    loading = null;
+  } finally {
+    test.game.stop();
+  }
+});
+
+Deno.test("a Game's view never loads the default one", async () => {
+  const test = createScreenTestUi({
+    ui: { loadingScreen: () => ({ update() {}, dispose() {} }) },
+  });
+  try {
+    const queue = uiRuntimeInternal(test.ui).modulesQueue;
+    await uiModulesLoaded(test.ui);
+    const before = queue.completed();
+    uiRuntimeInternal(test.ui).setLoadingSource(() => null);
+    assertEquals([queue.pending(), queue.completed()], [0, before]);
+  } finally {
+    test.game.stop();
+  }
+});
+
+Deno.test("the default view shows the Loading Phase's text (M21 §9.1)", async () => {
+  const test = await loadingTest();
   try {
     test.source.progress = progress(0.5);
     for (let i = 0; i < 20; i++) test.game.advance(STEP_S);

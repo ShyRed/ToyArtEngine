@@ -1,0 +1,65 @@
+{
+  "type": "workspaceState",
+  "formatVersion": 1,
+  "active": "terrain",
+  "assets": {
+    "tile": 128,
+    "view": "list"
+  },
+  "collapsedSections": [
+    "transform"
+  ],
+  "layouts": {
+    "terrain": {
+      "name": "terrain",
+      "title": "Terrain",
+      "docks": {
+        "bottom": {
+          "collapsed": false,
+          "groups": [
+            {
+              "id": "g5",
+              "active": "assets",
+              "panels": [
+                "assets",
+                "worldMap"
+              ],
+              "share": 1
+            }
+          ],
+          "size": 240
+        },
+        "left": {
+          "collapsed": false,
+          "groups": [
+            {
+              "id": "g1",
+              "active": "hierarchy",
+              "panels": [
+                "hierarchy"
+              ],
+              "share": 1
+            }
+          ],
+          "size": 240
+        },
+        "right": {
+          "collapsed": false,
+          "groups": [
+            {
+              "id": "g2",
+              "active": "inspector",
+              "panels": [
+                "terrain",
+                "inspector"
+              ],
+              "share": 1
+            }
+          ],
+          "size": 320
+        }
+      }
+    }
+  },
+  "theme": "light"
+}

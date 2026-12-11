@@ -38,9 +38,9 @@ export const stylePresetFields = {
     maxLength: 64,
     doc: '"diorama", "storybook" or a custom id.',
   }),
-  version: field.literal(3, {
+  version: field.literal(4, {
     doc:
-      "Shape version; bumped on breaking changes (2: Audio Feel v2, M14; 3: Lighting Moods, M21).",
+      "Shape version; bumped on breaking changes (2: Audio Feel v2, M14; 3: Lighting Moods, M21; 4: UI sound roles, M22).",
   }),
   mood: field.string({
     default: "default",

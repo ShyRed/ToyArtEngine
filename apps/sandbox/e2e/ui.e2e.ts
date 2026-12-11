@@ -332,12 +332,12 @@ Deno.test({
               /^\d+ Zahnr(ad|äder)$/.test(texts.gears ?? ""),
               `German counter: ${texts.gears}`,
             );
-            const primary = await themeVariable(page, "--toy-color-primary");
+            const primary = await themeVariable(page, "--toy-p-primary");
             // deno-lint-ignore no-window
             await page.evaluate(() => window.__toyart!.updateSettings({ theme: "storybook" }));
             await frames(page, 3);
             assertEquals((await uiState(page)).theme, "storybook");
-            assertNotEquals(await themeVariable(page, "--toy-color-primary"), primary);
+            assertNotEquals(await themeVariable(page, "--toy-p-primary"), primary);
             assertEquals(consoleErrors, []);
           } finally {
             await close();

@@ -2,7 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { captureLogs } from "@toyart/core";
 import type { HeadlessGame } from "@toyart/engine";
 import { FakeUiDocument, type FakeUiElement } from "../testing/fake_dom.ts";
-import { createTestUi } from "../testing/ui_test_kit.ts";
+import { createTestUi, uiModulesLoaded } from "../testing/ui_test_kit.ts";
 import { bindGlyph, type GlyphAttributes } from "./bind_glyph.ts";
 import { runtimeForElement } from "./toy_glyph_element.ts";
 
@@ -58,7 +58,7 @@ Deno.test("switches from the keyboard to the gamepad Glyph in the flush of that 
   game.stop();
 });
 
-Deno.test("label full, control and none set the accessible name", () => {
+Deno.test("label full, control and none set the accessible name", async () => {
   const { game, ui, document } = createTestUi();
   const full = glyphElement(document!);
   const control = glyphElement(document!);
@@ -80,6 +80,7 @@ Deno.test("label full, control and none set the accessible name", () => {
     "true",
   );
   ui.localization.setLocale("de");
+  await uiModulesLoaded(ui);
   game.step(1);
   assertEquals(full.getAttribute("aria-label"), "Springen: Leertaste");
   game.stop();

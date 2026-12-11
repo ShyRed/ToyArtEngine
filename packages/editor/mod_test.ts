@@ -52,12 +52,15 @@ Deno.test("the TAE96xx catalog: unique codes in range with full texts", () => {
   assertEquals(
     codes.sort(),
     // TAE9601 and TAE9611 are raised by the engine before the editor loads (its gate catalog);
-    // TAE9612 is the critical catalog (M12); TAE9613 and TAE9614 the Terrain brush and World Map (M13).
+    // TAE9612 is the critical catalog (M12); TAE9613 and TAE9614 the Terrain brush and World Map (M13);
+    // TAE9615 and TAE9616 the Workspace State and Workspace Layouts (M22).
     [
       ...Array.from({ length: 9 }, (_, i) => `TAE96${String(i + 2).padStart(2, "0")}`),
       "TAE9612",
       "TAE9613",
       "TAE9614",
+      "TAE9615",
+      "TAE9616",
     ],
   );
   for (const template of templates) {
@@ -67,6 +70,10 @@ Deno.test("the TAE96xx catalog: unique codes in range with full texts", () => {
       kind: "panel",
       action: "Save",
       reason: "noServer",
+      path: "layouts.level",
+      problem: "unknown panel",
+      extension: "ext",
+      layout: "level",
     } as never;
     for (const text of [template.what(params), template.why(params), template.fix(params)]) {
       assert(text.length > 10, template.code);

@@ -28,6 +28,7 @@ import {
   type VisualReport,
 } from "./visual_report.ts";
 import {
+  caseCaptureSize,
   readVisualManifest,
   VISUAL_MANIFEST_PATH,
   type VisualManifest,
@@ -125,9 +126,10 @@ export async function acceptBaselines(options: AcceptOptions): Promise<AcceptSum
     try {
       const bytes = await Deno.readFile(source);
       const image = await decodePng(bytes); // never commit a broken or wrong-size PNG
-      if (image.width !== manifest.capture.width || image.height !== manifest.capture.height) {
+      const size = caseCaptureSize(manifest, item);
+      if (image.width !== size.width || image.height !== size.height) {
         throw new Error(
-          `${source} is ${image.width} x ${image.height}, the manifest captures ${manifest.capture.width} x ${manifest.capture.height}`,
+          `${source} is ${image.width} x ${image.height}, the manifest captures ${size.width} x ${size.height}`,
         );
       }
       sources.push({ id: item.id, bytes });

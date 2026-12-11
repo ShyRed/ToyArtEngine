@@ -4,7 +4,10 @@
  * (`@toyart/engine/vite` in `vite.config.ts`, `@toyart/engine/preact` for Preact components), a
  * relative path inside `apps/demo/`, `@std/assert` (tests) or build/test tooling (Vite, its Deno
  * plugin, Playwright, axe-core in the e2e test). Never a package's `src/`, never another
- * `@toyart/*` package, never `apps/sandbox`. `.ts` and `.tsx` files are scanned.
+ * `@toyart/*` package, never `apps/sandbox`. The one exception is the browser e2e tests in `e2e/`,
+ * which are repository test tooling, not Game code: they may also import the repository's test and
+ * measurement tools (`tools/`, `apps/sandbox/e2e/`), as the download budget check does (PERF-13).
+ * `.ts` and `.tsx` files are scanned.
  *
  * @module
  */
@@ -12,6 +15,15 @@
 import { assertEquals } from "@std/assert";
 
 const demoRoot = new URL("../", import.meta.url);
+const repoRoot = new URL("../../", demoRoot);
+
+/** Folders outside the demo that its browser e2e tests (`e2e/`) may import: repository test tooling. */
+const E2E_TOOLING = [new URL("tools/", repoRoot).href, new URL("apps/sandbox/e2e/", repoRoot).href];
+
+/** True when `target` (an import of the demo file `relativeName`) is test tooling an e2e test may use. */
+function isE2eTooling(relativeName: string, target: string): boolean {
+  return relativeName.startsWith("e2e/") && E2E_TOOLING.some((folder) => target.startsWith(folder));
+}
 
 /** Specifiers the demo may import besides relative paths. */
 const ALLOWED = new Set([
@@ -50,7 +62,9 @@ Deno.test("every import in apps/demo is @toyart/engine, relative inside the demo
       const specifier = match[1];
       if (specifier.startsWith(".")) {
         const target = new URL(specifier, file).href;
-        if (!target.startsWith(demoRoot.href)) problems.push(`${relativeName}: ${specifier}`);
+        if (!target.startsWith(demoRoot.href) && !isE2eTooling(relativeName, target)) {
+          problems.push(`${relativeName}: ${specifier}`);
+        }
       } else if (!ALLOWED.has(specifier)) {
         problems.push(`${relativeName}: ${specifier}`);
       }
@@ -58,4 +72,14 @@ Deno.test("every import in apps/demo is @toyart/engine, relative inside the demo
   }
   assertEquals(problems, []);
   assertEquals(files > 10, true, "the scan found the demo's sources");
+});
+
+Deno.test("only the demo's e2e tests may import repository test tooling", () => {
+  const tool = new URL("tools/perf/download_budget.ts", repoRoot).href;
+  assertEquals(isE2eTooling("e2e/demo.e2e.ts", tool), true);
+  assertEquals(isE2eTooling("src/main_game.ts", tool), false);
+  assertEquals(
+    isE2eTooling("e2e/demo.e2e.ts", new URL("apps/sandbox/src/x.ts", repoRoot).href),
+    false,
+  );
 });

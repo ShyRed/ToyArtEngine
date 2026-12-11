@@ -267,11 +267,12 @@ Deno.test("a browser Game is created without touching the DOM; start needs a con
     assertEquals(game.state, "created");
     assertEquals(game.renderer.backend, "none");
     assertEquals(game.renderer.canvas, null);
-    // Outside Vite counts as a dev build: debug, overlay and automation default on.
-    assertEquals(game.debug.overlay, true);
-    assertEquals(game.debug.draw.enabled, true);
-    game.debug.overlay = false;
+    // Outside Vite counts as a dev build: debug and automation default on. Since M22 the
+    // profiler panel (game.debug.overlay) starts closed; a stored Tool Dock reopens it.
     assertEquals(game.debug.overlay, false);
+    assertEquals(game.debug.draw.enabled, true);
+    game.debug.overlay = true;
+    assertEquals(game.debug.overlay, true);
 
     const systems = game.printSystems();
     for (

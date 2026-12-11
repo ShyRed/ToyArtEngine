@@ -3,7 +3,9 @@
  * build, `deno task dev --clients` (TAE9708, M09 §12) and the release and Docker tools
  * (TAE9711-TAE9716, M17 §16), the performance budget, benchmark and soak tools (TAE9717-TAE9722,
  * M18 §18), the visual manifest and Art Review sheet (TAE9723-TAE9724, M21 §19), and the CI
- * shard time limit, Shard Path Table and timing history (TAE9725-TAE9727, M24 §10). The MSBuild targets raise TAE9701, TAE9704, TAE9706 and TAE9707
+ * shard time limit, Shard Path Table and timing history (TAE9725-TAE9727, M24 §10), and `ui:vendor`,
+ * the download budget and the UI overflow probe (TAE9728-TAE9731, M22 §20). The MSBuild targets
+ * raise TAE9701, TAE9704, TAE9706 and TAE9707
  * themselves (with the same titles); the Deno tools raise the rest through the factories below.
  *
  * Shipped in the `ToyArtEngine.Client` package under `tools/` and copied into the template's
@@ -365,6 +367,75 @@ export const toolchainErrorTemplates = {
     why: () =>
       "The Timing History is chained from one nightly run's artifact to the next; it expires after 90 days, and the first run has none.",
     fix: () => "None needed; the next nightly runs extend the new history.",
+  }),
+  /** `deno task ui:vendor --check`: vendored fonts or generated font files differ (M22 §4.1). */
+  uiFontsOutOfDate: entry<{ files: readonly string[] }>({
+    code: "TAE9728",
+    title: "Vendored fonts out of date",
+    level: "error",
+    what: (p) =>
+      `These vendored font files differ from the pinned packages:\n- ${p.files.join("\n- ")}`,
+    why: () =>
+      "packages/ui/assets/fonts/, the OFL.txt licences and font_faces.g.ts, studio_font_faces.g.ts and font_metrics.g.ts are generated from the @fontsource-variable packages the root deno.json pins (ADR 0138).",
+    fix: () =>
+      "Run `deno install`, then `deno task ui:vendor`, and commit the result; never edit these files by hand.",
+  }),
+  /** `deno task ui:vendor`: the icon sprite is stale or an icon is invalid (M22 §5.1). */
+  uiIconsOutOfDate: entry<{ problems: readonly string[] }>({
+    code: "TAE9729",
+    title: "Icon sprite out of date or invalid",
+    level: "error",
+    what: (p) => `The icon sprite cannot be accepted:\n- ${p.problems.join("\n- ")}`,
+    why: () =>
+      "toy-icons.svg, LICENSE-lucide.txt and icon_names.g.ts are generated from tools/ui/icons.json; every icon is on the 24 px grid with 2 px round strokes, every engine icon starts with its licence header, and every name is used once (ADR 0139).",
+    fix: () =>
+      "Fix the icon or tools/ui/icons.json (a Lucide source must be a canonical lucide-static name), then run `deno task ui:vendor` and commit the result.",
+  }),
+  /** The download budget: a First Playable Set is over its limit (M22 §18). */
+  downloadBudgetExceeded: entry<
+    {
+      app: string;
+      totalBytes: number;
+      limitBytes: number;
+      largest: readonly { path: string; bytes: number }[];
+    }
+  >({
+    code: "TAE9730",
+    title: "First Playable Set over budget",
+    level: "error",
+    what: (p) =>
+      `${p.app}: the First Playable Set is ${p.totalBytes} bytes, the limit is ${p.limitBytes}. Largest: ${
+        p.largest.map(({ path, bytes }) => `${path} ${bytes}`).join(", ")
+      }.`,
+    why: () =>
+      "Everything a production build fetches before its first playable Frame counts against the download budget in tools/perf/budgets.json (ADR 0141).",
+    fix: () =>
+      "Load the largest resources lazily (after firstPlayable), shrink them, or raise the limit with a reason in the same change.",
+  }),
+  /** The download budget: a static asset of the First Playable Set has no file in `dist/` (M22 §18). */
+  downloadMeasurementIncomplete: entry<{ app: string; paths: readonly string[] }>({
+    code: "TAE9732",
+    title: "First Playable Set not measurable",
+    level: "error",
+    what: (p) =>
+      `${p.app}: ${p.paths.length} static asset(s) the page fetched have no file in the measured dist/: ${
+        p.paths.join(", ")
+      }.`,
+    why: () =>
+      "A missing script, style sheet, font, texture or document would count as zero bytes, so the download budget would pass however large the real download is (ADR 0141).",
+    fix: () =>
+      "Measure the dist/ folder the page was served from (the same build, without a base path the page adds), then rerun the check.",
+  }),
+  /** The UI overflow probe: an element clips or leaves the safe viewport (M22 §19.3). */
+  uiOverflow: entry<{ testCase: string; selector: string; sizes: string }>({
+    code: "TAE9731",
+    title: "UI element overflows",
+    level: "error",
+    what: (p) => `${p.testCase}: "${p.selector}" clips or leaves the safe viewport (${p.sizes}).`,
+    why: () =>
+      "Every Screen, HUD and dialogue element has to fit at every probed viewport, text scale and in the pseudo-locale (+40 % text length).",
+    fix: () =>
+      "Let the element wrap or grow (no fixed widths for text), or move it inside the safe area.",
   }),
 };
 

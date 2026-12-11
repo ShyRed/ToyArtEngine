@@ -52,6 +52,14 @@ export function createTestUi(options: TestUiOptions = {}): TestUi {
   return { game, ui: game.ui, document };
 }
 
+/**
+ * Waits for the runtime's on-demand modules (M22 §2.3: the German engine table, the Pseudo-locale,
+ * area style sheets, the loading view, toasts), i.e. the Work Queue `ui-modules`.
+ */
+export function uiModulesLoaded(ui: UiRuntime): Promise<void> {
+  return uiRuntimeInternal(ui).modulesQueue.whenIdle();
+}
+
 /** Runs `frames` real-time Frames of `secondsPerFrame` each (default 1/60 s) through game.advance. */
 export function advanceFrames(game: HeadlessGame, frames: number, secondsPerFrame = 1 / 60): void {
   for (let i = 0; i < frames; i++) game.advance(secondsPerFrame);

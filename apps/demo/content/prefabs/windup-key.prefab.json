@@ -1,0 +1,79 @@
+{
+  "$schema": "../schemas/prefab.schema.json",
+  "type": "prefab",
+  "formatVersion": 1,
+  "id": "prefab.windup-key",
+  "componentVersions": {
+    "collider": 1,
+    "idleMotion": 1,
+    "mesh": 1,
+    "parent": 1,
+    "readability": 1,
+    "transform": 1,
+    "windupKey": 1
+  },
+  "doc": "The lost wind-up key, the demo's last pickup: a gold key bow standing upright on its shaft, spinning and bobbing over a pickup sensor. Place the root 0.6 m above the floor.",
+  "entities": [
+    {
+      "id": "root",
+      "collider": {
+        "layer": "pickup",
+        "sensor": true,
+        "shape": {
+          "kind": "sphere",
+          "radius": 0.5
+        }
+      },
+      "idleMotion": {
+        "bob": true,
+        "spin": true,
+        "spinAxis": "z"
+      },
+      "mesh": {
+        "color": "collectible",
+        "family": "collectible",
+        "offset": {
+          "rotationDeg": {
+            "x": 90,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "shape": "torus",
+        "size": {
+          "x": 0.7,
+          "y": 0.16,
+          "z": 0.7
+        }
+      },
+      "readability": {
+        "role": "collectible"
+      },
+      "transform": {},
+      "windupKey": {}
+    },
+    {
+      "id": "shaft",
+      "mesh": {
+        "castShadow": false,
+        "color": "collectible",
+        "family": "collectible",
+        "shape": "cylinder",
+        "size": {
+          "x": 0.14,
+          "y": 0.5,
+          "z": 0.14
+        }
+      },
+      "parent": {
+        "entity": "root",
+        "position": {
+          "x": 0,
+          "y": -0.55,
+          "z": 0
+        }
+      },
+      "transform": {}
+    }
+  ]
+}

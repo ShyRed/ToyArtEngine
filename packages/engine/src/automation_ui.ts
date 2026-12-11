@@ -12,31 +12,58 @@
 import { formatBinding, parseBindingString } from "@toyart/input";
 import { type UiElement, type UiRuntime, uiRuntimeInternal } from "@toyart/ui";
 import type { AutomationHost } from "./automation.ts";
+import type { BrowserGame } from "./game.ts";
+import type { UiCaseScreen } from "./automation/ui_case_states.ts";
+
+/** The UI state snapshot of `__toyart.ui()` (JSON-safe). */
+export interface UiSnapshot {
+  screens: string[];
+  contexts: string[];
+  /** The focused element inside the Overlay: its Screen, id, data-toy-text key (a Choice Stepper reports its label's key), role and text. */
+  focused:
+    | {
+      screen: string | null;
+      id: string | null;
+      key: string | null;
+      role: string | null;
+      text: string;
+    }
+    | null;
+  locale: string;
+  locales: string[];
+  device: string;
+  theme: string;
+  glyphSet: string | null;
+  flushes: number;
+  toasts: number;
+}
+
+/**
+ * `__toyart.ui`: called, the UI state snapshot; since M22 (§19.1) it also carries `openScreen`,
+ * which opens the fixed UI state of a QA-23 visual case (`automation/ui_case_states.ts`).
+ */
+export interface UiAutomationCall {
+  /** UI state snapshot (JSON-safe). */
+  (): UiSnapshot;
+  /**
+   * Opens a QA-23 UI state: the default title, pause or settings Screen, the loading screen frozen
+   * at 0.6, a HUD kit v2 sample with fixed values, or a scripted dialogue line fully revealed.
+   * Resolves once it is opened (it shows from the next UI flush).
+   */
+  openScreen(screen: UiCaseScreen): Promise<void>;
+  /**
+   * Holds the frame loop still (`true`, `game.frameRate.holdStill()`) or releases that hold
+   * (`false`) for a page capture: while held, the loop works Frames only on request, so a page
+   * screenshot reuses the last Frame instead of competing with new ones (a SwiftShader Frame takes
+   * about a second). Holding twice keeps one hold; a headless Game has no loop and ignores it.
+   */
+  holdStill(held: boolean): void;
+}
 
 /** The M05 automation methods (merged into ToyArtAutomation). */
 export interface UiAutomation {
-  /** UI state snapshot (JSON-safe). */
-  ui(): {
-    screens: string[];
-    contexts: string[];
-    /** The focused element inside the Overlay: its Screen, id, data-toy-text key (a Choice Stepper reports its label's key), role and text. */
-    focused:
-      | {
-        screen: string | null;
-        id: string | null;
-        key: string | null;
-        role: string | null;
-        text: string;
-      }
-      | null;
-    locale: string;
-    locales: string[];
-    device: string;
-    theme: string;
-    glyphSet: string | null;
-    flushes: number;
-    toasts: number;
-  };
+  /** UI state snapshot (JSON-safe); `ui.openScreen` opens a QA-23 UI state (M22 §19.1). */
+  readonly ui: UiAutomationCall;
   /** `localization.setLocale(locale)` (persisted through settings like a Player's choice). */
   setLocale(locale: string): void;
   /** What a <toy-glyph> for this target shows now. */
@@ -84,7 +111,7 @@ export interface UiAutomation {
 }
 
 /** The `focused` entry of {@link UiAutomation.ui}. */
-export type FocusedElementInfo = NonNullable<ReturnType<UiAutomation["ui"]>["focused"]>;
+export type FocusedElementInfo = NonNullable<UiSnapshot["focused"]>;
 
 /** Implicit ARIA roles of the native focusables Screens use (explicit `role` wins). */
 const IMPLICIT_ROLES: Readonly<Record<string, string>> = {
@@ -138,24 +165,55 @@ export function createUiAutomation(
   guard: <T>(method: string, fn: () => T) => T,
 ): UiAutomation {
   const game = host.game;
+  let releaseStill: (() => void) | null = null;
   return {
-    ui: () =>
-      guard("ui", () => {
-        const ui = game.ui;
-        const device = game.input.device === "none" ? game.input.defaultDevice : game.input.device;
-        return {
-          screens: [...ui.screens.names],
-          contexts: [...game.input.contexts.stack],
-          focused: focusedElementInfo(ui),
-          locale: ui.localization.locale,
-          locales: [...ui.localization.locales],
-          device,
-          theme: ui.theme.source,
-          glyphSet: ui.glyphs.set,
-          flushes: ui.flushes,
-          toasts: ui.toasts.count,
-        };
-      }),
+    ui: Object.assign(
+      (): UiSnapshot =>
+        guard("ui", () => {
+          const ui = game.ui;
+          const input = game.input;
+          const device = input.device === "none" ? input.defaultDevice : input.device;
+          return {
+            screens: [...ui.screens.names],
+            contexts: [...input.contexts.stack],
+            focused: focusedElementInfo(ui),
+            locale: ui.localization.locale,
+            locales: [...ui.localization.locales],
+            device,
+            theme: ui.theme.source,
+            glyphSet: ui.glyphs.set,
+            flushes: ui.flushes,
+            toasts: ui.toasts.count,
+          };
+        }),
+      {
+        async openScreen(screen: UiCaseScreen): Promise<void> {
+          host.assertUsable("__toyart.ui.openScreen()");
+          const { openUiCaseScreen, UI_CASE_SCREENS } = await loadUiCaseStates();
+          if (!(UI_CASE_SCREENS as readonly string[]).includes(screen)) {
+            throw new Error(
+              `__toyart.ui.openScreen(): unknown screen "${screen}" (${
+                UI_CASE_SCREENS.join(", ")
+              })`,
+            );
+          }
+          await guard("ui.openScreen", () => openUiCaseScreen(game, screen));
+        },
+        holdStill(held: boolean): void {
+          guard("ui.holdStill", () => {
+            if (!held) {
+              releaseStill?.();
+              releaseStill = null;
+              return;
+            }
+            const frameRate = (game as Partial<BrowserGame>).frameRate;
+            if (releaseStill === null && frameRate !== undefined) {
+              releaseStill = frameRate.holdStill();
+            }
+          });
+        },
+      },
+    ),
     setLocale: (locale) => guard("setLocale", () => game.ui.localization.setLocale(locale)),
     glyph: (target) =>
       guard("glyph", () => {
@@ -213,4 +271,24 @@ export function createUiAutomation(
       return game.commands.run(line).then((result) => ({ ...result }));
     },
   };
+}
+
+/**
+ * Loads `automation/ui_case_states.ts`. The `import()` sits behind a literal condition Vite folds
+ * away (the `editor_loader.ts` pattern): `__toyart` exists only in dev and automation builds, and
+ * the module's import edges into the default Screens and the kit dialogue made the bundler move
+ * about 6 kB of shared ui code into eager chunks of plain production builds (`check:bundle`).
+ */
+function loadUiCaseStates(): Promise<typeof import("./automation/ui_case_states.ts")> {
+  if (
+    // @ts-expect-error: Vite replaces import.meta.env at build time; Deno does not declare it.
+    import.meta.env?.DEV !== false ||
+    // @ts-expect-error: as above.
+    import.meta.env?.VITE_TOYART_AUTOMATION === "true"
+  ) {
+    return import("./automation/ui_case_states.ts");
+  }
+  return Promise.reject(
+    new Error("__toyart.ui.openScreen() needs a dev or automation build (M22 §19.1)"),
+  );
 }

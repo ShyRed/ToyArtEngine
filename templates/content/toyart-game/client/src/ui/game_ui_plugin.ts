@@ -1,26 +1,22 @@
 /**
- * Plugin "gameUi": the HUD and the pause Screen on the engine's Overlay. The page (`main.ts`) adds
- * it, not the Project Definition, because HUD elements need a document (headless tests that want
- * the UI pass `createGame({ ui: { document } })` with a fake one).
+ * Plugin "gameUi": the HUD on the engine's Overlay. The page (`main.ts`) adds it, not the Project
+ * Definition, because HUD elements need a document (headless tests that want the UI pass
+ * `createGame({ ui: { document } })` with a fake one).
+ *
+ * The menus (title, pause on Escape / Start, settings) are the engine's default Screens, which
+ * `connectOnline` (`../online.ts`) installs through `game_screens.ts`.
  *
  * @module
  */
 
 import { definePlugin } from "@toyart/engine";
 import { mountMarbleCounter } from "./marble_counter.ts";
-import { pauseScreen } from "./pause_screen.ts";
 
-/** Plugin "gameUi": the marble counter and the pause Screen on Escape / Start. */
+/** Plugin "gameUi": the marble counter. */
 export const gameUiPlugin = definePlugin({
   name: "gameUi",
-  doc: "The HUD marble counter and the pause Screen on Escape / gamepad Start.",
+  doc: "The HUD marble counter (a HUD kit v2 plate with an icon).",
   setup(world) {
-    const ui = world.resource("ui");
-    const removeCounter = mountMarbleCounter(ui);
-    const stopPause = ui.screens.openOn("pause", pauseScreen);
-    return () => {
-      stopPause();
-      removeCounter();
-    };
+    return mountMarbleCounter(world.resource("ui"));
   },
 });

@@ -1,7 +1,8 @@
 /**
  * What the Art Review sheet shows (M21 contract §17.3), in row order: the four Look Target Levels
  * at each Quality (frozen render time), the Toy Figure crowd, the demo's Levels at each Quality,
- * the default Screens (title, pause, settings), the editor shell (F1 open on `lookVillage`) and
+ * the default Screens (title, pause, settings) and the dialogue and HUD states (M22 §21.1), the
+ * editor shell (F1 open on `lookVillage`) and
  * every `--url` page at each Quality. A subject whose Level does not exist yet is planned with a
  * `missing` note (drawn as a "missing" row; `--strict` turns it into TAE9724). Pure.
  *
@@ -23,7 +24,21 @@ export const DEMO_SHEET_LEVELS: readonly { readonly subject: string; readonly le
 ];
 
 /** The default Screens on the sheet, in order (the examples app's `default-screens` example). */
-export const SHEET_SCREENS = ["title", "pause", "settings"] as const;
+export const EXAMPLE_SCREENS = ["title", "pause", "settings"] as const;
+
+/**
+ * The UI states the sandbox opens through `__toyart.ui.openScreen` (the dialogue box with its
+ * line revealed, the HUD kit sample; M22 §21.1).
+ */
+export const SANDBOX_SCREENS = ["dialogue", "hud"] as const;
+
+/** Every Screen row of the sheet, in order. */
+export const SHEET_SCREENS = [...EXAMPLE_SCREENS, ...SANDBOX_SCREENS] as const;
+
+/** The app a Screen row is captured in. */
+export function screenApp(screen: typeof SHEET_SCREENS[number]): "examples" | "sandbox" {
+  return (EXAMPLE_SCREENS as readonly string[]).includes(screen) ? "examples" : "sandbox";
+}
 
 /** The Level the editor shell opens on. */
 export const EDITOR_SHEET_LEVEL = "lookVillage";
@@ -136,7 +151,7 @@ export function appsFor(subjects: readonly PlannedSubject[]): SheetApp[] {
     if (subject.missing !== undefined) continue;
     if (subject.kind === "sandboxLevel" || subject.kind === "editor") needed.add("sandbox");
     if (subject.kind === "demoLevel") needed.add("demo");
-    if (subject.kind === "screen") needed.add("examples");
+    if (subject.kind === "screen") needed.add(screenApp(subject.subject));
   }
   return (["sandbox", "demo", "examples"] as const).filter((app) => needed.has(app));
 }

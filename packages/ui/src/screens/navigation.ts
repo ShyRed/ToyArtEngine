@@ -1,7 +1,8 @@
 /**
  * The body of System `ui.navigation` for the top modal Screen (UI-10, A11Y-06, M05 contract
  * §11.5; phase input, after `input.poll`): the menu Actions move focus with hold-to-repeat (first
- * repeat after 400 ms, then every 120 ms of real time), cross focus groups at their edges with
+ * repeat after 400 ms, then every 120 ms of real time by default; since M22 §13.5 settings v5
+ * sets both through `MenuRepeat.setTiming`), cross focus groups at their edges with
  * Screen-level wrap, step value controls (range inputs, Choice Steppers) horizontally, click the
  * focused item on `menuConfirm` and go back on `menuBack`. Keyboard arrows, D-pad and left stick
  * share this one path through the menu Actions.
@@ -15,9 +16,9 @@ import type { MenuDirection, ScreenFocusGroup } from "./focus_group.ts";
 import type { ScreenEntry } from "./screen_entry.ts";
 import { valueControlStep } from "./value_controls.ts";
 
-/** Seconds a direction is held before it repeats (TUNED). */
+/** Seconds a direction is held before it repeats: the default of the setting (TUNED). */
 export const NAV_REPEAT_DELAY_S = 0.4;
-/** Seconds between repeats while held (TUNED). */
+/** Seconds between repeats while held: the default of the setting (TUNED). */
 export const NAV_REPEAT_INTERVAL_S = 0.12;
 /** At most this many repeats per Frame (a long Frame never skips through a whole menu). */
 const MAX_REPEATS_PER_FRAME = 4;
@@ -35,6 +36,8 @@ export class MenuRepeat {
   #action: ActionName | null = null;
   #heldFor = 0;
   #nextAt = NAV_REPEAT_DELAY_S;
+  /** [0] delay, [1] interval, seconds (typed slots: no boxed numbers per Frame). */
+  readonly #timing = new Float64Array([NAV_REPEAT_DELAY_S, NAV_REPEAT_INTERVAL_S]);
   /** The direction to move this Frame (null: none). */
   direction: MenuDirection | null = null;
   /** How many moves in `direction` this Frame (a press counts 1, repeats add more). */
@@ -53,7 +56,7 @@ export class MenuRepeat {
         this.#direction = direction;
         this.#action = action;
         this.#heldFor = 0;
-        this.#nextAt = NAV_REPEAT_DELAY_S;
+        this.#nextAt = this.#timing[0];
         this.direction = direction;
         this.moves = 1;
         return;
@@ -65,10 +68,30 @@ export class MenuRepeat {
     }
     this.#heldFor += frame.realDelta;
     while (this.#heldFor + 1e-9 >= this.#nextAt && this.moves < MAX_REPEATS_PER_FRAME) {
-      this.#nextAt += NAV_REPEAT_INTERVAL_S;
+      this.#nextAt += this.#timing[1];
       this.moves += 1;
     }
     if (this.moves > 0) this.direction = this.#direction;
+  }
+
+  /** The repeat delay and interval in seconds (settings v5 `menuRepeatDelayS` / `menuRepeatIntervalS`). */
+  get delayS(): number {
+    return this.#timing[0];
+  }
+
+  get intervalS(): number {
+    return this.#timing[1];
+  }
+
+  /**
+   * Sets the repeat delay and interval (seconds; non-finite or non-positive values keep the
+   * defaults). A direction held now keeps its schedule until released.
+   */
+  setTiming(delayS: number, intervalS: number): void {
+    this.#timing[0] = Number.isFinite(delayS) && delayS > 0 ? delayS : NAV_REPEAT_DELAY_S;
+    this.#timing[1] = Number.isFinite(intervalS) && intervalS > 0
+      ? intervalS
+      : NAV_REPEAT_INTERVAL_S;
   }
 
   /** Forgets the held direction (Screen changes, navigation paused). */
@@ -76,7 +99,7 @@ export class MenuRepeat {
     this.#direction = null;
     this.#action = null;
     this.#heldFor = 0;
-    this.#nextAt = NAV_REPEAT_DELAY_S;
+    this.#nextAt = this.#timing[0];
   }
 }
 

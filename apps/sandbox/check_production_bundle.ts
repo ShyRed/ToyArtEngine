@@ -19,13 +19,16 @@
  * 6. `dist/content/assets.manifest.json` exists, every file it lists exists in `dist/content/` with
  *    its SHA-256, and there is no `dist/content/source/`;
  * 7. M05 §19.5, I13, the dev gate of §15.2: no emitted chunk is named after a dev panel module
- *    (`mount_dev_panels`, `console_panel`, `dev_tools_panel`, M09's `network_panel`) and no chunk
+ *    (`mount_dev_panels`, `console_panel`, `dev_tools_panel`, M09's `network_panel`, M22's
+ *    `tool_dock` and `profiler_panel`) and no chunk
  *    carries the panel markers or the built-in Console Commands (FORBIDDEN_STRINGS); Preact's marker is in no eager
  *    chunk of either app and in no chunk of the demo; `@preact/signals-core`'s marker is in at most
  *    one chunk per app (a second copy crashes);
  * 8. M08 E1: no editor without the opt-in: no chunk contains the editor marker
  *    (`data-toyart-editor`), no chunk is named after an editor module, and the env object does
  *    not set `VITE_TOYART_EDITOR` to "true".
+ * 9. M22 §2.3: no emitted file is an Inter or JetBrains Mono font or the Studio font table
+ *    (STUDIO_FONT_ASSET_PREFIXES): the Studio fonts load only with the editor or the dev tools.
  *
  * It also reports the gzip size of the eager chunks and their growth over the M05 builds; growth
  * above the M06 budget (8 kB, for `@toyart/net` and its engine glue) is a warning, growth above the
@@ -65,7 +68,8 @@ export const ADDON_MARKERS: Readonly<Record<string, string>> = {
  * built-in's doc, which stands for the built-in Console Commands module (M05 §19.5, I13); the
  * markers of the test kits (M24 §2.3): `NET_TESTING_MARKER` of `@toyart/net/testing` (the net
  * fakes) and `ENGINE_TESTING_MARKER` of `@toyart/engine/testing` (every Test World; a bundle with
- * `createTestWorld` alone never reaches the net fakes).
+ * `createTestWorld` alone never reaches the net fakes). M22 §2.3: the Studio Theme (the attribute
+ * every Studio rule is scoped by) loads only with the editor or the dev tools.
  */
 export const FORBIDDEN_STRINGS: readonly string[] = [
   "toyart:content-changed",
@@ -79,6 +83,7 @@ export const FORBIDDEN_STRINGS: readonly string[] = [
   "Teleports the Player Character",
   "toyart-net-testing",
   "toyart-engine-testing",
+  "data-toyart-studio",
 ];
 
 /** Module names of the lazily imported dev panels; no plain production chunk is named after one. */
@@ -87,7 +92,27 @@ export const DEV_PANEL_MODULES: readonly string[] = [
   "console_panel",
   "dev_tools_panel",
   "network_panel",
+  "tool_dock",
+  "profiler_panel",
 ];
+
+/**
+ * M22 §2.3: Inter and JetBrains Mono belong to the Studio Theme (editor and dev tools) only. A plain
+ * production build emits no file whose name starts with one of these (the vendored WOFF2 files and
+ * the `studio_font_faces.g.ts` table chunk).
+ */
+export const STUDIO_FONT_ASSET_PREFIXES: readonly string[] = [
+  "inter-",
+  "jetbrains-mono-",
+  "studio_font_faces",
+];
+
+/** Emitted files of a Studio font or its table: Inter and JetBrains Mono reached a plain build. */
+export function studioFontAssetProblems(fileNames: readonly string[]): string[] {
+  return fileNames
+    .filter((name) => STUDIO_FONT_ASSET_PREFIXES.some((prefix) => name.startsWith(prefix)))
+    .map((name) => `${name}: a Studio font file was emitted (Studio fonts are editor-only, §2.3)`);
+}
 
 /**
  * M08 E1: the attribute on the editor's root (and every editor CSS selector). The engine never
@@ -202,11 +227,14 @@ export function addonProblems(
  * M24 §5, I5 (PERF-21, ADR 0135): one string per lazy startup entry that survives minification and
  * appears only in that entry's code: `haptics.lastPlay` (an automation guard name, so the
  * automation members of `automation/load_automation.ts`) and the realtime client's warning about
- * a failed `accessToken` callback (`@toyart/net/realtime`).
+ * a failed `accessToken` callback (`@toyart/net/realtime`). Since M22 (§2.3) also the Input
+ * Recording checks' Action entry rule (`recording_checks.ts`), which only the on-demand recording
+ * code (`@toyart/input`'s `recording_loader.ts`) and a Game's own `parseInputRecording` use.
  */
 export const LAZY_ENTRY_MARKERS: Readonly<Record<string, string>> = {
   automation: "haptics.lastPlay",
   "@toyart/net/realtime": "the accessToken callback failed",
+  "input recording": "flags 0..7 (1 held, 2 pressed, 4 released)",
 };
 
 /** Lazy startup entries whose marker appears in an eager chunk (M24 §5, I5). */
@@ -398,6 +426,9 @@ export const ENTRY_GROWTH_BUDGET_BYTES = 8_000;
  * implementation behind `@toyart/net/realtime`, loaded by a deferred client in `@toyart/net`
  * (75.7 kB and 73.0 kB), under the 76 kB target, so Style resolution stayed eager. M24 also checks
  * that both lazy entries stay out of the eager chunks ({@link LAZY_ENTRY_MARKERS}).
+ * M22 keeps 80 kB with a 78 kB target (M22 contract §2.3): at +78.7 kB (sandbox) and +76.6 kB
+ * (demo) the Input Recording code moved behind `import()`, loaded by the input Plugin's load
+ * (76.5 kB and 74.4 kB).
  */
 export const ENTRY_GROWTH_CAP_BYTES = 80_000;
 
@@ -566,6 +597,7 @@ export async function checkApp(
   problems.push(...lazyEntryProblems(codeOf, eager).map((problem) => `${app}: ${problem}`));
   problems.push(...devPanelChunkProblems(fileNames.sort()).map((problem) => `${app}: ${problem}`));
   problems.push(...editorProblems(codeOf, fileNames).map((problem) => `${app}: ${problem}`));
+  problems.push(...studioFontAssetProblems(fileNames).map((problem) => `${app}: ${problem}`));
   problems.push(
     ...preactProblems(codeOf, eager, app === "apps/demo").map((problem) => `${app}: ${problem}`),
   );

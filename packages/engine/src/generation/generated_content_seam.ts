@@ -20,7 +20,7 @@ export type GeneratedContentSource = GeneratedContentApi;
 export const GENERATED_CONTENT_RESOURCE = "generatedContent";
 
 /** All counters 0: a Game without generated content. */
-export const NO_GENERATED_CONTENT: GeneratedContentStats = Object.freeze({
+export const NO_GENERATED_CONTENT: GeneratedContentStats = /* @__PURE__ */ Object.freeze({
   batches: 0,
   instances: 0,
   visibleInstances: 0,

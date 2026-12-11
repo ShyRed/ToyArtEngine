@@ -1,5 +1,9 @@
 import { assertEquals } from "@std/assert";
 import { createTestInput } from "../testing/fakes.ts";
+import { loadInputRecordingCode } from "../recording/recording_loader.ts";
+
+// The recording code loads on demand (M22 §2.3); the input Plugin load awaits it in Games.
+await loadInputRecordingCode();
 
 type TestInput = ReturnType<typeof createTestInput>;
 

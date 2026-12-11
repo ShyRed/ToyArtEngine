@@ -4,8 +4,8 @@
  * "tabletop"`). Everything else about a Level (its pieces, Perspective, style, Player and camera)
  * is data in `content/levels/`.
  *
- * Both Levels only need one rule from code: a gear collected once never comes back, even after the
- * Player leaves the Level and returns.
+ * Every Level needs only one rule from code: a gear (or the wind-up key) collected once never comes
+ * back, even after the Player leaves the Level and returns.
  *
  * @module
  */
@@ -17,4 +17,5 @@ import { removeCollectedGears } from "../progress.ts";
 export const demoLevelScripts: Readonly<Record<string, LevelScript>> = {
   tabletop: removeCollectedGears,
   shelfOne: removeCollectedGears,
+  windowsill: removeCollectedGears,
 };

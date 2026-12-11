@@ -144,3 +144,38 @@ Deno.test("host.openWorld wraps game.openWorld (M13 §16.2): inactive outside an
   assertEquals([host.openWorld.active, host.openWorld.worldId], [false, ""]);
   assertEquals(host.openWorld.chunks(), []);
 });
+
+Deno.test("M22: the host carries the engine tool panels, the status source and the thumbnail cache", async () => {
+  const fake = fakeGame();
+  Object.assign(fake.game, {
+    renderer: { quality: "medium", stats: { fps: 30 } },
+    room: { status: "offline", realtime: null },
+    work: { list: () => [] },
+  });
+  const panel = {
+    name: "console",
+    title: "Console",
+    icon: "terminal",
+    hotkey: "Backquote",
+  } as const;
+  const withPanels = await createEditorHost({
+    game: fake.game,
+    container: {} as HTMLElement,
+    project: undefined,
+    hot: null,
+    devBuild: true,
+    toolPanels: [{ ...panel, mount: () => ({ dispose() {} }) }],
+  });
+  assertEquals(withPanels.host.toolPanels.map((tool) => tool.name), ["console"]);
+  assertEquals(withPanels.host.status.quality(), "medium");
+  assertEquals(withPanels.host.status.connection(), { state: "offline" });
+  assertEquals(typeof withPanels.host.thumbnailCache.get, "function");
+  const production = await createEditorHost({
+    game: fake.game,
+    container: {} as HTMLElement,
+    project: undefined,
+    hot: null,
+    devBuild: false,
+  });
+  assertEquals(production.host.toolPanels, [], "no tool panels without the dev panels");
+});

@@ -32,15 +32,15 @@
       "type": "data",
       "deps": [],
       "file": "strings/de.strings.json",
-      "hash": "sha256-e55fb47d30302d53ad6795de1abbeae025689163554e87151ecda4e70058f389",
-      "size": 1048
+      "hash": "sha256-3f5ac823a6b3dd1e8580cc14e054d940131c19c3bfe015dd717a7c863dce7fbe",
+      "size": 1311
     },
     "data.strings-en": {
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-41d18e67ad992bc067ceab02d14cf570cb8e9405a1a4b6d24e36a253015eb1e0",
-      "size": 1010
+      "hash": "sha256-7464ae64e340a0601d1bba5e5199b918cd0454c31ca804406e9769ec55c59701",
+      "size": 1249
     },
     "level.shelf-one": {
       "type": "level",
@@ -54,11 +54,11 @@
         "prefab.windup-player"
       ],
       "file": "levels/shelf-one.level.json",
-      "hash": "sha256-6146cecb145595a4059046b2e19835db4196b241c7d91e838e99cc8ed7b67808",
+      "hash": "sha256-334d9542ebe5c9ce9407cecce0ec193258801dada196041bac2355c36f69c4dc",
       "links": [
-        "level.tabletop"
+        "level.windowsill"
       ],
-      "size": 22537
+      "size": 25885
     },
     "level.tabletop": {
       "type": "level",
@@ -72,11 +72,27 @@
         "prefab.windup-player"
       ],
       "file": "levels/tabletop.level.json",
-      "hash": "sha256-882b2aff484b135c9c8dd910fc9bdd59f4913308ca7f7a7e22b80502801762d3",
+      "hash": "sha256-614ddab2887d0fe064191543779e922af02bf23e39a1c623fe3f94308d7338a9",
       "links": [
         "level.shelf-one"
       ],
-      "size": 20596
+      "size": 23188
+    },
+    "level.windowsill": {
+      "type": "level",
+      "deps": [
+        "prefab.block",
+        "prefab.gear",
+        "prefab.portal",
+        "prefab.windup-key",
+        "prefab.windup-player"
+      ],
+      "file": "levels/windowsill.level.json",
+      "hash": "sha256-e2798f51b62fbf21c1149332bf1b11e9a9ff3472f5183a76166e80a1582c1ea7",
+      "links": [
+        "level.tabletop"
+      ],
+      "size": 15211
     },
     "mesh.char-windup-mouse": {
       "type": "mesh",
@@ -317,25 +333,131 @@
       "hash": "sha256-eff44bda1820c54662cb6caf99dc642f0fc2f8d51313dc3bb1d1a83959fe9295",
       "size": 986
     },
+    "prefab.windup-key": {
+      "type": "prefab",
+      "deps": [],
+      "file": "prefabs/windup-key.prefab.json",
+      "hash": "sha256-45b268c90c403a7733fcbc238809f660a0f76b216525d071a8d1c6d25b0a0525",
+      "size": 1656
+    },
     "prefab.windup-mouse": {
       "type": "prefab",
-      "deps": [
-        "anim.windup-mouse",
-        "mesh.char-windup-mouse"
-      ],
+      "deps": [],
       "file": "prefabs/windup-mouse.prefab.json",
-      "hash": "sha256-7801c43a21afd25e46c2e71b7eb2ffbf878fac71153d98eed390e5e05c54328c",
-      "size": 1399
+      "hash": "sha256-31ab2cfe0faf934af8514d8a4d46f26cd1245cfc43016241f64d17d723513823",
+      "size": 2104
     },
     "prefab.windup-player": {
       "type": "prefab",
-      "deps": [
-        "anim.windup-player",
-        "mesh.char-windup-player"
-      ],
+      "deps": [],
       "file": "prefabs/windup-player.prefab.json",
-      "hash": "sha256-73bf57cb7fd08b81b0d6d366bb62e182f5a3e9f1e7dc87a3282a37706d7fa285",
-      "size": 1373
+      "hash": "sha256-0aa34e7eac707fd20008d4cd21e33a6aaebef8490a021039a61e84ea06312d4f",
+      "size": 2356
+    },
+    "recipe.playroom-block-small": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/playroom.block-small.recipe.json",
+      "hash": "sha256-ad78056f3b822c118f327265ffc27969e47934fb2d5b81efd2bc6f96e5434c64",
+      "size": 544
+    },
+    "recipe.playroom-crayon": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/playroom.crayon.recipe.json",
+      "hash": "sha256-629672759d53b39a4e9d210c59ffbfc3e0f13e22fa5c1e8d17e1e95a077644ee",
+      "size": 526
+    },
+    "recipe.playroom-marble": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/playroom.marble.recipe.json",
+      "hash": "sha256-937181f8ba3b234217d1fcbe015b3a3174c9c820b7f059f3c4a6a398b3e39e3b",
+      "size": 566
+    },
+    "recipe.playroom-spinning-top": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/playroom.spinning-top.recipe.json",
+      "hash": "sha256-b3453f2327b1b42a239a43fcc0118ef60e4fb41d0682b0bf02a6f090c3cec14c",
+      "size": 556
+    },
+    "recipe.playroom-table-clutter": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/playroom.table-clutter.recipe.json",
+      "hash": "sha256-35f7d3ea1d6356e75c49d371ba80018cfcca6ba9e1dd3d33e25af1d11358a04d",
+      "size": 1608
+    },
+    "recipe.playroom-train-car": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/playroom.train-car.recipe.json",
+      "hash": "sha256-273435e77e267b98280bbd9ff37b80194539bffd53315edcef163082afdbbda1",
+      "size": 551
+    },
+    "recipe.playroom-train-chimney": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/playroom.train-chimney.recipe.json",
+      "hash": "sha256-f1978c122e7ad5a31c6ceb99eca286c0b91aef68620ecb943977b51c9ef67aef",
+      "size": 538
+    },
+    "recipe.playroom-train-engine": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/playroom.train-engine.recipe.json",
+      "hash": "sha256-b9c465fcd9e17a6877e65cfbf90f2e67e8d651022def45ae1deef1388ab0083b",
+      "size": 566
+    },
+    "recipe.shelf-book-standing": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/shelf.book-standing.recipe.json",
+      "hash": "sha256-3e602d3d06e79429edf2e9290f5a9c4ee91749d4c1fb749fbab5d6633b7b81d3",
+      "size": 561
+    },
+    "recipe.shelf-book-standing-tall": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/shelf.book-standing-tall.recipe.json",
+      "hash": "sha256-056bd5a2726469329b48a4dbaea4013ac72e449b97257a347de48fdcd3cc29a3",
+      "size": 564
+    },
+    "recipe.windowsill-pebbles": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/windowsill.pebbles.recipe.json",
+      "hash": "sha256-afe6d229e2cc485c75af81f7be555a8223b55e0b9cd21615c8e304db2a279e26",
+      "size": 1181
+    },
+    "recipe.windowsill-pot": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/windowsill.pot.recipe.json",
+      "hash": "sha256-35c30052e1a2de2dc682f1719cc99886164f462f650adf3a6a2f878febc2663f",
+      "size": 524
+    },
+    "recipe.windowsill-pot-small": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/windowsill.pot-small.recipe.json",
+      "hash": "sha256-a40ab05979382053761681c118a4759a5c8c60da635bcec81360068b0d7057ad",
+      "size": 529
+    },
+    "recipe.windowsill-tray-rim": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/windowsill.tray-rim.recipe.json",
+      "hash": "sha256-7f0c03865c379c468afa713be39c2ebb0ad3bb5da462a53f80d101ba42d06648",
+      "size": 543
+    },
+    "recipe.windowsill-tray-rim-side": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/windowsill.tray-rim-side.recipe.json",
+      "hash": "sha256-e628eee1a9e9c3edb5c5b12d658404f5de38e5d69f1b53361c961c43a0499878",
+      "size": 559
     }
   },
   "importer": 4

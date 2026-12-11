@@ -80,8 +80,10 @@ Deno.test("the rules: server, templates, soak, perf, editor and content Markdown
   }
   // The Look Target shards read compileHitchMs and the load limits from budgets.json.
   for (const shard of LOOK_SHARDS) assert(perf.includes(shard), `${shard} in ${perf.join(", ")}`);
+  // M22 §18: the demo smoke e2e checks the download limit from budgets.json.
+  assert(perf.includes("demo"), `demo in ${perf.join(", ")}`);
   assert(
-    perf.every((name) => /^(frame-budget-\d+|perf-e2e|memory-\w+|look-[\w-]+)$/.test(name)),
+    perf.every((name) => /^(frame-budget-\d+|perf-e2e|memory-\w+|look-[\w-]+|demo)$/.test(name)),
     perf.join(", "),
   );
   // procgen_paint.e2e.ts paints with the editor's Kit brush.

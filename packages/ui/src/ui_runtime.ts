@@ -11,7 +11,7 @@
  * @module
  */
 
-import type { Entity, QuerySpec, World } from "@toyart/core";
+import type { Entity, QuerySpec, WorkQueue, World } from "@toyart/core";
 import {
   type Anchor,
   type AnchorOptions,
@@ -33,6 +33,13 @@ import {
   type MessageArgSelectors,
   type UiLocalizationPart,
 } from "./localization/localization.ts";
+import {
+  createUiFonts,
+  type FontDocument,
+  type UiFonts,
+  type UiFontsPart,
+} from "./fonts/ui_fonts.ts";
+import { defineToyIcon } from "./icons/toy_icon_element.ts";
 import { createOverlay, type UiOverlay } from "./overlay/overlay.ts";
 import type { OverlayLayerName, OverlaySlotName } from "./overlay/slot_names.ts";
 import { createScreens, type ScreenStack, type UiScreensPart } from "./screens/screen_stack.ts";
@@ -46,7 +53,10 @@ import {
   type UiLoadingPart,
 } from "./widgets/loading_screen.ts";
 import type { SpeechHandle, SpeechOptions } from "./widgets/speech.ts";
-import { createToasts, type UiToasts, type UiToastsPart } from "./widgets/toasts.ts";
+import { createLazyToasts } from "./widgets/lazy_toasts.ts";
+import type { UiToasts, UiToastsPart } from "./widgets/toast_types.ts";
+import { createUiSounds, listenForUiConfirm, type UiSounds } from "./ui_sounds.ts";
+import { createUiModuleLoads, registerModuleLoads, type UiModuleLoads } from "./ui_modules.ts";
 
 export type {
   UiCoreDeps,
@@ -73,6 +83,12 @@ class FrameInfo implements UiFrameInfo {
 class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
   readonly schedule: UiScheduleRuntime;
   readonly document: UiDocument | null;
+  /** `ui.sounds` (a field initializer, so it exists before the parts that emit on it). */
+  readonly #sounds = createUiSounds();
+  /** On-demand module loads (M22 §2.3), counted by the Work Queue `ui-modules`. */
+  readonly #modules: UiModuleLoads = createUiModuleLoads();
+  #removeConfirmListener: (() => void) | null = null;
+  #reduceFlashing = false;
   readonly #world: World;
   readonly #overlay: UiOverlay;
   readonly #bindings: UiBindingsPart;
@@ -86,17 +102,26 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
   readonly #dialogs: UiDialogsPart;
   readonly #loading: UiLoadingPart;
   readonly #captions: UiCaptionWidgetsPart;
+  readonly #fonts: UiFontsPart;
   /** Flush order of the parts (evaluate, read and write passes each walk it). */
   readonly #frameParts: readonly UiFramePart[];
   #flushes = 0;
   /** The Frame info handed to the parts, refilled every flush (no allocation, I14). */
   readonly #frame = new FrameInfo();
+  /** Seconds of real time the flushes have seen (a typed array: adding allocates nothing, I14). */
+  readonly #realTime = new Float64Array(1);
 
   constructor(context: UiRuntimeContext) {
     this.#world = context.world;
+    registerModuleLoads(this, this.#modules);
     this.document = context.document;
     this.schedule = createUiSchedule();
-    const core: UiCoreDeps = { ...context, schedule: this.schedule, ui: this };
+    const core: UiCoreDeps = {
+      ...context,
+      schedule: this.schedule,
+      ui: this,
+      modules: this.#modules,
+    };
     this.#overlay = createOverlay(core);
     const deps: UiPartDeps = { ...core, overlay: this.#overlay };
     this.#bindings = createBindings(deps);
@@ -106,10 +131,14 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     this.#anchors = createAnchors(deps);
     this.#glyphs = createGlyphs(deps);
     this.#screens = createScreens(deps);
-    this.#toasts = createToasts(deps);
+    this.#toasts = createLazyToasts(deps); // M22 §2.3: the toast code loads with the first toast
     this.#dialogs = createDialogs(deps);
     this.#loading = createLoadingScreen(deps);
     this.#captions = createCaptionWidgets(deps);
+    this.#fonts = createUiFonts({
+      document: context.document as FontDocument | null,
+      readableFont: () => this.#theme.theme.readableFont,
+    });
     this.#frameParts = [
       this.#bindings,
       this.#localization,
@@ -121,6 +150,7 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
       this.#dialogs,
       this.#loading,
       this.#captions,
+      this.#fonts,
       this.#overlay,
     ];
   }
@@ -246,6 +276,14 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     return this.#captions.soundCues;
   }
 
+  get fonts(): UiFonts {
+    return this.#fonts.fonts;
+  }
+
+  get sounds(): UiSounds {
+    return this.#sounds;
+  }
+
   // ------------------------------------------------------------------ internal seams (§20.2)
 
   attachOverlay(
@@ -254,12 +292,17 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
   ): void {
     if (this.#overlay.attached) return;
     this.#overlay.attach(root);
+    if (window !== null) defineToyIcon(window); // M22 §5.3: <toy-icon> once per window
     this.#glyphs.attach(root, window?.customElements ?? null);
     this.#screens.attachQueued();
     this.#overlay.attachQueuedMounts();
+    this.#removeConfirmListener = listenForUiConfirm(root, this.#sounds);
+    this.#writeReduceFlashing();
   }
 
   detachOverlay(): void {
+    this.#removeConfirmListener?.();
+    this.#removeConfirmListener = null;
     this.#screens.detach();
     this.#glyphs.detach();
     this.#overlay.detach();
@@ -273,8 +316,26 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     this.#loading.setSource(read);
   }
 
+  setLoadingTips(tips: readonly string[], intervalS: number): void {
+    this.#loading.setTips(tips, intervalS);
+  }
+
   setReduceMotion(on: boolean): void {
     this.#overlay.setReduceMotion(on);
+  }
+
+  setMenuRepeat(delayS: number, intervalS: number): void {
+    this.#screens.setMenuRepeat(delayS, intervalS);
+  }
+
+  setReduceFlashing(on: boolean): void {
+    this.#reduceFlashing = on;
+    this.#writeReduceFlashing();
+  }
+
+  /** Writes `data-toy-reduce-flashing` on the attached Overlay root. */
+  #writeReduceFlashing(): void {
+    this.#overlay.root?.setAttribute("data-toy-reduce-flashing", String(this.#reduceFlashing));
   }
 
   pointerLockLost(cause: "player" | "engine"): void {
@@ -294,8 +355,13 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
     const frame = this.#frame;
     frame.realDelta = time.realDelta;
     frame.alpha = time.alpha;
+    this.#realTime[0] += time.realDelta;
     flushFrame(this.#frameParts, this.schedule, frame);
     this.#flushes += 1;
+  }
+
+  realTimeS(): number {
+    return this.#realTime[0];
   }
 
   navigateFrame(): void {
@@ -312,6 +378,14 @@ class ComposedUiRuntime implements UiRuntime, UiRuntimeInternal {
 
   themeLoaded(): Promise<void> {
     return this.#theme.whenLoaded();
+  }
+
+  get fontsQueue(): WorkQueue {
+    return this.#fonts.queue;
+  }
+
+  get modulesQueue(): WorkQueue {
+    return this.#modules.queue;
   }
 
   dispose(): void {

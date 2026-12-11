@@ -41,7 +41,7 @@ declare module "@toyart/core" {
  * Most decals drawn per Quality Preset (TUNED); over the limit the oldest starts its fade at once.
  * Since M21 (§3.2) `ultra` draws as many as `high`.
  */
-export const DECAL_LIMITS: Readonly<Record<QualityLevel, number>> = Object.freeze({
+export const DECAL_LIMITS: Readonly<Record<QualityLevel, number>> = /* @__PURE__ */ Object.freeze({
   low: 32,
   medium: 64,
   high: 128,

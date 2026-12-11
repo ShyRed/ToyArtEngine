@@ -16,7 +16,7 @@ import { renderErrors } from "./render_errors.ts";
 export type QualityLevel = "low" | "medium" | "high" | "ultra";
 
 /** Ordered from cheapest to most expensive; Adaptive Quality steps along this order. */
-export const QUALITY_LEVELS: readonly QualityLevel[] = Object.freeze([
+export const QUALITY_LEVELS: readonly QualityLevel[] = /* @__PURE__ */ Object.freeze([
   "low",
   "medium",
   "high",
@@ -27,7 +27,7 @@ export const QUALITY_LEVELS: readonly QualityLevel[] = Object.freeze([
  * Since M21 (§3.3): the levels the engine may pick on its own (the start pick and Adaptive
  * Quality's step up). `ultra` is only ever the Player's choice.
  */
-export const AUTO_QUALITY_LEVELS: readonly QualityLevel[] = Object.freeze([
+export const AUTO_QUALITY_LEVELS: readonly QualityLevel[] = /* @__PURE__ */ Object.freeze([
   "low",
   "medium",
   "high",
@@ -130,7 +130,7 @@ export interface QualitySettings {
 }
 
 /** The M13 Streaming Rings (render 3, low detail 6) that `medium` and above keep. */
-const FULL_RINGS = Object.freeze({ render: 3, lowDetail: 6 });
+const FULL_RINGS = /* @__PURE__ */ Object.freeze({ render: 3, lowDetail: 6 });
 
 const MIB = 1024 * 1024;
 

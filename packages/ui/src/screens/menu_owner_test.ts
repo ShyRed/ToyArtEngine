@@ -14,6 +14,7 @@ import type { UiGlyphsInternal } from "../glyphs/ui_glyphs.ts";
 import type { FakeUiDocument, FakeUiElement } from "../testing/fake_dom.ts";
 import { FakePlayerInput, installFakeDriver } from "../testing/fake_local_players.ts";
 import { type UiRuntime, uiRuntimeInternal } from "../ui_runtime.ts";
+import { uiModulesLoaded } from "../testing/ui_test_kit.ts";
 import { defineScreen } from "./define_screen.ts";
 import { buttonList, createScreenTestUi, focusedId, pressFor } from "./screen_test_support.ts";
 
@@ -207,7 +208,7 @@ Deno.test("openOn: when several Players press in one Frame, the lowest slot open
   }
 });
 
-Deno.test("the loading screen blocks every joined Player, also one who joins while it shows", () => {
+Deno.test("the loading screen blocks every joined Player, also one who joins while it shows", async () => {
   const test = createScreenTestUi();
   try {
     const driver = installFakeDriver(test.game.world);
@@ -222,6 +223,7 @@ Deno.test("the loading screen blocks every joined Player, also one who joins whi
       fraction: 0,
     };
     uiRuntimeInternal(test.ui).setLoadingSource(() => loading);
+    await uiModulesLoaded(test.ui); // the default loading view loads on demand (M22 §2.3)
     for (let i = 0; i < 25; i++) test.game.advance(0.01);
     assertEquals([test.game.input.contexts.top, second.contexts.top], ["blocked", "blocked"]);
     driver.add(2, third);

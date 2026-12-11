@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.playroom-train-engine",
+  "doc": "The toy train's engine body: a rounded painted-metal box.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "playroom.train-engine",
+  "params": {
+    "bevel": 0.12,
+    "family": "paintedMetal",
+    "shape": "roundedBox",
+    "size": {
+      "x": 1.6,
+      "y": 0.7,
+      "z": 0.8
+    },
+    "slot": "tomato"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "toy",
+    "train"
+  ]
+}

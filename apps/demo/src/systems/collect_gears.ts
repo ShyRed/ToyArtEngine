@@ -33,8 +33,8 @@ const PICKUP_SHRINK_S = styleChannel("animation.squash.pickup.shrinkS");
  * 3. despawn it once the squash has played: `despawnAfter` with the preset's pickup duration
  *    (`upS + shrinkS`, 16 Ticks at 60 Hz in both shipped presets);
  * 4. tick the rumble on the collecting Player's gamepad (`{ slot }`);
- * 5. when no gear of the Level is left, fire the Player's animator trigger `won` (its victory
- *    clip; visual only).
+ * 5. when no gear of the Level is left, fire the Player's animator trigger `victory` (the Toy
+ *    Figure graph's cheer and happy face; visual only).
  */
 export const collectGears = defineSystem({
   doc:
@@ -67,7 +67,7 @@ export const collectGears = defineSystem({
 
       world.resource("haptics").play("tick", { slot });
       if (allGearsCollected(queries.gears.entities)) {
-        fireAnimatorTrigger(world, hit.other, "won");
+        fireAnimatorTrigger(world, hit.other, "victory");
       }
     }
   },

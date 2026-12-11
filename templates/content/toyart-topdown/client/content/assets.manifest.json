@@ -7,8 +7,8 @@
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-f97a3a1130ee76f459676c5d8a9d25272d3eb145d9c785615bd053e924024d3f",
-      "size": 1136
+      "hash": "sha256-c8d899a83d2e2011dbd6d2b98ae6f83da3ca5a3bc4ef87ffefe968b4eb26d054",
+      "size": 1171
     },
     "dialogue.gardener": {
       "type": "dialogue",
@@ -25,15 +25,15 @@
         "prefab.key"
       ],
       "file": "levels/garden.level.json",
-      "hash": "sha256-2d241cb5a2bc6d9ed121632c7dbdd7fc7e292ea6b7bb1b0aeaea8a5a25d5c24e",
-      "size": 6651
+      "hash": "sha256-ec8669dece9124f04e32c21adc596a4d2fe685d25579c16c0822ec55ed05c6e5",
+      "size": 33149
     },
     "prefab.flower": {
       "type": "prefab",
       "deps": [],
       "file": "prefabs/flower.prefab.json",
-      "hash": "sha256-71eb05d53a5176709c6afadbc5cac76c21d0f3ec96fe4b70c9bf52237fb76ca4",
-      "size": 855
+      "hash": "sha256-65782224eb5c8dadeca7a019b207981bb7f8d5d4dd316592203ef96031a105f5",
+      "size": 1314
     },
     "prefab.key": {
       "type": "prefab",
@@ -42,12 +42,26 @@
       "hash": "sha256-46c8c8c85e0e64703cfc1581b7a09cbe4970977cae97d9ba9545bd1d52cc01a2",
       "size": 985
     },
+    "recipe.garden-desert-scatter": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/garden.desert-scatter.recipe.json",
+      "hash": "sha256-dff2ef15c94c71a06368495f359bb7b1f29f23a9f6b6edf016d8afc8dffb9538",
+      "size": 2157
+    },
     "recipe.garden-maze": {
       "type": "recipe",
       "deps": [],
       "file": "recipes/garden.maze.recipe.json",
       "hash": "sha256-8fe59a2ac3ca2a0e3430a45157b5ca2083d018b4643fbe0d6199eef4a5f8f24e",
       "size": 1908
+    },
+    "recipe.garden-village-flowers": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/garden.village-flowers.recipe.json",
+      "hash": "sha256-84fc8a052da9c426ec720aebccf4f3804f010017f8ba231da5076b34ff0b5294",
+      "size": 1616
     },
     "table.items": {
       "type": "dataTable",

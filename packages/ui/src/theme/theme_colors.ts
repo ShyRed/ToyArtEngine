@@ -4,10 +4,14 @@
  * Allocation-free on the hot path: callers pass their own scratch arrays (no module-level mutable
  * state, I8) and hex strings are parsed by char codes.
  *
+ * M22 (§3.1): the lightness, mix and compositing helpers of the derived primitives
+ * (`theme_derived.ts`) and of the High Contrast variant. They allocate and run only when an input
+ * colour changed.
+ *
  * @module
  */
 
-import { oklabToHex, oklabToLinearSrgb } from "@toyart/style";
+import { hexToOklab, oklabToHex, oklabToLinearSrgb } from "@toyart/style";
 import type { Hex } from "@toyart/core";
 
 /** OKLCH lightness step of a depth colour (TUNED, §6.1). */
@@ -122,4 +126,56 @@ export function softShadow(text: string): string {
 /** Rounds a size to 0.5 px and formats it ("4px", "2.5px"). */
 export function halfPixel(value: number): string {
   return `${Math.round(value * 2) / 2}px`;
+}
+
+/** Bisection steps of the lightness searches (far below one 8-bit step). */
+const SEARCH_STEPS = 24;
+
+/** `hex` at OKLab lightness `lightness`, hue kept, chroma reduced into sRGB (gamut mapping). */
+export function withLightness(hex: string, lightness: number, maxChroma = Infinity): Hex {
+  const [, a, b] = hexToOklab(hex);
+  const chroma = Math.hypot(a, b);
+  const clamped = Math.min(1, Math.max(0, lightness));
+  let scale = chroma > maxChroma ? maxChroma / chroma : 1;
+  const scratch = new Float64Array(3);
+  while (scale > 1e-3 && !insideSrgb(clamped, a * scale, b * scale, scratch)) scale *= 0.9;
+  if (!insideSrgb(clamped, a * scale, b * scale, scratch)) scale = 0;
+  return oklabToHex(clamped, a * scale, b * scale);
+}
+
+/**
+ * `fill` moved in lightness toward `farL` until `against` on it reaches `ratio`: the smallest move
+ * that does (bisection), or the far end when none does. Unchanged (upper case) when it passes.
+ */
+export function contrastingFill(fill: string, against: string, farL: number, ratio: number): Hex {
+  if (contrastRatio(fill, against) >= ratio) return fill.toUpperCase() as Hex;
+  let near = hexToOklab(fill)[0]; // fails
+  let far = farL; // assumed to pass
+  for (let step = 0; step < SEARCH_STEPS; step++) {
+    const middle = (near + far) / 2;
+    if (contrastRatio(withLightness(fill, middle), against) >= ratio) far = middle;
+    else near = middle;
+  }
+  return withLightness(fill, far);
+}
+
+/** `from` moved by `amount` (0..1) toward `to` in OKLab. */
+export function mixOklab(from: string, to: string, amount: number): Hex {
+  const a = hexToOklab(from);
+  const b = hexToOklab(to);
+  return oklabToHex(
+    a[0] + (b[0] - a[0]) * amount,
+    a[1] + (b[1] - a[1]) * amount,
+    a[2] + (b[2] - a[2]) * amount,
+  );
+}
+
+/** `top` at opacity `alpha` over the opaque `bottom`, blended in sRGB as browsers do. */
+export function compositeOver(top: string, alpha: number, bottom: string): Hex {
+  let text = "#";
+  for (let i = 0; i < 3; i++) {
+    const value = Math.round(hexChannel(top, i) * alpha + hexChannel(bottom, i) * (1 - alpha));
+    text += value.toString(16).toUpperCase().padStart(2, "0");
+  }
+  return text as Hex;
 }

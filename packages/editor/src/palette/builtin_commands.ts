@@ -14,6 +14,7 @@ import {
   spawnEntitiesCommand,
 } from "../commands/entity_commands.ts";
 import { entityByUid } from "../commands/entity_values.ts";
+import { commandLabels } from "../commands/command_labels.ts";
 import { planDuplicate } from "../hierarchy/duplicate.ts";
 import { matchesSearch } from "../hierarchy/hierarchy_model.ts";
 import { EDITOR_ACTIONS, VIEW_SHORTCUTS } from "../shortcuts/editor_actions.ts";
@@ -50,11 +51,32 @@ function showPanelCommands(panels: readonly EditorPanel[]): PaletteCommand[] {
     command(
       `editor.show${panel.name[0].toUpperCase()}${panel.name.slice(1)}`,
       `Show ${panel.title}`,
-      (context) => {
-        const ui = internalsOf(context).ui;
-        ui.panels.value = { ...ui.panels.value, [panel.name]: true };
-      },
+      (context) => showPanel(internalsOf(context), panel.name, true),
     )
+  );
+}
+
+/** The undo and redo labels the palette names its Edit entries after (M22 §11). */
+export interface HistoryLabels {
+  readonly undoLabel: { readonly value: string | null };
+  readonly redoLabel: { readonly value: string | null };
+}
+
+/**
+ * `commands` with the Undo and Redo entries titled after the step they act on ("Undo Move 3
+ * Entities"), as the toolbar's tooltips are (M22 §11); without a step they keep "Undo"/"Redo".
+ */
+export function withHistoryTitles(
+  commands: readonly PaletteCommand[],
+  history: HistoryLabels,
+): PaletteCommand[] {
+  const titled = (verb: string, label: string | null) => label === null ? verb : `${verb} ${label}`;
+  return commands.map((entry) =>
+    entry.id === "editor.undo"
+      ? { ...entry, title: titled("Undo", history.undoLabel.value) }
+      : entry.id === "editor.redo"
+      ? { ...entry, title: titled("Redo", history.redoLabel.value) }
+      : entry
   );
 }
 
@@ -80,7 +102,7 @@ export function builtInCommands(panels: readonly EditorPanel[] = []): PaletteCom
       session.commands.run(
         spawnEntitiesCommand(
           plan.entries,
-          `Duplicate ${uids.length === 1 ? uids[0] : `${uids.length} Entities`}`,
+          commandLabels.duplicate(uids.length),
         ),
       );
       session.selection.set(plan.roots);

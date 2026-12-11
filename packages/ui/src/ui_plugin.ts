@@ -116,13 +116,23 @@ export function createUiPlugin(
       formats.register(stringTableFormat);
       formats.register(glyphSetFormat);
       const internal = uiRuntimeInternal(world.resource("ui"));
+      // M22 §2.3: on-demand ui modules count in game.work (M24 §3).
+      const hasWorkQueues = world.registry.resources().some((resource) =>
+        resource.name === "workQueues"
+      );
+      const unregisterModules = hasWorkQueues
+        ? world.resource("workQueues").register(internal.modulesQueue)
+        : () => {};
       if (fakeRoot) {
         const root = document!.createElement("div");
         root.setAttribute("data-toyart-overlay", "");
         document!.body?.append(root);
         internal.attachOverlay(root, null);
       }
-      return () => internal.dispose();
+      return () => {
+        unregisterModules();
+        internal.dispose();
+      };
     },
     async load(world) {
       const ui = world.resource("ui");

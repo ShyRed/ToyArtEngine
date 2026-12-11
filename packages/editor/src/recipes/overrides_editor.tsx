@@ -8,6 +8,7 @@
  * @module
  */
 
+import { commandLabels } from "../commands/command_labels.ts";
 import type { VNode } from "preact";
 import { useRef } from "preact/hooks";
 import type { FieldDef } from "@toyart/core";
@@ -63,7 +64,9 @@ export function clampToField(def: FieldDef, value: number): number {
 function RowInput({ row, uid, context }: RowProps): VNode {
   const gesture = useRef<{ end(): void } | null>(null);
   const begin = () => {
-    gesture.current ??= context.session.commands.beginGesture(`Override ${row.key}`);
+    gesture.current ??= context.session.commands.beginGesture(
+      commandLabels.recipeOverride(row.key),
+    );
   };
   const end = () => {
     gesture.current?.end();

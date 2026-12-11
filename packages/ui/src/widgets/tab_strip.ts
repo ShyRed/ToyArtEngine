@@ -17,7 +17,7 @@ import type { UiElement } from "../dom/ui_dom.ts";
 import { screensInternal } from "../screens/screens_internal.ts";
 import type { UiRuntime } from "../ui_runtime.ts";
 import { controlErrors } from "./control_errors.ts";
-import { ensureControlCss } from "./control_css.ts";
+import { ensureControlCss } from "./controls_css.ts";
 import { type HudWidget, widgetElement } from "./hud/hud_widget.ts";
 
 /** One tab of a {@link tabStrip}. */

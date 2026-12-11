@@ -103,6 +103,9 @@
     "engine.settings.holdToToggle": "Press to toggle held actions",
     "engine.settings.jumpAssist": "Jump assist",
     "engine.settings.language": "Language",
+    "engine.settings.menuRepeatDelay": "Menu repeat delay",
+    "engine.settings.menuRepeatInterval": "Menu repeat interval",
+    "engine.settings.milliseconds": "{value, number} ms",
     "engine.settings.mono": "Mono audio",
     "engine.settings.off": "Off",
     "engine.settings.on": "On",
@@ -111,6 +114,11 @@
     "engine.settings.preset.gamepadLeftHalf": "Gamepad, left half",
     "engine.settings.preset.keyboardLeftHand": "Keyboard, left hand",
     "engine.settings.preset.keyboardRightHand": "Keyboard, right hand",
+    "engine.settings.preview": "Preview",
+    "engine.settings.preview.button": "Button",
+    "engine.settings.preview.counter": "Gears",
+    "engine.settings.preview.line": "The wind-up key turns, and the little robot marches off.",
+    "engine.settings.preview.show": "Show preview",
     "engine.settings.quality": "Quality",
     "engine.settings.quality.auto": "Automatic",
     "engine.settings.quality.high": "High",
@@ -144,6 +152,12 @@
     "engine.settings.title": "Settings",
     "engine.settings.touchMirror": "Mirror touch controls",
     "engine.settings.touchOpacity": "Touch control opacity",
-    "engine.settings.touchSize": "Touch control size"
+    "engine.settings.touchSize": "Touch control size",
+    "engine.tip.1": "Hold a direction in a menu to move through it quickly. Settings, Accessibility sets how fast.",
+    "engine.tip.2": "Text size, high contrast and a readable font are under Settings, Accessibility.",
+    "engine.tip.3": "Lower the Quality under Settings, Graphics if the game feels slow.",
+    "engine.tip.4": "Every menu works with a keyboard, a gamepad or touch alone.",
+    "engine.tip.5": "Change any control under Settings, Controls.",
+    "language.qps": "Pseudo-locale (qps)"
   }
 }

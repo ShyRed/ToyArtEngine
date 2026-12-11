@@ -61,7 +61,7 @@ Deno.test("corrupt and non-object text: defaults, TAE9014 parse, the text kept u
 });
 
 Deno.test("a newer formatVersion: defaults for the session, never written, not persistent", () => {
-  const newer = JSON.stringify({ ...DEFAULT_SETTINGS, formatVersion: 5, audio: { music: 0.5 } });
+  const newer = JSON.stringify({ ...DEFAULT_SETTINGS, formatVersion: 6, audio: { music: 0.5 } });
   const storage = recordingStorage({ [KEY]: newer });
   const logs = captureLogs();
   try {

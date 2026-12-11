@@ -13,14 +13,10 @@ import { inputErrors } from "../input_errors.ts";
 import type { InputDevice } from "../input_state.ts";
 import { checkExpect, checkStream, isRecord, problem } from "./recording_checks.ts";
 import { checkLocalPlayerStreams } from "./recording_streams.ts";
+import { INPUT_RECORDING_FORMAT, INPUT_RECORDING_VERSION } from "./recording_format.ts";
 
 export { RECORDED_DEVICES } from "./recording_checks.ts";
-
-/** The `format` value of every Input Recording. */
-export const INPUT_RECORDING_FORMAT = "toyart-input-recording" as const;
-
-/** The newest Input Recording format version (older versions migrate on parse). */
-export const INPUT_RECORDING_VERSION = 2;
+export { INPUT_RECORDING_FORMAT, INPUT_RECORDING_VERSION };
 
 /** Context for replay harnesses (unchanged from v1). */
 export interface InputRecordingMeta {

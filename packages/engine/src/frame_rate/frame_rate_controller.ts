@@ -16,7 +16,14 @@
  * - `paused` (`time.paused` or a Tick hold other than {@link NON_PAUSING_HOLDS}) and `unfocused` (visible without focus): at most
  *   {@link BACKGROUND_FPS};
  * - `idle`: Edit Mode with no activity (input event, `requestFrame()`) for
- *   {@link IDLE_AFTER_MS} renders on activity plus once per {@link IDLE_FRAME_INTERVAL_MS}.
+ *   {@link IDLE_AFTER_MS} renders on activity plus once per {@link IDLE_FRAME_INTERVAL_MS};
+ * - `still` (M22 §13.2): while a {@link FrameRateControl.holdStill} hold is taken, the loop works
+ *   only on activity (`requestFrame()`, an input event, a pad in use, see `gamepad_activity.ts`)
+ *   and at most {@link BACKGROUND_FPS} while the ui is busy ({@link FrameRateHost.uiBusy}: a
+ *   toast shows or waits) or the Game is online ({@link FrameRateHost.online}: a connected Game
+ *   must keep working Ticks, or the Room's Snapshots pile up until the connection resumes); the
+ *   title Screen's still backdrop at `low` takes it offline. Releasing the last hold asks for a
+ *   Frame at once.
  *
  * @module
  */
@@ -30,7 +37,7 @@ export interface FrameRateState {
   readonly cap: FrameRateCap;
   /** Frames per second the loop aims at now; the display rate when uncapped. */
   readonly targetFps: number;
-  readonly reason: "setting" | "paused" | "unfocused" | "idle" | "display";
+  readonly reason: "setting" | "paused" | "unfocused" | "idle" | "display" | "still";
 }
 
 /** `game.frameRate` (browser Games). */
@@ -39,6 +46,12 @@ export interface FrameRateControl {
   readonly state: FrameRateState;
   /** Edit Mode and Games call this when something changed while idle (render on demand). */
   requestFrame(): void;
+  /**
+   * Renders only on `requestFrame()` until the returned release runs (reason `"still"`, M22
+   * §13.2). Holds nest: the loop runs freely again once every release ran; a release is
+   * idempotent.
+   */
+  holdStill(): () => void;
 }
 
 /** Early allowance of a worked Frame, ms (TUNED): rAF jitter must not halve a 60 fps cap. */
@@ -64,6 +77,16 @@ export interface FrameRateHost {
   focused(): boolean;
   /** The editor is in Edit Mode. */
   editing(): boolean;
+  /**
+   * True while the ui has timed work a held-still loop must keep flushing (a toast shows or
+   * waits): it then works at most {@link BACKGROUND_FPS}. Missing: never busy.
+   */
+  uiBusy?(): boolean;
+  /**
+   * True while the Game is not offline (`game.room.status`): a held-still loop then still works at
+   * most {@link BACKGROUND_FPS}, so Ticks drain the Room's Snapshots. Missing: never online.
+   */
+  online?(): boolean;
 }
 
 /**
@@ -97,8 +120,9 @@ const REASONS: readonly FrameRateState["reason"][] = [
   "paused",
   "unfocused",
   "idle",
+  "still",
 ];
-const DISPLAY = 0, SETTING = 1, PAUSED = 2, UNFOCUSED = 3, IDLE = 4;
+const DISPLAY = 0, SETTING = 1, PAUSED = 2, UNFOCUSED = 3, IDLE = 4, STILL = 5;
 
 /** Internal: `game.frameRate` of one browser Game (see the module doc). */
 export class FrameRateController implements FrameRateControl {
@@ -112,6 +136,8 @@ export class FrameRateController implements FrameRateControl {
   #reason = DISPLAY;
   /** Activity since the last worked Frame (an idle loop works on it). */
   #demand = false;
+  /** `holdStill()` holds not yet released. */
+  #stillHolds = 0;
   /**
    * The Game's `createGame({ frameRateCap })` (default "auto"): what the `graphics.frameRateCap`
    * setting's default "auto" applies, so a Player who never chose keeps the Game's cap.
@@ -146,8 +172,8 @@ export class FrameRateController implements FrameRateControl {
   }
 
   /**
-   * True while the target is lowered below the gameplay rate (reason `paused`, `unfocused` or
-   * `idle`): the renderer then counts no Adaptive Quality step-up headroom (M18 §8.3).
+   * True while the target is lowered below the gameplay rate (reason `paused`, `unfocused`,
+   * `idle` or `still`): the renderer then counts no Adaptive Quality step-up headroom (M18 §8.3).
    */
   get relaxed(): boolean {
     return this.#reason >= PAUSED;
@@ -155,6 +181,22 @@ export class FrameRateController implements FrameRateControl {
 
   requestFrame(): void {
     this.noteActivity();
+  }
+
+  /** True while a {@link holdStill} hold is taken (the loop then polls the pads, M22 §13.2). */
+  get heldStill(): boolean {
+    return this.#stillHolds > 0;
+  }
+
+  holdStill(): () => void {
+    this.#stillHolds += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.#stillHolds -= 1;
+      if (this.#stillHolds === 0) this.noteActivity(); // the moving view comes back at once
+    };
   }
 
   /** An input event, camera movement or edit: leaves idle and asks for a Frame. */
@@ -174,6 +216,19 @@ export class FrameRateController implements FrameRateControl {
     const idle = this.#idleAt(now);
     this.#resolve(idle);
     const last = times[0];
+    if (this.#reason === STILL) {
+      // Still: only activity works (the first Frame too, so a still view is drawn), plus a
+      // background cadence while the ui has timed work (a toast expires on a flushed Frame) or
+      // the Game is online (its Ticks drain the Room's Snapshots).
+      const work = this.#demand || Number.isNaN(last) ||
+        ((this.#host.uiBusy?.() === true || this.#host.online?.() === true) &&
+          now - last >= 1000 / BACKGROUND_FPS - FRAME_CAP_TOLERANCE_MS);
+      if (work) {
+        times[0] = now;
+        this.#demand = false;
+      }
+      return work;
+    }
     let work: boolean;
     // Uncapped (the target is the display rate): every animation frame works, so rAF jitter
     // around the estimated rate never drops a Frame.
@@ -244,6 +299,7 @@ export class FrameRateController implements FrameRateControl {
       target = 1000 / IDLE_FRAME_INTERVAL_MS;
       reason = IDLE;
     }
+    if (this.#stillHolds > 0) reason = STILL; // the target stays: a requested Frame is judged by it
     this.#times[2] = target;
     this.#reason = reason;
   }

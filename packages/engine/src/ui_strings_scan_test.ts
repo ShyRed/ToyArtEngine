@@ -8,7 +8,7 @@
  * documentation and are not matched. A template literal that starts with an interpolation (a
  * Bound's debug label such as `${label}.fill`) is computed, not literal text.
  *
- * Exempt: `dev/debug_overlay.ts`, the M01 DEV-08 diagnostics panel (FPS, draw calls, physics ms),
+ * Exempt: `dev/profiler_rows.ts`, the rows of the profiler (M01 DEV-08; FPS, draw calls, physics ms),
  * whose technical row names have no String Table keys (contract §15.2 note).
  *
  * @module
@@ -30,7 +30,7 @@ const SCANNED = [
 ];
 /** Tests, benches, test support and error catalogs (developer text, not Player-facing). */
 const EXCLUDED = /(_test|_bench|_kit|test_support|_errors)\.tsx?$/;
-const EXEMPT = new Set(["packages/engine/src/dev/debug_overlay_panel.ts"]);
+const EXEMPT = new Set(["packages/engine/src/dev/profiler_rows.ts"]);
 
 /** A string literal start: a quote, or a backtick not followed by an interpolation. */
 const LITERAL = String.raw`(?:["']|\x60(?!\$\{))`;

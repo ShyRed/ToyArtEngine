@@ -77,13 +77,13 @@ Deno.test("a Style Transition writes each changing variable at most once per Fra
       const counts = new Map<string, number>();
       for (const name of spy.names) counts.set(name, (counts.get(name) ?? 0) + 1);
       for (const [name, count] of counts) assertEquals(count, 1, `${name} in frame ${frame}`);
-      if (spy.names.includes("--toy-color-primary")) changedFrames++;
+      if (spy.names.includes("--toy-p-primary")) changedFrames++;
     }
     assert(changedFrames > 3, `primary changed over several Frames (${changedFrames})`);
     const target = themeVariables(storybookPreset.ui);
     const values = spy.values();
     for (const name of UI_THEME_VARIABLES) {
-      if (name.startsWith("--toy-font")) continue; // the preset's fonts are discrete (ADR 0033)
+      if (name.startsWith("--toy-p-font")) continue; // the preset's fonts are discrete (ADR 0033)
       assertEquals(values[name], target[name], name);
     }
     assert(ui.theme.version > 3);
@@ -105,7 +105,7 @@ Deno.test("colours lerp from previousVector to vector by the Frame alpha", async
     const at = (alpha: number) => {
       theme.evaluate!({ realDelta: 0, alpha });
       theme.write!();
-      return root.style.getPropertyValue("--toy-color-primary");
+      return root.style.getPropertyValue("--toy-p-primary");
     };
     const start = at(0);
     const end = at(1);
@@ -146,10 +146,10 @@ Deno.test("readableFont swaps both fonts for --toy-font-readable, spaces letters
     spy.names.length = 0;
     flush();
     const on = spy.values();
-    assertEquals(on["--toy-font-display"], "var(--toy-font-readable)");
-    assertEquals(on["--toy-font-body"], "var(--toy-font-readable)");
-    assertEquals(on["--toy-letter-spacing"], "0.02em");
-    assertEquals(on["--toy-text-boost"], "2px");
+    assertEquals(on["--toy-p-font-display"], "var(--toy-font-readable)");
+    assertEquals(on["--toy-p-font-body"], "var(--toy-font-readable)");
+    assertEquals(on["--toy-p-letter-spacing"], "0.02em");
+    assertEquals(on["--toy-p-text-boost"], "2px");
     assertEquals(spy.names.length, 4, "only the four affected variables");
     ui.theme.readableFont = false;
     flush();

@@ -53,8 +53,8 @@ export interface CiShard {
 
 /**
  * The number of QA-04 visual shards (M21 §20.2; 12 since M24 §7.2): the cases balanced by their
- * measured seconds (`shard_weights.json`) so every shard's `deno task e2e` stays under 6.5 minutes
- * (TUNED) and its job under `SHARD_LIMIT_MINUTES` (`tools/ci/shard_durations.ts`).
+ * measured seconds (`shard_weights.json`) so every shard's cases stay under 8.5 minutes (M22 §19.1,
+ * Implementation note (CI)) and its job under `SHARD_LIMIT_MINUTES` (`tools/ci/shard_durations.ts`).
  */
 export const VISUAL_SHARD_COUNT = 12;
 
@@ -108,6 +108,8 @@ const REST_SKIPS = [
   "assets",
   "ui",
   "dev_server",
+  "screens_focus",
+  "fonts",
   "server",
   "editor",
   "rooms",
@@ -221,9 +223,9 @@ export const CI_SHARDS: readonly CiShard[] = [
   {
     name: "capture-hello-quality",
     tier: "pr",
-    only: ["capture", "hello", "quality"],
-    why: "M01-M03 smoke files; pr: the sandbox's first Frame without console errors, input, " +
-      "capture and a Quality switch, in about two minutes",
+    only: ["capture", "hello", "quality", "fonts"],
+    why: "M01-M03 smoke files and M22 §21.2 fonts.e2e.ts; pr: the sandbox's first Frame without " +
+      "console errors, input, capture, a Quality switch and the vendored fonts, in about two minutes",
   },
   {
     name: "platformer",
@@ -240,9 +242,9 @@ export const CI_SHARDS: readonly CiShard[] = [
   {
     name: "ui",
     tier: "full",
-    only: ["ui", "dev_server"],
-    why: "M05 §19.8: ui.e2e.ts and the dev server's dependency scan; full: the demo covers " +
-      "Screens on PRs",
+    only: ["ui", "dev_server", "screens_focus"],
+    why: "M05 §19.8: ui.e2e.ts and the dev server's dependency scan, M22 §21.2: Screens by one " +
+      "device at a time; full: the demo covers Screens on PRs",
   },
   {
     name: "server",

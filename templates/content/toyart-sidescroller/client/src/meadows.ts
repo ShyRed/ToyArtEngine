@@ -14,9 +14,9 @@ export const COIN_ITEM = "coin";
 
 /**
  * The String Table key of a Level's name: `level.meadow-2` (or the Room's Level key `meadow-2`)
- * → `levels.meadow2`.
+ * → `level.meadow-2`. The engine's loading Screen shows the same key while the Level loads, so one
+ * entry in `content/strings/` names the meadow everywhere.
  */
 export function levelTitleKey(level: string): string {
-  const name = level.replace(/^level\./, "").replace(/[^A-Za-z0-9]/g, "");
-  return `levels.${name}`;
+  return `level.${level.replace(/^level\./, "")}`;
 }

@@ -65,6 +65,9 @@
         "followThrough": {
           "$ref": "#/$defs/component.followThrough"
         },
+        "footsteps": {
+          "$ref": "#/$defs/component.footsteps"
+        },
         "gear": {
           "$ref": "#/$defs/component.gear"
         },
@@ -193,6 +196,9 @@
         },
         "water": {
           "$ref": "#/$defs/component.water"
+        },
+        "windupKey": {
+          "$ref": "#/$defs/component.windupKey"
         },
         "windupMouse": {
           "$ref": "#/$defs/component.windupMouse"
@@ -1970,6 +1976,18 @@
             "snappy",
             "soft"
           ]
+        }
+      }
+    },
+    "component.footsteps": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Puffs runDust at the feet of a grounded Character every strideM metres it walks (visual only). Needs characterState.",
+      "properties": {
+        "strideM": {
+          "type": "number",
+          "description": "Distance between two steps (one foot to the other). Unit: m.",
+          "minimum": 0.1
         }
       }
     },
@@ -4239,6 +4257,17 @@
         }
       }
     },
+    "component.windupKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The lost wind-up key on a sensor collider (layer pickup): a Player Character touching it finds it (progress.windupKeyFound) and the HUD thanks the Player for playing.",
+      "properties": {
+        "found": {
+          "type": "boolean",
+          "description": "Set in the Tick a Player Character touches it, so a second touch counts once."
+        }
+      }
+    },
     "component.windupMouse": {
       "type": "object",
       "additionalProperties": false,
@@ -4489,6 +4518,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.followThrough"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "footsteps": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.footsteps"
             },
             {
               "type": "null"
@@ -4919,6 +4958,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.water"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "windupKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.windupKey"
             },
             {
               "type": "null"
@@ -6683,6 +6732,18 @@
             "snappy",
             "soft"
           ]
+        }
+      }
+    },
+    "patch.footsteps": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Puffs runDust at the feet of a grounded Character every strideM metres it walks (visual only). Needs characterState.",
+      "properties": {
+        "strideM": {
+          "type": "number",
+          "description": "Distance between two steps (one foot to the other). Unit: m.",
+          "minimum": 0.1
         }
       }
     },
@@ -9013,6 +9074,17 @@
         }
       }
     },
+    "patch.windupKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The lost wind-up key on a sensor collider (layer pickup): a Player Character touching it finds it (progress.windupKeyFound) and the HUD thanks the Player for playing.",
+      "properties": {
+        "found": {
+          "type": "boolean",
+          "description": "Set in the Tick a Player Character touches it, so a second touch counts once."
+        }
+      }
+    },
     "patch.windupMouse": {
       "type": "object",
       "additionalProperties": false,
@@ -9250,6 +9322,16 @@
             }
           ]
         },
+        "footsteps": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.footsteps"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "gear": {
           "anyOf": [
             {
@@ -9674,6 +9756,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.water"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "windupKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.windupKey"
             },
             {
               "type": "null"
@@ -9869,6 +9961,16 @@
             }
           ]
         },
+        "footsteps": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.footsteps"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "gear": {
           "anyOf": [
             {
@@ -10299,6 +10401,16 @@
             }
           ]
         },
+        "windupKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.windupKey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "windupMouse": {
           "anyOf": [
             {
@@ -10369,6 +10481,9 @@
         },
         "followThrough": {
           "$ref": "#/$defs/component.followThrough"
+        },
+        "footsteps": {
+          "$ref": "#/$defs/component.footsteps"
         },
         "gear": {
           "$ref": "#/$defs/component.gear"
@@ -10498,6 +10613,9 @@
         },
         "water": {
           "$ref": "#/$defs/component.water"
+        },
+        "windupKey": {
+          "$ref": "#/$defs/component.windupKey"
         },
         "windupMouse": {
           "$ref": "#/$defs/component.windupMouse"
@@ -10718,6 +10836,16 @@
             }
           ]
         },
+        "footsteps": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.footsteps"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "gear": {
           "anyOf": [
             {
@@ -11142,6 +11270,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/patch.water"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "windupKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patch.windupKey"
             },
             {
               "type": "null"

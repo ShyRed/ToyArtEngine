@@ -10,9 +10,17 @@ import type { DebugDraw } from "@toyart/core";
 import { createDebugHandle } from "./debug_handle.ts";
 import type { DebugOverlay } from "./debug_overlay.ts";
 
-/** An overlay stand-in: F3 is simulated by writing `visible` directly. */
+/** A profiler switch stand-in: F3 is simulated by writing `visible` directly. */
 function fakeOverlay(visible: boolean): DebugOverlay {
-  return { visible, update() {}, dispose() {} };
+  return {
+    visible,
+    source: {} as DebugOverlay["source"],
+    ticksLastFrame: 0,
+    update() {},
+    onRefresh: () => () => {},
+    onVisibleChange: () => () => {},
+    dispose() {},
+  };
 }
 
 const draw = {} as DebugDraw;

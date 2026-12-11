@@ -1,8 +1,9 @@
 /**
  * The IndexedDB {@link GenerationCacheStore} (M21 contract §11.3): database `toyart-generation`
- * version 2 with one object store per namespace (`bake`, `impostor`, `figure`, and since version 2
- * `job`: the bytes under the hashed key) and an `entries` store of metadata (namespace, key, size,
- * last use), so opening the cache never reads the bytes. An upgrade only adds the missing stores;
+ * version 3 with one object store per namespace (`bake`, `impostor`, `figure`, since version 2
+ * `job` and since version 3 `portrait` and `thumbnail`: the bytes under the hashed key) and an
+ * `entries` store of metadata (namespace, key, size, last use), so opening the cache never reads
+ * the bytes. An upgrade only adds the missing stores;
  * a connection closes when another page upgrades the database, so it never blocks that upgrade
  * (its cache then fails and turns into a no-op). DOM-only; loaded lazily by `openGenerationCache`.
  *
@@ -10,14 +11,15 @@
  */
 
 import type { CacheEntryInfo, GenerationCacheStore } from "./cache_store.ts";
+import { GENERATION_CACHE_NAMESPACES } from "./cache_namespaces.ts";
 import type { GenerationCacheNamespace } from "./generation_cache.ts";
 
 /** The database name. */
 export const GENERATION_CACHE_DATABASE = "toyart-generation";
 /** The database version. */
-export const GENERATION_CACHE_DATABASE_VERSION = 2;
+export const GENERATION_CACHE_DATABASE_VERSION = 3;
 /** The byte stores, one per namespace. */
-const NAMESPACES: readonly GenerationCacheNamespace[] = ["bake", "impostor", "figure", "job"];
+const NAMESPACES: readonly GenerationCacheNamespace[] = GENERATION_CACHE_NAMESPACES;
 /** The metadata store. */
 const ENTRIES = "entries";
 

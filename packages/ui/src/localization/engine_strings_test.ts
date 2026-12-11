@@ -16,10 +16,14 @@ import {
   isKeyControl,
 } from "../glyphs/control_shapes.ts";
 import { compareStringTables } from "./compare_tables.ts";
-import { ENGINE_STRING_TABLES } from "./engine_strings.ts";
+import { ENGINE_LAZY_STRING_TABLES, ENGINE_STRING_TABLES } from "./engine_strings.ts";
+import { ENGINE_STRINGS_DE } from "./engine_strings_de.ts";
 import { stringTableFormat } from "./string_table_format.ts";
 
-const [EN, DE] = ENGINE_STRING_TABLES;
+const [EN] = ENGINE_STRING_TABLES;
+const DE = ENGINE_STRINGS_DE;
+/** Every engine table: the eager English one and the German one loaded on demand (M22 §2.3). */
+const ALL_TABLES = [EN, DE];
 const REPO = new URL("../../../../", import.meta.url);
 
 /** Every key that must exist in both engine tables for the Glyphs (§9.3). */
@@ -42,25 +46,34 @@ function glyphKeys(): string[] {
 const LOCALIZED_ATTRIBUTE_KEY =
   /["'`]data-toy-(?:text|label|title)["'`]\s*,\s*["'`](engine\.[A-Za-z0-9.-]+)["'`]/g;
 
+/** Block comments and whole-line `//` comments. */
+const COMMENTS = /\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm;
+
 /**
  * String literals of the form "engine.<group>.<name>", and `engine.*` keys set as a localized
  * attribute, in the non-test sources under `directory`.
  */
-async function engineKeysUsedIn(directory: string): Promise<Map<string, string>> {
-  const used = new Map<string, string>();
+async function engineKeysUsedIn(directory: string): Promise<Map<string, string[]>> {
+  const used = new Map<string, string[]>();
+  const use = (key: string, file: URL) => {
+    const files = used.get(key) ?? [];
+    files.push(file.href.slice(REPO.href.length));
+    used.set(key, files);
+  };
   const visit = async (url: URL) => {
     for await (const entry of Deno.readDir(url)) {
       if (entry.isDirectory) await visit(new URL(`${entry.name}/`, url));
       else if (/\.tsx?$/.test(entry.name) && !/_(test|bench)\.tsx?$/.test(entry.name)) {
         const file = new URL(entry.name, url);
-        const text = await Deno.readTextFile(file);
+        // Comments name keys in backticks without using them, so they are left out.
+        const text = (await Deno.readTextFile(file)).replace(COMMENTS, "");
         for (
           const match of text.matchAll(/["'`](engine\.[a-z][A-Za-z0-9-]*\.[A-Za-z0-9.-]+)["'`]/g)
         ) {
-          used.set(match[1], file.href.slice(REPO.href.length));
+          use(match[1], file);
         }
         for (const match of text.matchAll(LOCALIZED_ATTRIBUTE_KEY)) {
-          used.set(match[1], file.href.slice(REPO.href.length));
+          use(match[1], file);
         }
       }
     }
@@ -70,16 +83,22 @@ async function engineKeysUsedIn(directory: string): Promise<Map<string, string>>
 }
 
 Deno.test("the engine tables are valid String Tables of en and de", () => {
-  for (const table of ENGINE_STRING_TABLES) {
+  for (const table of ALL_TABLES) {
     loadDocument(stringTableFormat, table, { registry: null });
   }
   assertEquals(EN.locale, "en");
   assertEquals(DE.locale, "de");
 });
 
+Deno.test("only English is eager; German loads on demand (M22 §2.3)", async () => {
+  assertEquals(ENGINE_STRING_TABLES.map((table) => table.locale), ["en"]);
+  assertEquals(ENGINE_LAZY_STRING_TABLES.map((table) => table.locale), ["de"]);
+  assertEquals(await ENGINE_LAZY_STRING_TABLES[0].load(), DE);
+});
+
 Deno.test("en and de have the same keys, arguments and complete plurals", () => {
   assertEquals(Object.keys(EN.strings).sort(), Object.keys(DE.strings).sort());
-  assertEquals(compareStringTables(ENGINE_STRING_TABLES, "en"), {
+  assertEquals(compareStringTables(ALL_TABLES, "en"), {
     missing: [],
     incompletePlurals: [],
     mismatched: [],
@@ -109,7 +128,7 @@ Deno.test("every engine Action and Axis has an engine.action name", () => {
 });
 
 Deno.test("language names are endonyms in every engine table", () => {
-  for (const table of ENGINE_STRING_TABLES) {
+  for (const table of ALL_TABLES) {
     assertEquals(table.strings["language.en"], "English");
     assertEquals(table.strings["language.de"], "Deutsch");
   }
@@ -124,20 +143,26 @@ async function optInTables(): Promise<Record<string, Readonly<Record<string, str
   return { en: await read("en"), de: await read("de") };
 }
 
-/** Code of the opt-in engine entries, whose keys may live in the opt-in tables. */
-const OPT_IN_CODE = /^packages\/engine\/src\/(kit|screens)\//;
+/**
+ * Code of the opt-in engine entries, whose keys may live in the opt-in tables, plus the UI case
+ * states, which install the default Screens and open them by their Screen IDs.
+ */
+const OPT_IN_CODE = /^packages\/engine\/src\/((kit|screens)\/|automation\/ui_case_states\.ts$)/;
 
 Deno.test("every engine.* key used in ui and engine code exists in en and de (I15)", async () => {
-  const used = new Map([
-    ...await engineKeysUsedIn("packages/ui/src/"),
-    ...await engineKeysUsedIn("packages/engine/src/"),
-  ]);
+  // Every file of every key is checked, so the result does not depend on the directory order.
+  const used = new Map(await engineKeysUsedIn("packages/ui/src/"));
+  for (const [key, files] of await engineKeysUsedIn("packages/engine/src/")) {
+    used.set(key, [...used.get(key) ?? [], ...files]);
+  }
   const optIn = await optInTables();
   const has = (key: string, file: string, locale: "en" | "de") =>
     Object.hasOwn((locale === "en" ? EN : DE).strings, key) ||
     (OPT_IN_CODE.test(file) && Object.hasOwn(optIn[locale], key));
-  const missing = [...used].filter(([key, file]) => !has(key, file, "en") || !has(key, file, "de"))
-    .map(([key, file]) => `${key} (${file})`);
+  const missing = [...used].flatMap(([key, files]) =>
+    files.filter((file) => !has(key, file, "en") || !has(key, file, "de"))
+      .map((file) => `${key} (${file})`)
+  );
   assertEquals(missing, []);
   assert(used.has("engine.glyph.full"), "the scan sees the Glyph code");
   assert(used.has("engine.pause"), "the scan sees keys set as data-toy-label");

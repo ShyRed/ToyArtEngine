@@ -14,6 +14,7 @@
  */
 
 import { getLogger, isToyArtError, type Logger } from "@toyart/core";
+import { sessionGenerationCacheOf } from "@toyart/procgen";
 import type { LevelDocument, LevelRequestOptions } from "@toyart/world";
 import type { BrowserGame } from "../game.ts";
 import type { EditorExtensionLike, ProjectDefinition, ProjectEditorOptions } from "../project.ts";
@@ -23,11 +24,14 @@ import {
   type LevelRecipeSettingData,
   setWorkingLevelRecipe,
 } from "../critical/critical_runtime.ts";
+import type { HostToolPanel } from "../dev/tool_panel.ts";
 import {
   createEditorOpenWorld,
   editorOpenWorldSource,
   type EngineEditorOpenWorld,
 } from "./editor_open_world.ts";
+import { createEditorStatusSource, type EngineEditorStatus } from "./editor_status_source.ts";
+import { createEditorThumbnailCache, type EngineThumbnailCache } from "./editor_thumbnail_cache.ts";
 
 /** The Editor Host as the engine builds it (the editor's `EditorHost` is its structural twin). */
 export interface EngineEditorHost {
@@ -77,6 +81,15 @@ export interface EngineEditorHost {
   setWorkingLevelRecipe(setting: LevelRecipeSettingData | null | undefined, levelId?: string): void;
   /** M13 §16.2: the Open World seam of the Terrain brush and the World Map (`game.openWorld`). */
   readonly openWorld: EngineEditorOpenWorld;
+  /**
+   * M22 §12.1: the engine tool panels (Dev Tools, profiler, Network, console) in dev and
+   * automation builds; empty in production editors.
+   */
+  readonly toolPanels: readonly HostToolPanel[];
+  /** M22 §8.2: fps, Quality, connection and pending Work Queues for the status bar. */
+  readonly status: EngineEditorStatus;
+  /** M22 §10: thumbnails kept in the Generation Cache (namespace `thumbnail`). */
+  readonly thumbnailCache: EngineThumbnailCache;
 }
 
 /** What {@link createEditorHost} builds the host from. */
@@ -89,6 +102,8 @@ export interface EditorHostSource {
     onHotReplace(listener: (report: HotReplaceReportLike) => void): () => void;
   } | null;
   readonly devBuild: boolean;
+  /** M22 §12.1: the engine tool panels (loaded by the dev keys; default none). */
+  readonly toolPanels?: readonly HostToolPanel[];
 }
 
 /** The host plus the engine's handle on the "editor" Tick hold. */
@@ -180,6 +195,9 @@ export async function createEditorHost(source: EditorHostSource): Promise<Editor
         ? setWorkingLevelRecipe(game.world, setting)
         : setWorkingLevelRecipe(game.world, setting, levelId),
     openWorld: createEditorOpenWorld(editorOpenWorldSource(game)),
+    toolPanels: source.toolPanels ?? [],
+    status: createEditorStatusSource(game),
+    thumbnailCache: createEditorThumbnailCache(() => sessionGenerationCacheOf(game.world)),
   };
   return {
     host,

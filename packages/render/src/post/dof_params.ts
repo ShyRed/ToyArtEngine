@@ -35,37 +35,38 @@ export interface DofLevels {
   readonly levels: readonly BlurLevel[];
 }
 
-const DOF_LEVELS: Readonly<Record<QualitySettings["dof"], DofLevels>> = Object.freeze({
-  high: Object.freeze({
-    kind: "high",
-    levels: Object.freeze(
-      [
-        { sigma: 0.85, resolutionScale: 1, radiusPx: 1.5 },
-        { sigma: 2, resolutionScale: 0.5, radiusPx: 4 },
-        { sigma: 3, resolutionScale: 0.25, radiusPx: 12 },
-      ] as const,
-    ),
-  }),
-  medium: Object.freeze({
-    kind: "medium",
-    levels: Object.freeze(
-      [
-        { sigma: 0.85, resolutionScale: 0.5, radiusPx: 1.5 },
-        { sigma: 1.5, resolutionScale: 0.5, radiusPx: 3 },
-        { sigma: 2, resolutionScale: 0.25, radiusPx: 10 },
-      ] as const,
-    ),
-  }),
-  lite: Object.freeze({
-    kind: "lite",
-    // One 5-tap blur (kernel 3 + 2σ) of a 1/4-res copy; fully mixed in at 8 px.
-    levels: Object.freeze(
-      [
-        { sigma: 1, resolutionScale: 0.25, radiusPx: 8 },
-      ] as const,
-    ),
-  }),
-});
+const DOF_LEVELS: Readonly<Record<QualitySettings["dof"], DofLevels>> = /* @__PURE__ */ Object
+  .freeze({
+    high: Object.freeze({
+      kind: "high",
+      levels: Object.freeze(
+        [
+          { sigma: 0.85, resolutionScale: 1, radiusPx: 1.5 },
+          { sigma: 2, resolutionScale: 0.5, radiusPx: 4 },
+          { sigma: 3, resolutionScale: 0.25, radiusPx: 12 },
+        ] as const,
+      ),
+    }),
+    medium: Object.freeze({
+      kind: "medium",
+      levels: Object.freeze(
+        [
+          { sigma: 0.85, resolutionScale: 0.5, radiusPx: 1.5 },
+          { sigma: 1.5, resolutionScale: 0.5, radiusPx: 3 },
+          { sigma: 2, resolutionScale: 0.25, radiusPx: 10 },
+        ] as const,
+      ),
+    }),
+    lite: Object.freeze({
+      kind: "lite",
+      // One 5-tap blur (kernel 3 + 2σ) of a 1/4-res copy; fully mixed in at 8 px.
+      levels: Object.freeze(
+        [
+          { sigma: 1, resolutionScale: 0.25, radiusPx: 8 },
+        ] as const,
+      ),
+    }),
+  });
 
 /** The fixed blur levels of a Quality Preset's DoF kind. */
 export function dofLevels(kind: QualitySettings["dof"]): DofLevels {
@@ -163,7 +164,7 @@ export interface DofFocus {
 /** Smoothing rate of the band center and the focus depth (1/s). */
 export const FOCUS_SMOOTHING_RATE = 4;
 /** The band center stays inside this screen range while it follows a target. */
-export const CENTER_RANGE: readonly [number, number] = Object.freeze([0.35, 0.65]);
+export const CENTER_RANGE: readonly [number, number] = /* @__PURE__ */ Object.freeze([0.35, 0.65]);
 
 /** Fresh focus state (setup only). */
 export function createDofFocus(): DofFocus {

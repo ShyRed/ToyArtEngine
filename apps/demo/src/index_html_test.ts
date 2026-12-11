@@ -30,3 +30,35 @@ Deno.test("main.ts removes the splash once start() settled", async () => {
   const main = await Deno.readTextFile(new URL("../main.ts", import.meta.url));
   assertStringIncludes(main, '} finally {\n  document.querySelector("#splash")?.remove();');
 });
+
+/** The declarations of every `#game ...` rule in the page's style sheet, keyed by selector. */
+function gameRules(): Map<string, string> {
+  const rules = new Map<string, string>();
+  for (const match of html.matchAll(/(#game[^{}]*)\{([^{}]*)\}/g)) {
+    rules.set(match[1].trim(), match[2]);
+  }
+  return rules;
+}
+
+Deno.test("index.html: every demo text size follows the Text Scale (A11Y-03)", () => {
+  let fontSizes = 0;
+  for (const [selector, body] of gameRules()) {
+    for (const size of body.matchAll(/font-size:\s*([^;]+);/g)) {
+      fontSizes++;
+      assert(
+        size[1].includes("var(--toy-text-"),
+        `${selector} sets font-size ${size[1]} without the Text Scale`,
+      );
+    }
+  }
+  assert(fontSizes >= 2, "the demo title and the thanks banner title set a font-size");
+});
+
+Deno.test("index.html: the play-hint portrait frame grows with the Text Scale", () => {
+  const portrait = gameRules().get("#game .demo-dialog__portrait");
+  assert(portrait !== undefined, "a portrait rule");
+  for (const side of ["width", "height"]) {
+    const value = portrait.match(new RegExp(`(?:^|\\s)${side}:\\s*([^;]+);`))?.[1] ?? "";
+    assertStringIncludes(value, "var(--toy-text-scale", `${side} follows the Text Scale`);
+  }
+});

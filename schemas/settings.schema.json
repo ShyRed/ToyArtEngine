@@ -14,7 +14,7 @@
       "const": "settings"
     },
     "formatVersion": {
-      "const": 4
+      "const": 5
     },
     "accessibility": {
       "type": "object",
@@ -60,6 +60,18 @@
         "jumpAssist": {
           "type": "boolean",
           "description": "Coyote time x 2 and jump buffer x 1.5."
+        },
+        "menuRepeatDelayS": {
+          "type": "number",
+          "description": "Seconds a menu direction is held before it repeats, 0.25-1.",
+          "maximum": 1,
+          "minimum": 0.25
+        },
+        "menuRepeatIntervalS": {
+          "type": "number",
+          "description": "Seconds between menu repeats while held, 0.06-0.3.",
+          "maximum": 0.3,
+          "minimum": 0.06
         },
         "readableFont": {
           "type": "boolean",
@@ -115,6 +127,8 @@
         "highContrast",
         "holdToToggle",
         "jumpAssist",
+        "menuRepeatDelayS",
+        "menuRepeatIntervalS",
         "readableFont",
         "reduceFlashing",
         "reduceMotion",

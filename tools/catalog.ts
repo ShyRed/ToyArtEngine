@@ -45,6 +45,8 @@ import { frameRateErrorTemplates } from "../packages/engine/src/frame_rate/frame
 import { targetAssistErrorTemplates } from "../packages/engine/src/touch/target_assist_errors.ts";
 import { gameSpeedErrorTemplates } from "../packages/engine/src/settings/game_speed_errors.ts";
 import { settleErrorTemplates } from "../packages/engine/src/work/settle_errors.ts";
+import { figureErrorTemplates } from "../packages/engine/src/figures/figure_errors.ts";
+import { uiAssetErrorTemplates } from "../packages/ui/src/ui_asset_errors.ts";
 import type { RecipeDocument } from "@toyart/procgen";
 import {
   installGenerators,
@@ -93,6 +95,9 @@ const CATALOG_OPTIONS: EngineCatalogOptions = {
     { pkg: "engine", templates: gameSpeedErrorTemplates },
     // M24 §10: the settle errors (TestWorld.settle(), the e2e settle helpers).
     { pkg: "engine", templates: settleErrorTemplates },
+    // M22 §20: the font and icon codes (ui) and the Toy Figure portrait code (engine).
+    { pkg: "ui", templates: uiAssetErrorTemplates },
+    { pkg: "engine", templates: figureErrorTemplates },
   ],
 };
 

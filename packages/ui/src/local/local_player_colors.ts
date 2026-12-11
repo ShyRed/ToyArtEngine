@@ -14,9 +14,10 @@
  */
 
 /** One colour per slot (index = slot): red, blue, green, violet. */
-export const LOCAL_PLAYER_COLORS: readonly [string, string, string, string] = Object.freeze(
-  ["#B3140A", "#3F5FA0", "#109E1E", "#BE59E4"] as const,
-);
+export const LOCAL_PLAYER_COLORS: readonly [string, string, string, string] = /* @__PURE__ */ Object
+  .freeze(
+    ["#B3140A", "#3F5FA0", "#109E1E", "#BE59E4"] as const,
+  );
 
 /** The CSS custom property of a slot's colour: `--toy-player-<slot + 1>`. */
 export function localPlayerColorVariable(slot: number): string {

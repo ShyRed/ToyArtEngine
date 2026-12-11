@@ -18,6 +18,7 @@
 
 import { h, type VNode } from "preact";
 import type { KitCellKey } from "@toyart/procgen";
+import { commandLabels } from "../commands/command_labels.ts";
 import type { EditorContext, EditorTool } from "../extensions/define_extension.ts";
 import { rendererProjection } from "../gizmos/current_gizmo.ts";
 import type { Ray } from "../gizmos/gizmo_math.ts";
@@ -111,7 +112,7 @@ function createGrid(context: EditorContext, internals: SessionInternals, kit: st
   context.session.commands.run(
     contentTools().spawnEntitiesCommand(
       [kitGridEntry({ ...target, uid, kit, depth: target.origin.z })],
-      `Add ${uid}`,
+      commandLabels.addKitGrid(),
     ),
   );
   return { ...target, uid };
@@ -188,7 +189,7 @@ export const KIT_BRUSH_TOOL: EditorTool = {
     if (kit === null || cell === null) return;
     const { target, exists } = brushTarget(internals, kit);
     const stroke: Stroke = {
-      gesture: context.session.commands.beginGesture("Paint Kit Pieces"),
+      gesture: context.session.commands.beginGesture(commandLabels.paintKitPieces()),
       erase: state.mode.value === "erase" || event.altKey,
       target: exists ? target : null,
       last: cell,

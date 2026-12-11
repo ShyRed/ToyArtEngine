@@ -1,7 +1,8 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { captureLogs } from "@toyart/core";
 import { createGame } from "@toyart/engine";
-import { createTestUi } from "../testing/ui_test_kit.ts";
+import { createTestUi, uiModulesLoaded } from "../testing/ui_test_kit.ts";
+import { uiRuntimeInternal } from "../ui_runtime.ts";
 import type { StringTableDocument } from "./string_table_format.ts";
 
 function table(locale: string, strings: Record<string, string>, id?: string): StringTableDocument {
@@ -76,11 +77,12 @@ Deno.test("a key missing in de falls back to the default locale's table", () => 
   game.stop();
 });
 
-Deno.test("engine tables come after every Game table of the chain; Games may override engine keys", () => {
+Deno.test("engine tables come after every Game table of the chain; Games may override engine keys", async () => {
   const { game, ui } = createTestUi({ document: null });
   const l10n = ui.localization;
   assertEquals(l10n.t("engine.dialog.yes"), "Yes");
   l10n.setLocale("de");
+  await uiModulesLoaded(ui);
   assertEquals(l10n.t("engine.dialog.yes"), "Ja");
   l10n.addTable(EN);
   assertEquals(
@@ -93,6 +95,28 @@ Deno.test("engine tables come after every Game table of the chain; Games may ove
   game.stop();
 });
 
+Deno.test("the German engine table loads on demand, counted by ui-modules (M22 §2.3)", async () => {
+  const { game, ui } = createTestUi({ document: null });
+  const l10n = ui.localization;
+  const queue = uiRuntimeInternal(ui).modulesQueue;
+  await uiModulesLoaded(ui);
+  assertEquals(l10n.locales.includes("de"), true, "listed before it loads");
+  const loadsBefore = queue.completed();
+  l10n.setLocale("de");
+  assertEquals(l10n.locale, "de");
+  assertEquals(queue.pending(), 1);
+  assertEquals(l10n.t("engine.dialog.yes"), "Yes", "English until the table is in");
+  const version = l10n.version;
+  await uiModulesLoaded(ui);
+  assertEquals(l10n.version > version, true, "a new version re-localizes the texts");
+  assertEquals(l10n.t("engine.dialog.yes"), "Ja");
+  assertEquals(queue.completed(), loadsBefore + 1);
+  l10n.setLocale("en");
+  l10n.setLocale("de");
+  assertEquals(queue.pending(), 0, "loaded once");
+  game.stop();
+});
+
 Deno.test("the engine en table is the last fallback", () => {
   const { game, ui } = createTestUi({ document: null, ui: { defaultLocale: "pl" } });
   ui.localization.addTable(table("pl", { "menu.resume": "Wznów" }));
@@ -102,13 +126,14 @@ Deno.test("the engine en table is the last fallback", () => {
   game.stop();
 });
 
-Deno.test("a missing key shows the key and logs TAE9502 once per key and locale", () => {
+Deno.test("a missing key shows the key and logs TAE9502 once per key and locale", async () => {
   const { game, ui } = createTestUi({ document: null });
   const logs = captureLogs();
   assertEquals(ui.localization.t("hud.partz"), "hud.partz");
   ui.localization.t("hud.partz");
   ui.localization.setLocale("de");
-  ui.localization.t("hud.partz");
+  ui.localization.t("hud.partz"); // deferred until the German engine table is in (M22 §2.3)
+  await uiModulesLoaded(ui);
   logs.dispose();
   assertEquals(codes(logs.records), ["TAE9502", "TAE9502"]);
   assertEquals(ui.localization.has("hud.partz"), false);
@@ -186,12 +211,12 @@ Deno.test("version bumps on a locale change and a table load, not on a no-op set
   game.stop();
 });
 
-Deno.test("locales lists engine and Game locales sorted", () => {
+Deno.test("locales lists engine and Game locales sorted (qps in dev builds, M22 §19.2)", () => {
   const { game, ui } = createTestUi({ document: null });
-  assertEquals(ui.localization.locales, ["de", "en"]);
+  assertEquals(ui.localization.locales, ["de", "en", "qps"]);
   ui.localization.addTable(table("de-AT", { a: "b" }));
   ui.localization.addTable(table("fr", { a: "b" }));
-  assertEquals(ui.localization.locales, ["de", "de-AT", "en", "fr"]);
+  assertEquals(ui.localization.locales, ["de", "de-AT", "en", "fr", "qps"]);
   game.stop();
 });
 
@@ -304,6 +329,7 @@ Deno.test("load() adds tables by Asset ID; hot reload re-adds them and bumps the
   await game.world.resource("assets").ready;
   await l10n.load(["data.strings-de"]);
   l10n.setLocale("de");
+  await uiModulesLoaded(game.ui);
   assertEquals(l10n.t("menu.resume"), "Weiter");
   const before = l10n.version;
   files.set(

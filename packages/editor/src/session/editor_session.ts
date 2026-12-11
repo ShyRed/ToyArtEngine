@@ -47,6 +47,20 @@ import { editLevelInPlace, rememberEditLevel } from "./edit_level.ts";
 import { createSessionLoader, type SessionLoader } from "./session_loader.ts";
 import { disposePreviewFollower } from "../generation/critical_preview_wiring.ts";
 import { createTestHooks, type EditorTestHooks } from "./test_hooks.ts";
+import { toolEditorPanels, toolPanelCommands } from "../tools/tool_panels.tsx";
+import { workspaceCommands } from "../palette/workspace_commands.ts";
+import { extensionWorkspaceLayouts } from "../workspace/extension_layouts.ts";
+import {
+  createWorkspaceController,
+  WORKSPACE_PERSIST_INTERVAL_MS,
+  type WorkspaceScheduler,
+} from "../workspace/workspace_controller.ts";
+import { BUILT_IN_WORKSPACE_LAYOUTS } from "../workspace/built_in_layouts.ts";
+import {
+  browserWorkspaceStorage,
+  memoryWorkspaceStorage,
+  type WorkspaceStorage,
+} from "../workspace/workspace_store.ts";
 
 /** Edit Mode on one Game. */
 export interface EditorSession {
@@ -208,6 +222,7 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
       if (inEdit.value && !testRun.active.value) testRun.start();
     },
     dispose() {
+      workspace.dispose();
       unmount?.();
       unmount = null;
       if (testRun.active.value) testRun.stop();
@@ -218,18 +233,43 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
     },
   };
 
-  const panels = [...builtInPanels(), ...CONTENT_PANELS, ...PROCGEN_PANELS, ...OPEN_WORLD_PANELS];
+  const toolPanels = host.toolPanels ?? [];
+  const panels = [
+    ...builtInPanels(),
+    ...CONTENT_PANELS,
+    ...PROCGEN_PANELS,
+    ...OPEN_WORLD_PANELS,
+    ...toolEditorPanels(toolPanels),
+  ];
   const everyPanel = [...panels, ...host.extensions.flatMap((extension) => extension.panels ?? [])];
+  const gameLayouts = extensionWorkspaceLayouts(host.extensions, host.log);
   const extensions = buildExtensionRegistry(
     {
       panels,
       gizmos: CONTENT_GIZMOS,
-      commands: [...builtInCommands(everyPanel), ...CONTENT_COMMANDS, ...PROCGEN_COMMANDS],
+      commands: [
+        ...builtInCommands(everyPanel),
+        ...CONTENT_COMMANDS,
+        ...PROCGEN_COMMANDS,
+        ...workspaceCommands([...BUILT_IN_WORKSPACE_LAYOUTS, ...gameLayouts]),
+        ...toolPanelCommands(toolPanels),
+      ],
       tools: [...PROCGEN_TOOLS, ...OPEN_WORLD_TOOLS],
       fieldEditors: PROCGEN_FIELD_EDITORS,
     },
     host.extensions,
   );
+  const workspace = createWorkspaceController({
+    ...workspacePersistence(host),
+    project: host.projectId,
+    log: host.log,
+    panels: extensions.panels.map((panel) => ({
+      name: panel.name,
+      dock: panel.dock,
+      ...(panel.minSize === undefined ? {} : { minSize: panel.minSize }),
+    })),
+    extensionLayouts: gameLayouts,
+  });
   const internals: SessionInternals = {
     host,
     session,
@@ -237,6 +277,7 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
     ui,
     camera,
     extensions,
+    workspace,
     loader,
     changes,
     commands: () => extensions.commands,
@@ -289,4 +330,21 @@ export function createEditorSession(host: EditorHost, mount?: SessionMount): Edi
   };
   registerSessionInternals(session, internals);
   return session;
+}
+
+/**
+ * Where the Workspace State lives: localStorage with throttled writes in a page, memory with
+ * immediate writes headless (no timers outlive a test).
+ */
+function workspacePersistence(
+  host: EditorHost,
+): { readonly storage: WorkspaceStorage | null; readonly schedule?: WorkspaceScheduler } {
+  const view = host.container?.ownerDocument?.defaultView ?? null;
+  const storage = view === null ? null : browserWorkspaceStorage();
+  if (view === null || storage === null) return { storage: memoryWorkspaceStorage() };
+  const schedule: WorkspaceScheduler = (run, ms) => {
+    const timer = view.setTimeout(run, Math.min(ms, WORKSPACE_PERSIST_INTERVAL_MS));
+    return () => view.clearTimeout(timer);
+  };
+  return { storage, schedule };
 }

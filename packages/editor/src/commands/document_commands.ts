@@ -7,6 +7,7 @@
 
 import type { LevelSettings } from "@toyart/world";
 import type { EditorCommand } from "./command.ts";
+import { commandLabels } from "./command_labels.ts";
 import { copy } from "./entity_values.ts";
 import { touchWorkingDocument, workingDocument } from "../session/working_document.ts";
 
@@ -14,7 +15,7 @@ import { touchWorkingDocument, workingDocument } from "../session/working_docume
 export function reorderCommand(uid: string, index: number): EditorCommand {
   let previous: number | null = null;
   return {
-    label: `Reorder ${uid}`,
+    label: commandLabels.reorder(),
     do(world) {
       const order = workingDocument(world).order;
       const from = order.indexOf(uid);
@@ -40,7 +41,7 @@ export function setLevelSettingsCommand(patch: Partial<LevelSettings>): EditorCo
   const wanted = copy(patch) as Record<string, unknown>;
   let previous: Record<string, { readonly had: boolean; readonly value: unknown }> | null = null;
   return {
-    label: `Level settings: ${Object.keys(wanted).join(", ")}`,
+    label: commandLabels.levelSettings(),
     do(world) {
       const document = workingDocument(world);
       const current = document.settings as Record<string, unknown>;

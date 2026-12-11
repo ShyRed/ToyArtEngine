@@ -15,7 +15,7 @@ import { type CollisionLayer, defaultPhysicsOptions, type QueryShape } from "@to
 import type { CameraPhysics } from "@toyart/render";
 
 /** Straight down, for groundBelow (M03 §7.4). */
-const DOWN: Readonly<Vec3> = Object.freeze({ x: 0, y: -1, z: 0 });
+const DOWN: Readonly<Vec3> = /* @__PURE__ */ Object.freeze({ x: 0, y: -1, z: 0 });
 
 /** CameraPhysics that is created before the World exists and bound to it later. */
 export interface CameraPhysicsSeam extends CameraPhysics {

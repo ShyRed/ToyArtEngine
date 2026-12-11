@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.windowsill-pot-small",
+  "doc": "A small glazed flower pot.",
+  "extends": null,
+  "generator": "toyPrimitive",
+  "generatorVersion": 2,
+  "name": "windowsill.pot-small",
+  "params": {
+    "bevel": 0.05,
+    "family": "ceramic",
+    "shape": "cylinder",
+    "size": {
+      "x": 0.7,
+      "y": 0.55,
+      "z": 0.7
+    },
+    "slot": "sky-blue"
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "pot",
+    "decor"
+  ]
+}

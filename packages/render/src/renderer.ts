@@ -129,8 +129,16 @@ export interface ViewOverride {
   readonly far: number;
 }
 
-/** What `renderer.thumbnail` draws (M08 §14.3): a mesh Asset or a Prefab, by Asset ID. */
-export type ThumbnailTarget = { readonly mesh: string } | { readonly prefab: string };
+/**
+ * What `renderer.thumbnail` draws (M08 §14.3): a mesh Asset or a Prefab, by Asset ID; since M22
+ * (§10) also a Recipe (by name) at a seed and a Toy Figure of an archetype at a seed, both
+ * generated through the Generation Pool.
+ */
+export type ThumbnailTarget =
+  | { readonly mesh: string }
+  | { readonly prefab: string }
+  | { readonly recipe: string; readonly seed: number }
+  | { readonly toyFigure: { archetype: "humanoid" | "critter"; seed: number } };
 /** Raw pixels of a capture. */
 export interface CapturedPixels {
   readonly width: number;
@@ -341,6 +349,13 @@ export interface Renderer {
    * `size` × `size` px (default 96). At most one renders at a time; later calls queue.
    */
   thumbnail?(target: ThumbnailTarget, size?: number): Promise<string>;
+  /**
+   * Since M22 (§15.2): a PNG data URL of the head and shoulders of the Entity's generated Toy
+   * Figure (rest pose, Style lighting), `size` × `size` px (default 256), through the thumbnail
+   * renderer. Fails with TAE2005 while the figure is not generated yet. `game.figures.portrait`
+   * caches the result.
+   */
+  portrait?(entity: Entity, size?: number): Promise<string>;
 }
 
 /**

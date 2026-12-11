@@ -7,7 +7,7 @@
  * @module
  */
 
-import type { Entity, QuerySpec, World } from "@toyart/core";
+import type { Entity, QuerySpec, WorkQueue, World } from "@toyart/core";
 import type { AssetRegistry } from "@toyart/assets";
 import type { LoadingProgress } from "./widgets/loading_screen.ts";
 import type { StyleState } from "@toyart/style";
@@ -17,6 +17,7 @@ import type { UiCell } from "./bindings/cell.ts";
 import type { UiSchedule, UiScheduleRuntime } from "./bindings/schedule.ts";
 import type { UiDocument, UiElement, UiNode } from "./dom/ui_dom.ts";
 import type { TextTarget, UiWriters } from "./dom/writers.ts";
+import type { UiFonts } from "./fonts/ui_fonts.ts";
 import type { UiGlyphs } from "./glyphs/ui_glyphs.ts";
 import type { Localization, MessageArgSelectors } from "./localization/localization.ts";
 import type { UiOverlay } from "./overlay/overlay.ts";
@@ -28,7 +29,9 @@ import type { UiPluginOptions } from "./ui_plugin.ts";
 import type { SoundCuesWidget, SubtitlesWidget } from "./widgets/caption_widget_types.ts";
 import type { DialogOptions } from "./widgets/dialog.ts";
 import type { SpeechHandle, SpeechOptions } from "./widgets/speech.ts";
-import type { UiToasts } from "./widgets/toasts.ts";
+import type { UiToasts } from "./widgets/toast_types.ts";
+import type { UiSounds } from "./ui_sounds.ts";
+import type { UiModuleLoads } from "./ui_modules.ts";
 
 /** What every part factory receives (M05 §20.2). */
 export interface UiPartDeps {
@@ -48,6 +51,8 @@ export interface UiPartDeps {
    * Late-bound: call it from methods and flush hooks, never in a factory body.
    */
   readonly ui: UiRuntime;
+  /** M22 §2.3: counts the runtime's on-demand module loads (the Work Queue `ui-modules`). */
+  readonly modules: UiModuleLoads;
 }
 
 /** The deps of `createOverlay`, which every other part depends on. */
@@ -112,6 +117,13 @@ export interface UiRuntime extends UiWriters {
   readonly subtitles: SubtitlesWidget;
   /** Sound Cue Indicators in the `hud` layer (M14 §14.3); the widget code loads on the first `show`. */
   readonly soundCues: SoundCuesWidget;
+  /** The bundled fonts (M22 §4.4): `load(roles)`, `check(role)`, `failed`. */
+  readonly fonts: UiFonts;
+  /**
+   * Emits when focus moves by navigation, a control activates, back is pressed, a Screen is pushed
+   * or popped (M22 §15.3). The engine plays the Audio Feel `ui*` roles for them.
+   */
+  readonly sounds: UiSounds;
 }
 
 /** The engine-facing seams of a runtime (M05 §20.2); not for Game code. */
@@ -125,12 +137,23 @@ export interface UiRuntimeInternal {
   setProjector(projector: UiProjector | null): void;
   /** The only loading input; ui never reads LevelControl. */
   setLoadingSource(read: () => Readonly<LoadingProgress> | null): void;
+  /** The loading tips (String Table keys) and the seconds between them (M22 §13.3); [] for none. */
+  setLoadingTips(tips: readonly string[], intervalS: number): void;
   setReduceMotion(on: boolean): void;
+  /** Menu hold-to-repeat delay and interval in seconds (settings v5, M22 §13.5). */
+  setMenuRepeat(delayS: number, intervalS: number): void;
+  /**
+   * "Reduce flashing" (M18 settings, M22 §14): writes `data-toy-reduce-flashing` on the Overlay
+   * root, which removes the HUD's opacity blinks.
+   */
+  setReduceFlashing(on: boolean): void;
   pointerLockLost(cause: "player" | "engine"): void;
   fullscreenLeft(): void;
   windowBlurred(): void;
   /** System `ui.flush`: one three-pass flush. */
   flushFrame(): void;
+  /** Seconds of real time the flushes have seen (the sum of `time.realDelta`; `step` adds 0). */
+  realTimeS(): number;
   /** System `ui.navigation`. */
   navigateFrame(): void;
   /** Watcher calls of every Bound with this label (automation). */
@@ -139,6 +162,13 @@ export interface UiRuntimeInternal {
   captionWidgetsLoaded(): Promise<void>;
   /** Resolves once the UI Theme's lazy accessibility half (High Contrast, Player Colours) is ready. */
   themeLoaded(): Promise<void>;
+  /** Font loads in flight (M22 §4.4): the engine registers it as the Work Queue `fonts`. */
+  readonly fontsQueue: WorkQueue;
+  /**
+   * On-demand ui modules in flight (M22 §2.3): the ui Plugin registers it as the Work Queue
+   * `ui-modules`; a browser Game waits for it before its first Frame.
+   */
+  readonly modulesQueue: WorkQueue;
   /** Teardown: Screens, contexts, holds, Bound Values, the Overlay structure. */
   dispose(): void;
 }

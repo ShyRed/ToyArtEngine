@@ -64,6 +64,12 @@ import {
   type GenerationFacadeInternal,
 } from "./generation/generation_facade.ts";
 import type { GenerationLoadReport } from "./generation/load_report.ts";
+import {
+  createLazyGameFigures,
+  defaultGameFiguresLoader,
+  type GameFigures,
+  type GameFiguresInternal,
+} from "./figures/game_figures.ts";
 import { createCriticalFacade, type GameCriticalFacade } from "./critical/critical_facade.ts";
 import { createOpenWorldFacade } from "./open_world/open_world_facade.ts";
 import { type GameAssetBundles, withAssetBundles } from "./open_world/asset_bundles.ts";
@@ -94,6 +100,9 @@ export abstract class GameHandle implements GameBase {
   readonly localPlayers: LocalPlayersApi;
   readonly generators: GeneratorRegistry;
   readonly generation: GenerationFacadeInternal;
+  readonly figures: GameFigures;
+  /** `figures` with its dispose: stopping the Game revokes the portrait URLs. */
+  readonly #figures: GameFiguresInternal;
   readonly critical: GameCriticalFacade;
   readonly openWorld: GameOpenWorldFacade;
   readonly assets: AssetRegistry & GameAssetBundles;
@@ -153,6 +162,9 @@ export abstract class GameHandle implements GameBase {
     this.localPlayers = new LocalPlayersFacade(this.world, this.localCoop);
     this.generators = this.world.resource("generators");
     this.generation = createGenerationFacade(this.world);
+    // M22 §2.3: the portrait code loads with the first portrait.
+    this.#figures = createLazyGameFigures(defaultGameFiguresLoader(this.world, renderer));
+    this.figures = this.#figures;
     this.critical = createCriticalFacade(this.world);
     this.openWorld = createOpenWorldFacade(this.world);
     this.assets = withAssetBundles(this.world.resource("assets"));
@@ -405,6 +417,7 @@ export abstract class GameHandle implements GameBase {
     try {
       this.stopPlatform();
       this.localCoop.uninstall();
+      this.#figures.dispose();
       this.#uploads?.dispose();
       this.#uploads = null;
       realtimeGlueOf(this.world)?.dispose(); // closes the realtime connection

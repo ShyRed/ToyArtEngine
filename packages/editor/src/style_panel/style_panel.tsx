@@ -7,6 +7,7 @@
  * @module
  */
 
+import { commandLabels } from "../commands/command_labels.ts";
 import { resolveStyleSpec, type StyleOverride, type StyleSpec } from "@toyart/style";
 import type { VNode } from "preact";
 import { useRef, useState } from "preact/hooks";
@@ -44,7 +45,7 @@ function StyleView(props: { readonly context: ContentContext }): VNode {
     context.session.commands.run(contentTools().setLevelSettingsCommand({ style: spec }));
   };
   const startGesture = () => {
-    gesture.current ??= context.session.commands.beginGesture("Change Style");
+    gesture.current ??= context.session.commands.beginGesture(commandLabels.changeStyle());
   };
   const endGesture = () => {
     gesture.current?.end();

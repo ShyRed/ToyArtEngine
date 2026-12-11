@@ -474,52 +474,73 @@ than a hard one. Numbers and painting: [procedural-art.md](../procedural-art.md#
 ## 11. UI (HTML/CSS)
 
 All UI is HTML/CSS in the overlay layer (`@toyart/ui`), never rendered into the canvas. It should feel like
-**chunky toy buttons and cardboard/felt panels**: rounded, thick, tactile and pressable.
+**chunky toy buttons and cardboard/felt panels**: rounded, thick, tactile and pressable. The engine's own tools
+(editor, Dev Tools, Tool Dock) use the dense, neutral **Studio Theme** instead; both read the same Design Tokens.
+How to use the tokens, fonts, icons, motion and focus rules in code: [ui-design.md](../ui-design.md).
 
 ### 11.1 Tokens (CSS custom properties written by the style system)
+
+Since M22 the tokens have three tiers (ADR 0137): **primitives** (`--toy-p-*`) written by a theme source (the
+Style Preset's `ui` section for Player UI, the Studio Theme for tools), **semantic** tokens (the names below) defined
+over them, and **component** tokens (`--toy-button-bg`, `--toy-panel-bg`, `--toy-hud-plate-bg`, …) defined over the
+semantic ones. UI CSS reads semantic and component tokens only, never a literal colour.
 
 | Token                                                 | Default                                                                     | Notes                                                                                                                    |
 | ----------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `--toy-radius-s/m/l`                                  | 10px / 16px / 24px                                                          | Pills (`999px`) for buttons with icons                                                                                   |
 | `--toy-border-width`                                  | 3px                                                                         | Border color = surface color with L −0.25                                                                                |
-| `--toy-depth`                                         | 4px                                                                         | "Toy depth": `box-shadow: 0 var(--toy-depth) 0 var(--toy-color-<kind>-depth)`                                            |
+| `--toy-depth`                                         | 4px                                                                         | "Toy depth": `box-shadow: 0 var(--toy-depth) 0 var(--toy-button-depth)`                                                  |
 | `--toy-shadow-soft`                                   | `0 8px 20px rgb(59 53 82 / 0.18)`                                           | Soft drop shadow tinted with ink, never black                                                                            |
-| `--toy-font-display`                                  | `"Fredoka", "Baloo 2", system-ui, sans-serif`                               | Headlines, buttons, numbers                                                                                              |
-| `--toy-font-body`                                     | `"Nunito", system-ui, sans-serif`                                           | Body text, descriptions                                                                                                  |
-| `--toy-font-readable`                                 | `"Atkinson Hyperlegible", sans-serif`                                       | Accessibility option (settings toggle)                                                                                   |
+| `--toy-font-display`                                  | `"Nunito", "Nunito Fallback", system-ui, sans-serif`                        | Headlines, buttons, numbers; weight 800                                                                                  |
+| `--toy-font-body`                                     | `"Nunito", "Nunito Fallback", system-ui, sans-serif`                        | Body text, descriptions; weights 400 / 700                                                                               |
+| `--toy-font-readable`                                 | `"Atkinson Hyperlegible Next", "Atkinson Hyperlegible Next Fallback", …`    | Accessibility option (settings toggle)                                                                                   |
+| `--toy-font-ui` / `--toy-font-mono`                   | Inter / JetBrains Mono stacks                                               | Studio Theme text and numbers (tools only)                                                                               |
+| `--toy-text-xs` … `--toy-text-xxl`                    | 14 / 16 / 18 / 22 / 28 / 40px × `--toy-text-scale`                          | Type scale, never below `--toy-text-min`                                                                                 |
 | `--toy-text-min`                                      | `max(16px, 1rem)`; `max(18px, 1.125rem)` on coarse pointers                 | Never below this for readable text; root-relative so the browser font size applies; +2px with the readable font          |
+| `--toy-space-1` … `--toy-space-8`                     | 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40px                                       | The 4px spacing grid                                                                                                     |
+| `--toy-motion-fast/base/slow`                         | 120 / 220 / 360ms (0ms with reduced motion)                                 | Durations of §11.2; easings `--toy-ease-out-back`, `--toy-ease-snappy`                                                   |
 | `--toy-touch-min`                                     | 48px                                                                        | Minimum touch target                                                                                                     |
 | `--toy-color-*`                                       | from the preset's `ui.colors`                                               | `panel`, `border`, `primary`, `on-primary`, `secondary`, `on-secondary`, `success`, `warning`, `danger`, `text`, `focus` |
 | `--toy-color-<key>-depth`                             | derived for `panel`, `primary`, `secondary`, `success`, `warning`, `danger` | OKLCH lightness −0.12, hue kept, chroma reduced into sRGB; decorative (depth shadows), exempt from contrast rules        |
 | `--toy-color-on-danger`, `-on-success`, `-on-warning` | derived                                                                     | Label colour on that fill: whichever of `text` and `panel` contrasts more (ties: `text`)                                 |
+| `--toy-color-surface-raised` / `-surface-sunken`      | panel, OKLCH L +0.03 / −0.05                                                | Cards and rows above a panel / fields and wells inside it                                                                |
+| `--toy-color-text-muted`                              | text mixed toward panel in OKLab                                            | Secondary text, raised until it keeps 4.5:1 on the panel                                                                 |
+| `--toy-color-plate` / `-on-plate`                     | ink at 72 % / panel                                                         | Plates behind HUD text over the 3D view                                                                                  |
+| `--toy-color-backdrop`                                | ink at 55 %                                                                 | The dim behind modal Screens                                                                                             |
 | `--toy-safe-top/right/bottom/left`                    | `env(safe-area-inset-*, 0px)`                                               | Safe Area insets; the HUD, modal and toast layers pad by `max(var(--toy-gutter), var(--toy-safe-*))`                     |
 | `--toy-gutter`                                        | 12px (8px below 400 CSS px width)                                           | Minimum distance between Overlay Slots and the viewport edge                                                             |
 
-Contrast rules (WCAG 2.2, checked for every preset and palette): body text ≥ 4.5:1 against its panel; button labels
-are **bold (700) and ≥ 20px** in the display font (`font-size: max(20px, 1.25rem)`), so they are "large text" and need
-≥ 3:1 against the button fill; borders, focus rings and icons that convey state ≥ 3:1 against their surroundings.
-Label colors on colored buttons come from `on-primary` /
-`on-secondary` (usually the ink color, because white on light toy colors fails: white on `#FF7B6B` is only 2.5:1).
-HUD text drawn over the 3D view always sits on a panel or gets a 3px ink-colored text stroke (`paint-order: stroke`).
+Contrast rules (WCAG 2.2, checked for every preset, high contrast and both Studio variants by
+`token_contrast_test.ts`): body text ≥ 4.5:1 against its panel; button labels are **bold and ≥ 20px** in the display
+font (`font-size: max(20px, 1.25rem)`), so they are "large text" and need ≥ 3:1 against the button fill; borders,
+focus rings and icons that convey state ≥ 3:1 against their surroundings. Label colors on colored buttons come from
+`on-primary` / `on-secondary` (usually the ink color, because white on light toy colors fails: white on `#FF7B6B` is
+only 2.5:1). HUD text drawn over the 3D view always sits on a plate (`--toy-hud-plate-bg`).
 
-Fonts: use only freely licensed fonts (SIL Open Font License): **Fredoka**, **Baloo 2**, **Nunito**,
-**Atkinson Hyperlegible**. Self-host them (for example from the `@fontsource/*` npm packages, bundled by Vite);
-do not hot-link font CDNs at runtime. Weights: display 600–700, body 400/700. M05 ships no font files yet (they arrive
-with the default screens in M16); until then the font tokens fall back to `system-ui`.
+Fonts: the engine ships them (M22, ADR 0138): **Nunito** (display and body) and **Atkinson Hyperlegible Next** (the
+readable option) for Players, **Inter** and **JetBrains Mono** for the tools, all under the SIL Open Font License,
+vendored as variable WOFF2 files split by script with metric-matched fallbacks, so text does not shift when they
+load. Never hot-link a font CDN. Weights: display 800, body 400/700, Studio 400/600. Icons come from one line-icon
+sprite on a 24px grid with 2px round strokes (`<toy-icon name>`), coloured with `currentColor`; engine icons are
+drawn to the same grid.
 
 ### 11.2 Interaction feel
 
-| State   | Visual                                                                                 | Timing               |
-| ------- | -------------------------------------------------------------------------------------- | -------------------- |
-| Hover   | `scale(1.04)`, brightness +4 %                                                         | 120 ms `easeOutBack` |
-| Press   | `translateY(var(--toy-depth))`, toy-depth shadow → 0 (button "pushes in")              | 60 ms                |
-| Release | Back to rest with spring "snappy"                                                      | 180 ms               |
-| Appear  | Panels pop from scale 0.9 + 8px down, `easeOutBack`                                    | 220 ms               |
-| Focus   | 3px outline in `--toy-color-focus`, offset 3px (keyboard/gamepad focus always visible) | instant              |
+| State   | Visual                                                                                         | Timing               |
+| ------- | ---------------------------------------------------------------------------------------------- | -------------------- |
+| Hover   | `scale(1.04)`, brightness +4 %                                                                 | 120 ms `easeOutBack` |
+| Press   | `translateY(var(--toy-depth))`, toy-depth shadow → 0 (button "pushes in")                      | 60 ms                |
+| Release | Back to rest with spring "snappy"                                                              | 180 ms               |
+| Appear  | Panels pop from scale 0.9 + 8px down, `easeOutBack`; the title slides in from the left         | 220 ms / 360 ms      |
+| Focus   | 3px outline in `--toy-color-focus`, offset 3px; always shown while a keyboard or gamepad leads | instant              |
+| Count   | HUD counters count up to the new value and pulse (`scale(1.12)` and back)                      | 400 ms / 220 ms      |
 
-Respect reduced motion (the Player's setting, which defaults to following `prefers-reduced-motion`): replace
-scale/bounce with 120 ms opacity fades. UI sounds use the `uiClick` /
-`uiTick` SFX families ([audio-style.md](audio-style.md#procedural-sfx-families)).
+Animate `transform` and `opacity` only (plus the tokens registered with `@property`), and use no `backdrop-filter`
+at `low` Quality. Respect reduced motion (the Player's setting, which defaults to following
+`prefers-reduced-motion`): replace scale/bounce with 120 ms opacity fades; with reduce flashing, drop the fades that
+blink. UI sounds play the Audio Feel roles `uiMove`, `uiConfirm`, `uiBack`, `uiOpen` and `uiClose` (by default the
+`uiTick`, `uiClick`, `plasticClick`, `pop` and `whoosh` SFX Presets,
+[audio-style.md](audio-style.md#procedural-sfx-families)).
 
 ## 12. Do's and don'ts
 

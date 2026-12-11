@@ -641,6 +641,29 @@ defineSystem({
 - Fix: repaint the field with the editor's grass brush, or set `density.data` to `""` (full
   everywhere).
 
+<a id="tae2026"></a>
+
+## TAE2026 Font file failed to load
+
+- Level: warn (logged once per file)
+- Factory: `uiAssetErrors.fontFileFailed` in `@toyart/ui` (`packages/ui/src/ui_asset_errors.ts`)
+- Raised by: `ui.fonts.load` (UI-20, M22 §4.4) when a bundled WOFF2 file of a loaded role fails
+  to load; the role's metric-matched `"<Family> Fallback"` face stays in use and the file is listed
+  in `ui.fonts.failed`
+- Fix: check that the build includes the font (`packages/ui/assets/fonts/`) and that the server
+  sends it; the browser's network panel shows the failed request.
+
+<a id="tae2027"></a>
+
+## TAE2027 Unknown icon name
+
+- Level: warn (logged once per name, dev and automation builds)
+- Factory: `uiAssetErrors.unknownIcon` in `@toyart/ui` (`packages/ui/src/ui_asset_errors.ts`)
+- Raised by: `<toy-icon name>` and the editor's `Icon` (UI-21, M22 §5.3) for a name that is not in
+  `ICON_NAMES`; nothing is drawn, and the message names the nearest known name
+- Fix: use a name from `ICON_NAMES`, or add the icon to `tools/ui/icons.json` and run
+  `deno task ui:vendor`.
+
 <a id="tae3001"></a>
 
 ## TAE3001 Unknown input name
@@ -714,7 +737,8 @@ game.input.press("jump"); // After
 - Raised by: `startRecording`, `stopRecording` or `replay` in the wrong state (recording and replay are
   exclusive). Since M20 (§7.4) also `replay` of a recording with Local Player streams that cannot
   be satisfied: no Local Player driver (`localPlayers.max` 1), a stream slot at or above `max`, or
-  a stream slot already held by a live Player
+  a stream slot already held by a live Player. Since M22 (§2.3) also `startRecording`, `replay` or
+  `checkReplay` before `game.start()` resolved, while the on-demand recording code still loads
 
 <a id="tae3008"></a>
 
@@ -4067,6 +4091,17 @@ and text.
 - Fix: find what started the work during the measurement and make it finish before settle
   resolves; the measured state was not final.
 
+<a id="tae9053"></a>
+
+## TAE9053 Portrait of an Entity without a Toy Figure
+
+- Level: error (thrown)
+- Factory: `figureErrors.portraitWithoutFigure` (`packages/engine/src/figures/figure_errors.ts`)
+- Raised by: `game.figures.portrait(entity)` (UI-24, M22 §15.2) for an Entity without a
+  `toyFigure` Component
+- Fix: pass the Entity that carries the `toyFigure` Component, or give the dialogue speaker a
+  portrait image instead.
+
 <a id="tae9401"></a>
 
 ## TAE9401 UI selector failed
@@ -4395,6 +4430,29 @@ and text.
 - Raised by: the World Map panel outside an Open World Room
 - Fix: open an Open World Level (`settings.openWorld`) through the Game server (`deno task dev`).
 
+<a id="tae9615"></a>
+
+## TAE9615 Invalid Workspace State
+
+- Level: warn (logged; the default layouts are restored)
+- Factory: `editorErrors.invalidWorkspaceState` in `@toyart/editor`
+- Raised by: the editor workspace (EDT-28, M22 §7) when the stored Workspace State in
+  `localStorage["toyart.<project>.editor.workspace"]` does not parse, validate or migrate; the
+  message names the path and the problem
+- Fix: nothing to do: arrange the panels again. Report it if a layout saved by this editor version
+  does not load.
+
+<a id="tae9616"></a>
+
+## TAE9616 Invalid Workspace Layout
+
+- Level: error (logged; the layout is skipped)
+- Factory: `editorErrors.invalidWorkspaceLayout` in `@toyart/editor`
+- Raised by: the editor workspace (EDT-28, M22 §7) for an `EditorExtension.workspaceLayouts` entry
+  that names an unknown panel or dock, or whose name clashes with a built-in or another
+  Extension's layout
+- Fix: rename the layout or fix its docks and tab groups so they name only registered panels.
+
 <a id="tae9701"></a>
 
 ## TAE9701 Deno not found
@@ -4657,6 +4715,70 @@ and text.
 - Raised by: `deno task ci:history` when the previous nightly run's `timing-history` artifact is
   missing (expired after 90 days, or the chain is new) (QA-27, M24 §9)
 - Fix: none needed; a new Timing History starts and the next nightly runs extend it.
+
+<a id="tae9728"></a>
+
+## TAE9728 Vendored fonts out of date
+
+- Level: error (`deno task ui:vendor --check` exits 1)
+- Factory: `toolchainErrors.uiFontsOutOfDate` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: `deno task ui:vendor --check` (UI-20, M22 §4.1, in `ci:static`) when a WOFF2 file or
+  `OFL.txt` under `packages/ui/assets/fonts/`, or `font_faces.g.ts`, `studio_font_faces.g.ts` or
+  `font_metrics.g.ts`, differs from what the pinned `@fontsource-variable` packages produce, is
+  missing or is left over
+- Fix: run `deno install`, then `deno task ui:vendor`, and commit the result; never edit these
+  files by hand.
+
+<a id="tae9729"></a>
+
+## TAE9729 Icon sprite out of date or invalid
+
+- Level: error (`deno task ui:vendor` and `--check` exit 1)
+- Factory: `toolchainErrors.uiIconsOutOfDate` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: `deno task ui:vendor` (UI-21, M22 §5.1) when an icon is off the 24 px grid (viewBox,
+  size, 2 px round strokes, `currentColor`, no fill), an engine icon lacks its first line
+  `<!-- ToyArtEngine icon, MIT License -->`, a name is used twice or a Lucide source is not a
+  canonical `lucide-static` name; with `--check` also when `toy-icons.svg`,
+  `LICENSE-lucide.txt` or `icon_names.g.ts` is out of date
+- Fix: fix the icon or `tools/ui/icons.json`, run `deno task ui:vendor` and commit the result.
+
+<a id="tae9730"></a>
+
+## TAE9730 First Playable Set over budget
+
+- Level: error (the download budget check exits 1)
+- Factory: `toolchainErrors.downloadBudgetExceeded` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: the download budget check (PERF-13, M22 §18) when the First Playable Set of a starter
+  or the demo (same-origin resources fetched before `firstPlayable`, gzip sizes of the `dist/`
+  files) is over its limit in `tools/perf/budgets.json`; the message lists the five largest
+  resources
+- Fix: load the largest resources after `firstPlayable`, shrink them, or raise the limit with a
+  reason in the same change.
+
+<a id="tae9731"></a>
+
+## TAE9731 UI element overflows
+
+- Level: error (the overflow probe fails the e2e test)
+- Factory: `toolchainErrors.uiOverflow` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: the UI overflow probe (QA-23, M22 §19.3) when a Screen, HUD or dialogue element clips
+  its text or leaves the safe viewport at a probed viewport, text scale or in the pseudo-locale;
+  the message names the case, the selector and the sizes
+- Fix: let the element wrap or grow (no fixed widths for text), or move it inside the safe area.
+
+<a id="tae9732"></a>
+
+## TAE9732 First Playable Set not measurable
+
+- Level: error (the download budget check exits 1)
+- Factory: `toolchainErrors.downloadMeasurementIncomplete` in `tools/toolchain/toolchain_errors.ts`
+- Raised by: the download budget check (PERF-13, M22 §18) when a static asset the page fetched
+  before `firstPlayable` (the document, a script, style sheet, font, texture, audio file, model or
+  JSON under `content/`) has no file in the measured `dist/`; such a path would count as zero
+  bytes and hide the real download. Paths without a static-asset extension (API calls) may be
+  missing
+- Fix: measure the `dist/` folder the page was served from (the same build, without a base path
+  the page adds), then rerun the check.
 
 <a id="tae9801"></a>
 

@@ -1,5 +1,5 @@
 /**
- * Step 4b of `rooms.e2e.ts` (M09 contract §11.5): the F2 Network panel drives the realtime client.
+ * Step 4b of `rooms.e2e.ts` (M09 contract §11.5): the Shift+F2 Network panel drives the realtime client.
  * The simulator inputs set `simulation.settings`, the JSON toggle switches the encoding both ways,
  * the traffic table has rows, and Drop connection reconnects. Not a test file (no `_test`/`.e2e`
  * suffix).
@@ -32,9 +32,9 @@ async function waitForConnection(page: Page, encoding: string, timeout = 60_000)
   );
 }
 
-/** Opens the panel with F2, uses every control, then resets the simulator and closes it. */
+/** Opens the panel with Shift+F2 (M22 §12.3), uses every control, then resets the simulator and closes it. */
 export async function checkNetworkPanel(page: Page): Promise<void> {
-  await page.keyboard.press("F2");
+  await page.keyboard.press("Shift+F2");
   const panel = page.locator('[data-toyart-dev-panel="network"]');
   await panel.waitFor({ timeout: 60_000 });
 
@@ -70,6 +70,6 @@ export async function checkNetworkPanel(page: Page): Promise<void> {
   await panel.locator("[data-toyart-net-drop]").click();
   await waitForConnection(page, "msgpack");
 
-  await page.keyboard.press("F2");
+  await page.keyboard.press("Shift+F2");
   await panel.waitFor({ state: "hidden", timeout: 60_000 });
 }

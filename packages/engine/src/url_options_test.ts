@@ -157,6 +157,21 @@ Deno.test("?nocache=1|0 is parsed in every build (M21 §11.3)", () => {
   }
 });
 
+Deno.test("?locale in every build; the Pseudo-locale qps only with dev tools (M22 §19.2)", () => {
+  const logs = captureLogs();
+  try {
+    const release = { allowDevTools: false };
+    assertEquals(parseUrlOptions("?locale=de", release), { locale: "de" });
+    assertEquals(parseUrlOptions("?locale=de-AT", devTools), { locale: "de-AT" });
+    assertEquals(parseUrlOptions("?locale=qps", devTools), { locale: "qps" });
+    assertEquals(parseUrlOptions("?locale=qps", release), {});
+    assertEquals(parseUrlOptions("?locale=German", devTools), {});
+    assertEquals(logs.records.filter((r) => r.code === "TAE9004").length, 1);
+  } finally {
+    logs.dispose();
+  }
+});
+
 Deno.test("?luminanceGuard=1|0 is parsed only where dev tools are allowed (M18 §13.7)", () => {
   setLogLevel("engine", "debug");
   const logs = captureLogs();

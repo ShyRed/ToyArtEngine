@@ -7,8 +7,8 @@
       "type": "data",
       "deps": [],
       "file": "strings/en.strings.json",
-      "hash": "sha256-01c8b94da75dd74d9d9c22a278784ea25c92121d677a4d343847ac372b94d2d3",
-      "size": 486
+      "hash": "sha256-0c595a756d883fbba28d4140ce7d4e0b90bca25af0e9e1d55a97ca7b8b8cf6da",
+      "size": 817
     },
     "level.meadow-1": {
       "type": "level",
@@ -20,11 +20,11 @@
         "prefab.portal"
       ],
       "file": "levels/meadow-1.level.json",
-      "hash": "sha256-d3a71d200c12d3470010302d0a9c84549ed0ea632680e41a5de03955ac8626d5",
+      "hash": "sha256-7f2e957868215cad2970267445897431a9cd00db1a8dc22800e7e0489f645f10",
       "links": [
         "level.meadow-2"
       ],
-      "size": 7788
+      "size": 30174
     },
     "level.meadow-2": {
       "type": "level",
@@ -36,11 +36,11 @@
         "prefab.portal"
       ],
       "file": "levels/meadow-2.level.json",
-      "hash": "sha256-41ff428f955a0365e5d5fd596d8e109224bf25f014bed57978a86412d016646f",
+      "hash": "sha256-d10908ec21fb9e926fd74c02ae86cdf8526456dc6193b5e32dd5bc5463c0805a",
       "links": [
         "level.meadow-3"
       ],
-      "size": 8435
+      "size": 31813
     },
     "level.meadow-3": {
       "type": "level",
@@ -52,11 +52,11 @@
         "prefab.portal"
       ],
       "file": "levels/meadow-3.level.json",
-      "hash": "sha256-0c10801433408002db993f4bd307b773a76667452b8bebb35fa2060a6f300c10",
+      "hash": "sha256-d50b4627d1435bfd17d4b065959a8172adf91b0e2207a80e73c373a5bfe1e684",
       "links": [
         "level.meadow-1"
       ],
-      "size": 7886
+      "size": 29868
     },
     "prefab.block": {
       "type": "prefab",
@@ -83,7 +83,7 @@
       "type": "prefab",
       "deps": [],
       "file": "prefabs/ladybug.prefab.json",
-      "hash": "sha256-8da3aebf3090990b247d0519987fb56120a7c5faac548b72279d4b9c8ea8c60f",
+      "hash": "sha256-8175c9538697ea9734553d0942eb952b248d0f6002b1993819515f104f42fb7a",
       "size": 2064
     },
     "prefab.portal": {
@@ -95,6 +95,20 @@
         "level.meadow-1"
       ],
       "size": 2423
+    },
+    "recipe.meadow-ledge-face": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/meadow.ledge-face.recipe.json",
+      "hash": "sha256-31437aeb30736b989c25663e6c302e589b9ee7ee6e008eb8669d711c302c0bc6",
+      "size": 570
+    },
+    "recipe.meadow-props": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/meadow.props.recipe.json",
+      "hash": "sha256-966c1150cac88581f9c8fd79362360d5274991b617bb675cfecb8e20147942a8",
+      "size": 1551
     },
     "table.items": {
       "type": "dataTable",

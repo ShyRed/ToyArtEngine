@@ -13,45 +13,54 @@
  */
 
 import type { GameErrorInfo } from "@toyart/net";
+import { ENGINE_ENGLISH_STRINGS } from "@toyart/ui";
 
-/** English text of every engine key a Game error or an M10 Screen uses. */
-export const ENGINE_STRINGS: Readonly<Record<string, string>> = Object.freeze({
-  "engine.errors.notInRoom": "Join a Room first.",
-  "engine.errors.unknownAction": "The server does not know this action.",
-  "engine.errors.gamePayloadMalformed": "The server could not read the request.",
-  "engine.errors.gameActionRefused": "Not possible right now.",
-  "engine.errors.gameActionTimeout": "The server took too long to answer.",
-  "engine.errors.gameActionFailed": "Something went wrong on the server.",
-  "engine.errors.tooManyPendingActions": "Too many requests at once; wait a moment.",
-  "engine.errors.levelChangeRefused": "The Level cannot change now.",
-  "engine.errors.levelChangeRefused.notInRoom": "Join a Room before changing the Level.",
-  "engine.errors.levelChangeRefused.serverOnly": "Only the server changes the Level.",
-  "engine.errors.levelChangeRefused.notHost": "Only the host can change the Level.",
-  "engine.errors.levelChangeRefused.invalidLevel": "There is no Level {level}.",
-  "engine.errors.levelChangeRefused.inProgress": "The Level is already changing.",
-  "engine.errors.unknownItem": "This item does not exist.",
-  "engine.errors.persistenceWriteFailed": "Saving failed; try again.",
-  "engine.errors.chunkNotLoaded": "That area is still loading; try again in a moment.",
-  "engine.errors.editNotAllowed": "You cannot build or sculpt here.",
-  "engine.errors.editRateLimited": "Too many edits at once; slow down a little.",
-  "engine.errors.invalidEdit": "That edit is not possible.",
-  "engine.openWorld.loadingHint": "Loading the area ahead…",
-  "engine.inventory.invalidSlot": "That inventory slot does not exist.",
-  "engine.inventory.notEnough": "Not enough items.",
-  "engine.inventory.full": "The inventory is full.",
-  "engine.net.waitingForPlayers.title": "Loading the next Level",
-  "engine.net.waitingForPlayers.body": "Waiting for other players…",
+/** The engine keys a Game error or an M10 Screen uses (texts: the engine `en` String Table). */
+const ENGINE_STRING_KEYS: readonly string[] = [
+  "engine.errors.notInRoom",
+  "engine.errors.unknownAction",
+  "engine.errors.gamePayloadMalformed",
+  "engine.errors.gameActionRefused",
+  "engine.errors.gameActionTimeout",
+  "engine.errors.gameActionFailed",
+  "engine.errors.tooManyPendingActions",
+  "engine.errors.levelChangeRefused",
+  "engine.errors.levelChangeRefused.notInRoom",
+  "engine.errors.levelChangeRefused.serverOnly",
+  "engine.errors.levelChangeRefused.notHost",
+  "engine.errors.levelChangeRefused.invalidLevel",
+  "engine.errors.levelChangeRefused.inProgress",
+  "engine.errors.unknownItem",
+  "engine.errors.persistenceWriteFailed",
+  "engine.errors.chunkNotLoaded",
+  "engine.errors.editNotAllowed",
+  "engine.errors.editRateLimited",
+  "engine.errors.invalidEdit",
+  "engine.openWorld.loadingHint",
+  "engine.inventory.invalidSlot",
+  "engine.inventory.notEnough",
+  "engine.inventory.full",
+  "engine.net.waitingForPlayers.title",
+  "engine.net.waitingForPlayers.body",
   // M16 §18.3: the Gameplay Kit's built-in Game Action errors.
-  "engine.kit.gone": "That is no longer there.",
-  "engine.kit.tooFar": "Too far away; move closer.",
-  "engine.kit.notCollectible": "That cannot be picked up.",
-  "engine.kit.unknownDialogue": "This conversation is not available.",
-  "engine.kit.unknownChoice": "That answer is not available.",
-  "engine.kit.conditionsFailed": "That answer is not possible right now.",
-  "engine.kit.notBuildable": "That cannot be built here.",
-  "engine.kit.notRemovable": "That cannot be removed.",
-  "engine.kit.notOwner": "Someone else controls that right now.",
-});
+  "engine.kit.gone",
+  "engine.kit.tooFar",
+  "engine.kit.notCollectible",
+  "engine.kit.unknownDialogue",
+  "engine.kit.unknownChoice",
+  "engine.kit.conditionsFailed",
+  "engine.kit.notBuildable",
+  "engine.kit.notRemovable",
+  "engine.kit.notOwner",
+];
+
+/**
+ * English text of every engine key a Game error or an M10 Screen uses: read from the engine `en`
+ * String Table of `@toyart/ui` (M22 §2.3: one copy of the texts in the bundle).
+ */
+export const ENGINE_STRINGS: Readonly<Record<string, string>> = /* @__PURE__ */ Object.freeze(
+  Object.fromEntries(ENGINE_STRING_KEYS.map((key) => [key, ENGINE_ENGLISH_STRINGS[key]])),
+);
 
 /** The lookup `localizeGameError` needs: the ui localization's `has` and `t`. */
 export interface GameErrorStrings {

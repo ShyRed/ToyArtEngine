@@ -87,7 +87,7 @@ Deno.test("Player Colours stay ≥ 0.08 apart in OKLab with every simulated colo
 
 Deno.test("Player Colours reach ≥ 3:1 against --toy-color-panel of both shipped Style Presets", () => {
   for (const preset of [dioramaPreset, storybookPreset]) {
-    const panel = themeVariables(preset.ui)["--toy-color-panel"];
+    const panel = themeVariables(preset.ui)["--toy-p-panel"];
     for (const [slot, color] of LOCAL_PLAYER_COLORS.entries()) {
       assertGreaterOrEqual(contrastRatio(color, panel), 3, `${preset.id} P${slot + 1}`);
     }
@@ -103,7 +103,9 @@ Deno.test("localPlayerColor and its CSS variable by slot; other slots are a Rang
 });
 
 Deno.test("the Overlay root rule defines --toy-player-1..4", () => {
-  const root = BASE_CSS.slice(0, BASE_CSS.indexOf("}"));
+  // The root rule after the token rules: the one with the safe-area variables.
+  const start = BASE_CSS.lastIndexOf("[data-toyart-overlay] {", BASE_CSS.indexOf("--toy-safe-top"));
+  const root = BASE_CSS.slice(start, BASE_CSS.indexOf("}", start));
   assertStringIncludes(root, "[data-toyart-overlay] {");
   for (const [slot, color] of LOCAL_PLAYER_COLORS.entries()) {
     assertStringIncludes(root, `--toy-player-${slot + 1}: ${color};`);

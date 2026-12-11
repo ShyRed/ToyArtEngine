@@ -76,6 +76,7 @@ Deno.test("the panel groups every Asset type, midi included", () => {
     type: "midi",
     aliases: [],
     fileName: "shop-tune.mid",
+    folder: "",
     hash: "sha256-0",
     uploaded: false,
   };

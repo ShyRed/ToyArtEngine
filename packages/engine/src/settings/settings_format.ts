@@ -10,7 +10,8 @@
  * sound cue settings of `accessibility`; format 3 (M16 contract §17.4) adds
  * `graphics.resolutionScale`; format 4 (M18 contract §3) adds `input.touchLayout`, the text scale,
  * colour vision, high contrast, reduced flashing and assist settings of `accessibility`, and
- * `graphics.dynamicResolution` and `graphics.frameRateCap`. Older documents migrate
+ * `graphics.dynamicResolution` and `graphics.frameRateCap`; format 5 (M22 contract §13.6) adds the
+ * menu repeat delay and interval of `accessibility`. Older documents migrate
  * (`settings_migrations.ts`).
  *
  * @module
@@ -61,10 +62,19 @@ export const SETTINGS_GAME_SPEED_MIN = 0.5;
 /** `accessibility.gameSpeed` values are multiples of this step. */
 export const SETTINGS_GAME_SPEED_STEP = 0.1;
 
-/** The Player's Local Settings (v4). */
+/** Lowest `accessibility.menuRepeatDelayS` (M22 §13.6). */
+export const SETTINGS_MENU_REPEAT_DELAY_MIN_S = 0.25;
+/** Highest `accessibility.menuRepeatDelayS`. */
+export const SETTINGS_MENU_REPEAT_DELAY_MAX_S = 1;
+/** Lowest `accessibility.menuRepeatIntervalS`. */
+export const SETTINGS_MENU_REPEAT_INTERVAL_MIN_S = 0.06;
+/** Highest `accessibility.menuRepeatIntervalS`. */
+export const SETTINGS_MENU_REPEAT_INTERVAL_MAX_S = 0.3;
+
+/** The Player's Local Settings (v5). */
 export interface SettingsDocument {
   readonly type: "settings";
-  readonly formatVersion: 4;
+  readonly formatVersion: 5;
   /**
    * Requested locale. **Absent** = follow the browser / project default (core field schemas have no
    * null: `field.optional(field.string(...))`, and the defaults omit the key).
@@ -121,6 +131,10 @@ export interface SettingsDocument {
     readonly jumpAssist: boolean;
     /** A11Y-07: target assist on every device (always on for touch). Default false. */
     readonly aimAssist: boolean;
+    /** UI-22: seconds a menu direction is held before it repeats, 0.25–1. Default 0.4. */
+    readonly menuRepeatDelayS: number;
+    /** UI-22: seconds between menu repeats while held, 0.06–0.3. Default 0.12. */
+    readonly menuRepeatIntervalS: number;
   };
   /** Audio (M14 §15). */
   readonly audio: {
@@ -158,10 +172,10 @@ export const SETTINGS_LOCALE: RegExp = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|
 const THEME_NAME = /^[A-Za-z][A-Za-z0-9._/-]*$/;
 
 /** The defaults (no `locale`, no `quality`). */
-export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = Object.freeze(
+export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = /* @__PURE__ */ Object.freeze(
   {
     type: "settings",
-    formatVersion: 4,
+    formatVersion: 5,
     theme: "style",
     input: Object.freeze({
       bindings: Object.freeze({}),
@@ -192,6 +206,8 @@ export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = Object.freeze(
       gameSpeed: 1,
       jumpAssist: false,
       aimAssist: false,
+      menuRepeatDelayS: 0.4,
+      menuRepeatIntervalS: 0.12,
     }),
     audio: Object.freeze({
       volumes: Object.freeze({ master: 1, music: 0.8, sfx: 1, ui: 1, ambience: 1, voice: 1 }),
@@ -207,7 +223,7 @@ export const DEFAULT_SETTINGS: Readonly<SettingsDocument> = Object.freeze(
 );
 
 /**
- * type "settings", formatVersion 4, no assetType (never an Asset), fileSuffix ".settings.json"
+ * type "settings", formatVersion 5, no assetType (never an Asset), fileSuffix ".settings.json"
  * (nominal: `DocumentFormat.fileSuffix` is required; the format is not registered in
  * `assets.formats`, so the content plugin and the importer never look for that suffix). Its JSON
  * Schema shows `locale` and `quality` as optional properties.
@@ -216,7 +232,7 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
   SettingsDocument
 >({
   type: "settings",
-  formatVersion: 4,
+  formatVersion: 5,
   doc:
     "The Player's Local Settings: locale, UI Theme, Quality Preset, Binding overrides, accessibility, audio, graphics and Game values (CORE-18).",
   fileSuffix: ".settings.json",
@@ -298,6 +314,18 @@ export const settingsFormat: DocumentFormat<SettingsDocument> = defineDocumentFo
       }),
       jumpAssist: field.boolean({ doc: "Coyote time x 2 and jump buffer x 1.5." }),
       aimAssist: field.boolean({ doc: "Target assist on every device." }),
+      menuRepeatDelayS: field.number({
+        default: 0.4,
+        min: SETTINGS_MENU_REPEAT_DELAY_MIN_S,
+        max: SETTINGS_MENU_REPEAT_DELAY_MAX_S,
+        doc: "Seconds a menu direction is held before it repeats, 0.25-1.",
+      }),
+      menuRepeatIntervalS: field.number({
+        default: 0.12,
+        min: SETTINGS_MENU_REPEAT_INTERVAL_MIN_S,
+        max: SETTINGS_MENU_REPEAT_INTERVAL_MAX_S,
+        doc: "Seconds between menu repeats while held, 0.06-0.3.",
+      }),
     }),
     audio: field.object({
       volumes: field.record(

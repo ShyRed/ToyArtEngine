@@ -17,7 +17,7 @@
  * 3. Prediction under latency and loss moved to `test_room_rooms_test.ts` (M24 §6.4).
  * 4. `dropConnection()` on A: the client reconnects and resumes over the real socket, same
  *    `playerId` and Room (no Timing Budget: the resume on the clock is judged headless). Then the
- *    F2 Network panel on A: simulator inputs, JSON toggle, traffic rows, Drop connection
+ *    Shift+F2 Network panel on A: simulator inputs, JSON toggle, traffic rows, Drop connection
  *    (`rooms_network_panel.ts`).
  * 5. Version mismatch: `routeWebSocket("**\/ws")` answers the Hello with an encoded
  *    `Refused{ versionMismatch }`; `[data-toy-screen="engine.net.versionMismatch"]` shows a Reload

@@ -34,7 +34,10 @@ export type {
   EditorInput,
   EditorPhysics,
   EditorRenderSeams,
+  EditorStatusSource,
+  EditorThumbnailCache,
   EditorUi,
+  HostToolPanel,
   HotReplaceReport,
   MutableRay,
   PickHit,
@@ -42,6 +45,16 @@ export type {
   ScreenRectLike,
   ViewOverride,
 } from "./src/host.ts";
+export { Icon, type IconProps } from "./src/ui/icon.tsx";
+export { IconButton, type IconButtonProps } from "./src/ui/icon_button.tsx";
+export type {
+  DockArea,
+  DockSide,
+  TabGroup,
+  WorkspaceLayout,
+} from "./src/workspace/workspace_layout.ts";
+export type { WorkspaceState, WorkspaceTheme } from "./src/workspace/workspace_state.ts";
+export { BUILT_IN_WORKSPACE_LAYOUTS } from "./src/workspace/built_in_layouts.ts";
 export type {
   CriticalPreviewResult,
   LevelRecipeSetting,
@@ -56,7 +69,7 @@ export type { EditorSession } from "./src/session/editor_session.ts";
 export type { TestRunControl } from "./src/session/test_run.ts";
 export type { EditorTestHooks } from "./src/session/test_hooks.ts";
 export { createTestHooks as editorTestHooks } from "./src/session/test_hooks.ts";
-export type { CommandStack, EditorCommand } from "./src/commands/command.ts";
+export type { CommandStack, EditorCommand, HistoryEntry } from "./src/commands/command.ts";
 export { compositeCommand } from "./src/commands/command.ts";
 export { setComponentCommand, setFieldCommand } from "./src/commands/field_commands.ts";
 export {

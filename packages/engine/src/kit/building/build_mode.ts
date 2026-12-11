@@ -71,7 +71,7 @@ export interface BuildModeActions {
 }
 
 /** The default Build Mode Actions (M16 §14). */
-export const BUILD_MODE_ACTIONS: Readonly<BuildModeActions> = Object.freeze({
+export const BUILD_MODE_ACTIONS: Readonly<BuildModeActions> = /* @__PURE__ */ Object.freeze({
   place: "interact",
   remove: "dash",
   previous: "menuLeft",

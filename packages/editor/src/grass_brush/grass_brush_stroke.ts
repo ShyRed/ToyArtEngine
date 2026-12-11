@@ -15,6 +15,7 @@
  */
 
 import { h, type VNode } from "preact";
+import { commandLabels } from "../commands/command_labels.ts";
 import type { EditorContext } from "../extensions/define_extension.ts";
 import { rendererProjection } from "../gizmos/current_gizmo.ts";
 import type { Ray } from "../gizmos/gizmo_math.ts";
@@ -132,7 +133,7 @@ export function grassPointerDown(
   strokes.delete(context.session);
   if (hit.field !== null) {
     const stroke: GrassStroke = {
-      gesture: context.session.commands.beginGesture(erase ? "Erase Grass" : "Paint Grass"),
+      gesture: context.session.commands.beginGesture(commandLabels.paintGrass(erase)),
       uid: hit.field.uid,
       erase,
       lastX: hit.field.x,
@@ -162,12 +163,12 @@ async function createFieldAt(
   if (!yes) return;
   const world = context.host.world;
   const uid = contentTools().allocateStableId(world, "grass", reservedIds(context));
-  const gesture = context.session.commands.beginGesture("Paint Grass");
+  const gesture = context.session.commands.beginGesture(commandLabels.paintGrass(false));
   try {
     context.session.commands.run(
       contentTools().spawnEntitiesCommand(
         [grassFieldEntry(uid, point, clamp(state.radius.peek(), GRASS_BRUSH_RADIUS))],
-        `Add ${uid}`,
+        commandLabels.addGrassField(),
       ),
     );
     world.flush();

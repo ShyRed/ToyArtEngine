@@ -4,6 +4,9 @@
  * page calls {@link connectOnline} once after `createGame` and the Systems read the `online` and
  * `building` Resources.
  *
+ * `connectOnline` also installs the engine's default Screens (the title, pause, settings, Room
+ * browser and account, from `@toyart/engine/screens`; options in `ui/screens.ts`).
+ *
  * Offline (no Game server, `multiplayer.mode: "off"`, headless tests) the Room has no `info`, and
  * every System plays the single-player way.
  *
@@ -19,7 +22,9 @@ import {
   type ResourceData,
   type World,
 } from "@toyart/engine";
+import { installDefaultScreens } from "@toyart/engine/screens";
 import { connectBuilding } from "./building.ts";
+import { screensOptions } from "./ui/screens.ts";
 
 /** What the `online` Resource holds. */
 export interface OnlineLink {
@@ -44,8 +49,9 @@ declare module "@toyart/core" {
 }
 
 /**
- * Links the Game's Room, Game Actions and Build Mode to its Systems. Call it once after
- * `createGame`; returns the unlink function.
+ * Links the Game's Room, Game Actions and Build Mode to its Systems and installs the default
+ * Screens (the title in the browser; Escape or gamepad Start opens the pause menu). Call it once
+ * after `createGame`; returns the unlink function.
  */
 export function connectOnline(game: Game): () => void {
   const link = game.world.resource("online");
@@ -53,7 +59,10 @@ export function connectOnline(game: Game): () => void {
   link.actions = game.actions;
   link.warn = (message) => game.log.warn(message);
   const disconnectBuilding = connectBuilding(game);
+  // In the browser the title Screen opens over the glade; the Room join runs behind it.
+  const screens = installDefaultScreens(game, screensOptions(game.kind));
   return () => {
+    screens.dispose();
     disconnectBuilding();
     link.room = null;
     link.actions = null;

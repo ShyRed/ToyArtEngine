@@ -139,12 +139,13 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   `?quality=auto|low|medium|high` and `?style=<id>` or `?style=diorama:0.7,storybook:0.3` (overrides
   `createGame({ style })`, keeps `styleOverrides`; ids must be shipped or in `stylePresets`).
   Invalid values log TAE9004 and are ignored.
-- **Debug overlay** (DEV-08, F3 or `game.debug.overlay`): FPS, frame ms, Ticks, dropped Ticks,
-  backend, Entities, draw calls, triangles, physics bodies (awake / total), Character Controllers,
-  the last physics step's ms and JS heap, and since M03 the Quality Preset ("high (auto)",
-  "switching"), the style ("diorama 0.70 · storybook 0.30 · 2 layers", "transitioning") and the
-  program count with the number of TAE2013 rebuilds, as HTML in the Overlay. F4 toggles the physics
-  debug view.
+- **Profiler panel** (DEV-08, F3 or `game.debug.overlay`; the compact top-right debug overlay
+  until M22): FPS, frame ms, Ticks, dropped Ticks, backend, Entities, draw calls, triangles,
+  physics bodies (awake / total), Character Controllers, the last physics step's ms and JS heap,
+  and since M03 the Quality Preset ("high (auto)", "switching"), the style ("diorama 0.70 ·
+  storybook 0.30 · 2 layers", "transitioning") and the program count with the number of TAE2013
+  rebuilds, since M22 the pending Work Queues. Since M22 (§12.2) it is an engine tool panel in the
+  Tool Dock (dev and automation builds) and starts closed; F4 toggles the physics debug view.
 - **Automation** (DEV-17): `game.automation` in every Game and `window.__toyart` in browser Games
   with automation on. Since M24 it loads from a lazy entry: `game.automation` is `null` until
   `await game.loadAutomation()`; browser Games with automation on and `createTestWorld()` load it
@@ -168,8 +169,8 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   `createGame` on, so widgets and Screens can be set up before `start()` (mounts and pushes are
   queued). Right after the Overlay root exists, `start()` attaches the ui runtime's layers into it,
   sets the `UiProjector` over the renderer (world-anchored UI), passes the `touch` layer and a
-  `KeyboardScope` over the `modal` and `dev` layers to the devices, mounts the F3 panel in `dev`
-  and drives the Level fade on the `fade` layer (`--toy-fade`). F3/F4 are reserved in
+  `KeyboardScope` over the `modal` and `dev` layers to the devices and drives the Level fade on
+  the `fade` layer (`--toy-fade`). F3/F4 are reserved in
   `input.bindings` while `debug` is on (F1 with `editor`), and pointer-lock exits the Player
   caused, fullscreen exits and window blur feed `ui.screens.openOn`. Level loads after `start()`
   show the loading screen (`level.progress`); the start-up load never does. Schedule: `ui.flush`
@@ -193,15 +194,23 @@ wiring, the connection Screens, the network rows of the debug overlay, the Netwo
   `level`, `physicsDebug`, `wireframe`, `locale`, `bind`, `resetBindings`, `toast`) are registered
   behind the literal dev gate `import.meta.env?.DEV !== false || import.meta.env?.VITE_TOYART_AUTOMATION === "true"`,
   so dev and automation builds and Deno tests have them and a plain production build ships none.
-- **Dev console and Dev Tools Panel (M05, DEV-13, DEV-20).** With `debug` on, Backquote opens the
-  console (it holds the `blocked` Binding Context, exits pointer lock without opening a pause
-  Screen and restores focus when closed) and F2 the Dev Tools Panel (pause/resume/step, time scale,
-  Quality Preset, Style Preset with a 2 s transition, physics debug, wireframe, F3 overlay, locale,
-  UI Theme, gamepad Glyph style; every control carries `data-toyart-dev-tool="<name>"`). Both are
-  Preact components under `src/dev/panels/`, loaded by one dynamic import behind the same literal
-  gate the first time a dev key is pressed, mounted in the Overlay's `dev` layer and labelled
-  through `engine.dev.*` String Table keys. `game.debug.wireframe` switches the renderer's
-  wireframe mode (`renderInfo().wireframe`).
+- **Engine tool panels and the Tool Dock (M05, DEV-13, DEV-20; M22 §12).** With `debug` on,
+  Backquote toggles the console (while it is the shown tab it holds the `blocked` Binding Context,
+  exits pointer lock without opening a pause Screen and restores focus when closed), F2 the Dev
+  Tools panel (pause/resume/step, time scale, Quality Preset, Style Preset with a 2 s transition,
+  physics debug, wireframe, profiler, locale, UI Theme, gamepad Glyph style; every control carries
+  `data-toyart-dev-tool="<name>"`), Shift+F2 the Network panel and F3 the profiler. Outside Edit
+  Mode they open in the **Tool Dock**, a Studio-themed dock on the right of the Overlay's `dev`
+  layer (tab strip, resize edge, `data-toyart-tool-dock`, `data-toyart-studio` from the editor's
+  Workspace State theme), whose open panels and width persist in
+  `localStorage["toyart.<project>.tooldock"]`; in Edit Mode the keys are the editor's and the
+  panels dock there through `EditorHost.toolPanels`. A panel is mounted in one host at a time.
+  The panels (`src/dev/panels/`) and the dock (`src/dev/tool_dock.ts`) load by one dynamic import
+  behind the same literal gate, are labelled through `engine.dev.*` String Table keys and use only
+  Design Tokens and the Studio classes (no inline style). `game.debug.wireframe` switches the
+  renderer's wireframe mode (`renderInfo().wireframe`). The Editor Host also carries `status`
+  (fps, Quality, connection, pending Work Queues) and `thumbnailCache` (Generation Cache namespace
+  `thumbnail`).
 - **`@toyart/engine/preact`** (M05, UI-03): the subpath Games import for the Preact binding
   (`UiProvider`, `useUi`, `useBound`, `boundSignal`, `mountPreact`, the `<toy-glyph>` JSX type),
   re-exported unchanged from `@toyart/ui/preact`. `mod.ts` never imports it, so a Game that does
@@ -364,7 +373,7 @@ Guide: [docs/open-worlds.md](../../docs/open-worlds.md).
 Contract: [docs/architecture/m16-runtime-api.md](../../docs/architecture/m16-runtime-api.md) §17.
 
 - `installDefaultScreens(game, options)` from `@toyart/engine/screens` installs the main menu
-  (`mainMenu: true` or `{ titleKey, onPlay }`), the pause Screen on the `pause` Action, the
+  (`mainMenu: true` or `{ titleKey, onPlay, backdrop }`, M22), the pause Screen on the `pause` Action, the
   settings Screen and, with a net client, the Room browser and the account Screen. `replace` swaps
   in a Game Screen of the same name (TAE9044 otherwise); `settingsTabs` picks the tabs;
   `open(name, { player })` pushes one for a Menu Owner; `dispose()` removes them. The main menu and
@@ -600,6 +609,45 @@ Contract: [docs/architecture/m24-runtime-api.md](../../docs/architecture/m24-run
   `wallClock`, `timers`, `simulation`, `simulationSeed`), exported for tests that wire a client
   themselves. `@toyart/engine/testing` never ships: `check:bundle` fails a production chunk that
   contains it.
+
+## UI and Showcase Polish (M22)
+
+Contract: [docs/architecture/m22-runtime-api.md](../../docs/architecture/m22-runtime-api.md) §12–§15;
+guides [docs/ui-design.md](../../docs/ui-design.md), [docs/editor.md](../../docs/editor.md) and
+[upgrading/m22-ui-polish.md](../../docs/upgrading/m22-ui-polish.md).
+
+- **Fonts.** A browser Game calls `ui.fonts.load(["display", "body"])` at start and waits for the
+  `fonts` Work Queue at most `FONT_LOAD_WAIT_S` before the first Frame (`src/glue/font_wiring.ts`);
+  the readable role loads with the readable-font setting. The engine writes the Quality to
+  `data-toy-quality` on the Overlay root (the pause blur reads it).
+- **Default Screens v2** (`@toyart/engine/screens`). `mainMenu.backdrop` (`"live"` default,
+  `"still"`, `"none"`; `live` becomes `still` at `low`, and `none` without a renderer): the title
+  Screen renders the start Level behind it with Ticks held and orbits the camera at
+  `TITLE_ORBIT_DEG_PER_S` (4) through a View Override on real Frame time (frozen render time with
+  `?frozen=`); `still` holds after `TITLE_STILL_SETTLE_FRAMES` flushes with
+  `game.frameRate.holdStill()` (reason `"still"`) until the title closes. Menu items carry icons;
+  pause dims and blurs at `medium` and above; the settings side panel has a preview card;
+  `loadingTips` (default `engine.tip.1..5`) change every `LOADING_TIP_S` (6 s). The loading Screen
+  shows the Level's display name from the String Table key `level.<tail>` (the Level Asset ID
+  without `level.`) when the active String Table has it.
+- **Settings v5** (`settingsV4ToV5`): `accessibility.menuRepeatDelayS` (0.25–1, default 0.4) and
+  `menuRepeatIntervalS` (0.06–0.3, default 0.12), applied to the ui menu repeat at once and shown
+  as sliders on the Accessibility tab.
+- **UI sounds.** `src/audio/audio_ui_sounds.ts` plays every `ui.sounds` event as
+  `feel.uiMove|uiConfirm|uiBack|uiOpen|uiClose` on the `ui` Bus (nothing before audio starts; at
+  most one `move` per `UI_MOVE_SOUND_INTERVAL_S`, 60 ms).
+- **Dialogue v2** (`@toyart/engine/kit`). The `engine.kit.dialogue` Screen builds `dialogBox`
+  (speaker plate, typewriter line, then the choices) and takes `portrait` and `speakerColor`; the
+  dialogue runtime asks `game.figures.portrait(entity)` for a speaker with a `toyFigure`.
+- **Portraits.** `game.figures.portrait(entity): Promise<string>` (`GameFigures`) answers a
+  `PORTRAIT_SIZE_PX` (256) PNG object URL of the figure's head, cached in the Generation Cache
+  namespace `portrait`; TAE9053 without a `toyFigure`. Headless it resolves to `""` and the
+  dialogue box shows the speaker's initial. In a browser the head is rendered once the figure has
+  been generated (`renderer.portrait`); a failed capture is not cached, so the frame keeps the
+  initial and a later call tries again. Stopping the Game revokes the object URLs.
+- **Engine tools.** See the Engine tool panels bullet above: the Tool Dock, the profiler that
+  starts closed (`game.debug.overlay` false), Shift+F2 for Network, and the Editor Host's
+  `toolPanels`, `status` and `thumbnailCache`.
 
 ## Must NOT
 

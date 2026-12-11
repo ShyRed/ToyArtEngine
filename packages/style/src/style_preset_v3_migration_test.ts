@@ -1,7 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { defineDocumentFormat, type DocumentFormat, loadDocument } from "@toyart/assets";
 import { type StylePresetDocument, stylePresetDocumentFormat } from "./style_preset_document.ts";
-import { upgradeStylePresetV2 } from "./style_preset_migrations.ts";
+import { UI_SOUND_ROLE_DEFAULTS, upgradeStylePresetV2 } from "./style_preset_migrations.ts";
 
 const format: DocumentFormat<StylePresetDocument> = defineDocumentFormat<StylePresetDocument>(
   stylePresetDocumentFormat,
@@ -11,12 +11,12 @@ const V2_FIXTURE = new URL("../testdata/stylepreset_v2.stylepreset.json", import
 
 const NO_BAKE = { recipe: "none", strength: 0, normalStrength: 0, tileM: 1 };
 
-Deno.test("a v2 stylePreset document migrates to v3 with every new look switched off", async () => {
+Deno.test("a v2 stylePreset document migrates through v3 with every new look switched off", async () => {
   const raw = JSON.parse(await Deno.readTextFile(V2_FIXTURE));
   assertEquals([raw.formatVersion, raw.preset.version], [2, 2]);
   const loaded = loadDocument(format, raw, { registry: null });
   const preset = loaded.preset;
-  assertEquals([loaded.formatVersion, preset.version], [3, 3]);
+  assertEquals([loaded.formatVersion, preset.version], [4, 4], "through v3 to the current version");
   // The expected v3 additions (M21 contract §4.3).
   assertEquals(preset.mood, "default");
   assertEquals(preset.moods, { default: {} });
@@ -39,7 +39,13 @@ Deno.test("a v2 stylePreset document migrates to v3 with every new look switched
     ...raw.preset.fog,
     skyAmount: undefined,
   });
-  assertEquals(preset.audio, raw.preset.audio);
+  assertEquals(preset.audio, {
+    ...raw.preset.audio,
+    sfx: {
+      ...raw.preset.audio.sfx,
+      roles: { ...UI_SOUND_ROLE_DEFAULTS, ...raw.preset.audio.sfx.roles },
+    },
+  });
   assertEquals(preset.palette, raw.preset.palette);
   assertEquals(preset.post, raw.preset.post);
 });

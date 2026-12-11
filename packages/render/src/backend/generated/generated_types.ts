@@ -60,7 +60,7 @@ export interface GeneratedContentStats {
 }
 
 /** Stats with every count 0 (before start, headless, no generated content). */
-export const EMPTY_GENERATED_STATS: GeneratedContentStats = Object.freeze({
+export const EMPTY_GENERATED_STATS: GeneratedContentStats = /* @__PURE__ */ Object.freeze({
   batches: 0,
   instances: 0,
   visibleInstances: 0,
