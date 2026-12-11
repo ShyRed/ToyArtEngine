@@ -71,6 +71,11 @@ export interface ReplicationView {
   readonly ownedNetIds: readonly number[];
   /** Remote replicated Entities known (materialized or not). */
   readonly remoteCount: number;
+  /**
+   * Snapshots applied to the World since the Game started; never decreases. Since M23 (§3.3): the
+   * `room-content` Work Queue waits for the first Snapshot of a join through it.
+   */
+  readonly snapshotsApplied: number;
   /** Every owned and remote replicated Entity, newly built on each call. */
   entities(): readonly ReplicatedEntityInfo[];
 }

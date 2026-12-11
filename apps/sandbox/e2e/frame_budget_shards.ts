@@ -10,9 +10,14 @@ import type { FrameBudgetCase } from "./frame_budget_cases.ts";
 import { caseWeight, weightedShard } from "./shard_weights.ts";
 import type { VisualShard } from "./visual_runner.ts";
 
-/** The key of a case in `shard_weights.json`: `<level>@<quality>`, or `remotePlayers`. */
+/**
+ * The key of a case in `shard_weights.json`: `<level>@<quality>`, `demo:<level>@<quality>` for a
+ * demo case (M23 §3.1), or `remotePlayers`.
+ */
 export function frameBudgetWeightKey(item: FrameBudgetCase): string {
-  return item.kind === "remotePlayers" ? "remotePlayers" : `${item.level}@${item.quality}`;
+  if (item.kind === "remotePlayers") return "remotePlayers";
+  const app = item.app === "demo" ? "demo:" : "";
+  return `${app}${item.level}@${item.quality}`;
 }
 
 /** The cases of one frame budget shard in case order; every case without a shard. */

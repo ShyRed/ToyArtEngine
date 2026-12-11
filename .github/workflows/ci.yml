@@ -673,15 +673,17 @@ jobs:
       # QA-15: pack, dotnet new <template>, two builds (the second changes no client file),
       # deno task check, the Game's tests (dotnet test, deno task test), dotnet run to the first
       # Frame (the base template also its yard and Open World), the First Playable Set of an
-      # automation build within the 3 MB download budget (TAE9730, M22 §18), and the Deno-missing
-      # build (TAE9701).
+      # automation build within the 3 MB download budget (TAE9730, M22 §18), the Starter
+      # Templates' frame budget at low and high (TAE9733, M23 §3.2; the base template skips it),
+      # and the Deno-missing build (TAE9701).
       - name: deno task template:smoke --template ${{ matrix.template }} --mode run
         run: deno task template:smoke --template ${{ matrix.template }} --mode run
         env:
           TOYART_TEMPLATE_REPORT_DIR: ${{ runner.temp }}/template-report
 
-      # M22 §18: the measured First Playable Set, also when it is over the budget.
-      - name: Upload the download report
+      # M22 §18: the measured First Playable Set, also when it is over the budget; since M23 §3.2
+      # also frame-budget-<template>.json (draw calls and passes of the start Level).
+      - name: Upload the download and frame budget reports
         if: always()
         uses: actions/upload-artifact@v7
         with:

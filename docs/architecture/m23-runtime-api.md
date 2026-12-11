@@ -215,6 +215,18 @@ export const FRAME_BUDGET_DEMO_LEVELS: readonly string[]; // ["tabletop", "shelf
   and `drawCallLimit` stay for later milestones.
 - Shards: `shard_weights.json` gains the demo cases (weight from one CI run); the frame-budget
   shards keep their count.
+- Implementation note (G): the demo's `?level=` takes the names above
+  (`apps/demo/src/start_level.ts`, `DEMO_LEVEL_IDS`) or their Asset IDs, and only with
+  `automation=1` in a build that allows automation (dev or `VITE_TOYART_AUTOMATION=true`); an
+  unknown name starts at the title with a warning. A demo case opens
+  `${DEMO_URL}/?level=<name>&quality=<q>&renderer=webgl2&automation=1&seed=1`;
+  `serve_and_test.ts` lists `frame_budget.e2e.ts` in `DEMO_USING_E2E`, so every frame-budget
+  shard builds and previews the demo (no `ci.yml` change: the shards run `deno task e2e`). The
+  weight key of a demo case is `demo:<level>@<quality>`; until a CI run measures them the demo
+  weights are TUNED estimates (25–30 s at `high`, 55 s at `low`, from the sandbox cases of a
+  similar draw count). A record in `frame-budget-passes.json` carries `app` when it is not the
+  sandbox. The outline and far cascade assertions are `shadowOutlineError` and `farCascadeError`
+  in `frame_budget_passes.ts`; the outline check runs on every sample of every case.
 
 ### 3.2 Starter frame budget in `template:smoke`
 
@@ -234,6 +246,17 @@ part of the workload and skips it).
 - Time: the step has its own deadline of 4 minutes (TUNED) inside the job's 10 minutes; if a
   template job exceeds 9 minutes on CI, its frame-budget step moves into a job of its own that
   reuses the packed feed (recorded as an Implementation note).
+
+- Implementation note (G): the step starts the Game server (`dotnet run`, as the `browser` step
+  does, through the shared `withGameServer`), and its 4-minute deadline (`FRAME_BUDGET_STEP_MS`)
+  covers that start too. The start Levels are `STARTER_START_LEVELS` (checked against each
+  starter's `toyart.project.ts`). `low` is measured before `high`, both cases are written to the
+  report before the first breach fails the step, and the report is
+  `<TOYART_TEMPLATE_REPORT_DIR>/frame-budget-<template>.json` (`{ template, startLevel, cases }`,
+  each record with `app: <template>`); the CI job's existing upload of the report folder carries
+  it. A triangle breach is TAE9733 too: `toolchainErrors.starterOverFrameBudget` gained an
+  optional `measure: "draw calls" | "triangles"` (the template's copy of `toolchain_errors.ts`
+  updated with it). Every sample also passes the I3 sum and the §5.1 outline check.
 
 ```ts
 /** The `frame-budget` step of `template:smoke` (M23 §3.2). */
@@ -259,6 +282,24 @@ Queue, registered by `@toyart/engine` like the M24 queues (§3.4 of M24):
 - A failed or cancelled join completes the queue (pending 0) so settle never hangs on an offline
   Game; `whenIdle()` resolves then too.
 - Without a Game server (Vite only) the queue never becomes pending.
+- Implementation note (G): `packages/engine/src/work/room_content_queue.ts` (`RoomContentQueue`,
+  `ROOM_CONTENT_QUEUE`) is registered by the realtime glue (`net/realtime_glue.ts`) in `attach()`,
+  not by `registerEngineWorkQueues`: only a Game with realtime (`multiplayer.mode` "auto" and a net
+  client) has it, so a Game with `multiplayer.mode` "off" or without a net client never lists it.
+  An auto-joining Game is pending from the end of `start()` (`begin()`), because `settle()` may
+  run before the restore, the guest sign-in and the first Welcome; with Vite only it is completed
+  as a failed join as soon as the room goes offline (the restore found no server, or `/healthz`
+  answered like no Game server), so it never outlives the start-up probe. `account.restore: false`
+  without an Account completes it too (the join waits for the Game's own sign-in, which starts a
+  new one). Joins started by the engine (auto-join, rejoin, `#join=`), by `game.room`
+  (`create`, `join`, `quickJoin`) and server-driven Level changes (`LevelChange`, counting
+  Snapshots from `LevelStart`) start it; a refused join, `leave()`, offline and `stop()` end it.
+  "The first Snapshot is applied" reads the new `ReplicationView.snapshotsApplied` (`@toyart/net`,
+  counted by the `net.receive` System). The Open World condition is
+  `simulateRingHasCriticalData`: outside an Open World Room (`RoomJoined.openWorld` absent) it
+  holds at once; in one it waits for the Open World path to activate and for every Chunk the
+  simulate ring wants to hold `full` data (`failed` and `refused` also end the wait). `whenIdle()`
+  also polls `pending()` every `ROOM_CONTENT_POLL_MS` = 50 ms (TUNED) while someone waits.
 
 ## 4. Impostor owner batching (PERF-15)
 

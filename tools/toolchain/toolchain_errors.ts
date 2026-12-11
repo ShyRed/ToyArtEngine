@@ -438,7 +438,11 @@ export const toolchainErrorTemplates = {
     fix: () =>
       "Let the element wrap or grow (no fixed widths for text), or move it inside the safe area.",
   }),
-  /** The starters' `frame-budget` step of `template:smoke`: a case over its draw limit (M23 §3.2). */
+  /**
+   * The starters' `frame-budget` step of `template:smoke`: a case over its draw-call or triangle
+   * limit (M23 §3.2). `drawCalls`, `limit` and `largestPassDraws` count `measure` (default draw
+   * calls).
+   */
   starterOverFrameBudget: entry<
     {
       template: string;
@@ -447,13 +451,16 @@ export const toolchainErrorTemplates = {
       limit: number;
       largestPass: string;
       largestPassDraws: number;
+      measure?: "draw calls" | "triangles";
     }
   >({
     code: "TAE9733",
     title: "Starter over the frame budget",
     level: "error",
     what: (p) =>
-      `${p.template} "${p.testCase}": ${p.drawCalls} draw calls, the limit is ${p.limit}. Largest pass: ${p.largestPass} (${p.largestPassDraws}).`,
+      `${p.template} "${p.testCase}": ${p.drawCalls} ${
+        p.measure ?? "draw calls"
+      }, the limit is ${p.limit}. Largest pass: ${p.largestPass} (${p.largestPassDraws}).`,
     why: () =>
       "Every Starter Template must stay within the frame budget a Game Developer copies from it (M23 I1).",
     fix: () =>

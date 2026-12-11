@@ -186,7 +186,10 @@ export const receiveSystem = defineSystem({
       const message = queue[i];
       switch (message.kind) {
         case "snapshot":
-          if (!resync) applySnapshot(world, state, message.snapshot);
+          if (!resync) {
+            applySnapshot(world, state, message.snapshot);
+            state.snapshotsApplied += 1;
+          }
           break;
         case "correction":
           if (!resync) {
