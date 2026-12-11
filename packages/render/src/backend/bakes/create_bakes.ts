@@ -34,6 +34,7 @@ export function createBackendBakes(context: VisualMemberContext): BackendBakes {
     levelName: () => currentLevelName(context.world),
     // Wall clock for `stats.totalMs` only (CPU timing, never a uniform: render_time_scan_test).
     now: () => performance.now(),
+    budget: context.bakeBudget, // M23 §9.3: shared with the Impostor bakes
   });
   const binder = new MaterialBakes(context.three, runner);
   let styleVersion = -1;

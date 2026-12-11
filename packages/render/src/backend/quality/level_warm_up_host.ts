@@ -40,6 +40,8 @@ export interface LevelWarmUpDeps {
   readonly pipeline: () => PostPipeline;
   readonly settings: () => QualitySettings;
   readonly level: () => QualityLevel;
+  /** Wall clock for the warm-up split (M23 §8.3), ms; CPU timing only, never a uniform. */
+  readonly now: () => number;
 }
 
 /** Creates the host; one per backend (its budget check warns once per Level and Quality). */
@@ -50,9 +52,6 @@ export function createLevelWarmUpHost(deps: LevelWarmUpDeps): LevelWarmUpHost {
     beginExemption: () => deps.counters.beginQualitySwitch(),
     endExemption: () => deps.counters.endQualitySwitch(),
     visualsIdle: () => visualMembersIdle(deps.visual),
-    bakeImpostors() {
-      deps.visual.impostors.bakePending();
-    },
     prepareLevel() {
       deps.shadows.apply(deps.settings()); // a changed rig class rebuilds the shadow nodes here
       deps.visual.environment.invalidate();
@@ -98,5 +97,6 @@ export function createLevelWarmUpHost(deps: LevelWarmUpDeps): LevelWarmUpHost {
         deps.settings().pipelineBudget,
       );
     },
+    now: () => deps.now(),
   };
 }

@@ -11,8 +11,9 @@
  *   the Level warm-up, which also compiles every recipe's pipeline while a miss waits). Misses are
  *   **deferred**: once the warm-up lets them go ({@link BakeRunner.startDeferred}) they render in
  *   play, at most one per drawn Frame ({@link BakeRunner.frame}), paced to `BAKE_FRAME_BUDGET_MS`
- *   of GPU submit per Frame (`bake_pacing.ts`). A Level change holds them again until its own
- *   warm-up is done. {@link BakeRunner.whenIdle} renders the rest at once (frozen-time captures
+ *   of GPU submit per Frame. Since M23 (§9.3) the pacing is the {@link FrameBakeBudget} the
+ *   Impostor bakes share: a bake starts only while the Frame's budget is open, and its submit
+ *   time is spent from it. A Level change holds them again until its own warm-up is done. {@link BakeRunner.whenIdle} renders the rest at once (frozen-time captures
  *   and tests need the final bakes).
  * - Every slot wants `textureBakeSize`; when the slots in use exceed `textureBakeGpuBytes` the
  *   largest are halved (`fitBakeBudget`) and TAE2024 is logged once per Level.
@@ -28,7 +29,7 @@ import { visualFidelityErrors } from "../../visual_fidelity_errors.ts";
 import type { TextureBakeStats } from "../../bakes.ts";
 import type { Texture, ThreeModule } from "../three_types.ts";
 import { fitBakeBudget } from "./bake_budget.ts";
-import { bakeRestFrames } from "./bake_pacing.ts";
+import { FrameBakeBudget } from "./frame_bake_budget.ts";
 import { bakeUniformValues } from "./bake_params.ts";
 import { bakeSpecKey } from "./bake_spec_key.ts";
 import { bakeDataTexture, bakeGpuBytes, neutralBakeTexture } from "./bake_textures.ts";
@@ -58,6 +59,12 @@ export interface BakeRunnerOptions {
   readonly levelName: () => string;
   /** Wall clock in ms for `stats.totalMs`. */
   readonly now: () => number;
+  /**
+   * The backend's shared per-Frame bake budget (M23 §9.3), whose owner calls `beginFrame()` once
+   * per worked Frame. Absent: the runner keeps a budget of its own and begins its Frame in
+   * {@link BakeRunner.frame}.
+   */
+  readonly budget?: FrameBakeBudget;
 }
 
 interface BakeSlot {
@@ -97,8 +104,10 @@ export class BakeRunner {
   #inFlight: Promise<void> | null = null;
   /** False while a Level loads: deferred bakes wait for its warm-up ({@link startDeferred}). */
   #open = true;
-  /** Frames the pacing still rests before the next deferred bake. */
-  #rest = 0;
+  /** The per-Frame bake budget (shared with the Impostor bakes, M23 §9.3). */
+  readonly #budget: FrameBakeBudget;
+  /** True when the runner owns {@link #budget} and so begins its Frames. */
+  readonly #ownsBudget: boolean;
   /** {@link whenIdle} calls in progress. */
   #draining = 0;
   /** Slots in their cache lookup (or upload) now (0 or 1). */
@@ -111,6 +120,8 @@ export class BakeRunner {
 
   constructor(options: BakeRunnerOptions) {
     this.#options = options;
+    this.#ownsBudget = options.budget === undefined;
+    this.#budget = options.budget ?? new FrameBakeBudget();
   }
 
   /** Live counters (`renderer.bakes.stats`). */
@@ -178,15 +189,13 @@ export class BakeRunner {
 
   /**
    * Once per drawn Frame: starts the next deferred bake when the warm-up let them go, none is
-   * rendering and the pacing does not rest. At most one bake per Frame; allocation-free when
-   * nothing waits.
+   * rendering and the Frame's bake budget is open (no rest Frame, budget left). At most one bake
+   * per Frame; allocation-free when nothing waits.
    */
   frame(): void {
+    if (this.#ownsBudget) this.#budget.beginFrame();
     if (!this.#open || this.#inFlight !== null || this.#deferred.length === 0) return;
-    if (this.#rest > 0) {
-      this.#rest--;
-      return;
-    }
+    if (!this.#budget.open) return;
     this.#startDeferred(true);
   }
 
@@ -327,7 +336,7 @@ export class BakeRunner {
     this.#deferred.push(slot);
   }
 
-  /** Renders the next deferred slot; `paced` sets the Frames to rest after it. */
+  /** Renders the next deferred slot; `paced` spends its submit time from the Frame's budget. */
   #startDeferred(paced: boolean): void {
     const slot = this.#deferred.shift()!;
     slot.deferred = false;
@@ -346,7 +355,7 @@ export class BakeRunner {
     try {
       source.warm();
       const rendering = source.render(slot.spec, bakeUniformValues(slot.spec), sizePx);
-      if (paced) this.#rest = bakeRestFrames(this.#options.now() - started);
+      if (paced) this.#budget.spend(this.#options.now() - started);
       const pixels = await rendering;
       this.#stats.rendered++;
       this.#place(slot, pixels, sizePx);

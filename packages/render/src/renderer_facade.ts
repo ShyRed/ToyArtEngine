@@ -16,6 +16,7 @@
 import type { Entity, EntityId, Vec3 } from "@toyart/core";
 import type { MutableRenderStats, RenderBackend } from "./backend/render_backend.ts";
 import { clampResolutionScale } from "./backend/resolution_scale.ts";
+import type { LevelWarmUpTimings } from "./pipeline_warm_up.ts";
 import { encodePng } from "./encode_png.ts";
 import { defaultRenderAccessibility, type RenderAccessibility } from "./accessibility.ts";
 import type { AnimationLodSettings } from "./animation_lod.ts";
@@ -417,7 +418,7 @@ export class RendererFacade implements Renderer, BackendHost {
     return this.backendInstance?.models() ?? NO_MODELS;
   }
 
-  prewarm(): Promise<void> {
+  prewarm(): Promise<LevelWarmUpTimings | void> {
     return this.backendInstance?.prewarm() ?? Promise.resolve();
   }
 

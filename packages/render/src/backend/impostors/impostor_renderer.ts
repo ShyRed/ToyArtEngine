@@ -1,6 +1,6 @@
 /**
  * The Impostors of one backend (REN-39; M21 contract §13): bakes each species once its meshes are
- * drawn (one species per Frame), re-bakes every species when the key light has turned more than
+ * drawn (one species at a time), re-bakes every species when the key light has turned more than
  * 15° in the Mood's frame (`impostor_key_light.ts`), and each Frame moves the instances beyond
  * `impostorDistanceM × drawDistanceScale` from their meshes to their species' card batch, both
  * drawing over the `IMPOSTOR_FADE_M` band (`impostorFade`) with complementary dither: the cards
@@ -10,10 +10,18 @@
  *
  * A bake asks the Generation Cache (`impostor` namespace, `impostor_cache.ts`) first; on a miss
  * the GPU bake's pixels are read back and stored, so the next load uploads them instead. The
- * Level warm-up asks the cache for every drawn species at once (`loadCached`), then bakes the
- * misses on the GPU (`bakePending`, M21 §9.1 step 2) inside its recompile-guard exemption. Both
- * first drop the species no Entity draws any more (the previous Level's), with their atlases and
- * batches.
+ * Level warm-up asks the cache for every drawn species at once (`loadCached`); both it and the
+ * drain (`bakePending`) first drop the species no Entity draws any more (the previous Level's),
+ * with their atlases and batches.
+ *
+ * Since M23 (§8.2, §9.3) the warm-up no longer bakes the misses: they bake after the first playable
+ * Frame ({@link ImpostorRenderer.startDeferred}; a Level change holds them again), one species at
+ * a time in slices of `IMPOSTOR_VIEWS_PER_FRAME` views per Frame (`impostor_bake_slices.ts`), and
+ * only while the backend's shared {@link FrameBakeBudget} is open; each slice's time is spent from
+ * it. Until its atlas is complete a species keeps its old atlas, or draws its meshes at every
+ * distance. During the warm-up's hidden Frames a species without an atlas borrows a blank one, so
+ * its card pipeline compiles before play. {@link ImpostorRenderer.bakePending} (captures, the
+ * `impostor-bakes` drain) still bakes everything at once.
  *
  * - Implementation note (N): an instance is an Entity with an Impostor Recipe (its drawn meshes
  *   swap as one).
@@ -27,7 +35,15 @@ import { IMPOSTOR_FADE_M, type ImpostorStats } from "../../impostors/impostor_ty
 import type { QualitySettings } from "../../quality.ts";
 import type { Any } from "../grass/grass_material.ts";
 import { IMPOSTOR_FADE_USER_DATA, ImpostorFadeValue } from "../materials/impostor_fade_term.ts";
+import { FrameBakeBudget } from "../bakes/frame_bake_budget.ts";
+import { currentLevelName } from "../level_view.ts";
 import { hasImpostorToBake, nextImpostorToBake } from "./impostor_bake_queue.ts";
+import {
+  type ActiveImpostorBake,
+  type BakeExemption,
+  IMPOSTOR_VIEWS_PER_FRAME,
+  ImpostorBakeSlices,
+} from "./impostor_bake_slices.ts";
 import { ImpostorBaker, type ImpostorLight } from "./impostor_baker.ts";
 import { ImpostorBatches, ImpostorCard } from "./impostor_batches.ts";
 import { type ImpostorAtlasStore, impostorCacheKey } from "./impostor_cache.ts";
@@ -35,6 +51,7 @@ import { ImpostorKeyLight } from "./impostor_key_light.ts";
 import { type ImpostorOwner, ImpostorOwners } from "./impostor_owners.ts";
 import { readBackAtlas, speciesLookKeyParts } from "./impostor_readback.ts";
 import {
+  adoptBakedAtlas,
   applyCachedAtlas,
   disposeSpecies,
   invalidateSpecies,
@@ -42,7 +59,6 @@ import {
   type Species,
   speciesAtlasBytes,
   speciesAtlasTexture,
-  speciesBakeTarget,
 } from "./impostor_species.ts";
 
 /** Frames between looks for owners whose meshes are not found yet. */
@@ -61,6 +77,13 @@ export interface ImpostorRendererOptions {
   readonly store: ImpostorAtlasStore | null;
   /** True when the editor hides the Entity (its generated content is not drawn); default never. */
   readonly editorHidden?: (entity: EntityId) => boolean;
+  /**
+   * The backend's shared per-Frame bake budget (M23 §9.3), whose owner begins each Frame. Absent:
+   * the renderer keeps one of its own and begins its Frame in {@link ImpostorRenderer.frame}.
+   */
+  readonly budget?: FrameBakeBudget;
+  /** The recompile-guard exemption each bake slice renders in; absent in tests. */
+  readonly bakeExemption?: BakeExemption;
 }
 
 /** The Impostors of one backend (see the module doc). */
@@ -84,11 +107,19 @@ export class ImpostorRenderer {
   #completed = 0;
   readonly #options: ImpostorRendererOptions;
   #settings: QualitySettings;
-  /**
-   * True during the Level warm-up's hidden Frames: every ready instance draws card and mesh
-   * ({@link impostorFrameFade}), so the card pipeline compiles in the warm-up.
-   */
-  warmUp = false;
+  /** The per-Frame bake budget shared with the Texture Bakes (M23 §9.3). */
+  readonly #budget: FrameBakeBudget;
+  /** True when the renderer owns {@link #budget} and so begins its Frames. */
+  readonly #ownsBudget: boolean;
+  /** The species bake in progress (sliced over Frames). */
+  readonly #slices: ImpostorBakeSlices;
+  /** False from a Level change until its warm-up is done ({@link startDeferred}): no GPU bakes. */
+  #open = true;
+  /** The Level the bakes were last let go for. */
+  #level: string;
+  /** The blank atlas lent to species without one during the warm-up's hidden Frames (lazy). */
+  #blankAtlas: Any = null;
+  #warmUp = false;
   #frame = 0;
   /** The card {@link frame} adds (a record: no boxed call arguments per owner, M21 I7). */
   readonly #card = new ImpostorCard();
@@ -110,10 +141,41 @@ export class ImpostorRenderer {
     this.#batches = new ImpostorBatches(three, scene, options.backend === "webgpu");
     this.#baker = new ImpostorBaker(three, renderer);
     this.#keyLight = new ImpostorKeyLight(scene);
+    this.#ownsBudget = options.budget === undefined;
+    this.#budget = options.budget ?? new FrameBakeBudget();
+    this.#slices = new ImpostorBakeSlices(three, this.#baker, options.bakeExemption ?? null);
+    this.#level = currentLevelName(world);
   }
 
   start(): void {
     this.#owners.start();
+  }
+
+  /**
+   * True during the Level warm-up's hidden Frames: every ready instance draws card and mesh
+   * ({@link impostorFrameFade}), so the card pipeline compiles in the warm-up. Since M23 (§8.2)
+   * turning it on lends a blank atlas to every drawn species without one (their misses bake after
+   * the first playable Frame), and turning it off takes it back; no GPU bake runs meanwhile.
+   */
+  get warmUp(): boolean {
+    return this.#warmUp;
+  }
+
+  set warmUp(warmUp: boolean) {
+    if (warmUp === this.#warmUp) return;
+    this.#warmUp = warmUp;
+    if (warmUp) this.#lendBlankAtlases();
+    else this.#takeBackBlankAtlases();
+  }
+
+  /**
+   * The Level warm-up is done (M23 §8.2): GPU bakes of cache misses run from the next Frame on,
+   * under the shared bake budget. Records the warmed-up Level, so a species first drawn later in
+   * the same Level (an Open World's Chunks) does not hold the bakes again.
+   */
+  startDeferred(): void {
+    this.#level = currentLevelName(this.#world);
+    this.#open = true;
   }
 
   /** A Quality switch: a new view size re-bakes; the distance applies from the next Frame. */
@@ -135,7 +197,7 @@ export class ImpostorRenderer {
     }
     if (this.#frame++ % MESH_SCAN_INTERVAL === 0) this.#owners.findMeshes(this.#scene);
     this.#checkKeyLight();
-    this.#bakeOne(true);
+    this.#bakeStep();
     const origin = this.#world.resource("floatingOrigin").position;
     const start = impostorStartM(this.#settings);
     // Read once, before the loop: a module constant or field load merged into the per-owner fade
@@ -185,9 +247,12 @@ export class ImpostorRenderer {
   }
 
   dispose(): void {
+    this.#slices.cancel();
     this.#owners.dispose();
     this.#batches.dispose();
     this.#baker.dispose();
+    this.#blankAtlas?.dispose();
+    this.#blankAtlas = null;
     for (const species of this.#species.values()) disposeSpecies(species);
     this.#species.clear();
     this.stats.species = 0;
@@ -197,7 +262,8 @@ export class ImpostorRenderer {
   /**
    * The Level warm-up, before compiling (M21 §9.1 step 1): drops the species no Entity draws, finds
    * the owners' meshes and asks the Generation Cache for every species whose meshes are drawn;
-   * resolves once all answered, so {@link bakePending} bakes only the misses.
+   * resolves once all answered. Since M23 (§8.2) the misses bake after the first playable Frame,
+   * not in the warm-up.
    */
   async loadCached(): Promise<void> {
     this.#dropUnusedSpecies();
@@ -215,9 +281,10 @@ export class ImpostorRenderer {
   }
 
   /**
-   * The Level warm-up (M21 §9.1 step 2), inside its recompile-guard exemption: bakes on the GPU
-   * every species whose meshes are drawn and not baked yet (a cache miss is stored), lit by the
-   * current key light. Returns the species baked.
+   * The drain of captures and the `impostor-bakes` Work Queue, inside a recompile-guard exemption:
+   * finishes the bake in progress, then bakes on the GPU every species whose meshes are drawn and
+   * not baked yet (a cache miss is stored), lit by the current key light, each at once (no slices,
+   * no budget). Since M23 (§8.2) the Level warm-up no longer calls it. Returns the species baked.
    */
   bakePending(): number {
     this.#dropUnusedSpecies();
@@ -225,7 +292,16 @@ export class ImpostorRenderer {
     this.#owners.findMeshes(this.#scene);
     this.#checkKeyLight();
     let baked = 0;
-    while (this.#bakeOne(false)) baked++;
+    if (this.#slices.dropStale(this.#staleBake)) {
+      this.#renderSlice(Infinity);
+      baked++;
+    }
+    for (;;) {
+      const next = nextImpostorToBake(this.#owners.list, this.#species, this.#newSpecies);
+      if (next === null) break;
+      if (this.#startBake(next.species, next.owner)) this.#renderSlice(Infinity);
+      baked++;
+    }
     return baked;
   }
 
@@ -280,21 +356,29 @@ export class ImpostorRenderer {
   }
 
   /**
-   * Bakes the next species in the queue, or (in play, `ask` true) asks the cache for it first;
-   * false when none is left.
+   * One Frame of play (M23 §9.3): continues the bake in progress by one slice, or asks the cache
+   * for the next species, or begins its GPU bake after a miss and renders its first slice. A slice
+   * renders only while {@link #mayBake} allows it; its time is spent from the shared budget.
+   * Allocation-free when nothing waits.
    */
-  #bakeOne(ask: boolean): boolean {
-    const next = nextImpostorToBake(this.#owners.list, this.#species, this.#newSpecies);
-    if (next === null) return false;
-    const { owner, species } = next;
-    const light = this.#keyLight.light();
-    const cacheKey = this.#cacheKey(species, light);
-    if (ask && cacheKey !== null && species.lookup === "none") {
-      void this.#load(species, cacheKey);
-    } else {
-      this.#bake(species, owner.meshes, owner.entity.transform.position, light, cacheKey);
+  #bakeStep(): void {
+    if (this.#ownsBudget) this.#budget.beginFrame();
+    if (!this.#slices.dropStale(this.#staleBake)) {
+      const next = nextImpostorToBake(this.#owners.list, this.#species, this.#newSpecies);
+      if (next === null) return;
+      const { owner, species } = next;
+      if (this.#options.store !== null && species.lookup === "none") {
+        void this.#load(species, this.#cacheKey(species, this.#keyLight.light())!);
+        return;
+      }
+      if (!this.#mayBake()) return;
+      const started = performance.now();
+      if (this.#startBake(species, owner)) this.#renderSlice(IMPOSTOR_VIEWS_PER_FRAME);
+      this.#budget.spend(performance.now() - started);
+      return;
     }
-    return true;
+    if (!this.#mayBake()) return;
+    this.#budget.spend(this.#renderSlice(IMPOSTOR_VIEWS_PER_FRAME));
   }
 
   /** A new species, counted in the stats (the bake queue adds it to the map). */
@@ -359,44 +443,114 @@ export class ImpostorRenderer {
     return load;
   }
 
-  #bake(
-    species: Species,
-    meshes: readonly Any[],
-    at: { x: number; y: number; z: number },
-    light: ImpostorLight,
-    cacheKey: string | null,
-  ): void {
+  /**
+   * Begins the GPU bake of `species` from `owner`'s meshes under the current key light (M23 §9.3).
+   * False when the meshes have no extent: the species counts as baked and keeps what it shows.
+   */
+  #startBake(species: Species, owner: ImpostorOwner): boolean {
     const started = performance.now();
-    const viewSize = this.#settings.impostorViewSize;
-    this.stats.atlasBytes -= speciesAtlasBytes(species);
-    const target = speciesBakeTarget(this.#three, species, viewSize);
-    this.stats.atlasBytes += speciesAtlasBytes(species);
-    const bounds = this.#baker.bake(meshes, light, target, viewSize);
-    species.baked = true;
-    species.lookup = "none";
-    if (bounds !== null) {
-      const origin = this.#world.resource("floatingOrigin").position;
-      species.offset = {
-        x: bounds.centre.x - (at.x - origin.x),
-        y: bounds.centre.y - (at.y - origin.y),
-        z: bounds.centre.z - (at.z - origin.z),
-      };
-      species.radius = bounds.radius;
-      this.#batches.setSpecies(species.key, { texture: target.texture, radius: bounds.radius });
-      if (cacheKey !== null) {
-        const entry = { viewSize, offset: species.offset, radius: bounds.radius };
-        const save: Promise<void> = readBackAtlas(this.#renderer, target, viewSize)
-          .then((pixels) => this.#options.store?.save(cacheKey, { ...entry, pixels }))
-          .catch(() => {}) // Best effort (I4): the GPU atlas stays in use.
-          .finally(() => {
-            this.#saves.delete(save);
-            this.#completed++;
-          });
-        this.#saves.add(save);
-      }
+    const light = this.#keyLight.light();
+    const origin = this.#world.resource("floatingOrigin").position;
+    const position = owner.entity.transform.position;
+    const at = { x: position.x - origin.x, y: position.y - origin.y, z: position.z - origin.z };
+    const begun = this.#slices.start(
+      species,
+      owner.meshes,
+      at,
+      light,
+      this.#cacheKey(species, light),
+      this.#settings.impostorViewSize,
+    );
+    if (!begun) {
+      species.baked = true;
+      species.lookup = "none";
+      this.#completed++;
     }
-    this.#completed++;
     this.stats.bakedMs += performance.now() - started;
+    return begun;
+  }
+
+  /**
+   * Renders the next `views` views of the bake in progress (all with `Infinity`) and adopts its
+   * atlas when this slice finished it. Returns the slice's time, ms.
+   */
+  #renderSlice(views: number): number {
+    const started = performance.now();
+    const finished = this.#slices.render(views);
+    if (finished !== null) this.#adopt(finished);
+    const ms = performance.now() - started;
+    this.stats.bakedMs += ms;
+    return ms;
+  }
+
+  /** A finished bake's atlas becomes its species' atlas; it is read back and cached once. */
+  #adopt(bake: ActiveImpostorBake): void {
+    const { species, job, target, at, cacheKey } = bake;
+    const { centre, radius } = job.bounds;
+    const offset = { x: centre.x - at.x, y: centre.y - at.y, z: centre.z - at.z };
+    this.stats.atlasBytes -= speciesAtlasBytes(species);
+    adoptBakedAtlas(species, target, job.viewSize, offset, radius);
+    this.stats.atlasBytes += speciesAtlasBytes(species);
+    this.#batches.setSpecies(species.key, { texture: target.texture, radius });
+    this.#completed++;
+    if (cacheKey === null) return;
+    const entry = { viewSize: job.viewSize, offset: species.offset, radius };
+    const save: Promise<void> = readBackAtlas(this.#renderer, target, job.viewSize)
+      .then((pixels) => this.#options.store?.save(cacheKey, { ...entry, pixels }))
+      .catch(() => {}) // Best effort (I4): the GPU atlas stays in use.
+      .finally(() => {
+        this.#saves.delete(save);
+        this.#completed++;
+      });
+    this.#saves.add(save);
+  }
+
+  /** True when a bake's species was invalidated (a new look) or dropped since it began. */
+  readonly #staleBake = (bake: ActiveImpostorBake): boolean =>
+    bake.species.generation !== bake.generation ||
+    this.#species.get(bake.species.key) !== bake.species;
+
+  /**
+   * True when a GPU bake may render in this Frame: not in the warm-up's hidden Frames, the Level's
+   * warm-up let the bakes go ({@link startDeferred}) and the shared Frame budget is open. A Level
+   * change holds them again. Read only when there is a bake to do (it reads the `level` Resource).
+   */
+  #mayBake(): boolean {
+    if (this.#warmUp) return false;
+    const level = currentLevelName(this.#world);
+    if (level !== this.#level) {
+      this.#level = level;
+      this.#open = false;
+    }
+    return this.#open && this.#budget.open;
+  }
+
+  /** Lends the blank atlas to every drawn species without an atlas (the warm-up, §8.2). */
+  #lendBlankAtlases(): void {
+    for (const owner of this.#owners.list) {
+      if (owner.meshes.length === 0) continue;
+      let species = this.#species.get(owner.species);
+      if (species === undefined) species = this.#createSpecies(owner.species);
+      if (speciesAtlasTexture(species) !== null) continue;
+      species.warmUpAtlas = this.#blankAtlasTexture();
+      this.#batches.setSpecies(species.key, { texture: species.warmUpAtlas, radius: 1 });
+    }
+  }
+
+  /** Takes the blank atlas back: those species draw their meshes until their bake is done. */
+  #takeBackBlankAtlases(): void {
+    for (const species of this.#species.values()) species.warmUpAtlas = null;
+  }
+
+  /** The shared 1 × 1 transparent atlas (no card pixel survives its alpha test). */
+  #blankAtlasTexture(): Any {
+    if (this.#blankAtlas === null) {
+      const three = this.#three;
+      this.#blankAtlas = new three.DataTexture(new Uint8Array(4), 1, 1, three.RGBAFormat);
+      this.#blankAtlas.name = "toyart:impostorWarmUpAtlas";
+      this.#blankAtlas.needsUpdate = true;
+    }
+    return this.#blankAtlas;
   }
 
   /** Marks every species for a re-bake when the key light turned in the Mood's frame. */

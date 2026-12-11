@@ -90,6 +90,7 @@ import { createLevelWarmUpHost } from "./quality/level_warm_up_host.ts";
 import { LevelDrawHold } from "./level_draw_hold.ts";
 import { currentLevelId } from "./level_view.ts";
 import { type LevelWarmUpHost, runLevelWarmUp } from "./quality/warm_up.ts";
+import type { LevelWarmUpTimings } from "../pipeline_warm_up.ts";
 import {
   applyVisualMembersQuality,
   createVisualMembers,
@@ -290,6 +291,7 @@ export class BrowserRenderBackend implements RenderBackend {
       pipeline: () => this.pipeline,
       settings: () => this.settings,
       level: () => this.#quality.level,
+      now: () => performance.now(), // the warm-up split (M23 §8.3)
     });
     this.#levelDrawHold = new LevelDrawHold(() => currentLevelId(world));
     this.editor = new EditorSeams(three, world, parts, buildPipeline, () => this.#settle.begin());
@@ -557,19 +559,24 @@ export class BrowserRenderBackend implements RenderBackend {
     return this.#quality.request(level);
   }
 
-  async prewarm(): Promise<void> {
+  async prewarm(): Promise<LevelWarmUpTimings> {
     // Since M11: generated material variants compile with the Level (generated_warm_up.ts).
     // Since M21 (§9.1): the Level warm-up (shadow mode, environment, compile, hidden Frames).
-    // Since M21 (§11.2): Texture Bakes the cache missed render in play once the warm-up is done.
+    // Since M21 (§11.2): Texture Bakes the cache missed render in play once the warm-up is done;
+    // since M23 (§8.2) the Impostor species the cache missed too. §8.3: the warm-up's split.
     const level = this.#levelDrawHold.warmUpStarted();
+    let timings: LevelWarmUpTimings = { compileMs: 0, hiddenFramesMs: 0, presentMs: 0 };
     try {
       await this.generated.prewarm(async () => {
-        await runLevelWarmUp(this.#levelWarmUp);
+        const { compileMs, hiddenFramesMs, presentMs } = await runLevelWarmUp(this.#levelWarmUp);
+        timings = { compileMs, hiddenFramesMs, presentMs };
       });
     } finally {
       this.#visual.bakes.startDeferred();
+      this.#visual.impostors.startDeferred();
       this.#levelDrawHold.warmedUp(level);
     }
+    return timings;
   }
 
   capturePixels(options: CaptureOptions = {}): Promise<CapturedPixels> {
