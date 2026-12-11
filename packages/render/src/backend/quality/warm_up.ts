@@ -19,6 +19,9 @@
  * Since M23 (§8.2, §8.3) the warm-up no longer bakes the Impostor species the Generation Cache
  * missed (they bake after the first playable Frame under the shared bake budget), and it times
  * the compile, the hidden Frames and the present for the load report ({@link LevelWarmUpTimings}).
+ * On WebGPU the hidden Frames first render once with their new pipelines built in parallel
+ * (`async_pipelines.ts`), so step 5 and the present no longer wait for the GPU process to compile
+ * them one after another.
  *
  * @module
  */
@@ -56,6 +59,15 @@ export interface LevelWarmUpHost {
   current(): boolean;
   /** Turns frustum culling off for every drawn object; returns the restore function. */
   disableFrustumCulling(): () => void;
+  /**
+   * Since M23 (§8.3), before step 5: renders the hidden Frames once with every new render pipeline
+   * created asynchronously (`createRenderPipelineAsync`, compiled in parallel by the GPU process;
+   * draws without a ready pipeline are skipped) and returns, without waiting, a promise that
+   * resolves when those pipelines are compiled. Called only when {@link buildsPipelinesAsync}.
+   */
+  prebuildHiddenFrames(frames: number): Promise<void>;
+  /** False when {@link prebuildHiddenFrames} cannot build asynchronously (WebGL2): it is skipped. */
+  buildsPipelinesAsync(): boolean;
   /** Step 5: {@link WARM_UP_FRAMES} hidden Frames through the post graph and shadow passes. */
   renderHiddenFrames(frames: number): void;
   /**
@@ -65,11 +77,10 @@ export interface LevelWarmUpHost {
    */
   presentFrame(): void;
   /**
-   * After step 5 (PERF-03): resolves when the GPU has finished the work submitted so far. On
-   * WebGPU the hidden Frames create the pipelines compiling cannot reach (post passes, warm-up
-   * draws) synchronously, and the GPU process compiles those one after another before it presents
-   * again: waited for here, that happens before the Level is playable instead of freezing its
-   * first shown Frames. Resolves at once without a WebGPU device; never rejects.
+   * After step 5 (PERF-03): resolves when the GPU has finished the work submitted so far, so a
+   * pipeline still created synchronously (the present's canvas variants; on WebGL2 every hidden
+   * Frame pipeline) is compiled before the Level is playable instead of freezing its first shown
+   * Frames. Resolves at once without a WebGPU device; never rejects.
    */
   gpuIdle(): Promise<void>;
   /** Step 6: the live pipeline count (`renderer.stats.pipelines`). */
@@ -90,8 +101,8 @@ export interface LevelWarmUpResult extends LevelWarmUpTimings {
 
 /**
  * Runs the Level warm-up: the renderer-side cache answers, then (inside the guard exemption) the
- * Level's shadow mode and environment, the scene pass compile and the hidden Frames with frustum
- * culling off and the presented Frame; then records the pipeline count and checks the budget.
+ * Level's shadow mode and environment, the scene pass compile, the parallel pipeline pass (WebGPU,
+ * §8.3), the hidden Frames with frustum culling off and the presented Frame; then records the pipeline count and checks the budget.
  * Returns the pipeline count and the time of the compile, the hidden Frames and the present
  * (with the GPU idle wait), M23 §8.3.
  *
@@ -108,8 +119,11 @@ export async function runLevelWarmUp(host: LevelWarmUpHost): Promise<LevelWarmUp
     const compileStarted = host.now();
     await host.compile();
     compileMs = host.now() - compileStarted;
+    const framesStarted = host.now();
+    // §8.3: the hidden Frames' pipelines first compile in parallel; step 5 then finds them ready
+    // (one sweep Frame instead of three measured no faster, so step 5 stays as it was).
+    if (host.current()) await prebuildHiddenFrames(host);
     if (host.current()) {
-      const framesStarted = host.now();
       const restore = host.disableFrustumCulling();
       try {
         host.renderHiddenFrames(WARM_UP_FRAMES);
@@ -131,6 +145,23 @@ export async function runLevelWarmUp(host: LevelWarmUpHost): Promise<LevelWarmUp
   host.markWarmedUp();
   host.checkBudget(pipelines);
   return { pipelines, compileMs, hiddenFramesMs, presentMs };
+}
+
+/**
+ * The parallel pipeline pass before step 5 (§8.3), skipped without asynchronous pipelines
+ * (WebGL2): culling is off only while the hidden Frames render, not while their pipelines compile
+ * (the Game's own Frames go on meanwhile).
+ */
+async function prebuildHiddenFrames(host: LevelWarmUpHost): Promise<void> {
+  if (!host.buildsPipelinesAsync()) return;
+  const restore = host.disableFrustumCulling();
+  let compiled: Promise<void>;
+  try {
+    compiled = host.prebuildHiddenFrames(WARM_UP_FRAMES);
+  } finally {
+    restore();
+  }
+  await compiled;
 }
 
 /** Turns `frustumCulled` off on every object under `root`; the returned function restores it. */

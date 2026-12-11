@@ -985,6 +985,25 @@ not merged.
   renderer reports no split (test doubles, headless). A Quality switch during the compile reports
   `hiddenFramesMs` 0. Stream E landed only the measurement; the compile-overlap fixes wait for
   the integrator's `probe:load` numbers.
+- Implementation note (integration, PERF-03): a browser performance trace of a cold load showed
+  where `presentMs` went: the hidden Frames create the pipelines `compileAsync` cannot reach with
+  WebGPU's synchronous `createRenderPipeline`, and the GPU process compiled them one after another
+  on its main thread (one flush of 1.4 s plus 0.6 s, each D3D12 pipeline 150–580 ms), while the
+  `compileAsync` pipelines had compiled side by side on up to 15 worker threads. On WebGPU the
+  warm-up now renders the hidden Frames once more before step 5 with every new render pipeline
+  created through `createRenderPipelineAsync` (`async_pipelines.ts`: three 0.187's
+  `Pipelines.updateForRender` is replaced on the instance by `getForRender(renderObject,
+  promises)` for that window; a draw without a ready pipeline is skipped, `Pipelines.isReady`) and
+  waits for them; step 5 and the present then find them built. `LevelWarmUpHost` gains
+  `buildsPipelinesAsync()` and `prebuildHiddenFrames(frames)`; the pass counts in
+  `hiddenFramesMs`, runs inside the exemption with frustum culling off only while it renders, and
+  is skipped on WebGL2 (whose backend never marks an asynchronously linked program ready). The
+  M21 compile isolation, the held scene draw and step 5's three hidden Frames stay (one Frame
+  after the pass measured no faster); `pipelinesSinceWarmUp` stays 0. Before and after, medians
+  of interleaved cold opens on the reference machine: `presentMs` 2.0–3.5 s → 64–81 ms,
+  `hiddenFramesMs` +0.2–0.4 s, cold first playable 1.4–3.1 s shorter (milestone page, Load).
+  Tried and not kept: starting the Rapier download when `start()` begins (the 20 Mbit/s link is
+  already full then; Rapier ended at 1.9 s either way) and one hidden Frame after the pass.
 
 ## 9. Generation on low-end CPUs (PERF-22)
 

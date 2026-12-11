@@ -227,13 +227,10 @@ total without the warm-up plus the deferred bakes (contract §8.1).
 | `toyart-sidescroller`     | Development (Vite) |       **33,636 ms** |           23,062 ms |             9,448 / 396 (0.04) | 4,105 (1,529 / 304 / 2,268)                      | 8,712 / 3 / 6,956             |
 | `toyart-topdown`          | Development (Vite) |       **33,519 ms** |           24,236 ms |             9,387 / 401 (0.04) | 3,813 (1,208 / 372 / 2,229)                      | 8,744 / 13 / 7,035            |
 
-- No cold load meets the 5 s limit on this machine. The warm-up is 3.2–4.1 s of the 6.0–6.9 s
-  production loads, and within it the present and GPU idle wait (1.7–2.3 s) is the largest
-  part, then the scene pass compile (1.2–1.7 s); the hidden Frames take 0.2–0.4 s and
-  generation (meshes, bakes, figures) 0.5–1.2 s. The present's share is the GPU process
-  finishing the pipelines the hidden Frames created; no clear, safe fix was found in this pass
-  (contract §8.3): the open candidates are compiling more pipelines through `compileAsync`
-  before the hidden Frames and starting the compile while bakes and figures run.
+- Before the fix below no cold load met the 5 s limit on this machine. The warm-up was 3.2–4.1 s
+  of the 6.0–6.9 s production loads, and within it the present and GPU idle wait (1.7–2.3 s)
+  was the largest part, then the scene pass compile (1.2–1.7 s); the hidden Frames took
+  0.2–0.4 s and generation (meshes, bakes, figures) 0.5–1.2 s.
 - The starters through their Development server load every module unbundled over the throttled
   link: meshes and figures wait for the Generation Pool workers' modules (8.7 s and 6.6–7 s), so
   these rows are not PERF-03 numbers; a starter's production build needs its own probe.
@@ -242,6 +239,50 @@ total without the warm-up plus the deferred bakes (contract §8.1).
 - WebGL2 note: on WebGL2 the hidden Frames take 13–17 s at `high` on the glade, the Look Target
   meadow and the open world (1.3–2.4 s on the village and desert), measured in the frame budget
   runs above; WebGPU takes 0.2–0.4 s.
+
+#### Parallel hidden-Frame pipelines (PERF-03)
+
+A browser performance trace of a cold `lookMeadow` load showed what the present waited for: the
+hidden Frames create the pipelines the scene pass compile cannot reach (post passes, shadow and
+warm-up draws) with WebGPU's synchronous `createRenderPipeline`, and the GPU process compiled
+them one after another on its main thread (one 1.4 s flush and one 0.6 s flush; a D3D12 pipeline
+takes 150–580 ms there), whereas the compile's own pipelines compiled side by side on up to 15
+worker threads. The warm-up now renders the hidden Frames once with every new pipeline created
+asynchronously and waits for them before step 5 (contract §8.3). Cold opens as `probe:load`
+makes them (fresh context, `?nocache=1`, 20 Mbit/s, 40 ms, 1920 × 1080, `high`, Edge, real GPU),
+before and after interleaved, 2026-12-11; medians (5 opens per sandbox Level, 3 per demo Level):
+
+| Level             | Cold first playable before → after | Range after    | Warm-up before → after | Compile / hidden Frames / present after |
+| ----------------- | ---------------------------------: | -------------- | ---------------------: | --------------------------------------- |
+| `lookMeadow`      |              7,129 → **4,970 ms** | 4,717–6,294    |          4,248 → 2,127 | 1,551 / 491 / 81                        |
+| `lookGlade`       |              7,458 → **5,175 ms** | 4,876–5,849    |          4,622 → 2,374 | 1,705 / 545 / 75                        |
+| `lookVillage`     |              6,980 → **4,591 ms** | 4,531–4,851    |          4,121 → 1,790 | 1,254 / 473 / 71                        |
+| `lookDesert`      |              6,701 → **4,606 ms** | 4,454–5,539    |          3,948 → 1,842 | 1,249 / 516 / 71                        |
+| demo `tabletop`   |              6,447 → **5,038 ms** | 4,706–5,972    |          3,659 → 2,234 | 1,659 / 504 / 64                        |
+| demo `shelfOne`   |              8,746 → **5,636 ms** | 5,348–5,719    |          5,835 → 2,715 | 1,831 / 799 / 78                        |
+| demo `windowsill` |              7,853 → **5,407 ms** | 4,862–6,016    |          5,046 → 2,353 | 1,516 / 750 / 78                        |
+
+- The present (with its GPU idle wait) went from 2.0–3.5 s to 64–81 ms; the hidden Frames grew by
+  0.2–0.4 s (the parallel pass waits for its slowest pipeline). Every open kept
+  `pipelinesSinceWarmUp` at 0 after 3 s of play with the deferred bakes drained, with no logged
+  error; the pipeline counts are unchanged (87–95).
+- The Look Targets now load in 4.6–5.2 s (median), the demo Levels in 5.0–5.6 s: the 5 s limit
+  is met by `lookMeadow`, `lookVillage` and `lookDesert` and missed by up to 0.6 s elsewhere.
+  One `deno task probe:load` after the fix: cold 5,127 (`lookGlade`, TAE9735), 4,586
+  (`lookVillage`) and 4,570 ms (`lookDesert`); warm 4,786, 4,768, 4,116 and 4,185 ms (meadow,
+  glade, village, desert); warm generation 0.23–0.45 of cold. Its `lookMeadow` cold open read a
+  first playable of 0 ms: the probe took `ready` and the load report, which come one Frame before
+  `firstPlayableMs`, as the end of the load; it now also waits for `firstPlayableMs`.
+- What remains on the critical path (trace after the fix, `lookMeadow`): 0–1.9 s the network
+  (the static module graph, then three.js and the 1.6 MB compressed Rapier compat build, which
+  ends at 1.9 s with or without starting it at `start()`: the throttled link is already full);
+  1.9–2.4 s a serial chain of small requests (the en and de String Tables one after the other, the
+  lazy ui and audio modules, the font, the Level document, the loading view) before the first
+  Frame; 0.45 s generation; 1.2–1.8 s the scene pass compile, bound by three's node builds on the
+  main thread (it yields every 8 ms to the next animation frame); 0.5 s the hidden Frames. The
+  open candidates: fetching the String Tables, the Level document and the font alongside Rapier,
+  a smaller Rapier download than the base64 compat build (an ADR 0028 change), and starting the
+  compile while figures and bakes still run.
 
 ### Mesh Detail
 

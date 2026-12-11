@@ -497,7 +497,9 @@ and [docs/procedural-art.md](../../docs/procedural-art.md#impostors).
   is complete the species draws its meshes at every distance.
 - **Warm-up split.** `Renderer.prewarm()` resolves to `LevelWarmUpTimings` (compile, hidden
   Frames, present), which the engine records as `compileMs`, `hiddenFramesMs` and `presentMs` in
-  the load report.
+  the load report. On WebGPU the hidden Frames first render once with their new pipelines created
+  asynchronously (compiled in parallel by the GPU process) and wait for them, so neither step 5
+  nor the present waits for the GPU process to compile them one after another (M23 §8.3).
 
 ## Later milestones
 

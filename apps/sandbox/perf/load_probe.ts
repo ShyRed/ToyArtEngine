@@ -89,7 +89,10 @@ async function measureOpen(page: Page, url: string): Promise<LoadRun> {
     () => {
       // deno-lint-ignore no-window
       const toyart = window.__toyart;
-      return toyart?.state().ready === true && toyart.generation.loadReport() !== null;
+      // `ready` and the load report come one Frame before `firstPlayableMs` is set.
+      const state = toyart?.state();
+      return state?.ready === true && state.firstPlayableMs !== null &&
+        toyart!.generation.loadReport() !== null;
     },
     undefined,
     { timeout: READY_TIMEOUT_MS, polling: 250 },

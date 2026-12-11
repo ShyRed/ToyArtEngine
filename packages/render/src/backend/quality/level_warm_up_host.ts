@@ -19,6 +19,11 @@ import {
   visualMembersIdle,
 } from "../visual_members.ts";
 import { advanceNodeFrame } from "../frame_advance.ts";
+import {
+  type AsyncPipelineOwner,
+  buildsPipelinesAsync,
+  createPipelinesAsync,
+} from "./async_pipelines.ts";
 import { PipelineBudgetCheck } from "./pipeline_count.ts";
 import {
   disableFrustumCulling,
@@ -48,6 +53,8 @@ export interface LevelWarmUpDeps {
 export function createLevelWarmUpHost(deps: LevelWarmUpDeps): LevelWarmUpHost {
   const budget = new PipelineBudgetCheck();
   let compiled: PostPipeline | null = null;
+  // M23 §8.3: the hidden Frames build their pipelines in parallel first (three 0.187 private).
+  const asyncOwner = deps.renderer as unknown as AsyncPipelineOwner;
   return {
     beginExemption: () => deps.counters.beginQualitySwitch(),
     endExemption: () => deps.counters.endQualitySwitch(),
@@ -62,6 +69,11 @@ export function createLevelWarmUpHost(deps: LevelWarmUpDeps): LevelWarmUpHost {
     },
     current: () => compiled === deps.pipeline(),
     disableFrustumCulling: () => disableFrustumCulling(deps.scene as TraversableObject),
+    buildsPipelinesAsync: () => buildsPipelinesAsync(asyncOwner),
+    prebuildHiddenFrames(frames) {
+      return createPipelinesAsync(asyncOwner, () => this.renderHiddenFrames(frames))
+        .then(() => {});
+    },
     renderHiddenFrames(frames) {
       const pipeline = deps.pipeline();
       const visual = deps.visual;
