@@ -6,7 +6,7 @@
  *
  * 1. With the Game server running (`dotnet run`, Development, which also serves the client), SwiftShader
  *    Chromium opens `/?automation=1&renderer=webgl2&quality=<q>&level=<start>` for `q` = `low`,
- *    then `high`, one page each in one shared browser context (1280 × 720, like the sandbox cases).
+ *    then `high`, each in a browser context of its own (1280 × 720, like the sandbox cases).
  * 2. `__toyart.settle()`, which since §3.3 also waits for the Room's content (the `room-content`
  *    Work Queue: the first Snapshot and, in the open-world starter, the simulate ring's Critical
  *    Data); not settled is TAE9051.
@@ -48,8 +48,9 @@ import { timeoutWithin } from "./smoke_output.ts";
 export const FRAME_BUDGET_STEP_MS = 240_000;
 
 /**
- * The Qualities measured, in order. `low` goes first: both cases share one browser context, so
- * its smaller load warms the Generation Cache (IndexedDB `toyart-generation`) for `high`.
+ * The Qualities measured, in order. Each case opens its own browser context and loads cold: a
+ * shared context also shares the guest Account, so the `high` page replaces the `low` page's
+ * Player and its join resumes slowly (measured: the `high` case took 46 s shared, 17–20 s alone).
  */
 export const FRAME_BUDGET_QUALITIES = ["low", "high"] as const;
 
@@ -212,10 +213,9 @@ export async function checkTemplateFrameBudget(
   const { chromium } = await import("playwright");
   const chrome = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
   try {
-    // One context for both cases: a context has its own IndexedDB, so sharing it lets the `low`
-    // case's Generation Cache serve the `high` case (each case still opens its own page).
-    const context = await chrome.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
     return await runTemplateFrameBudget(options, async (url, deadline) => {
+      // A context per case (see FRAME_BUDGET_QUALITIES): closing it closes the page.
+      const context = await chrome.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
       const page = await context.newPage();
       page.setDefaultTimeout(timeoutWithin(deadline, Date.now(), FRAME_BUDGET_STEP_MS));
       await page.goto(url);
@@ -247,7 +247,7 @@ export async function checkTemplateFrameBudget(
             return { drawCalls: info.drawCalls, triangles: info.triangles, passes: info.passes };
           }),
       };
-      return { probe, close: () => page.close() };
+      return { probe, close: () => context.close() };
     });
   } finally {
     await chrome.close();

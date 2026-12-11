@@ -343,6 +343,9 @@ Limits are the values in `tools/perf/budgets.json`; no limit is raised in this m
   could not tell garbage collection from a compositor or GPU process stall, because the trace's
   own overhead caused Long Frames. The next trace should be leaner: stream only the timeline and
   GC categories, and mark the engine's Long Frame times in it.
+- **Thin draw-call margin in the open-world starter at `high`.** Draw calls vary from run to run
+  (the top-down garden 160–187 in SwiftShader); the open-world meadow measured 263–285 against the
+  300 limit, so a CI run of the starter's `frame-budget` step may land close to it.
 - **Real-phone pass not done** (contract §7.6): the starters and the demo on a mid-range phone,
   recorded with the device model and browser.
 - **A key press during a load** creates the `AudioContext` on the main thread (472 ms in one

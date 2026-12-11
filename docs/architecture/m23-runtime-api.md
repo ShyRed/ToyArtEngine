@@ -258,9 +258,10 @@ part of the workload and skips it).
   it. A triangle breach is TAE9733 too: `toolchainErrors.starterOverFrameBudget` gained an
   optional `measure: "draw calls" | "triangles"` (the template's copy of `toolchain_errors.ts`
   updated with it). Every sample also passes the I3 sum and the §5.1 outline check.
-- Implementation note (template fixes): both cases share one browser context (each opens its own
-  page), so the `low` case's Generation Cache (IndexedDB `toyart-generation`, per context) really
-  serves the `high` case; before, each case had its own context and `high` always loaded cold.
+- Implementation note (template fixes, revised): each case opens its own browser context and loads
+  cold. A shared context would let the `low` case's Generation Cache serve `high`, but it also
+  shares the guest Account: the `high` page replaces the `low` Player and its join resumes slowly.
+  Measured on the top-down starter, the `high` case took 46 s shared against 17–20 s alone.
 - Implementation note (template fixes): the limits live in `template_smoke_frame_limits.ts`
   (`starterFrameLimits`, `frameBudgetBreach`). For a while the open-world starter's `high` case
   was held to a 2.3 M triangle ceiling (`STARTER_FRAME_BUDGET_EXCEPTIONS`); since §6.6 it meets
