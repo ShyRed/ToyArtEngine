@@ -12,6 +12,7 @@ import { createLevelWarmUpRun } from "../level_prewarm.ts";
 import {
   GenerationLoadRecorder,
   type GenerationLoadSources,
+  type GenerationWarmUpSplit,
   loadCacheLabel,
 } from "./load_report.ts";
 
@@ -51,7 +52,12 @@ function fakeSources() {
 async function runLoad(
   recorder: GenerationLoadRecorder,
   state: ReturnType<typeof fakeSources>["state"],
-  load: { hits: number; misses: number; bakesMs: number },
+  load: {
+    hits: number;
+    misses: number;
+    bakesMs: number;
+    split?: GenerationWarmUpSplit;
+  },
 ): Promise<void> {
   recorder.levelLoaded();
   state.time += 16; // the Frame that starts the prewarm
@@ -75,7 +81,7 @@ async function runLoad(
     },
     warmUp: () => {
       state.time += 200;
-      return Promise.resolve();
+      return Promise.resolve(load.split);
     },
   }, { recorder, now: () => state.time });
   await run(() => {});
@@ -101,6 +107,30 @@ Deno.test("the recorder times a Level load through the warm-up run's steps", asy
   });
   state.firstPlayableMs = 2_345.4;
   assertEquals(recorder.report()?.firstPlayableMs, 2_345, "the first Level's first playable Frame");
+});
+
+Deno.test("the warm-up's split joins the report when the renderer reports it (M23 §8.3)", async () => {
+  const { state, sources } = fakeSources();
+  const recorder = new GenerationLoadRecorder(sources);
+  await runLoad(recorder, state, { hits: 0, misses: 4, bakesMs: 0 });
+  const without = recorder.report()!;
+  assertEquals(
+    ["compileMs", "hiddenFramesMs", "presentMs"].filter((key) => key in without),
+    [],
+    "no split reported: the optional fields stay absent",
+  );
+  await runLoad(recorder, state, {
+    hits: 0,
+    misses: 4,
+    bakesMs: 0,
+    split: { compileMs: 120.4, hiddenFramesMs: 60.6, presentMs: 19 },
+  });
+  const report = recorder.report()!;
+  assertEquals(
+    [report.compileMs, report.hiddenFramesMs, report.presentMs, report.warmUpMs],
+    [120, 61, 19, 200],
+    "whole ms, each a part of warmUpMs",
+  );
 });
 
 Deno.test("a later load counts only its own lookups and bakes; the cache label follows them", async () => {

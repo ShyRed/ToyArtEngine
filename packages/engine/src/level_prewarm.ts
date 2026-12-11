@@ -13,7 +13,9 @@
  * no-op.
  *
  * Since M21 (§9.1) the prewarm runs in Loading Phases the loading Screen can show: `baking`
- * (Texture Bakes and Impostor atlases) and `warmingUp` (the Pipeline Warm-up). The attached run
+ * (Texture Bakes and Impostor atlases from the Generation Cache; since M23 §8.2 the misses of both
+ * bake after the first playable Frame, not here) and `warmingUp` (the Pipeline Warm-up, whose
+ * compile, hidden Frames and present the renderer times for the load report, §8.3). The attached run
  * reports each phase as it enters it ({@link LevelPrewarm.phase}); {@link createLevelWarmUpRun}
  * fills the phases with the §9.1 steps and, given a {@link GenerationLoadRecorder}, times them
  * for the Level's load report (§18.1). {@link createLoadingSource} feeds the phases to the loading
@@ -27,7 +29,7 @@
 import { getLogger, isToyArtError } from "@toyart/core";
 import type { LoadProgress } from "@toyart/assets";
 import type { LoadingProgress } from "@toyart/ui";
-import type { GenerationLoadRecorder } from "./generation/load_report.ts";
+import type { GenerationLoadRecorder, GenerationWarmUpSplit } from "./generation/load_report.ts";
 
 /** Longest wait of {@link LevelPrewarm.idle} for the Frame that starts a pending prewarm (ms). */
 export const FIRST_FRAME_WAIT_MS = 2_000;
@@ -55,8 +57,11 @@ export interface LevelWarmUpSteps {
    * cache misses render after the first playable Frame).
    */
   readonly bakesIdle: () => Promise<void>;
-  /** Phase `warmingUp`, steps 3–6: the renderer's Level warm-up (`renderer.prewarm()`). */
-  readonly warmUp: () => Promise<void>;
+  /**
+   * Phase `warmingUp`, steps 3–6: the renderer's Level warm-up (`renderer.prewarm()`); since M23
+   * (§8.3) it may resolve to the warm-up's split, which the load report records.
+   */
+  readonly warmUp: () => Promise<GenerationWarmUpSplit | void>;
 }
 
 /** What {@link createLevelWarmUpRun} reports the load to (M21 §18.1). */
@@ -85,9 +90,9 @@ export function createLevelWarmUpRun(
     await steps.bakesIdle();
     enter("warmingUp");
     const started = reporting?.now() ?? 0;
-    await steps.warmUp();
+    const split = await steps.warmUp();
     if (load === null) return;
-    recorder!.warmedUp(load, reporting!.now() - started);
+    recorder!.warmedUp(load, reporting!.now() - started, split ?? null);
     recorder!.finish(load);
   };
 }

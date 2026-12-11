@@ -2,6 +2,7 @@ import { assert, assertEquals, assertNotStrictEquals, assertStrictEquals } from 
 import { captureLogs } from "@toyart/core";
 import type { GenerationCache, TextureBakeSpec } from "@toyart/procgen";
 import type { Texture, ThreeModule } from "../three_types.ts";
+import { FrameBakeBudget } from "./frame_bake_budget.ts";
 import { BakeRunner, type BakeRunnerOptions } from "./bake_runner.ts";
 import { bakeGpuBytes, neutralBakeTexture } from "./bake_textures.ts";
 import type { BakePixelSource } from "./gpu_bake_source.ts";
@@ -234,16 +235,36 @@ Deno.test("cache misses wait for the warm-up, then render one per drawn Frame", 
   assertEquals(source.renders, 0, "held until the Level warm-up is done");
   bakes.startDeferred();
   bakes.frame();
-  bakes.frame(); // the first bake is still reading back
   assertEquals(source.renders, 1);
   await settle();
   assertEquals(seen.length, 1);
-  bakes.frame(); // the fake clock says the submit took 5 ms: one Frame of rest
+  bakes.frame(); // the fake clock says the submit took 5 ms: one Frame of rest (M23 §9.3)
   assertEquals(source.renders, 1);
   bakes.frame();
   assertEquals(source.renders, 2);
   await settle();
   assertEquals([seen.length, bakes.stats.rendered, bakes.stats.resident], [2, 2, 2]);
+});
+
+Deno.test("a shared bake budget spent by another consumer holds the deferred bake (M23 §9.3)", async () => {
+  const budget = new FrameBakeBudget();
+  const { runner: bakes, source } = runner({ budget });
+  bakes.acquire(GRAIN, () => {});
+  await bakes.whenCached();
+  bakes.startDeferred();
+  budget.beginFrame();
+  budget.spend(7); // an Impostor slice took 7 ms: this Frame closed, two rest Frames
+  bakes.frame();
+  assertEquals(source.renders, 0, "the Frame's budget is spent");
+  for (let frame = 0; frame < 2; frame++) {
+    budget.beginFrame();
+    bakes.frame();
+  }
+  assertEquals(source.renders, 0, "the rest Frames hold every consumer");
+  budget.beginFrame();
+  bakes.frame();
+  assertEquals(source.renders, 1);
+  assertEquals(budget.restFrames, 1, "the runner spent its 5 ms from the shared budget");
 });
 
 Deno.test("cache hits are resident after whenCached; nothing is compiled or rendered", async () => {

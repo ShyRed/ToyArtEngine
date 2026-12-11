@@ -184,7 +184,7 @@ export {
   impostorVariantSeed,
 } from "./src/impostors/impostor_variants.ts";
 export { casterRadiusM, farCasterMinRadiusM } from "./src/shadows/caster_radius.ts";
-export { WARM_UP_FRAMES } from "./src/pipeline_warm_up.ts";
+export { type LevelWarmUpTimings, WARM_UP_FRAMES } from "./src/pipeline_warm_up.ts";
 // Since M21 (§15.2): the Toy Figure seam the engine glue fills.
 export type {
   ToyFigureClip,

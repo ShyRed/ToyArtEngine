@@ -1,8 +1,9 @@
 /**
- * The Level warm-up (M21 contract §9.1): renderer bakes first, then shadow mode and environment,
- * compile and the hidden Frames inside the guard exemption with frustum culling off, then the
- * pipeline count, the warm-up mark and the budget check; a Quality switch during the compile skips
- * the hidden Frames; the exemption closes even when a step throws.
+ * The Level warm-up (M21 contract §9.1): renderer cache answers first, then shadow mode and
+ * environment, compile and the hidden Frames inside the guard exemption with frustum culling off,
+ * then the pipeline count, the warm-up mark and the budget check; a Quality switch during the
+ * compile skips the hidden Frames; the exemption closes even when a step throws. Since M23 (§8.2,
+ * §8.3) no Impostor is baked inside it, and it times the compile, the hidden Frames and the present.
  *
  * @module
  */
@@ -19,6 +20,8 @@ import {
 function recordingHost(options: { current?: boolean; compileFails?: boolean } = {}) {
   const steps: string[] = [];
   let exempt = 0;
+  /** A fake clock: the compile takes 100 ms, the hidden Frames 20, the present 3, the GPU 7. */
+  let clock = 0;
   const host: LevelWarmUpHost = {
     beginExemption: () => {
       exempt++;
@@ -32,10 +35,10 @@ function recordingHost(options: { current?: boolean; compileFails?: boolean } = 
       await Promise.resolve();
       steps.push(`visualsIdle exempt=${exempt}`);
     },
-    bakeImpostors: () => steps.push(`bakeImpostors exempt=${exempt}`),
     prepareLevel: () => steps.push(`prepareLevel exempt=${exempt}`),
     compile: async () => {
       await Promise.resolve();
+      clock += 100;
       steps.push(`compile exempt=${exempt}`);
       if (options.compileFails === true) throw new Error("compile failed");
     },
@@ -44,10 +47,17 @@ function recordingHost(options: { current?: boolean; compileFails?: boolean } = 
       steps.push("cullingOff");
       return () => steps.push("cullingOn");
     },
-    renderHiddenFrames: (frames) => steps.push(`frames ${frames} exempt=${exempt}`),
-    presentFrame: () => steps.push(`present exempt=${exempt}`),
+    renderHiddenFrames: (frames) => {
+      clock += 20;
+      steps.push(`frames ${frames} exempt=${exempt}`);
+    },
+    presentFrame: () => {
+      clock += 3;
+      steps.push(`present exempt=${exempt}`);
+    },
     gpuIdle: async () => {
       await Promise.resolve();
+      clock += 7;
       steps.push(`gpuIdle exempt=${exempt}`);
     },
     pipelines: () => {
@@ -56,17 +66,22 @@ function recordingHost(options: { current?: boolean; compileFails?: boolean } = 
     },
     markWarmedUp: () => steps.push("markWarmedUp"),
     checkBudget: (pipelines) => steps.push(`checkBudget ${pipelines}`),
+    now: () => clock,
   };
   return { host, steps };
 }
 
-Deno.test("runLevelWarmUp: the §9.1 order, Impostor atlases and steps 3–5 inside the exemption", async () => {
+Deno.test("runLevelWarmUp: the §9.1 order, no Impostor bake, steps 3–5 inside the exemption", async () => {
   const { host, steps } = recordingHost();
-  assertEquals(await runLevelWarmUp(host), 42);
+  assertEquals(await runLevelWarmUp(host), {
+    pipelines: 42,
+    compileMs: 100,
+    hiddenFramesMs: 20,
+    presentMs: 10,
+  });
   assertEquals(steps, [
     "visualsIdle exempt=0",
     "begin",
-    "bakeImpostors exempt=1",
     "prepareLevel exempt=1",
     "compile exempt=1",
     "cullingOff",
@@ -84,7 +99,8 @@ Deno.test("runLevelWarmUp: the §9.1 order, Impostor atlases and steps 3–5 ins
 
 Deno.test("runLevelWarmUp: a pipeline replaced during the compile skips the hidden Frames", async () => {
   const { host, steps } = recordingHost({ current: false });
-  await runLevelWarmUp(host);
+  const result = await runLevelWarmUp(host);
+  assertEquals([result.compileMs, result.hiddenFramesMs, result.presentMs], [100, 0, 7]);
   assertEquals(steps.some((step) => step.startsWith("frames")), false);
   assertEquals(steps.some((step) => step.startsWith("present")), false);
   assertEquals(steps.includes("markWarmedUp"), true);

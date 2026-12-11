@@ -16,10 +16,14 @@
  * hidden Frames with frustum culling off, one Frame to the canvas, a wait for the GPU to finish
  * them, the pipeline count and the budget check (TAE2023).
  *
+ * Since M23 (§8.2, §8.3) the warm-up no longer bakes the Impostor species the Generation Cache
+ * missed (they bake after the first playable Frame under the shared bake budget), and it times
+ * the compile, the hidden Frames and the present for the load report ({@link LevelWarmUpTimings}).
+ *
  * @module
  */
 
-import { WARM_UP_FRAMES } from "../../pipeline_warm_up.ts";
+import { type LevelWarmUpTimings, WARM_UP_FRAMES } from "../../pipeline_warm_up.ts";
 import { advanceNodeFrame } from "../frame_advance.ts";
 import type { RenderTarget, ThreeModule, WebGPURenderer } from "../three_types.ts";
 
@@ -39,13 +43,11 @@ export interface LevelWarmUpHost {
   /** Opens and closes the recompile-guard exemption (steps 3–5). */
   beginExemption(): void;
   endExemption(): void;
-  /** Step 2 (renderer side): the Texture Bakes are resident. */
-  visualsIdle(): Promise<void>;
   /**
-   * Step 2 (renderer side), inside the exemption: bakes the Impostor atlas of every species whose
-   * meshes are drawn (their bake renders build pipelines, like the compile).
+   * Step 2 (renderer side): the Texture Bake and Impostor cache hits are resident (since M23
+   * §8.2 the misses of both bake after the first playable Frame).
    */
-  bakeImpostors(): void;
+  visualsIdle(): Promise<void>;
   /** Step 3: the shadow mode for the Level's rig class and an environment regeneration. */
   prepareLevel(): void;
   /** Step 4: `scenePass.compileAsync(renderer)`. */
@@ -76,41 +78,59 @@ export interface LevelWarmUpHost {
   markWarmedUp(): void;
   /** Step 6: TAE2023 when `pipelines` exceeds the Quality's budget (once per Level and Quality). */
   checkBudget(pipelines: number): void;
+  /** Since M23 (§8.3): wall clock for the warm-up split, ms. */
+  now(): number;
+}
+
+/** What {@link runLevelWarmUp} measured: the pipeline count and the split of its time. */
+export interface LevelWarmUpResult extends LevelWarmUpTimings {
+  /** The live pipeline count after the warm-up (step 6). */
+  readonly pipelines: number;
 }
 
 /**
- * Runs the Level warm-up: renderer-side bakes, then (inside the guard exemption) the Impostor
- * atlases, the Level's shadow mode and environment, the scene pass compile and the hidden Frames with frustum culling
- * off; then records the pipeline count and checks the budget. Returns the pipeline count.
+ * Runs the Level warm-up: the renderer-side cache answers, then (inside the guard exemption) the
+ * Level's shadow mode and environment, the scene pass compile and the hidden Frames with frustum
+ * culling off and the presented Frame; then records the pipeline count and checks the budget.
+ * Returns the pipeline count and the time of the compile, the hidden Frames and the present
+ * (with the GPU idle wait), M23 §8.3.
  *
  * - Implementation note (stream I): the hidden Frames render at the drawing-buffer size, not into
  *   a 64 × 64 target as §9.1 step 5 says: three 0.187 builds a post pass's quad once per target
  *   size, so a 64 × 64 warm-up would leave the play-size variants to compile in the first Frames.
  */
-export async function runLevelWarmUp(host: LevelWarmUpHost): Promise<number> {
+export async function runLevelWarmUp(host: LevelWarmUpHost): Promise<LevelWarmUpResult> {
   await host.visualsIdle();
+  let compileMs = 0, hiddenFramesMs = 0, presentMs = 0;
   host.beginExemption();
   try {
-    host.bakeImpostors();
     host.prepareLevel();
+    const compileStarted = host.now();
     await host.compile();
+    compileMs = host.now() - compileStarted;
     if (host.current()) {
+      const framesStarted = host.now();
       const restore = host.disableFrustumCulling();
       try {
         host.renderHiddenFrames(WARM_UP_FRAMES);
       } finally {
         restore();
       }
+      const presentStarted = host.now();
+      hiddenFramesMs = presentStarted - framesStarted;
       host.presentFrame();
+      presentMs = host.now() - presentStarted;
     }
   } finally {
     host.endExemption();
   }
+  const idleStarted = host.now();
   await host.gpuIdle();
+  presentMs += host.now() - idleStarted;
   const pipelines = host.pipelines();
   host.markWarmedUp();
   host.checkBudget(pipelines);
-  return pipelines;
+  return { pipelines, compileMs, hiddenFramesMs, presentMs };
 }
 
 /** Turns `frustumCulled` off on every object under `root`; the returned function restores it. */

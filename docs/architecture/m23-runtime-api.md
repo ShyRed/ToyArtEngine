@@ -709,6 +709,14 @@ deno task probe:load [--url <game url>] [--level <name>]... [--throttle-mbit 20]
 - Verdict per Level: cold `firstPlayableMs ≤ limits.load.firstPlayableMs`, and warm generation
   total ≤ `limits.generation.warmCacheRatio` × cold. Records go to
   `apps/sandbox/perf/out/load-*.json`; failures print and the probe exits 1.
+- Implementation note (E): "generation total" is measured as `look_load.e2e.ts` measures it: the
+  report's `totalMs` without `warmUpMs`, plus the wall time of draining
+  `__toyart.generation.whenIdle()` after the report (the deferred Texture Bakes and, since §8.2,
+  Impostor bakes); `load_verdict.ts` holds the rule. The filling and warm opens use the same
+  network throttle as the cold one (5 Mbit/s up, 40 ms latency, HTTP cache off, as
+  `look_load.e2e.ts`), in a 1920 × 1080 desktop context. `--quality` (default `high`) sets the
+  Quality of every open. A `--url` run without `--level` records its Level as `start`; records are
+  `load-<level>-<yyyy-mm-dd>.json`.
 
 ### 8.2 Impostor misses after first playable
 
@@ -717,6 +725,21 @@ Frame) but no longer runs `bakePending()`: misses bake after the first playable 
 shared bake budget (§9.3), like Texture Bake misses (M21 §9.1). Until its atlas exists a species
 draws its meshes at every distance (no card), so nothing disappears. `loadReport().impostorsMs`
 counts only cache lookups in the load; `look_load.e2e.ts` keeps its warm ratio check.
+
+- Implementation note (E): the warm-up's `bakeImpostors` step is removed from `LevelWarmUpHost`,
+  and `BackendImpostors.bakePending` is replaced by `startDeferred()`, which the backend's
+  `prewarm()` calls next to `bakes.startDeferred()`. Like the Texture Bakes, the Impostor misses
+  are held from a Level change (the `level` Resource's name, read only when a bake waits) until
+  that call, and never bake during the hidden warm-up Frames. `ImpostorRenderer.bakePending()`
+  stays as the drain of captures and of the `impostor-bakes` Work Queue (every view at once).
+- Implementation note (E): so that the card pipeline still compiles inside the warm-up (I2,
+  `pipelinesSinceWarmUp` 0) when every species missed, the hidden warm-up Frames lend a shared
+  blank 1 × 1 atlas (`Species.warmUpAtlas`) to each drawn species without an atlas; its card
+  draws there and the loan ends with the hidden Frames, so play draws the meshes until the real
+  atlas is complete. Each play slice renders inside the recompile-guard exemption (the bake scene
+  builds node graphs under its own lights, as the warm-up bake did in M21); on WebGPU the first
+  slice of a species may still create its bake-scene pipelines synchronously (open for the
+  `probe:fps --mobile` attribution, §7.5).
 
 ### 8.3 Warm-up split
 
@@ -741,6 +764,16 @@ through `compileAsync` first) land with their before and after numbers on the mi
 The M21 compile isolation (one scene pass compile at a time, `scene_compile_lock.ts`) and the held
 scene draw stay. A fix that does not measurably shorten the cold load on the reference machine is
 not merged.
+
+- Implementation note (E): the split reaches the engine through the renderer: `runLevelWarmUp`
+  times step 4, step 5 and the present (plus the GPU idle wait, so `presentMs` covers everything
+  after the hidden Frames) and returns them with the pipeline count; `Renderer.prewarm()` and
+  `RenderBackend.prewarm()` now resolve to `LevelWarmUpTimings | void` (a new exported type of
+  `@toyart/render`; the engine reads it structurally as `GenerationWarmUpSplit`), and
+  `GenerationLoadRecorder.warmedUp(load, ms, split?)` records it. The fields stay absent when a
+  renderer reports no split (test doubles, headless). A Quality switch during the compile reports
+  `hiddenFramesMs` 0. Stream E landed only the measurement; the compile-overlap fixes wait for
+  the integrator's `probe:load` numbers.
 
 ## 9. Generation on low-end CPUs (PERF-22)
 
@@ -803,6 +836,18 @@ export function generationPoolSize(capabilities: {
 - Generation Pool results are applied in the existing slices (`GENERATION_APPLY_VERTICES`); the
   mobile proxy (4× CPU) shows no Long Frame attributed to `work:impostor-bakes`,
   `work:texture-bakes` or `work:generation` after the first playable Frame.
+- Implementation note (E): `createVisualMembers` creates the one `FrameBakeBudget` and hands it to
+  both factories (`VisualMemberContext.bakeBudget`); `visualMembersBeforeDraw` begins its Frame
+  before the members run (also in the warm-up's hidden Frames and the held Frames of a loading
+  Level, where no bake runs). A consumer submits while the Frame's spent time is under 3 ms; the
+  Frame closes once it passes, and the Frame's total decides the rest Frames, which now count
+  every worked Frame after the submit (the M21 runner counted only Frames in which a bake waited).
+  `BakeRunner` and `ImpostorRenderer` keep a budget of their own when none is given (tests). An
+  Impostor slice spends its CPU submit time, the first slice of a species including the source
+  copies, bounds and atlas clear (`ImpostorBaker.begin`). A sliced bake draws into an atlas of its
+  own and freezes its key light and source placement when it begins; an invalidated or dropped
+  species cancels it (`impostor_bake_slices.ts`). `IMPOSTOR_VIEWS_PER_FRAME` lives in
+  `impostor_baker.ts`.
 
 ## 10. Errors
 

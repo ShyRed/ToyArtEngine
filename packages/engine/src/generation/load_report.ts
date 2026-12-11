@@ -13,8 +13,12 @@
  *   (`toyFigureModels.busyMs`).
  * - `bakesMs`: `renderer.bakes.stats.totalMs` (counted from the Level's load by the bake runner;
  *   a load of the Level already shown counts the difference).
- * - `impostorsMs`: Impostor atlas baking during the load (`renderer.impostors.stats.bakedMs`).
- * - `warmUpMs`: the renderer's Pipeline Warm-up step.
+ * - `impostorsMs`: Impostor atlas baking during the load (`renderer.impostors.stats.bakedMs`);
+ *   since M23 (§8.2) the misses bake after the first playable Frame, so a load counts only what
+ *   ran before its warm-up finished.
+ * - `warmUpMs`: the renderer's Pipeline Warm-up step. Since M23 (§8.3) split, when the renderer
+ *   reports it, into `compileMs` (step 4, `scenePass.compileAsync`), `hiddenFramesMs` (step 5)
+ *   and `presentMs` (the presented Frame and the GPU idle wait); each is part of `warmUpMs`.
  * - `totalMs`: from content applied to warm-up done.
  * - `cacheHits` / `cacheMisses`: lookups of the session Generation Cache during the load; `cache`
  *   is "off" while `game.generation.cache` is false, "warm" when ≥ 80 % hit, else "cold".
@@ -40,6 +44,19 @@ export interface GenerationLoadReport {
   readonly cacheHits: number;
   readonly cacheMisses: number;
   readonly firstPlayableMs: number;
+  /** Since M23 (§8.3): step 4, `scenePass.compileAsync`, ms. */
+  readonly compileMs?: number;
+  /** Since M23: step 5, the hidden warm-up Frames, ms. */
+  readonly hiddenFramesMs?: number;
+  /** Since M23: the presented Frame and the GPU idle wait, ms. */
+  readonly presentMs?: number;
+}
+
+/** The split of a Pipeline Warm-up the renderer reports (M23 §8.3; `LevelWarmUpTimings`). */
+export interface GenerationWarmUpSplit {
+  readonly compileMs: number;
+  readonly hiddenFramesMs: number;
+  readonly presentMs: number;
 }
 
 /** Share of cache lookups that must hit for a load to count as "warm". */
@@ -85,6 +102,8 @@ interface LoadStart {
   readonly figuresMs: number;
   meshesDoneAt: number | null;
   warmUpMs: number;
+  /** The warm-up's split, summed over its runs; null when the renderer reported none. */
+  split: { compileMs: number; hiddenFramesMs: number; presentMs: number } | null;
 }
 
 /** One load in progress, handed to the warm-up run that measures it. */
@@ -128,6 +147,7 @@ export class GenerationLoadRecorder {
       figuresMs: sources.figuresMs(),
       meshesDoneAt: null,
       warmUpMs: 0,
+      split: null,
     };
   }
 
@@ -139,10 +159,20 @@ export class GenerationLoadRecorder {
     }
   }
 
-  /** The Pipeline Warm-up step of `load` took `ms`. */
-  warmedUp(load: GenerationLoad, ms: number): void {
+  /**
+   * The Pipeline Warm-up step of `load` took `ms`; `split` is where that time went when the
+   * renderer reported it (M23 §8.3).
+   */
+  warmedUp(load: GenerationLoad, ms: number, split?: GenerationWarmUpSplit | null): void {
     const current = this.#current(load);
-    if (current !== null) current.warmUpMs += ms;
+    if (current === null) return;
+    current.warmUpMs += ms;
+    if (split === undefined || split === null) return;
+    const sum = current.split ?? { compileMs: 0, hiddenFramesMs: 0, presentMs: 0 };
+    sum.compileMs += split.compileMs;
+    sum.hiddenFramesMs += split.hiddenFramesMs;
+    sum.presentMs += split.presentMs;
+    current.split = sum;
   }
 
   /** The warm-up of `load` finished: its report is complete (a superseded load is ignored). */
@@ -178,6 +208,11 @@ export class GenerationLoadRecorder {
       totalMs: round(at - load.at),
       cacheHits: hits,
       cacheMisses: misses,
+      ...(load.split === null ? {} : {
+        compileMs: round(load.split.compileMs),
+        hiddenFramesMs: round(load.split.hiddenFramesMs),
+        presentMs: round(load.split.presentMs),
+      }),
     };
     this.#lastIsFirst = this.#loads++ === 0;
   }
