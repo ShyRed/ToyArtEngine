@@ -148,6 +148,8 @@ export interface Intersection {
   /** The hit triangle's normal in the object's local space (null for points and lines). */
   readonly face?: { readonly normal: Vector3 } | null;
   readonly object: Object3D;
+  /** The hit instance of an `InstancedMesh` (M23 §4.1, Owner Batch picking); absent otherwise. */
+  readonly instanceId?: number;
 }
 
 /** `THREE.Raycaster` (CPU picking, M08 §6.1). */

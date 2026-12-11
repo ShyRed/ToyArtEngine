@@ -3,8 +3,9 @@
  * per (mesh key, part) per owner Entity, drawn with the family's `generatedInstanced` toy
  * material (vertex colors, sway, instance tint, distance fade).
  *
- * - `instanceMatrix` from the 5-float transforms; `instanceTint`, `instancePhase` (the rank, or
- *   `NO_FADE_PHASE` for Kit Grids) and `instanceOrigin` per instance (`instance_data.ts`).
+ * - `instanceMatrix` from the 5-float transforms; `instanceTint`, `instanceOrigin` and
+ *   `ownerState` (M23 §4.4: zero fade and hidden, and the sway phase: the rank, or
+ *   `NO_FADE_PHASE` for Kit Grids) per instance (`instance_data.ts`).
  * - Density: instances are sorted by rank, so `count = densityCount(ranks, decorDensity)`; a
  *   Quality switch changes `count` only (no new buffers, no regeneration).
  * - Each Frame the owner's transform (minus the Floating Origin) places its meshes; an owner with
@@ -34,10 +35,14 @@ import { type DrawSource, PreparedDraws } from "./prepared_draws.ts";
 import { swapRemove } from "./swap_remove.ts";
 import {
   INSTANCE_ORIGIN_ATTRIBUTE,
-  INSTANCE_PHASE_ATTRIBUTE,
   INSTANCE_TINT_ATTRIBUTE,
   NO_FADE_PHASE,
 } from "./generated_vertex.ts";
+import {
+  OWNER_STATE_ATTRIBUTE,
+  OWNER_STATE_FLOATS,
+  ownerStateArray,
+} from "./generated_attributes.ts";
 
 /** A placement whose mesh is colored and ready to draw. */
 export interface ReadyPlacement {
@@ -259,12 +264,13 @@ export class InstancedBatches {
       new three.InstancedBufferAttribute(data.tints, 2),
     );
     geometry.setAttribute(
-      INSTANCE_PHASE_ATTRIBUTE,
-      new three.InstancedBufferAttribute(data.phases, 1),
-    );
-    geometry.setAttribute(
       INSTANCE_ORIGIN_ATTRIBUTE,
       new three.InstancedBufferAttribute(data.origins, 3),
+    );
+    // M23 §4.4: every generatedInstanced geometry carries ownerState (shown, no fade; the phase).
+    geometry.setAttribute(
+      OWNER_STATE_ATTRIBUTE,
+      new three.InstancedBufferAttribute(ownerStateArray(data.phases), OWNER_STATE_FLOATS),
     );
     const material = this.#materials.acquire(part.family, true, part.part.bake);
     const mesh = new three.InstancedMesh(geometry, material, Math.max(1, data.count));

@@ -4,9 +4,12 @@
  * 15° in the Mood's frame (`impostor_key_light.ts`), and each Frame moves the instances beyond
  * `impostorDistanceM × drawDistanceScale` from their meshes to their species' card batch, both
  * drawing over the `IMPOSTOR_FADE_M` band (`impostorFade`) with complementary dither: the cards
- * through their material, the meshes through the generated toy graphs' fade mask, fed per mesh by
- * the `ImpostorFadeValue` in `userData[IMPOSTOR_FADE_USER_DATA]` (`materials/impostor_fade_term.ts`).
- * An Entity with `hidden`, or hidden by the editor, draws no card.
+ * through their material, the meshes through the `generatedInstanced` fade mask, fed per owner
+ * instance by the Owner Batches' `ownerState` (M23 §4.4, ADR 0142): each Frame writes
+ * `setOwnerState(owner, fade, fade >= 1 || hidden)` for every owner, then one `flush()`. It never
+ * touches an owner mesh's `visible` or `userData`, and never walks the scene: the Owner Batches
+ * index the owners and give the baker a species' meshes (`speciesMeshes`). An Entity with
+ * `hidden`, or hidden by the editor, draws no card and no mesh.
  *
  * A bake asks the Generation Cache (`impostor` namespace, `impostor_cache.ts`) first; on a miss
  * the GPU bake's pixels are read back and stored, so the next load uploads them instead. The
@@ -26,13 +29,13 @@ import { IMPOSTOR_WARM_UP_FADE, impostorStartM } from "../../impostors/impostor_
 import { IMPOSTOR_FADE_M, type ImpostorStats } from "../../impostors/impostor_types.ts";
 import type { QualitySettings } from "../../quality.ts";
 import type { Any } from "../grass/grass_material.ts";
-import { IMPOSTOR_FADE_USER_DATA, ImpostorFadeValue } from "../materials/impostor_fade_term.ts";
 import { hasImpostorToBake, nextImpostorToBake } from "./impostor_bake_queue.ts";
 import { ImpostorBaker, type ImpostorLight } from "./impostor_baker.ts";
 import { ImpostorBatches, ImpostorCard } from "./impostor_batches.ts";
 import { type ImpostorAtlasStore, impostorCacheKey } from "./impostor_cache.ts";
 import { ImpostorKeyLight } from "./impostor_key_light.ts";
 import { type ImpostorOwner, ImpostorOwners } from "./impostor_owners.ts";
+import type { OwnerBatches } from "./owner_batches.ts";
 import { readBackAtlas, speciesLookKeyParts } from "./impostor_readback.ts";
 import {
   applyCachedAtlas,
@@ -44,9 +47,6 @@ import {
   speciesAtlasTexture,
   speciesBakeTarget,
 } from "./impostor_species.ts";
-
-/** Frames between looks for owners whose meshes are not found yet. */
-const MESH_SCAN_INTERVAL = 30;
 
 /** Drain rounds of {@link ImpostorRenderer.whenIdle} (a key light turn re-asks every species). */
 const MAX_IDLE_ROUNDS = 8;
@@ -61,6 +61,8 @@ export interface ImpostorRendererOptions {
   readonly store: ImpostorAtlasStore | null;
   /** True when the editor hides the Entity (its generated content is not drawn); default never. */
   readonly editorHidden?: (entity: EntityId) => boolean;
+  /** The Owner Batches that draw the owners' meshes (M23 §4; generated content's). */
+  readonly owners: OwnerBatches;
 }
 
 /** The Impostors of one backend (see the module doc). */
@@ -68,9 +70,9 @@ export class ImpostorRenderer {
   readonly stats: MutableImpostorStats = { species: 0, instances: 0, atlasBytes: 0, bakedMs: 0 };
   readonly #three: Any;
   readonly #renderer: Any;
-  readonly #scene: Any;
   readonly #world: World;
   readonly #owners: ImpostorOwners;
+  readonly #ownerBatches: OwnerBatches;
   readonly #batches: ImpostorBatches;
   readonly #baker: ImpostorBaker;
   readonly #keyLight: ImpostorKeyLight;
@@ -89,7 +91,6 @@ export class ImpostorRenderer {
    * ({@link impostorFrameFade}), so the card pipeline compiles in the warm-up.
    */
   warmUp = false;
-  #frame = 0;
   /** The card {@link frame} adds (a record: no boxed call arguments per owner, M21 I7). */
   readonly #card = new ImpostorCard();
 
@@ -102,11 +103,11 @@ export class ImpostorRenderer {
   ) {
     this.#three = three;
     this.#renderer = renderer;
-    this.#scene = scene;
     this.#world = world;
     this.#options = options;
     this.#settings = options.settings;
-    this.#owners = new ImpostorOwners(world);
+    this.#ownerBatches = options.owners;
+    this.#owners = new ImpostorOwners(world, (entity) => options.owners.has(entity));
     this.#batches = new ImpostorBatches(three, scene, options.backend === "webgpu");
     this.#baker = new ImpostorBaker(three, renderer);
     this.#keyLight = new ImpostorKeyLight(scene);
@@ -133,7 +134,7 @@ export class ImpostorRenderer {
       this.stats.instances = 0;
       return;
     }
-    if (this.#frame++ % MESH_SCAN_INTERVAL === 0) this.#owners.findMeshes(this.#scene);
+    this.#owners.refreshSpecies();
     this.#checkKeyLight();
     this.#bakeOne(true);
     const origin = this.#world.resource("floatingOrigin").position;
@@ -141,12 +142,14 @@ export class ImpostorRenderer {
     // Read once, before the loop: a module constant or field load merged into the per-owner fade
     // makes V8 keep the fade as a boxed value (M21 I7).
     const warmUpFade = this.warmUp ? IMPOSTOR_WARM_UP_FADE * 1 : -1;
+    const ownerBatches = this.#ownerBatches;
     for (let i = 0; i < owners.length; i++) {
       const owner = owners[i];
       const species = this.#species.get(owner.species);
       const ready = species !== undefined && speciesAtlasTexture(species) !== null;
+      const hidden = this.#hidden(owner);
       let fade = 0;
-      if (ready && !this.#hidden(owner)) {
+      if (ready && !hidden) {
         const position = owner.entity.transform.position;
         const x = position.x - origin.x + species.offset.x;
         const y = position.y - origin.y + species.offset.y;
@@ -166,20 +169,11 @@ export class ImpostorRenderer {
           this.#batches.add(owner.species, card);
         }
       }
-      // `impostorDraw(fade) === ImpostorDraw.card`, written out for the same reason.
-      const cardOnly = fade >= 1;
-      for (let m = 0; m < owner.meshes.length; m++) {
-        const mesh = owner.meshes[m];
-        // A holder per mesh (created once): a fractional number stored in userData would box.
-        let holder = mesh.userData[IMPOSTOR_FADE_USER_DATA];
-        if (!(holder instanceof ImpostorFadeValue)) {
-          holder = new ImpostorFadeValue();
-          mesh.userData[IMPOSTOR_FADE_USER_DATA] = holder;
-        }
-        holder.value = fade;
-        if (cardOnly) mesh.visible = false;
-      }
+      // `impostorDraw(fade) === ImpostorDraw.card` (written out for the same reason) hides the
+      // owner's instances: no mesh pixel and no shadow (M23 §4.4).
+      ownerBatches.setOwnerState(owner.entity.id, fade, fade >= 1 || hidden);
     }
+    ownerBatches.flush();
     this.#batches.end();
     this.stats.instances = this.#batches.instances;
   }
@@ -195,20 +189,20 @@ export class ImpostorRenderer {
   }
 
   /**
-   * The Level warm-up, before compiling (M21 §9.1 step 1): drops the species no Entity draws, finds
-   * the owners' meshes and asks the Generation Cache for every species whose meshes are drawn;
-   * resolves once all answered, so {@link bakePending} bakes only the misses.
+   * The Level warm-up, before compiling (M21 §9.1 step 1): drops the species no Entity draws and
+   * asks the Generation Cache for every species whose owners are drawn; resolves once all
+   * answered, so {@link bakePending} bakes only the misses.
    */
   async loadCached(): Promise<void> {
     this.#dropUnusedSpecies();
     if (this.#options.store === null || this.#owners.list.length === 0) return;
-    this.#owners.findMeshes(this.#scene);
+    this.#owners.refreshSpecies();
     this.#checkKeyLight();
     const loads: Promise<void>[] = [];
     for (const owner of this.#owners.list) {
       let species = this.#species.get(owner.species);
       if (species === undefined) species = this.#createSpecies(owner.species);
-      if (species.baked || species.lookup !== "none" || owner.meshes.length === 0) continue;
+      if (species.baked || species.lookup !== "none" || !owner.drawn) continue;
       loads.push(this.#load(species, this.#cacheKey(species, this.#keyLight.light())!));
     }
     await Promise.all(loads);
@@ -222,7 +216,7 @@ export class ImpostorRenderer {
   bakePending(): number {
     this.#dropUnusedSpecies();
     if (this.#owners.list.length === 0) return 0;
-    this.#owners.findMeshes(this.#scene);
+    this.#owners.refreshSpecies();
     this.#checkKeyLight();
     let baked = 0;
     while (this.#bakeOne(false)) baked++;
@@ -256,15 +250,12 @@ export class ImpostorRenderer {
 
   /**
    * The `impostor-bakes` Work Queue's `pending()` (M24 §3.4): Generation Cache lookups and atlas
-   * readbacks in flight, plus 1 while a species whose meshes are drawn is not baked (its lookup
-   * missed, or it was not asked yet), or 1 while a mesh scan is due (meshes may have landed after
-   * the last play scan, `ImpostorOwners.scanDue`; {@link whenIdle} scans). A species no drawn mesh
-   * uses cannot bake and is not counted. Allocation-free.
+   * readbacks in flight, plus 1 while a species with a drawn owner is not baked (its lookup
+   * missed, or it was not asked yet). A species no drawn owner uses cannot bake and is not
+   * counted. Allocation-free.
    */
   get pending(): number {
-    const waiting = hasImpostorToBake(this.#owners.list, this.#species) || this.#owners.scanDue
-      ? 1
-      : 0;
+    const waiting = hasImpostorToBake(this.#owners.list, this.#species) ? 1 : 0;
     return this.#loads.size + this.#saves.size + waiting;
   }
 
@@ -286,13 +277,17 @@ export class ImpostorRenderer {
   #bakeOne(ask: boolean): boolean {
     const next = nextImpostorToBake(this.#owners.list, this.#species, this.#newSpecies);
     if (next === null) return false;
-    const { owner, species } = next;
+    const { species } = next;
     const light = this.#keyLight.light();
     const cacheKey = this.#cacheKey(species, light);
     if (ask && cacheKey !== null && species.lookup === "none") {
       void this.#load(species, cacheKey);
     } else {
-      this.#bake(species, owner.meshes, owner.entity.transform.position, light, cacheKey);
+      // The species' meshes from the Owner Batches: one owner's, at the render-space origin
+      // (M23 §4.2), so the card offset is measured from the owner's pivot.
+      const meshes = this.#ownerBatches.speciesMeshes(species.key);
+      const pivot = this.#world.resource("floatingOrigin").position;
+      this.#bake(species, meshes, pivot, light, cacheKey);
     }
     return true;
   }

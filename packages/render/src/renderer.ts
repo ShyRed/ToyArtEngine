@@ -17,7 +17,7 @@ import type { RenderTime } from "./render_time.ts";
 import type { RenderEnvironment } from "./environment.ts";
 import type { TextureBakes } from "./bakes.ts";
 import type { RenderGrass } from "./grass/grass_types.ts";
-import type { RenderImpostors } from "./impostors/impostor_types.ts";
+import type { OwnerBatchStats, RenderImpostors } from "./impostors/impostor_types.ts";
 import type { RenderPassReport } from "./render_passes.ts";
 
 export type { GeneratedContentStats } from "./backend/generated/generated_types.ts";
@@ -58,6 +58,11 @@ export interface RenderStats {
   readonly pipelinesSinceWarmUp: number;
   /** Since M24 (§4.1): the last worked Frame's per-pass breakdown (PERF-17). */
   readonly passes: RenderPassReport;
+  /**
+   * Since M23 (§4.7): the Owner Batches of Impostor owners (batches alive, owners with instances,
+   * owners drawn as their mesh). All 0 without Impostor owners.
+   */
+  readonly owners: OwnerBatchStats;
 }
 /** Size and mode of a capture. */
 export interface CaptureOptions {

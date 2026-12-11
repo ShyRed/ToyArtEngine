@@ -9,6 +9,7 @@
 import { assert, assertEquals, assertNotStrictEquals } from "@std/assert";
 import { type RecipeDocument, recipesOf } from "@toyart/procgen";
 import { generatedBench } from "./generated_test_kit.ts";
+import { OWNER_STATE_ATTRIBUTE, OWNER_STATE_PHASE } from "./generated_attributes.ts";
 
 /** Houses on lots, then a meadow of grass between them (a small village). */
 const HAMLET: RecipeDocument = {
@@ -69,14 +70,15 @@ Deno.test("recipes: at decorDensity 0.25 every house is drawn with shadows; gras
   assert(houses.length > 0, "two or more cottages: instanced");
   assert(grass.length > 0);
   for (const house of houses) {
-    const held = house.geometry.getAttribute("instancePhase").count;
+    const held = house.geometry.getAttribute(OWNER_STATE_ATTRIBUTE).count;
     assert(held >= 2);
     assertEquals(house.count, held, "every house is drawn");
     assertEquals(house.castShadow, true);
-    assertEquals(house.geometry.getAttribute("instancePhase").array[0], -1, "houses do not fade");
+    const state = house.geometry.getAttribute(OWNER_STATE_ATTRIBUTE).array;
+    assertEquals(state[OWNER_STATE_PHASE], -1, "houses do not fade");
   }
   for (const tuft of grass) {
-    const held = tuft.geometry.getAttribute("instancePhase").count;
+    const held = tuft.geometry.getAttribute(OWNER_STATE_ATTRIBUTE).count;
     assert(tuft.count < held, `${tuft.count} of ${held} tufts at low`);
     assertEquals(tuft.castShadow, false);
   }

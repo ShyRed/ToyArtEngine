@@ -3,16 +3,17 @@
  * material, plus the distance fade for instanced batches.
  *
  * ```text
- * wave     = sin(2π · tickTime / windPeriod + instancePhase · 2π)
+ * wave     = sin(2π · tickTime / windPeriod + phase · 2π)        (phase = ownerState.z)
  * offset   = sway · windStrength · wave                       (along windDir in XZ)
  * fade     = 1 − smoothstep(fadeStart, fadeEnd, |view position of the instance origin|)
- * position = origin + (swayed − origin) · fade                 (instanced only)
+ * shown    = ownerState.y < 0.5 ? 1 : 0                         (M23 §4.4, instanced only)
+ * position = origin + (swayed − origin) · fade · shown         (instanced only)
  * ```
  *
  * `tickTime` is the shared `toyart_tickTime` uniform (U6: no wall clock). `sway` is the per-vertex
  * attribute from `MeshData.sway` (0 for Kit Pieces, rocks and trunks, so they never move);
- * `instancePhase` and `instanceOrigin` are per-instance attributes written by
- * `instanced_batches.ts`. `positionLocal` already has the instance matrix applied (three applies
+ * the phase (`ownerState.z`, M11's `instancePhase`, M23 §4.4) and `instanceOrigin` are
+ * per-instance attributes written by `instanced_batches.ts`. `positionLocal` already has the instance matrix applied (three applies
  * instancing before `positionNode`), so the offset runs in the owner's space. Static batches
  * (non-instanced) sway with phase 0 and use normal culling instead of the fade.
  *
@@ -25,24 +26,20 @@ import type { TslNode, TslUniform } from "../three_types.ts";
 import type { ThreeModule } from "../three_types.ts";
 import { withExtras } from "../particles/three_extras.ts";
 
-import {
-  GENERATED_SWAY_ATTRIBUTE,
-  INSTANCE_ORIGIN_ATTRIBUTE,
-  INSTANCE_PHASE_ATTRIBUTE,
-} from "./generated_attributes.ts";
+import { GENERATED_SWAY_ATTRIBUTE, INSTANCE_ORIGIN_ATTRIBUTE } from "./generated_attributes.ts";
 
 import { WIND_DEFAULTS } from "./generated_wind.ts";
+import { ownerPhaseNode, ownerShownNode } from "../materials/owner_state_term.ts";
 
 export {
   GENERATED_SWAY_ATTRIBUTE,
   INSTANCE_ORIGIN_ATTRIBUTE,
-  INSTANCE_PHASE_ATTRIBUTE,
   INSTANCE_TINT_ATTRIBUTE,
 } from "./generated_attributes.ts";
 export { generatedSway, WIND_DEFAULTS } from "./generated_wind.ts";
 
 /**
- * `instancePhase` of instances that never fade (Kit Grid cells, §11.3): a negative phase turns the
+ * The phase of instances that never fade (Kit Grid cells, §11.3): a negative phase turns the
  * fade off, so Kit Grids share the one instanced material per family. Kit Pieces have sway 0, so
  * the phase moves nothing else.
  */
@@ -99,7 +96,7 @@ export function createGeneratedVertexStage(three: ThreeModule): {
   };
   const stage: GeneratedVertexStage = ({ tickTime, instanced }) => {
     const sway = T.attribute(GENERATED_SWAY_ATTRIBUTE, "float");
-    const phase = instanced ? T.attribute(INSTANCE_PHASE_ATTRIBUTE, "float") : T.float(0);
+    const phase = instanced ? ownerPhaseNode(T) : T.float(0);
     const wave = T.sin(
       tickTime.mul(2 * Math.PI).div(uniforms.windPeriod).add(phase.mul(2 * Math.PI)),
     );
@@ -112,7 +109,8 @@ export function createGeneratedVertexStage(three: ThreeModule): {
     const distance = T.length(T.modelViewMatrix.mul(T.vec4(origin, 1)).xyz);
     const fading = T.smoothstep(uniforms.fadeStart, uniforms.fadeEnd, distance).oneMinus();
     const fade = T.select(phase.lessThan(0), T.float(1), fading);
-    return { positionNode: origin.add(swayed.sub(origin).mul(fade)) };
+    // M23 §4.4: a hidden Owner Batch instance collapses onto its origin (no scene or shadow pixels).
+    return { positionNode: origin.add(swayed.sub(origin).mul(fade.mul(ownerShownNode(T)))) };
   };
   return {
     stage,

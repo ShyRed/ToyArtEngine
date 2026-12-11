@@ -52,6 +52,7 @@ function backendFor(sim: Simulation, three: ThreeModule): Promise<RenderBackend>
       pendingJobs: 0,
       appliedJobs: 0,
     },
+    owners: { batches: 0, owners: 0, drawnOwners: 0 },
   };
   return createRenderBackend({
     three,

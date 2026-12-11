@@ -2,8 +2,9 @@
  * Impostors on a real GPU (REN-39, §13): the baker fills every atlas cell; a card covers about the
  * pixels its meshes cover from two different directions (so the card is upright and shows the
  * right view), also from an atlas read back into the Generation Cache and uploaded again; at fade
- * 0.5 the card's dither covers about half of it and the mesh's fade mask the other half. Runs the
- * WebGPU backend in Deno through wgpu; ignored without an adapter.
+ * 0.5 the card's dither covers about half of it and the mesh's fade mask the other half; a batched
+ * owner (M23 §4.4) dithers through its instance's `ownerState` and draws nothing when hidden. Runs
+ * the WebGPU backend in Deno through wgpu; ignored without an adapter.
  *
  * @module
  */
@@ -13,6 +14,7 @@ import { IMPOSTOR_GRID } from "../../impostors/impostor_views.ts";
 import type { Any } from "../grass/grass_material.ts";
 import { IMPOSTOR_FADE_USER_DATA, impostorFadeMask } from "../materials/impostor_fade_term.ts";
 import type { MaterialTermContext } from "../materials/material_terms.ts";
+import { collapseHidden, OWNER_STATE_ATTRIBUTE } from "../materials/owner_state_term.ts";
 import { atlasCellRect, atlasSize, createImpostorAtlas } from "./impostor_atlas.ts";
 import { bakeImpostor } from "./impostor_baker.ts";
 import {
@@ -184,5 +186,44 @@ Deno.test({
       for (let i = 0; i < mesh.length; i++) if (mesh[i] && card[i]) both++;
       assert(both < halfMesh * 0.05, `${both} of ${halfMesh} mesh pixels also drawn by the card`);
       atlas.dispose();
+    }),
+});
+
+Deno.test({
+  name: "GPU: a batched owner at fade 0.5 dithers about half; hidden it draws nothing (M23 §4.4)",
+  ignore: adapter === null,
+  fn: () =>
+    withRig(async (rig) => {
+      const { three, renderer } = rig;
+      const T = three.TSL;
+      const geometry = new three.ConeGeometry(0.5, 2, 16);
+      const state = new three.InstancedBufferAttribute(new Float32Array(2), 2);
+      geometry.setAttribute(OWNER_STATE_ATTRIBUTE, state);
+      const material = new three.MeshBasicNodeMaterial();
+      material.colorNode = T.vec3(1, 0.2, 0.1);
+      const context = { tsl: T, key: { kind: "generatedInstanced" } };
+      material.maskNode = impostorFadeMask(context as unknown as MaterialTermContext);
+      material.positionNode = collapseHidden(T, T.positionLocal, T.vec3(0, 0, 0));
+      const mesh = new three.InstancedMesh(geometry, material, 1);
+      mesh.position.set(0, 1, 0);
+      const scene = new three.Scene();
+      scene.add(mesh);
+      const camera = cameraAt(three, [0, 1.6, 9], { x: 0, y: 1, z: 0 });
+      const count = (pixels: readonly boolean[]) => pixels.filter(Boolean).length;
+      const drawn = async (fade: number, hidden: number) => {
+        state.array[0] = fade;
+        state.array[1] = hidden;
+        state.needsUpdate = true;
+        return count(await coverage(rig, scene, camera));
+      };
+      const whole = await drawn(0, 0);
+      assert(whole > 100, `the whole owner covers ${whole}`);
+      const programs = renderer.info.memory.programs;
+      const half = await drawn(0.5, 0);
+      assert(half > whole * 0.3 && half < whole * 0.7, `${half} of ${whole}`);
+      assert((await drawn(0, 1)) === 0, "a hidden owner draws no pixel");
+      assert((await drawn(0, 0)) === whole, "shown again");
+      assert(renderer.info.memory.programs === programs, "fade and hide build no pipeline");
+      geometry.dispose();
     }),
 });

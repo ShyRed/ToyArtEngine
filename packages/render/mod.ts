@@ -172,7 +172,11 @@ export {
   paintDensity,
 } from "@toyart/procgen";
 export type { GrassDensityDecode, GrassDensityGrid, GrassDensitySource } from "@toyart/procgen";
-export type { ImpostorStats, RenderImpostors } from "./src/impostors/impostor_types.ts";
+export type {
+  ImpostorStats,
+  OwnerBatchStats,
+  RenderImpostors,
+} from "./src/impostors/impostor_types.ts";
 export { IMPOSTOR_FADE_M } from "./src/impostors/impostor_types.ts";
 // Since M23 (§4.6, §5.2): Impostor Variants and far shadow cascade caster sizes.
 export {
