@@ -13,14 +13,17 @@
  * 3. Text scale 2 through `__toyart.updateSettings`; the state through `__toyart.ui.openScreen`,
  *    or for `editor` `__toyart.editor.open()` and the case's Studio Theme (the palette command
  *    `editorToggleTheme` when the shell shows the other one).
- * 4. A settle of {@link UI_SETTLE_FRAMES} quiet worked Frames (the loading screen shows after
- *    0.2 s, HUD counters count up for 0.4 s, Screen transitions end). The settle asks the loop for
- *    each Frame: a paused Game, a still title backdrop and an idle Edit Mode work Frames slowly on
- *    purpose (30 fps, on request, 1 fps), so a passive wait for 45 Frames took minutes on CI.
- * 5. The overflow probe (TAE9731), then, with the loop held still (`__toyart.ui.holdStill`), two
- *    screenshots with CSS animations finished, the caret hidden and the editor's live status cells
+ * 4. A settle of {@link UI_SETTLE_FRAMES} quiet worked Frames: the loading screen shows after
+ *    0.2 s of real time (15 Frames at 60 fps; a SwiftShader Frame takes about a second), the HUD
+ *    sample shows its fixed values at once, and the screenshot finishes CSS transitions. The settle
+ *    asks the loop for each Frame: a paused Game, a still title backdrop and an idle Edit Mode work
+ *    Frames slowly on purpose (30 fps, on request, 1 fps).
+ * 5. The overflow probe (TAE9731), then, with the loop held still (`__toyart.ui.holdStill`), one
+ *    screenshot with CSS animations finished, the caret hidden and the editor's live status cells
  *    masked ({@link LIVE_STATUS_CELLS}), between two `pendingWork()` snapshots (TAE9052 when work
- *    lands).
+ *    lands). One, not two as a scene case takes: nothing renders while the loop holds still, so a
+ *    second screenshot repeated the first composition and cost 20 to 35 s under SwiftShader; the
+ *    comparison with the baseline checks that the state repeats across runs.
  *
  * Not a test file.
  *
@@ -44,15 +47,15 @@ import { runOverflowProbe } from "./ui_overflow_probe.ts";
 import { caseQuery, caseReadyTimeoutMs } from "./visual_cases.ts";
 
 /** Quiet worked Frames between opening a UI state and its capture (see the module doc). */
-export const UI_SETTLE_FRAMES = 45;
+export const UI_SETTLE_FRAMES = 15;
 
 /** The palette command that switches the Studio Theme (`@toyart/editor`, M22 §6.2). */
 const TOGGLE_STUDIO_THEME = "editorToggleTheme";
 
 /** What a UI case measured. */
 export interface UiCaseCapture {
-  readonly first: RgbaImage;
-  readonly second: RgbaImage;
+  /** The one capture: with the loop held still a second screenshot would repeat it (module doc). */
+  readonly image: RgbaImage;
   readonly probe: VisualProbeReport;
   readonly render: {
     readonly backend: string;
@@ -195,19 +198,18 @@ export async function captureUiCase(
     // instead of competing with new ones (a SwiftShader Frame takes about a second).
     // deno-lint-ignore no-window
     await page.evaluate(() => window.__toyart!.ui.holdStill(true));
-    const { first, second, render } = await measureUnchanged(
+    const { image, render } = await measureUnchanged(
       page,
       `visual ${visualCase.id}`,
       async () => {
-        const first = await screenshot(page);
-        const second = await screenshot(page);
+        const image = await screenshot(page);
         // deno-lint-ignore no-window
         const render = await page.evaluate(() => window.__toyart!.renderInfo());
-        return { first, second, render };
+        return { image, render };
       },
     );
     step("capturesMs");
-    return { first, second, probe, render, consoleErrors, stepsMs, page, context };
+    return { image, probe, render, consoleErrors, stepsMs, page, context };
   } catch (error) {
     await context.close();
     throw error;

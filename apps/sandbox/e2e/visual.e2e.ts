@@ -213,20 +213,14 @@ async function runUiCase(
     const key = backendKey(captured.render.backend, captured.render.adapter);
     const guard = await guardWarnings(captured.page, ["TAE2013", "TAE2023"]);
     const capture: CaseCapture = {
-      actual: captured.first,
-      repeatable: sameBytes(captured.first.rgba, captured.second.rgba),
+      actual: captured.image,
+      repeatable: true, // one capture of a held-still page (visual_ui_capture.ts, step 5)
       programs: captured.render.programs,
       drawCalls: captured.render.drawCalls,
       probes: [captured.probe],
       badCodes: [...guard, ...captured.consoleErrors.map((text) => `console error: ${text}`)],
     };
     const entry = await evaluateCase(manifest, visualCase, key, capture, { writeLocal });
-    if (!capture.repeatable) {
-      await writePng(
-        new URL(`${key}/${visualCase.id}/second.png`, VISUAL_OUT_DIR),
-        captured.second,
-      );
-    }
     return { key, entry };
   } finally {
     await captured.context.close();

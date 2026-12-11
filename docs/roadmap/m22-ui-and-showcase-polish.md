@@ -195,20 +195,20 @@ The starters ran as freshly generated Games (`dotnet run` in Development), probe
 their start Level; the demo with `--pop-screens` (its title holds Ticks, which caps the loop at
 30 fps).
 
-| Measurement (exit criterion)                 | How                                             | Result                                                                |
-| -------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------- |
-| First Playable Set, demo (≤ 3 MB gzip)       | `download-report.json` of the `demo` e2e shard  | **pending** (first CI run of the shard)                               |
-| First Playable Set, `toyart-game`            | `download` step of `template:smoke --mode run`  | 2 771 213 B gzip, 112 resources (passes)                              |
-| First Playable Set, `toyart-sidescroller`    | `download` step of `template:smoke --mode run`  | 2 872 287 B gzip, 116 resources (passes)                              |
-| First Playable Set, `toyart-topdown`         | `download` step of `template:smoke --mode run`  | 2 873 034 B gzip, 115 resources (passes)                              |
-| First Playable Set, `toyart-openworld`       | `download` step of `template:smoke --mode run`  | 2 876 410 B gzip, 115 resources (passes)                              |
-| PERF-01 at `high`, demo                      | `probe:fps --url <demo> --pop-screens`          | 60.0 fps, p95 16.8 ms, render CPU 3.0 ms, 129 draws (passes)          |
-| PERF-01 at `high`, `toyart-sidescroller`     | `probe:fps --url <game>?level=level.meadow-1`   | 59.6 fps, p95 16.8 ms, render CPU 4.5 ms, 150 draws (passes)          |
-| PERF-01 at `high`, `toyart-topdown`          | `probe:fps --url <game>?level=level.garden`     | 60.0 fps, p95 16.8 ms, render CPU 2.7 ms, 164 draws (passes)          |
-| PERF-01 at `high`, `toyart-openworld`        | `probe:fps --url <game>?level=level.meadow`     | 58.6 fps, render CPU 10.6 ms > 6 ms, 832 draws (**fails**, see below) |
-| 30 fps at `low`, mobile proxy, demo          | `probe:fps --mobile --pop-screens`              | 29.8 fps, p95 33.5 ms (passes)                                        |
-| 30 fps at `low`, mobile proxy, each starter  | `probe:fps --mobile`                            | sidescroller, topdown, openworld 30.0 fps, p95 33.5 ms (pass)         |
-| M18 probe row "PERF-01 per Starter Template" | the `high` runs above, copied into the M18 page | recorded                                                              |
+| Measurement (exit criterion)                 | How                                             | Result                                                                        |
+| -------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| First Playable Set, demo (≤ 3 MB gzip)       | `download-report.json` of the `demo` e2e shard  | 2 855 735 B gzip at `high`, 2 843 900 B at `low` (CI run 48660975527, passes) |
+| First Playable Set, `toyart-game`            | `download` step of `template:smoke --mode run`  | 2 771 213 B gzip, 112 resources (passes)                                      |
+| First Playable Set, `toyart-sidescroller`    | `download` step of `template:smoke --mode run`  | 2 872 287 B gzip, 116 resources (passes)                                      |
+| First Playable Set, `toyart-topdown`         | `download` step of `template:smoke --mode run`  | 2 873 034 B gzip, 115 resources (passes)                                      |
+| First Playable Set, `toyart-openworld`       | `download` step of `template:smoke --mode run`  | 2 876 410 B gzip, 115 resources (passes)                                      |
+| PERF-01 at `high`, demo                      | `probe:fps --url <demo> --pop-screens`          | 60.0 fps, p95 16.8 ms, render CPU 3.0 ms, 129 draws (passes)                  |
+| PERF-01 at `high`, `toyart-sidescroller`     | `probe:fps --url <game>?level=level.meadow-1`   | 59.6 fps, p95 16.8 ms, render CPU 4.5 ms, 150 draws (passes)                  |
+| PERF-01 at `high`, `toyart-topdown`          | `probe:fps --url <game>?level=level.garden`     | 60.0 fps, p95 16.8 ms, render CPU 2.7 ms, 164 draws (passes)                  |
+| PERF-01 at `high`, `toyart-openworld`        | `probe:fps --url <game>?level=level.meadow`     | 58.6 fps, render CPU 10.6 ms > 6 ms, 832 draws (**fails**, see below)         |
+| 30 fps at `low`, mobile proxy, demo          | `probe:fps --mobile --pop-screens`              | 29.8 fps, p95 33.5 ms (passes)                                                |
+| 30 fps at `low`, mobile proxy, each starter  | `probe:fps --mobile`                            | sidescroller, topdown, openworld 30.0 fps, p95 33.5 ms (pass)                 |
+| M18 probe row "PERF-01 per Starter Template" | the `high` runs above, copied into the M18 page | recorded                                                                      |
 
 ## Open issues
 

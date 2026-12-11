@@ -1660,6 +1660,14 @@ at 1280×720 (1920×1080 for the 1920 editor cases) with frozen render time forc
 fields `frozen`, `viewport`, `series` and `style`; a missing baseline is reported as new. Their
 `shard_weights.json` entries are estimates (30 s per Screen case, 40 s per editor case).
 
+Implementation note (CI): the estimates were far too low; every visual weight is now measured
+from full CI runs (UI cases took 90 to 430 s under SwiftShader). A UI case therefore settles on 15
+requested quiet Frames (`__toyart.settle`, which asks the loop for each Frame), holds the loop still
+through `__toyart.ui.holdStill(true)` and takes one screenshot, not two: with nothing rendering, a
+second screenshot only repeated the first, and the baseline comparison already checks that the
+state repeats across runs. The editor's live status cells (`fps`, `connection`) are masked in the
+capture, and the overflow probe skips boxes of at most 1×1 px (visually hidden live regions).
+
 ### 19.2 Pseudo-locale
 
 ```ts
