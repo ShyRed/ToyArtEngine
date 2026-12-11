@@ -580,7 +580,9 @@ Contract: [docs/architecture/m24-runtime-api.md](../../docs/architecture/m24-run
 
 - **`game.work`** (`WorkQueues`, the core Resource `workQueues`): the Game's Work Queue Registry
   (QA-24, ADR 0131). `src/work/engine_work_queues.ts` registers the engine's own queues
-  (`open-world-chunks`, `toy-figures`, `level-warm-up`); the other packages register theirs
+  (`open-world-chunks`, `toy-figures`, `level-warm-up`), and the realtime glue registers
+  `room-content` (M23 §3.3, `src/work/room_content_queue.ts`: a Room join until its first Snapshot
+  and, in an Open World Room, the simulate ring's Critical Data); the other packages register theirs
   (`generation-pool`, `generation-cache-writes`, `asset-loads`, `sfx-renders` and the render
   queues). A browser Game's settle counts its loop's worked Frames (`src/work/work_frames.ts`; on a
   hidden page one Frame per second). A Game's Plugins can register their own queues

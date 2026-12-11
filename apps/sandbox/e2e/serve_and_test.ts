@@ -201,10 +201,15 @@ export const SELF_SERVED_E2E: readonly string[] = [
 ];
 
 /**
- * Sandbox e2e files that also open the demo game (`TOYART_E2E_DEMO_URL`, M18 §17): when one of
- * them runs, the demo is built and previewed even if no `apps/demo/e2e/` file is selected.
+ * Sandbox e2e files that also open the demo game (`TOYART_E2E_DEMO_URL`, M18 §17; since M23 §3.1
+ * the frame budget's demo cases): when one of them runs, the demo is built and previewed even if
+ * no `apps/demo/e2e/` file is selected.
  */
-export const DEMO_USING_E2E: readonly string[] = ["crossbrowser.e2e.ts", "load_budget.e2e.ts"];
+export const DEMO_USING_E2E: readonly string[] = [
+  "crossbrowser.e2e.ts",
+  "frame_budget.e2e.ts",
+  "load_budget.e2e.ts",
+];
 
 /**
  * The apps to build and preview for the selected files: every app with a selected file that does

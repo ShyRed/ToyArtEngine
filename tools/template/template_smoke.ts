@@ -21,8 +21,10 @@
  *    template then also checks its generated yard and its Open World); the process tree is
  *    stopped; an automation build served by `vite preview` reports its First Playable Set
  *    (`__toyart.loadReport()`), checked against the 3 MB download budget (TAE9730, M22 §18,
- *    `template_smoke_download.ts`); a build with Deno removed from PATH (stamp deleted) fails
- *    with TAE9701 (DEV-21).
+ *    `template_smoke_download.ts`); the Starter Templates' start Level at `low` and `high` within
+ *    the frame budget, against `dotnet run` again (TAE9733, M23 §3.2,
+ *    `template_smoke_frame_budget.ts`; the base template skips it); a build with Deno removed
+ *    from PATH (stamp deleted) fails with TAE9701 (DEV-21).
  * 4. `aot`: `dotnet publish -c Release -r <runner rid>` and the `server:smoke` checks
  *    (`tools/server/aot_smoke.ts`) on the Game binary.
  * 5. `docker` (opt-in, M17 §14.3; `all` stays `run` + `aot`): the Game is generated with
@@ -56,6 +58,12 @@ import { checkOpenWorld } from "./template_smoke_open_world.ts";
 import { toolchainErrors } from "../toolchain/toolchain_errors.ts";
 import { DockerSmoke } from "./template_smoke_docker.ts";
 import { checkTemplateDownload } from "./template_smoke_download.ts";
+import {
+  checkTemplateFrameBudget,
+  FRAME_BUDGET_STEP_MS,
+  STARTER_START_LEVELS,
+} from "./template_smoke_frame_budget.ts";
+import { readBudgets } from "../perf/budgets.ts";
 import {
   engineVersionProblem,
   FEED_TOKEN_VARIABLE,
@@ -378,7 +386,44 @@ async function stopTree(process: Deno.ChildProcess): Promise<void> {
 
 /** `dotnet run` in Development, then the first Frame in Chromium with no console errors. */
 async function browser(context: SmokeContext): Promise<void> {
-  const deadline = Date.now() + BROWSER_BUDGET_MS;
+  await withGameServer(context, BROWSER_BUDGET_MS, async (origin, deadline) => {
+    await firstFrame(origin, deadline, checksBaseLevels(context.template));
+    console.log("template:smoke: the Game reached its first Frame with no console errors");
+  });
+}
+
+/**
+ * M23 §3.2: the Starter Template's start Level at `low` and `high` within the frame budget
+ * (TAE9733), with the report `frame-budget-<template>.json` in `TOYART_TEMPLATE_REPORT_DIR`.
+ */
+async function frameBudget(context: SmokeContext): Promise<void> {
+  const startLevel = STARTER_START_LEVELS[context.template];
+  if (startLevel === undefined) throw new Error(`${context.template} has no frame-budget case`);
+  const budgets = await readBudgets();
+  await withGameServer(context, FRAME_BUDGET_STEP_MS, async (origin, deadline) => {
+    await checkTemplateFrameBudget({
+      template: context.template,
+      origin,
+      startLevel,
+      budgets,
+      reportDir: Deno.env.get("TOYART_TEMPLATE_REPORT_DIR") ?? null,
+      deadline,
+    });
+    console.log(`template:smoke: ${startLevel} is within the frame budget at low and high`);
+  });
+}
+
+/**
+ * `dotnet run` in Development on a free port (its Vite on another), then `use(origin, deadline)`
+ * once `/healthz` and the client answer; every wait ends `budgetMs` after the start. A failure
+ * carries the Game server's output; the process tree is stopped in every case.
+ */
+async function withGameServer(
+  context: SmokeContext,
+  budgetMs: number,
+  use: (origin: string, deadline: number) => Promise<void>,
+): Promise<void> {
+  const deadline = Date.now() + budgetMs;
   const origin = `http://127.0.0.1:${findFreePort()}`;
   // The Game's Vite dev server on a free port too (Server/appsettings.Development.json says 5173),
   // so a smoke run never meets a dev server or another smoke run on the fixed port.
@@ -425,8 +470,7 @@ async function browser(context: SmokeContext): Promise<void> {
       })(),
       exited,
     ]);
-    await Promise.race([firstFrame(origin, deadline, checksBaseLevels(context.template)), exited]);
-    console.log("template:smoke: the Game reached its first Frame with no console errors");
+    await Promise.race([use(origin, deadline), exited]);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(`${reason}\n--- Game server output ---\n${log.join("")}`);
@@ -613,6 +657,7 @@ const STEP_RUNNERS: Readonly<Record<SmokeStepId, (context: SmokeContext) => Prom
       deno: context.deno,
       env: context.env,
     }).then(() => {}),
+  "frame-budget": frameBudget,
   "deno-missing": denoMissing,
   "publish": publish,
   "server-smoke": serverSmoke,

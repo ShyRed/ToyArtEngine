@@ -221,6 +221,8 @@ export class ReplicationState {
   readonly queue: QueuedMessage[] = [];
   /** Snapshots in {@link queue} (capped while no Tick drains it). */
   queuedSnapshots = 0;
+  /** Snapshots applied to the World since the Game started; never decreases (M23 §3.3). */
+  snapshotsApplied = 0;
   /**
    * Ms Snapshots waited in the queue without a Tick, as `countBacklogFrame` counts them: the whole
    * gap between two Frames while the Game stops its Ticks on purpose, else at most

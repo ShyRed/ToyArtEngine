@@ -24,6 +24,9 @@ function createView(world: World, state: ReplicationState): ReplicationView {
     get remoteCount() {
       return state.remotes.size;
     },
+    get snapshotsApplied() {
+      return state.snapshotsApplied;
+    },
     entities(): readonly ReplicatedEntityInfo[] {
       const result: ReplicatedEntityInfo[] = [];
       for (const netId of state.ownedNetIds) {

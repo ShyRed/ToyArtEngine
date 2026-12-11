@@ -175,6 +175,7 @@ export type SmokeStepId =
   | "test"
   | "browser"
   | "download"
+  | "frame-budget"
   | "deno-missing"
   | "publish"
   | "server-smoke"
@@ -188,6 +189,8 @@ export interface SmokeStep {
   /** What it does; `{template}` and `{game}` stand for the template and the Game name. */
   readonly title: string;
   readonly modes: readonly Exclude<SmokeMode, "all">[];
+  /** Since M23 §3.2: true for a step only the Starter Templates run (the base template skips it). */
+  readonly startersOnly?: true;
 }
 
 /** Every step in the order the script runs them. */
@@ -235,6 +238,13 @@ export const SMOKE_STEPS: readonly SmokeStep[] = [
     title: "automation build + vite preview: __toyart.loadReport() within the 3 MB download " +
       "budget (TAE9730, download-report.json)",
     modes: ["run"],
+  },
+  {
+    id: "frame-budget",
+    title: "dotnet run + Playwright: the start Level at low and high within the frame budget " +
+      "(TAE9733, frame-budget-{template}.json)",
+    modes: ["run"],
+    startersOnly: true,
   },
   {
     id: "deno-missing",
@@ -300,9 +310,10 @@ export function stepsForMode(
 ): SmokeStep[] {
   const game = smokeGameName(template);
   const included = (step: SmokeStep) =>
-    mode === "all"
+    (step.startersOnly !== true || template !== BASE_TEMPLATE) &&
+    (mode === "all"
       ? step.modes.includes("run") || step.modes.includes("aot")
-      : step.modes.includes(mode);
+      : step.modes.includes(mode));
   return SMOKE_STEPS.filter(included).map((step) => {
     let title = sourceTitle(step, source, mode).replaceAll("{template}", template)
       .replaceAll("{game}", game);

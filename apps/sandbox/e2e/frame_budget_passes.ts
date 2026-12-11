@@ -37,8 +37,13 @@ export interface FramePeak {
   readonly trianglePeak: FrameSample;
 }
 
-/** One measured case in `frame-budget-passes.json`. */
+/** One measured case in `frame-budget-passes.json` (and `frame-budget-<template>.json`). */
 export interface FrameBudgetPassRecord {
+  /**
+   * Since M23: the app the case opened when it is not the sandbox: `demo`, or a Starter
+   * Template's short name in `template:smoke`. Absent for sandbox cases.
+   */
+  readonly app?: string;
   /** The Level, or `remotePlayers` for PERF-12. */
   readonly level: string;
   readonly quality: "high" | "low";
@@ -50,13 +55,44 @@ export interface FrameBudgetPassRecord {
   readonly trianglePeak: FrameSample;
 }
 
-/** The record of a case from its peaks. */
+/** The record of a case from its peaks; `app` only for a case outside the sandbox. */
 export function frameBudgetPassRecord(
   level: string,
   quality: "high" | "low",
   peak: FramePeak,
+  app?: string,
 ): FrameBudgetPassRecord {
-  return { level, quality, ...peak.drawCallPeak, trianglePeak: peak.trianglePeak };
+  const record = { level, quality, ...peak.drawCallPeak, trianglePeak: peak.trianglePeak };
+  return app === undefined || app === "sandbox" ? record : { app, ...record };
+}
+
+/**
+ * M23 §5.1: outline hulls never cast shadows. Null when no shadow map of the sample drew an
+ * `outline`-tagged object, else which maps did.
+ */
+export function shadowOutlineError(sample: FrameSample): string | null {
+  const found: string[] = [];
+  sample.passes.shadowMaps.forEach((map, index) => {
+    const outline = map.tagged.outline ?? 0;
+    if (outline > 0) found.push(`shadow[${index}] ${outline}`);
+  });
+  return found.length === 0
+    ? null
+    : `outline hulls drew into shadow maps (${found.join(", ")}); hulls never cast (M23 §5.1)`;
+}
+
+/**
+ * M23 §5.2: the far cascade skips small casters, so with two or more cascades the last one draws
+ * fewer calls than the first. Null when it does, else the counts.
+ */
+export function farCascadeError(sample: FrameSample): string | null {
+  const maps = sample.passes.shadowMaps;
+  if (maps.length < 2) return `${maps.length} shadow maps, expected two cascades`;
+  const near = maps[0].drawCalls;
+  const far = maps[maps.length - 1].drawCalls;
+  if (far < near) return null;
+  return `the far cascade drew ${far} calls, the near one ${near}: the far cascade must skip ` +
+    "small casters (M23 §5.2)";
 }
 
 /** The I3 check of one sample: null when the passes sum to the totals, else what differs. */

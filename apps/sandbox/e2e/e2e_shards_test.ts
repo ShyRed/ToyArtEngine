@@ -573,6 +573,7 @@ Deno.test("M18 §17: sandbox specs that open the demo get the demo built and ser
     ).map((app) => app.name);
   assertEquals(await names("crossbrowser"), ["sandbox", "demo"]);
   assertEquals(await names("load_budget"), ["sandbox", "demo"]);
+  assertEquals(await names("frame_budget"), ["sandbox", "demo"], "M23 §3.1: the demo cases");
   assertEquals(await names("hello"), ["sandbox"]);
   assertEquals(await names("server"), []);
 });

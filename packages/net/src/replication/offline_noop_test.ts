@@ -43,6 +43,7 @@ Deno.test("offline and outside a Room the net Systems change nothing and send no
     assertEquals(world.resource("netTime").connected, false);
     const view = replicationOf(world)!;
     assertEquals([view.remoteCount, view.ownedNetIds.length], [0, 0]);
+    assertEquals(view.snapshotsApplied, 0, "M23 §3.3: a stray Snapshot is not counted");
   } finally {
     game.dispose();
   }

@@ -141,10 +141,12 @@ Where to read it:
 Every asynchronous piece of engine work that a test could wait for sits in a named **Work Queue**,
 registered in the Game's **Work Queue Registry** (`game.work`, the Resource `workQueues`; ADR
 0131). A queue reports `pending()` (0 means idle), a monotonic `completed()` and `whenIdle()`. The
-engine registers 13: `open-world-chunks`, `generation-pool`, `generated-content`, `toy-figures`,
+engine registers 14: `open-world-chunks`, `generation-pool`, `generated-content`, `toy-figures`,
 `texture-bakes`, `impostor-bakes`, `grass-heights`, `level-warm-up`, `scene-compiles`,
-`quality-switch`, `generation-cache-writes`, `asset-loads` and `sfx-renders` (once the audio runtime
-has loaded). A headless Game registers only the queues whose owners exist there. `texture-bakes`,
+`quality-switch`, `generation-cache-writes`, `asset-loads`, `sfx-renders` (once the audio runtime
+has loaded) and, in a Game with realtime, `room-content` (M23: from the start of a Room join until
+its first Snapshot is applied and, in an Open World Room, the simulate ring's Chunks have their
+Critical Data; a failed join or an offline Game completes it). A headless Game registers only the queues whose owners exist there. `texture-bakes`,
 `impostor-bakes` and `grass-heights` drain eagerly: waiting on them starts their deferred work at
 once.
 

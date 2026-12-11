@@ -22,7 +22,11 @@
  * the shard's shared Generation Cache context (§7.3), so a later case of the same Level opens
  * warm; the remote Players case keeps a fresh context. The cases live in `frame_budget_cases.ts`,
  * which imports no browser, so `e2e_shards_test.ts` can check the shards under the unit test
- * permissions. A Look Target case settles with the Look Target limit (its first open in a shard
+ * permissions. Since M23 (§3.1) the demo Levels are cases too: a case with `app: "demo"` opens the
+ * demo build (`DEMO_URL`, built and previewed by `serve_and_test.ts`) with `?level=`, which the
+ * demo opens directly with `automation=1`; no draw-call exception is left. Every sample's shadow
+ * maps carry no outline hull (`shadowMaps[i].tagged.outline` absent or 0, M23 §5.1), and on
+ * `lookGlade` at `high` the far cascade draws fewer calls than the near one (§5.2). A Look Target case settles with the Look Target limit (its first open in a shard
  * is cold), the others with the default. Each case logs `frame budget timing <case>: {openMs,
  * settleMs, samplesMs}`.
  *
@@ -33,9 +37,15 @@ import { assert } from "@std/assert";
 import { type Browser, chromium, type Page } from "playwright";
 import { type PerfBudgets, readBudgets } from "../../../tools/perf/budgets.ts";
 import { SWIFTSHADER_FLAGS } from "./browser_flags.ts";
-import { openAutomationPage, SANDBOX_URL, waitFrames } from "./perf_page.ts";
-import { drawCallLimit, frameBudgetCases } from "./frame_budget_cases.ts";
+import { DEMO_URL, openAutomationPage, SANDBOX_URL, waitFrames } from "./perf_page.ts";
 import {
+  drawCallLimit,
+  type FrameBudgetApp,
+  frameBudgetApp,
+  frameBudgetCases,
+} from "./frame_budget_cases.ts";
+import {
+  farCascadeError,
   type FrameBudgetPassRecord,
   frameBudgetPassRecord,
   type FramePeak,
@@ -44,6 +54,7 @@ import {
   passBreakdown,
   passSumError,
   peakSample,
+  shadowOutlineError,
   writeFrameBudgetPasses,
 } from "./frame_budget_passes.ts";
 import { LOOK_LEVELS, requireLevel } from "./look_levels.ts";
@@ -57,7 +68,8 @@ const REMOTE_PREFAB = "prefab.windup-toy";
 /**
  * The peaks over `samples` Frames a few Frames apart, sampled inside `measureUnchanged` (M24 §3.5;
  * settle the page first): the samples with the most draw calls and the most triangles. Every
- * sample's passes must sum to its totals (I3).
+ * sample's passes must sum to its totals (I3), and no shadow map may draw an outline hull (M23
+ * §5.1).
  */
 function peakCounts(page: Page, label: string, samples: number): Promise<FramePeak> {
   return measureUnchanged(page, label, async () => {
@@ -71,6 +83,8 @@ function peakCounts(page: Page, label: string, samples: number): Promise<FramePe
       });
       const sumError = passSumError(sample);
       assert(sumError === null, `${label}: ${sumError}`);
+      const outlineError = shadowOutlineError(sample);
+      assert(outlineError === null, `${label}: ${outlineError}`);
       taken.push(sample);
     }
     return peakSample(taken);
@@ -94,6 +108,7 @@ async function report(
   quality: "high" | "low",
   label: string,
   peak: FramePeak,
+  app: FrameBudgetApp = "sandbox",
 ): Promise<void> {
   const { drawCallPeak, trianglePeak } = peak;
   console.log(
@@ -101,7 +116,7 @@ async function report(
       `(${passBreakdown(drawCallPeak.passes)})` +
       (trianglePeak === drawCallPeak ? "" : `; most triangles ${trianglePeak.triangles}`),
   );
-  records.push(frameBudgetPassRecord(level, quality, peak));
+  records.push(frameBudgetPassRecord(level, quality, peak, app));
   await writeFrameBudgetPasses(records);
 }
 
@@ -121,6 +136,12 @@ function assertWithinLimits(
     `${trianglePeak.triangles} triangles > ${limits.triangles}, ` +
       largestPass(trianglePeak.passes, "triangles"),
   );
+}
+
+/** The page of a Level case: the sandbox's `?level=`, or the demo's (M23 §3.1). */
+function caseUrl(app: FrameBudgetApp, level: string, quality: "high" | "low"): string {
+  const query = `level=${level}&quality=${quality}&renderer=webgl2&automation=1`;
+  return app === "demo" ? `${DEMO_URL}/?${query}&seed=1` : `${SANDBOX_URL}/?${query}&ui=0`;
 }
 
 /** The limits of a Quality level. */
@@ -146,14 +167,16 @@ Deno.test({
           continue;
         }
         const { level, quality } = item;
-        await requireLevel(level);
-        await t.step(`${level} at ${quality}`, async () => {
+        const app = frameBudgetApp(item);
+        if (app === "sandbox") await requireLevel(level);
+        const name = app === "sandbox" ? level : `${app} ${level}`;
+        await t.step(`${name} at ${quality}`, async () => {
           const limit = limitsFor(budgets, quality);
           const drawCalls = drawCallLimit(level, quality, limit.drawCalls);
           const opening = performance.now();
           const opened = await openAutomationPage(
             browser,
-            `${SANDBOX_URL}/?level=${level}&quality=${quality}&renderer=webgl2&automation=1&ui=0`,
+            caseUrl(app, level, quality),
             {
               context: { viewport: { width: 1280, height: 720 } },
               // One Generation Cache per shard (M24 §7.3): later cases of a Level open warm.
@@ -161,7 +184,7 @@ Deno.test({
             },
           );
           try {
-            const label = `${level} ${quality}`;
+            const label = `${name} ${quality}`;
             const settling = performance.now();
             // A Look Target's first open in the shard is cold: its Texture Bakes drain with the
             // Look Target limit, as every Look Target page does (M24 §3.5 note (A)), not the
@@ -171,7 +194,12 @@ Deno.test({
             const sampling = performance.now();
             const peak = await peakCounts(opened.page, label, 5);
             logCaseTiming(label, opening, settling, sampling);
-            await report(records, level, quality, label, peak);
+            await report(records, level, quality, label, peak, app);
+            if (app === "sandbox" && level === "lookGlade" && quality === "high") {
+              // M23 §5.2: the far cascade skips casters smaller than a few of its texels.
+              const farError = farCascadeError(peak.drawCallPeak);
+              assert(farError === null, `${label}: ${farError}`);
+            }
             if (drawCalls.exception !== null) {
               console.log(
                 `${level} ${quality}: draw-call exception until ${drawCalls.exception.until}, ` +

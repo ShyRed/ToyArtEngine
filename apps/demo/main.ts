@@ -32,6 +32,9 @@
  * wind-up key, the Player and the mice are Toy Figures with a turning key on their backs, the title
  * Screen shows the Tabletop behind it as a live backdrop, and the HUD uses the HUD kit v2.
  *
+ * M23: with `?automation=1` in an automation build, `?level=tabletop|shelfOne|windowsill` opens that
+ * Level directly, without the title Screen (`src/start_level.ts`; the frame budget e2e uses it).
+ *
  * Controls: WASD / arrows / left stick move, Space / South jumps (Shelf 1), Shift / R1 dashes
  * (Tabletop), Escape / Start pauses. F3 toggles the debug overlay and F4 the physics debug view in
  * dev builds.
@@ -45,6 +48,21 @@ import { createDemoUiPlugin } from "./src/ui/demo_ui_plugin.ts";
 import { mountPlayerParts } from "./src/ui/player_parts.ts";
 import type { QualityChoice } from "./src/ui/pause_menu.ts";
 import { createTitleScreen } from "./src/ui/title_screen.ts";
+import { demoStart } from "./src/start_level.ts";
+
+/**
+ * Whether this build honours `?automation=1` (dev builds and `VITE_TOYART_AUTOMATION=true`
+ * builds). Literal `import.meta.env` members that Vite replaces at build time.
+ */
+const AUTOMATION_IN_BUILD: boolean =
+  // @ts-expect-error: Vite replaces import.meta.env at build time; Deno does not declare it.
+  import.meta.env?.DEV !== false ||
+  // @ts-expect-error: as above.
+  import.meta.env?.VITE_TOYART_AUTOMATION === "true";
+
+// M23 §3.1: `?level=` with `?automation=1` opens that Level directly (no title Screen).
+const start = demoStart(location.search, AUTOMATION_IN_BUILD);
+if (start.warning !== null) console.warn(start.warning);
 
 // The title Screen draws the Tabletop behind it through the renderer (a live, slowly circling
 // camera; one still Frame at low Quality). `game` is assigned before the Screen mounts.
@@ -66,6 +84,7 @@ const game = createGame({
   project: demoProject, // Plugin "demo", Level Scripts, content folder, first Level, strings, Glyphs
   perspective: "topDown",
   style: "diorama", // the first Level sets its own style too
+  ...(start.level === null ? {} : { level: start.level }),
   // No `editor` option: the default policy "dev" opens the in-game editor with F1 in dev builds.
   // The HUD and the pause menu exist only on the page (they create HTML), so they are added here.
   plugins: [
@@ -79,8 +98,8 @@ const game = createGame({
 });
 
 // Pushed before start(): Ticks hold from the first Frame on, and the title appears over the loaded
-// Tabletop as soon as start() resolves.
-game.ui.screens.push(titleScreen);
+// Tabletop as soon as start() resolves. A Level opened by `?level=` starts playing at once.
+if (start.level === null) game.ui.screens.push(titleScreen);
 
 try {
   await game.start();
