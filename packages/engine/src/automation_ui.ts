@@ -12,6 +12,7 @@
 import { formatBinding, parseBindingString } from "@toyart/input";
 import { type UiElement, type UiRuntime, uiRuntimeInternal } from "@toyart/ui";
 import type { AutomationHost } from "./automation.ts";
+import type { BrowserGame } from "./game.ts";
 import type { UiCaseScreen } from "./automation/ui_case_states.ts";
 
 /** The UI state snapshot of `__toyart.ui()` (JSON-safe). */
@@ -50,6 +51,13 @@ export interface UiAutomationCall {
    * Resolves once it is opened (it shows from the next UI flush).
    */
   openScreen(screen: UiCaseScreen): Promise<void>;
+  /**
+   * Holds the frame loop still (`true`, `game.frameRate.holdStill()`) or releases that hold
+   * (`false`) for a page capture: while held, the loop works Frames only on request, so a page
+   * screenshot reuses the last Frame instead of competing with new ones (a SwiftShader Frame takes
+   * about a second). Holding twice keeps one hold; a headless Game has no loop and ignores it.
+   */
+  holdStill(held: boolean): void;
 }
 
 /** The M05 automation methods (merged into ToyArtAutomation). */
@@ -157,6 +165,7 @@ export function createUiAutomation(
   guard: <T>(method: string, fn: () => T) => T,
 ): UiAutomation {
   const game = host.game;
+  let releaseStill: (() => void) | null = null;
   return {
     ui: Object.assign(
       (): UiSnapshot =>
@@ -189,6 +198,19 @@ export function createUiAutomation(
             );
           }
           await guard("ui.openScreen", () => openUiCaseScreen(game, screen));
+        },
+        holdStill(held: boolean): void {
+          guard("ui.holdStill", () => {
+            if (!held) {
+              releaseStill?.();
+              releaseStill = null;
+              return;
+            }
+            const frameRate = (game as Partial<BrowserGame>).frameRate;
+            if (releaseStill === null && frameRate !== undefined) {
+              releaseStill = frameRate.holdStill();
+            }
+          });
         },
       },
     ),

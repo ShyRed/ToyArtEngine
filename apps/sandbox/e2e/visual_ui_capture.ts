@@ -17,9 +17,10 @@
  *    0.2 s, HUD counters count up for 0.4 s, Screen transitions end). The settle asks the loop for
  *    each Frame: a paused Game, a still title backdrop and an idle Edit Mode work Frames slowly on
  *    purpose (30 fps, on request, 1 fps), so a passive wait for 45 Frames took minutes on CI.
- * 5. The overflow probe (TAE9731), then two screenshots with CSS animations finished, the caret
- *    hidden and the editor's live status cells masked ({@link LIVE_STATUS_CELLS}), between two
- *    `pendingWork()` snapshots (TAE9052 when work lands).
+ * 5. The overflow probe (TAE9731), then, with the loop held still (`__toyart.ui.holdStill`), two
+ *    screenshots with CSS animations finished, the caret hidden and the editor's live status cells
+ *    masked ({@link LIVE_STATUS_CELLS}), between two `pendingWork()` snapshots (TAE9052 when work
+ *    lands).
  *
  * Not a test file.
  *
@@ -190,6 +191,10 @@ export async function captureUiCase(
     step("framesMs");
     const probe = await runOverflowProbe(page, visualCase.id);
     step("probeMs");
+    // The loop holds still while the page is captured: a screenshot then reuses the last Frame
+    // instead of competing with new ones (a SwiftShader Frame takes about a second).
+    // deno-lint-ignore no-window
+    await page.evaluate(() => window.__toyart!.ui.holdStill(true));
     const { first, second, render } = await measureUnchanged(
       page,
       `visual ${visualCase.id}`,

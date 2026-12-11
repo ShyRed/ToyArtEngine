@@ -150,3 +150,29 @@ Deno.test("boundWrites counts a labelled Bound's watcher calls; runCommand runs 
     game.stop();
   }
 });
+
+Deno.test("ui.holdStill takes one frame loop hold for a capture and releases it (M22 §19.1)", async () => {
+  const { game } = createTestUi();
+  try {
+    const automation = await game.loadAutomation();
+    automation.ui.holdStill(true); // headless: no loop, nothing to hold
+    automation.ui.holdStill(false);
+    const calls: string[] = [];
+    Object.assign(game, {
+      frameRate: {
+        holdStill() {
+          calls.push("hold");
+          return () => calls.push("release");
+        },
+      },
+    });
+    automation.ui.holdStill(true);
+    automation.ui.holdStill(true);
+    assertEquals(calls, ["hold"], "holding twice keeps one hold");
+    automation.ui.holdStill(false);
+    automation.ui.holdStill(false);
+    assertEquals(calls, ["hold", "release"]);
+  } finally {
+    game.stop();
+  }
+});
