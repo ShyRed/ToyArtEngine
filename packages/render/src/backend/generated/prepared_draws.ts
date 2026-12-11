@@ -11,11 +11,12 @@
  * @module
  */
 
+import { splitDecorCells } from "./decor_cells.ts";
 import type { MeshEntry } from "./generated_mesh_cache.ts";
 import type { GeneratedOwner, GeneratedPlacement } from "./generated_types.ts";
 import type { InstancedDraw, ReadyPlacement } from "./instanced_batches.ts";
 
-/** One draw to build: a part of a ready placement. */
+/** One draw to build: a part of a ready placement (since M23 §6.1, of one of its Decor Cells). */
 export interface DrawSource {
   readonly placement: GeneratedPlacement;
   readonly part: MeshEntry["parts"][number];
@@ -46,7 +47,9 @@ export class PreparedDraws {
     this.ready = ready;
     this.#hooks = hooks;
     this.#sources = ready.flatMap(({ placement, entry }) =>
-      entry.parts.map((part) => ({ placement, part, entry }))
+      splitDecorCells(placement).flatMap((cell) =>
+        entry.parts.map((part) => ({ placement: cell, part, entry }))
+      )
     );
   }
 

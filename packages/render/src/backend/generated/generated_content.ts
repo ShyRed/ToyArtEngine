@@ -10,6 +10,9 @@
  *   Recipes through `recipesOf(world)`. A World without the procgen Plugin has no generated
  *   content.
  * - Quality switches set the decor density (instance counts only) and the fade distance.
+ * - Since M23 (§6.1): `render.cull` hides decor draws (Decor Cells) beyond that distance on the
+ *   CPU ({@link GeneratedContent.cullDecor}); since M23 (§6.2) Open World Chunks beyond it run
+ *   without decor (`ring_decor.ts`).
  * - A Level prewarm with `recipe` or `kitGrid` Entities also compiles every generated material
  *   variant ({@link GeneratedContent.prewarm}, `generated_warm_up.ts`), so content arriving later
  *   compiles nothing on the main thread.
@@ -56,6 +59,11 @@ export interface GeneratedContentOptions {
   readonly setCullDistance: (cull: number) => void;
   /** Wall clock for budgets and debouncing, ms (default `performance.now`). */
   readonly now?: () => number;
+  /**
+   * Since M23 (§6.2): the camera's World Position, for Open World Chunks beyond the decor cull
+   * distance (run without decor). Absent or null: every Chunk keeps its decor.
+   */
+  readonly camera?: () => Readonly<Vec3> | null;
 }
 
 /** The `generatedContent` Resource's view (§12.1). */
@@ -88,6 +96,8 @@ export class GeneratedContent implements GeneratedContentApi {
   #meshLodBias = 0;
   /** The Entities the editor hides (a live set; `setEditorHidden`). */
   #editorHidden: ReadonlySet<EntityId> = new Set();
+  /** Decor cull distance, metres (`LAYER_CULL_DISTANCE.decor × drawDistanceScale`). */
+  #decorCullDistance: number = LAYER_CULL_DISTANCE.decor;
 
   constructor(options: GeneratedContentOptions) {
     const { world } = options;
@@ -121,6 +131,10 @@ export class GeneratedContent implements GeneratedContentApi {
       now,
       generators,
       meshLodBias: () => this.#meshLodBias,
+      ringDecor: {
+        camera: options.camera ?? (() => null),
+        cullDistance: () => this.#decorCullDistance,
+      },
     });
   }
 
@@ -195,7 +209,22 @@ export class GeneratedContent implements GeneratedContentApi {
   applyQuality(settings: QualitySettings): void {
     this.drawables.instanced.setDecorDensity(settings.decorDensity);
     this.#meshLodBias = settings.meshLodBias;
-    this.#setCullDistance(LAYER_CULL_DISTANCE.decor * settings.drawDistanceScale);
+    this.#decorCullDistance = LAYER_CULL_DISTANCE.decor * settings.drawDistanceScale;
+    this.#setCullDistance(this.#decorCullDistance);
+  }
+
+  /** The decor cull distance in effect, metres (decor cull × drawDistanceScale). */
+  get decorCullDistance(): number {
+    return this.#decorCullDistance;
+  }
+
+  /**
+   * `render.cull` (M23 §6.1), after `sync`: hides the decor draws whose bounding sphere lies
+   * beyond the decor cull distance from `camera` (a World Position). Returns the draws culled.
+   * Allocation-free.
+   */
+  cullDecor(camera: Readonly<Vec3>): number {
+    return this.drawables.instanced.cullDecor(camera, this.#decorCullDistance);
   }
 
   /** Render jobs in flight plus debounced changes and results waiting to be applied. */

@@ -153,7 +153,7 @@ export class FrameWork {
   /**
    * `render.cull`: layer distances (decor scaled by the Quality Preset) and `hidden`. Since M08 the
    * editor's state (`editor_seams.ts`): distances from the View Override, the editor layer while
-   * it is set, and editor-hidden Entities.
+   * it is set, and editor-hidden Entities. Since M23 (§6.1) also the generated decor draws.
    */
   cull(editor?: EditorCullState): void {
     const showDebug = this.#world.resource("debugDraw").enabled;
@@ -164,6 +164,7 @@ export class FrameWork {
     const { slots, models } = this.#parts.sync;
     this.visibleObjects = cullByLayer(slots, camera, showDebug, decorScale, showEditor, hidden) +
       cullByLayer(models.slots, camera, showDebug, decorScale, showEditor, hidden);
+    this.#parts.generated.cullDecor(camera); // M23 §6.1: Decor Cells beyond the decor distance
   }
 
   /**

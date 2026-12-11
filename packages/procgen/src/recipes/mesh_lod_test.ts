@@ -78,9 +78,9 @@ Deno.test("terrainDressing: lod 2 keeps every 4th sample of 65, every sample of 
   );
 });
 
-function library() {
+function library(treeTags: readonly string[] = []) {
   return createRecipeLibrary([
-    singleRecipe("tree.test", "plant", { generatorVersion: 2 }),
+    singleRecipe("tree.test", "plant", { generatorVersion: 2, tags: treeTags }),
     singleRecipe("rock.test", "rock", { generatorVersion: 2 }),
     stepRecipe("chunk.test", [
       {
@@ -150,4 +150,54 @@ Deno.test('runRecipe: detail "low" runs only terrainDressing steps, with lod 2',
   assertEquals(Object.keys(low.data), ["ground"]);
   const single = runRecipe(context, "tree.test", { seed: 3, input: { detail: "low" } });
   assertEquals(single.meshes, [], "a single plant Recipe draws nothing at low detail");
+});
+
+Deno.test("runRecipe: decor false skips the steps that place only decor Recipes (M23 §6.2)", () => {
+  const context = { library: library(["decor"]), generators };
+  const input = { critical: critical(65) };
+  const full = runRecipe(context, "chunk.test", { seed: 3, input });
+  const bare = runRecipe(context, "chunk.test", { seed: 3, input: { ...input, decor: false } });
+  assert(full.meshes.some((entry) => entry.key.startsWith("tree.test#")), "decor by default");
+  assertEquals(bare.meshes.map((entry) => entry.key), [
+    meshKeyOf("chunk.test/ground", stepSeed(3, "ground"), 0),
+  ]);
+  const untagged = runRecipe({ library: library(), generators }, "chunk.test", {
+    seed: 3,
+    input: { ...input, decor: false },
+  });
+  assert(
+    untagged.meshes.some((entry) => entry.key.startsWith("tree.test#")),
+    "a step placing untagged Recipes still runs",
+  );
+});
+
+Deno.test("runRecipe: decor false drops the decor picks of a mixed step, other instances unchanged", () => {
+  const mixed = createRecipeLibrary([
+    singleRecipe("tree.test", "plant", { generatorVersion: 2, tags: ["decor"] }),
+    singleRecipe("rock.test", "rock", { generatorVersion: 2 }),
+    stepRecipe("mixed.test", [{
+      id: "scatter",
+      side: "cosmetic",
+      generator: "decorScatter",
+      generatorVersion: 1,
+      params: { density: 0.05 },
+      input: { points: null, avoid: [] },
+      place: [
+        { recipe: "tree.test", weight: 1, variants: 1, variation: {} },
+        { recipe: "rock.test", weight: 1, variants: 1, variation: {} },
+      ],
+    }]),
+  ]);
+  const context = { library: mixed, generators };
+  const full = runRecipe(context, "mixed.test", { seed: 5 });
+  const bare = runRecipe(context, "mixed.test", { seed: 5, input: { decor: false } });
+  const batchOf = (output: typeof full, prefix: string) =>
+    output.batches.find((batch) => batch.meshKey.startsWith(prefix));
+  assert(batchOf(full, "tree.test#") !== undefined && batchOf(full, "rock.test#") !== undefined);
+  assertEquals(batchOf(bare, "tree.test#"), undefined, "no decor picks");
+  assertEquals(
+    [...batchOf(bare, "rock.test#")!.transforms],
+    [...batchOf(full, "rock.test#")!.transforms],
+    "the other picks keep their places",
+  );
 });

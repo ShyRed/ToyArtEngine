@@ -63,6 +63,9 @@ export interface CriticalMarker {
   readonly lod?: number;
 }
 
+/** The reused Chunk key of the per-Frame Critical Data lookup (the store never keeps it). */
+const STORE_KEY = { x: 0, z: 0 };
+
 /**
  * Updates `state` from the Entity's `criticalInput` and the stores: null while the Chunk has no
  * data to build from (the Entity waits, no job), true when the Chunk, `criticalInput` or the data
@@ -88,7 +91,12 @@ export function refreshCriticalSignature(
   const x = marker.chunkX;
   const z = marker.chunkZ;
   const summary = detail === "low" ? summaryOf(summaries, x, z) : null;
-  const data = summary === null ? store?.get({ x, z }) : undefined;
+  let data: ReturnType<CriticalDataStore["get"]> = undefined;
+  if (summary === null && store !== undefined) {
+    STORE_KEY.x = x; // a reused key: a literal here was a per-Frame allocation per Chunk Entity
+    STORE_KEY.z = z;
+    data = store.get(STORE_KEY);
+  }
   if (summary === null && data === undefined) return null;
   const dataRevision = data?.revision ?? -1;
   const summaryRevision = summary?.revision ?? -1;

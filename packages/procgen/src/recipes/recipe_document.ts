@@ -112,7 +112,16 @@ export interface RecipeInput {
    * Default `"full"`.
    */
   readonly detail?: "full" | "low";
+  /**
+   * Since M23 (§6.2): `false` places no Recipe tagged {@link DECOR_RECIPE_TAG}: steps that place
+   * only such Recipes are skipped, and the points of other steps that pick one place nothing (an
+   * Open World Chunk beyond the decor cull distance). Default `true`.
+   */
+  readonly decor?: boolean;
 }
+
+/** The Recipe tag that marks placed content as decor (thinned, faded, culled by distance). */
+export const DECOR_RECIPE_TAG = "decor";
 
 /** A mesh level of detail: 0 full, 1 reduced, 2 lowest (M13 §10.2). */
 export type MeshLod = 0 | 1 | 2;

@@ -74,6 +74,13 @@ export interface InstancedMesh extends Omit<Mesh, "geometry"> {
   instanceColor: InstancedBufferAttribute | null;
   readonly instanceMatrix: InstancedBufferAttribute;
   setMatrixAt(index: number, matrix: Matrix4): void;
+  /** The sphere over every instance (null until computed). */
+  boundingSphere:
+    | {
+      readonly center: { readonly x: number; readonly y: number; readonly z: number };
+      radius: number;
+    }
+    | null;
   computeBoundingSphere(): void;
   dispose(): this;
 }
