@@ -45,6 +45,24 @@ export function windowFrames(frameTimes: readonly number[], windowMs: number): n
   return frameTimes.slice(start);
 }
 
+/**
+ * Appends the Frames worked since the last poll to `collected` (M23 §7.4: a 60 s window outlasts
+ * the 600 Frames `frameTimes()` keeps, so the probe polls it): the newest `newFrames` entries of
+ * `frameTimes` (ms, oldest first), where `newFrames` is the growth of `state().frame` since the
+ * last poll. Returns how many Frames the ring had already dropped (0 when the poll came in time).
+ */
+export function appendNewFrames(
+  collected: number[],
+  frameTimes: readonly number[],
+  newFrames: number,
+): number {
+  const take = Math.max(0, Math.min(newFrames, frameTimes.length));
+  for (let index = frameTimes.length - take; index < frameTimes.length; index++) {
+    collected.push(frameTimes[index]);
+  }
+  return Math.max(0, newFrames - take);
+}
+
 /** Mean fps and Frame-time percentiles of `frameTimes` (ms). */
 export function frameStats(frameTimes: readonly number[]) {
   const sorted = [...frameTimes].sort((a, b) => a - b);

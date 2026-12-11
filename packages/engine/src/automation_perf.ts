@@ -6,12 +6,13 @@
  * `perf()` enables profiling on its first call and reports the profiler's window, the renderer's
  * stats, Quality, dynamic resolution, the Frame Rate Cap, the JS heap and the Asset registry's
  * texture bytes. `loseDevice()` calls `renderer.engineSeams.simulateDeviceLoss()` (render §9.4)
- * and resolves `{ restored: false, ms: 0 }` where the renderer has none (headless).
+ * and resolves `{ restored: false, ms: 0 }` where the renderer has none (headless). Since M23
+ * (§7.2) `perf()` also carries `longFrames`, the profiler's last Long Frames.
  *
  * @module
  */
 
-import type { ProfileReport } from "@toyart/core";
+import type { LongFrame, ProfileReport } from "@toyart/core";
 import type { GameProfiler } from "./profiling/game_profiler.ts";
 import type { FlashStats, QualityLevel, RenderStats } from "@toyart/render";
 import type { AutomationHost } from "./automation.ts";
@@ -35,6 +36,8 @@ export interface PerfSnapshot {
   readonly textureMb: number;
   readonly deviceLosses: number;
   readonly flash: FlashStats;
+  /** `game.profiler.longFrames()`: the last Long Frames since profiling was enabled (M23 §7.2). */
+  readonly longFrames: LongFrame[];
 }
 
 /** The M18 automation methods (merged into ToyArtAutomation). */
@@ -143,6 +146,7 @@ export function createPerfAutomation(host: AutomationHost): PerfAutomationMember
         textureMb: game.assets.stats().bytes.texture / MIB,
         deviceLosses: renderer?.deviceLosses ?? 0,
         flash: renderer?.flashStats ?? NO_FLASHES,
+        longFrames: [...game.profiler.longFrames()],
       };
       return JSON.parse(JSON.stringify(snapshot));
     },
