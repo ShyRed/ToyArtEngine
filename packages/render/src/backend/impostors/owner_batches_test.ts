@@ -14,7 +14,7 @@ import { OWNER_STATE_ATTRIBUTE, OWNER_STATE_FLOATS } from "../generated/generate
 import type { Any } from "../grass/grass_material.ts";
 import { Picker } from "../../picking/pick.ts";
 import { three } from "../particles/renderable_test_kit.ts";
-import { MAX_INSTANCE_SCALE_USER_DATA } from "./owner_batch.ts";
+import { MAX_INSTANCE_SCALE_KEY } from "../generated/instance_data.ts";
 
 /** Draws the scene would issue: visible Owner Batch meshes with instances. */
 function ownerDraws(scene: Any): number {
@@ -98,7 +98,7 @@ Deno.test("Owner Batches: the baker gets one owner's meshes per species, at the 
   assertEquals(owners.speciesMeshes("rock.stack#9").length, 0, "no owner, no meshes");
   for (const child of bench.scene.children as Any[]) {
     if (!String(child.name).startsWith("generated:owners:")) continue;
-    assert(child.userData[MAX_INSTANCE_SCALE_USER_DATA] >= 1.5, "largest instance scale");
+    assert(child.userData[MAX_INSTANCE_SCALE_KEY] >= 1.5, "largest instance scale");
   }
   bench.content.dispose();
 });

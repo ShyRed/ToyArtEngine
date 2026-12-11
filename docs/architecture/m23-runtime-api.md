@@ -436,8 +436,9 @@ relative to the Floating Origin, so a recenter rewrites them as before (`static_
 precision case extended to cards).
 
 - Implementation note (A): Owner Batches set `userData.toyartMaxInstanceScale` (the constant
-  `MAX_INSTANCE_SCALE_USER_DATA` in `owner_batch.ts`) to the largest instance scale written. A card
-  batch sets it to its largest card radius. Stream B's caster radius should read the same key.
+  `MAX_INSTANCE_SCALE_KEY` in `generated/instance_data.ts`, shared with Stream B's generated
+  batches and far cascade filter) to the largest instance scale written. A card batch sets it to
+  its largest card radius.
 
 ### 4.6 Impostor Variants
 
@@ -927,6 +928,13 @@ export function generationPoolSize(capabilities: {
   own and freezes its key light and source placement when it begins; an invalidated or dropped
   species cancels it (`impostor_bake_slices.ts`). `IMPOSTOR_VIEWS_PER_FRAME` lives in
   `impostor_baker.ts`.
+- Implementation note (integration): with Stream A's Owner Batches a sliced bake begins from
+  `OwnerBatches.speciesMeshes(species)` (one owner's meshes at the render-space origin, §4.2), so
+  its `at` is the origin and the card offset is the bounds' centre; the owner list no longer holds
+  meshes, so the warm-up lends the blank atlas to species with a drawn owner (`owner.drawn`). Open:
+  a slice's copies share the species meshes' geometry, and `SpeciesMeshes.invalidate` (an owner of
+  the species changed) disposes it while a bake of that species may still run; three uploads a
+  disposed geometry again from its CPU arrays when drawn, but no GPU test covers it yet.
 
 ## 10. Errors
 

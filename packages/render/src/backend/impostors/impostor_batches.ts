@@ -20,7 +20,7 @@
 
 import type { Any } from "../grass/grass_material.ts";
 import { tagRenderPass } from "../passes/render_pass_tags.ts";
-import { MAX_INSTANCE_SCALE_USER_DATA } from "./owner_batch.ts";
+import { MAX_INSTANCE_SCALE_KEY } from "../generated/instance_data.ts";
 import {
   createImpostorCardMaterial,
   IMPOSTOR_CENTRE_ATTRIBUTE,
@@ -128,7 +128,7 @@ export class ImpostorBatches {
       known.radius.value = look.radius;
       known.atlasNode.value = look.texture;
       if (known.batch !== null) {
-        known.batch.mesh.userData[MAX_INSTANCE_SCALE_USER_DATA] = look.radius;
+        known.batch.mesh.userData[MAX_INSTANCE_SCALE_KEY] = look.radius;
       }
       return;
     }
@@ -232,7 +232,7 @@ export class ImpostorBatches {
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.matrixAutoUpdate = false;
-    mesh.userData[MAX_INSTANCE_SCALE_USER_DATA] = species.look.radius;
+    mesh.userData[MAX_INSTANCE_SCALE_KEY] = species.look.radius;
     this.#scene.add(mesh);
     const batch: Batch = {
       mesh,

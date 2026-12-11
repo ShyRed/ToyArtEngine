@@ -3,8 +3,9 @@
  *
  * - instance matrices from the 5-float transforms of an `InstanceBatch` (x, y, z, yaw about +Y,
  *   uniform scale), column-major as three.js stores them;
- * - `instanceTint` (dL, dHue), `instancePhase` (the rank) and `instanceOrigin` (the instance
- *   pivot in the owner's space, for the distance fade);
+ * - `instanceTint` (dL, dHue), the phase (the rank; since M23 §4.4 `ownerState.z`, which replaced
+ *   M11's `instancePhase`) and `instanceOrigin` (the instance pivot in the owner's space, for the
+ *   distance fade);
  * - density: instances are sorted by rank, so a Quality Preset's `decorDensity` only sets
  *   `count = upperBound(ranks, decorDensity)` (no regeneration, no new buffers);
  * - 4×4 helpers for owner (Entity) matrices and static-batch item matrices;

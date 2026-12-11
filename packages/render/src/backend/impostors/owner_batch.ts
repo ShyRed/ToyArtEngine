@@ -17,6 +17,7 @@
 
 import type { EntityId } from "@toyart/core";
 import { disposeDrawGeometry, drawGeometry } from "../generated/generated_geometry.ts";
+import { MAX_INSTANCE_SCALE_KEY } from "../generated/instance_data.ts";
 import type { MeshEntry } from "../generated/generated_mesh_cache.ts";
 import {
   INSTANCE_ORIGIN_ATTRIBUTE,
@@ -31,9 +32,6 @@ import type { Material } from "../three_types.ts";
 
 /** The `userData` key of the batch an Owner Batch mesh draws (picking). */
 export const OWNER_BATCH_USER_DATA = "toyartOwnerBatch";
-
-/** The `userData` key of an instanced mesh's largest instance scale (M23 §5.2). */
-export const MAX_INSTANCE_SCALE_USER_DATA = "toyartMaxInstanceScale";
 
 /** Instances a new batch has room for. */
 export const OWNER_BATCH_INITIAL_CAPACITY = 8;
@@ -147,7 +145,7 @@ export function growOwnerBatch(
   mesh.receiveShadow = true;
   mesh.visible = batch.count > 0;
   mesh.userData[OWNER_BATCH_USER_DATA] = batch;
-  mesh.userData[MAX_INSTANCE_SCALE_USER_DATA] = batch.maxInstanceScale;
+  mesh.userData[MAX_INSTANCE_SCALE_KEY] = batch.maxInstanceScale;
   batch.mesh = mesh;
   batch.tints = tints;
   batch.origins = origins;
@@ -207,7 +205,7 @@ export function writeInstanceMatrix(batch: OwnerBatch, index: number, m: Float64
   );
   if (scale > batch.maxInstanceScale) {
     batch.maxInstanceScale = scale;
-    batch.mesh.userData[MAX_INSTANCE_SCALE_USER_DATA] = scale;
+    batch.mesh.userData[MAX_INSTANCE_SCALE_KEY] = scale;
   }
   batch.boundsDirty = true;
   batch.fullUpload = true;
