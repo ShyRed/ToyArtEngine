@@ -1,6 +1,6 @@
 # M23 Performance Hardening
 
-**Status:** planned · **Depends on:** [M22](m22-ui-and-showcase-polish.md), [M24](m24-ci-measurement-and-bundle.md) · **Features:** 5 · [Roadmap](README.md)
+**Status:** in progress · **Depends on:** [M22](m22-ui-and-showcase-polish.md), [M24](m24-ci-measurement-and-bundle.md) · **Features:** 5 · [Roadmap](README.md)
 
 ## Goal
 
@@ -94,6 +94,40 @@ release candidate's test content and the heaviest Levels the engine ships.
   - ADRs for Impostor owner batching and shadow caster culling.
   - `docs/performance.md` updated (long-Frame attribution, load probe), and
     `features.md` notes for PERF-01, PERF-03, PERF-06, PERF-10 and PERF-14.
+
+## Baseline (before any optimisation)
+
+Measured on 2026-12-11. Look Targets and sandbox Levels: M24's CI table (SwiftShader, WebGL2, CI
+run 48562073151). Starters (freshly generated Games, `dotnet run` in Development, after the Room's
+Chunks streamed in) and demo: the development machine (Edge, real GPU, `renderer=webgl2`). The
+demo ignored `?level=`, so its three rows are the same route (M23 contract §3.1 fixes that).
+Over-limit values in bold (limits: 300 draws and 1.5 M triangles at `high`, 120 and 300 k at
+`low`).
+
+| Level                                  | Quality | Draw calls |  Triangles | Scene | Shadow maps | Outline | Impostor | Grass | Post |
+| -------------------------------------- | ------- | ---------: | ---------: | ----: | ----------: | ------: | -------: | ----: | ---: |
+| `lookGlade`                            | `high`  |    **335** |     1.22 M |    93 |     201 (2) |       6 |       11 |     2 |   22 |
+| `lookGlade`                            | `low`   |        105 |    231,024 |    72 |           0 |       6 |       21 |     2 |    4 |
+| `lookMeadow`                           | `high`  |        161 |    417,723 |    81 |      46 (1) |       5 |        5 |     2 |   22 |
+| `lookVillage`                          | `high`  |        106 |    292,738 |    44 |      31 (1) |       5 |        0 |     4 |   22 |
+| `lookDesert`                           | `high`  |        129 |     73,260 |    53 |      48 (1) |       6 |        0 |     0 |   22 |
+| `toyart-openworld` `level.meadow`      | `high`  |    **855** | **19.4 M** |   290 |     211 (2) |      10 |      311 |    10 |   23 |
+| `toyart-openworld` `level.meadow`      | `low`   |    **358** | **4.17 M** |   178 |           0 |      10 |      164 |     2 |    4 |
+| `toyart-sidescroller` `level.meadow-1` | `high`  |        150 |    314,909 |    64 |      47 (1) |       5 |        7 |     4 |   23 |
+| `toyart-sidescroller` `level.meadow-1` | `low`   |         92 |     46,037 |    67 |           0 |      10 |       10 |     0 |    5 |
+| `toyart-topdown` `level.garden`        | `high`  |        154 |    497,485 |    65 |      57 (1) |       4 |        0 |     5 |   23 |
+| `toyart-topdown` `level.garden`        | `low`   |         89 |    137,773 |    68 |           0 |       8 |        6 |     2 |    5 |
+| demo (start route)                     | `high`  |        129 |     80,739 |    59 |      36 (1) |      11 |        0 |     0 |   23 |
+| demo (start route)                     | `low`   |         72 |     35,569 |    59 |           0 |       8 |        0 |     0 |    5 |
+
+The other Look Target and sandbox rows at `low` are in M24's table, all within limits.
+
+- **Open World meadow:** 169 Chunks at `high` (9 simulate, 40 render, 120 low detail). Every
+  Impostor card batch held one instance (each tree placement is its own species). The understory
+  drew 14 k instances at about 1,190 triangles each (16.7 M), most of them beyond the decor cull
+  distance, shrunk in the vertex stage but still drawn.
+- **Cold load** (`level.meadow-1` at `high`, WebGPU, Development server): first playable 7.5–9.8 s,
+  `warmUpMs` 5.5–5.7 s of it.
 
 ## Exit criteria
 

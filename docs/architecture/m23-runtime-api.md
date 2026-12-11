@@ -1,0 +1,743 @@
+# M23 runtime API contract
+
+- Status: accepted for implementation; **binding for M23** (milestone [M23 Performance Hardening](../roadmap/m23-performance-hardening.md)). Where it disagrees with the M01–M24 contracts, this document wins.
+- Date: 2026-12-11
+- Toolchain: Deno 2.9.5, .NET SDK 11.0.100, three.js 0.187.0 (pinned; no bump), Playwright
+  1.63.0. No new npm or NuGet package.
+
+Several engineers implement M23 against this document **in parallel**. It fixes every new type,
+member, option, task, constant, error code and test location of M23. The earlier contracts stay
+binding for everything this document does not change. Terms follow
+[CONTEXT.md](../../CONTEXT.md) exactly; the terms M23 adds are listed in §11.5.
+
+Approach in one paragraph: **measure the showcase games, then remove draws where they are
+structural, never by raising a limit.** The workload is every Look Target Level, the three
+Starter Templates and the demo Levels; the starters get frame-budget cases of their own inside
+`template:smoke`, and the demo Levels join `frame_budget.e2e.ts`. Impostor owners of one species
+share instanced draws again, with their fade and a hidden flag as per-instance state and an owner
+index instead of a scene walk (ADR 0142); Impostor cards batch per species, and seeded placements of
+an Impostor Recipe share a few Impostor Variants. The far shadow cascade skips casters smaller than
+a Quality-scaled number of its texels (ADR 0143). Decor is culled on the CPU by cell, not only
+shrunk in the vertex stage. Long Frames are found by `probe:fps` and attributed by the engine's
+Long Frame record plus the browser's Long Animation Frames; loads are measured by a new
+`probe:load`. Mesh Detail gets faster without a larger AO error, the Generation Pool sizes itself
+from the Capability Report, and Impostor bakes share the per-Frame bake budget of Texture Bakes.
+
+How to read the signatures (same rules as M06–M24):
+
+- Code blocks are the **public contract**. Implementations may add private helpers but must not
+  add, rename or change public members, options, tasks or CI outputs without updating this
+  document.
+- MUST, MUST NOT and "fails with TAEnnnn" are binding, and each one has a test (§11.1).
+- Numbers marked **TUNED** are starting values; each lives in one named constant, and a tuned value
+  is written back here in the same change. **VERIFIED** numbers are measured and recorded on the
+  milestone page.
+
+## Contents
+
+0. Decisions at a glance
+1. Invariants
+2. File layout, exports and bundle
+3. Workload and measurement
+4. Impostor owner batching (PERF-15)
+5. Shadow caster culling (PERF-16)
+6. Decor and Open World draws (PERF-01, PERF-06)
+7. Long Frames (PERF-18)
+8. Load probe and load fixes (PERF-19)
+9. Generation on low-end CPUs (PERF-22)
+10. Errors
+11. Tests, CI, streams, ADRs, terms and doc updates
+12. Deferred
+
+## 0. Decisions at a glance
+
+| Question                                      | Decision                                                                                                                                                                                        |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where do the starters get frame-budget cases? | A `frame-budget` step of `template:smoke --mode run` for the three Starter Templates: they exist only as generated Games, and the open-world one needs its Game server (§3.2)                   |
+| Where do the demo Levels get theirs?          | `frame_budget.e2e.ts` against the demo build (`DEMO_URL`), one case per demo Level at `high` and `low`; the demo opens `?level=` directly (§3.1)                                                |
+| Settle before Room content arrives            | A new Work Queue `room-content`: pending from an auto-join until the first Snapshot of the joined Room (and its first Chunks in an Open World) is applied (§3.3)                                |
+| Impostor owner draws                          | One `InstancedMesh` per Owner Batch: Impostor species × part × 64 m cell; per-instance `ownerState` (fade, hidden); an Owner Index by Entity (§4, ADR 0142)                                     |
+| Owner index key                               | The owner's `EntityId`, not its Stable ID: Chunk content and spawned Entities have no Stable ID; despawn and moves are by Entity                                                                |
+| Hidden owner                                  | `ownerState.y = 1` collapses the instance in the vertex stage: no fragments and no shadow (as `visible = false` did)                                                                            |
+| Impostor cards                                | One card batch per species, no 64 m cells: cards are never frustum-culled, so cells only multiplied draws (§4.5)                                                                                |
+| Every Open World tree is its own species      | Seeded placements of an Impostor Recipe use one of `impostorVariants` (default 6, TUNED) Impostor Variant seeds; authored Level Entities keep their seed (§4.6)                                 |
+| Outline hulls in shadow maps                  | Already never (all three hull builders set `castShadow = false`); M23 adds the test over the shadow pass list (§5.1)                                                                            |
+| Far cascade caster culling                    | A render-object filter around the last cascade's `renderShadow`: skip a caster whose world bounding radius is under `shadowFarCasterTexels` (Quality) × the cascade texel size (§5.2, ADR 0143) |
+| Decor beyond its cull distance                | Culled on the CPU per Decor Cell (32 m, TUNED) instead of only shrunk in the vertex stage; the shrink stays for the fade band (§6.1)                                                            |
+| Long Frame                                    | A worked Frame over `LONG_FRAME_MS = 50` ms (`limits.frame.longFrameMs`); counted after warm-up only (§7)                                                                                       |
+| Long Frame attribution                        | The engine's `game.profiler.longFrames()` (top System, render CPU, Work Queues that completed work) joined with the browser's Long Animation Frames by time (§7.3)                              |
+| Load probe                                    | A new `deno task probe:load`, headed real GPU, cold (`?nocache=1`, 20 Mbit/s) then warm, per Level (§8.1)                                                                                       |
+| Impostor misses at load                       | Baked after the first playable Frame, paced like Texture Bake misses, not inside the warm-up (§8.2)                                                                                             |
+| Mesh Detail limit                             | 4 ms for 6,000 vertices as a reference-calibrated absolute limit in `bench:check`, mean AO error ≤ 0.023 against a 256-ray reference (§9.1)                                                     |
+| Generation Pool size                          | `generationPoolSize(capabilities)` from cores and device memory (§9.2)                                                                                                                          |
+| Bake pacing                                   | One per-Frame bake budget shared by Texture Bakes and Impostor bakes; an Impostor species bakes in slices of views (§9.3)                                                                       |
+| Real-phone pass and real-GPU loads            | Manual, recorded on the milestone page with device, browser and date; never estimated                                                                                                           |
+
+### 0.1 Checks the design rests on
+
+- Baseline on the development machine (Edge, real GPU, `renderer=webgl2`, after the Chunks streamed
+  in), the open-world starter's `level.meadow`: `high` 855 draws and 19.4 M triangles (scene 290,
+  Impostor 311, shadow maps 65 + 146, post 23, outline 10, grass 10; 1,679 generated batches,
+  171 Static Batches); `low` 358 draws and 4.17 M triangles (scene 178, Impostor 164). 169 Chunks
+  were loaded at `high` (9 simulate, 40 render, 120 low detail).
+- The other starters fit the draw limits: `toyart-sidescroller` `level.meadow-1` 150 draws and
+  315 k triangles at `high`, 92 and 46 k at `low`; `toyart-topdown` `level.garden` 154 and 497 k
+  at `high`, 89 and 138 k at `low`. The demo draws 129 at `high` and 72 at `low`.
+- Cold loads through the starters' Development server (Vite, unbundled) on WebGPU at `high`:
+  `level.meadow-1` first playable 7.5–9.8 s, of which `warmUpMs` 5.5–5.7 s (meshes 0.7 s, bakes
+  0.5–0.65 s, figures 0.6 s, Impostors 0.09 s). The warm-up, not generation, dominates the cold
+  load.
+- In that scene every Impostor card batch held **one** instance (311 batches, 311 instances): each
+  Open World tree placement carries its own seed, so it is its own species, atlas and card batch.
+- The meadow's understory (felt `generatedInstanced` draws) held 14 k instances in 245 batches at
+  about 1,190 triangles each, 16.7 M triangles. Beyond `LAYER_CULL_DISTANCE.decor` the vertex stage
+  only shrinks an instance onto its origin (`generated_vertex.ts`): the draw and its triangles
+  still count.
+- The glade's trees use 5 species for about 51 owners (seeds 1–5 in `look-glade.level.json`), so
+  batching per species and cell removes most of the per-owner draws in its scene pass and its two
+  shadow maps (201 shadow draws in M24's table).
+- three 0.187's `ShadowNode.updateShadow` sets the shadow render-object function and then calls
+  `renderShadow(frame)`; the engine's `ToyCascades` (`cascades.ts`) already reaches each cascade's
+  ShadowNode (`_shadowNodes`) and light (`lights[i].shadow.camera`). Wrapping the last cascade's
+  `renderShadow` needs no change in three.
+- Texture Bakes already pace themselves at `BAKE_FRAME_BUDGET_MS = 3` (`bake_pacing.ts`); Impostor
+  bakes run one whole species per Frame with no time budget (`impostor_renderer.ts`).
+- `defaultGenerationPoolSize()` reads only `hardwareConcurrency`; the Capability Report already
+  carries `deviceMemoryGb` and `hardwareConcurrency` (`platform_service.ts`).
+- `mesh_detail_test.ts` holds the AO error under 0.04 (measured 0.0209 at 16 rays); no bench
+  baseline exists in `budgets.json` (`"benchmarks": {}`).
+- The demo measured the same counts for all three of its Levels with `?level=`: it ignores the
+  option and opens its own route.
+
+### 0.2 Considered and not adopted
+
+- **`BatchedMesh` for owners.** It would batch different species into one draw, but three 0.187's
+  WebGPU path needs a multi-draw feature the WebGL2 fallback emulates per draw, and per-instance
+  attributes beyond the matrix and colour need a data texture per batch. Instanced meshes per
+  species keep one graph per Material Family (M21 I3).
+- **Shadow layers per caster size.** A shadow camera with its own layer mask works in three, but
+  it shows only objects that enable that layer, so every caster site in the engine would have to
+  mark itself, and a missed site would lose its far shadow silently. The render-object filter
+  needs no marking.
+- **Raising `limits.frame.*`.** Not allowed in M23 (milestone exit criteria).
+
+## 1. Invariants
+
+- **I1 No limit is raised.** `tools/perf/budgets.json` keeps every M18–M24 limit; the only new
+  entries are `limits.frame.longFrameMs`, `limits.benchmarks` (§9.1) and baselines.
+- **I2 Uniforms and attributes, not graphs** (M21 I2 stands). Owner fades, hidden flags and the
+  far cascade threshold change instance attributes, uniforms or a per-object test only. Every
+  `generatedInstanced` geometry carries `ownerState`, so the kind keeps one graph; no new pipeline
+  appears in play (`pipelinesSinceWarmUp` stays 0 in the frame-budget cases).
+- **I3 Same picture.** Batching, culling and pacing never change what a Player sees beyond the
+  far cascade's sub-threshold shadows and the decor already faded at its cull distance. The M21
+  Look Target baselines pass unchanged, or a re-acceptance is reviewed as a contact sheet in its
+  own commit.
+- **I4 Zero allocation per Frame** (PERF-05). Owner state writes, the Owner Index, the far cascade
+  filter, decor cell culling, the Long Frame ring and the bake budget pass `deno task test:alloc`.
+- **I5 Cosmetic only** (M21 I5 stands). Impostor Variants change the cosmetic mesh of a placement,
+  never its Gameplay Object proxy, collider or Critical Data.
+- **I6 Every job in `ci.yml` stays at 10 minutes or less** (M21 I8 stands).
+
+## 2. File layout, exports and bundle
+
+### 2.1 New and changed files
+
+| Path                                                                            | What                                                                                 |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `packages/render/src/backend/impostors/owner_batches.ts`                        | `OwnerBatches`: Owner Batches per species, part and cell, `ownerState` writes (§4.2) |
+| `packages/render/src/backend/impostors/owner_index.ts`                          | `OwnerIndex`: Entity → slots (§4.3)                                                  |
+| `packages/render/src/impostors/impostor_variants.ts`                            | `impostorVariantSeed` (pure, §4.6)                                                   |
+| `packages/render/src/backend/materials/owner_state_term.ts`                     | The `ownerState` vertex collapse and fade mask for `generatedInstanced` (§4.4)       |
+| `packages/render/src/backend/shadows/far_caster_filter.ts`                      | `FarCasterFilter` around the last cascade's `renderShadow` (§5.2)                    |
+| `packages/render/src/shadows/caster_radius.ts`                                  | `casterRadiusM`, `farCasterMinRadiusM` (pure, §5.2)                                  |
+| `packages/render/src/backend/generated/decor_cells.ts`                          | Decor Cell split and CPU culling (§6.1)                                              |
+| `packages/render/src/backend/bakes/frame_bake_budget.ts`                        | `FrameBakeBudget` shared by Texture Bakes and Impostors (§9.3)                       |
+| `packages/core/src/profiling/long_frames.ts`                                    | `LongFrameRing` and the `LongFrame` type (§7.2)                                      |
+| `packages/engine/src/work/room_content_queue.ts`                                | The `room-content` Work Queue (§3.3)                                                 |
+| `packages/procgen/src/worker/generation_pool_size.ts`                           | `generationPoolSize(capabilities)` (§9.2)                                            |
+| `packages/procgen/src/mesh/mesh_detail.ts`                                      | Faster AO (§9.1)                                                                     |
+| `apps/sandbox/perf/long_frames.ts`, `loaf_observer.ts`                          | Long Frame check and Long Animation Frame capture of `probe:fps` (§7.4)              |
+| `apps/sandbox/perf/load_probe.ts`, `load_probe_args.ts`, `load_verdict.ts`      | `deno task probe:load` (§8.1)                                                        |
+| `apps/sandbox/e2e/frame_budget_cases.ts`                                        | Demo cases, `app` field; `DRAW_CALL_EXCEPTIONS` emptied (§3.1)                       |
+| `tools/template/template_smoke_frame_budget.ts`                                 | The starters' `frame-budget` step (§3.2)                                             |
+| `tools/perf/bench_check.ts`, `tools/perf/budgets.json`                          | Reference-calibrated absolute TS limits (§9.1)                                       |
+| `templates/content/toyart-openworld/client/content/recipes/*.recipe.json`       | Understory tuning (§6.3)                                                             |
+| `docs/adr/0142-impostor-owner-batches.md`, `0143-far-cascade-caster-culling.md` | ADRs                                                                                 |
+
+### 2.2 Exports
+
+New public exports, each with a doc comment:
+
+- `@toyart/core`: `LongFrame`, `LongFrameCause`, `LONG_FRAME_MS`.
+- `@toyart/render`: `impostorVariantSeed`, `IMPOSTOR_VARIANTS_DEFAULT`, `casterRadiusM`,
+  `farCasterMinRadiusM`; `RenderStats.owners` (§4.7). Re-exported from `@toyart/engine`.
+- `@toyart/procgen`: `generationPoolSize`.
+- `@toyart/engine`: `GameProfiler.longFrames()` (§7.2); the Work Queue name `"room-content"`.
+
+### 2.3 Bundle
+
+All render and core changes are eager (they replace eager code). `check:bundle` stays under the
+80 kB eager growth cap of M24 (exit criterion); `perf:check` baselines are re-accepted in the PR if
+they move by more than the regression margin.
+
+## 3. Workload and measurement
+
+**Measurement first:** before any optimisation lands, the baseline table of every showcase Level at
+`low` and `high` (draw calls, triangles and the per-pass split of M24's Render Pass Report) is
+recorded on the milestone page. Starters and demo Levels are measured on the development machine
+with `renderer=webgl2` (the CI backend); the Look Targets and sandbox Levels come from M24's CI
+table.
+
+### 3.1 Demo cases in `frame_budget.e2e.ts`
+
+```ts
+/** One frame budget case (since M23 a Level case names its app). */
+export type FrameBudgetCase =
+  | {
+    readonly kind: "level";
+    /** Default "sandbox"; "demo" opens `DEMO_URL` (the demo build). */
+    readonly app?: "sandbox" | "demo";
+    readonly level: string;
+    readonly quality: "high" | "low";
+    readonly look?: true;
+  }
+  | { readonly kind: "remotePlayers" };
+
+/** The demo Levels of the frame budget (M23 §3.1), by their Level names. */
+export const FRAME_BUDGET_DEMO_LEVELS: readonly string[]; // ["tabletop", "shelfOne", "windowsill"] (their Level names)
+```
+
+- The cases append the demo Levels at `high` and `low` after the Look Target cases.
+- The demo MUST open `?level=<name>` directly with `automation=1` (no title Screen, no route
+  step), like the sandbox; its own `?level=` handling gets a demo unit test.
+- `DRAW_CALL_EXCEPTIONS` becomes an empty array (the `lookGlade` 350 ceiling is removed); the type
+  and `drawCallLimit` stay for later milestones.
+- Shards: `shard_weights.json` gains the demo cases (weight from one CI run); the frame-budget
+  shards keep their count.
+
+### 3.2 Starter frame budget in `template:smoke`
+
+`template:smoke --mode run` gains the step `frame-budget` after `download`, for the three Starter
+Templates (`toyart-sidescroller`, `toyart-topdown`, `toyart-openworld`; the base template is not
+part of the workload and skips it).
+
+- The step opens the template's start Level in SwiftShader Chromium with
+  `?automation=1&renderer=webgl2&quality=<q>&level=<start>` for `q` = `low`, then `high`, in one
+  page each; it calls `__toyart.settle()` (which since §3.3 waits for the Room's content), then
+  samples five Frames three worked Frames apart inside `measureUnchanged` semantics (no Work
+  Queue completes work between the first and last sample, else TAE9052).
+- The peaks are checked against `limits.frame.desktopHigh` and `limits.frame.mobileLow` (draw
+  calls and triangles); a breach fails the step with **TAE9733** naming the largest pass.
+- It writes `frame-budget-<template>.json` (the records of `frame_budget_passes.ts`) into
+  `TOYART_TEMPLATE_REPORT_DIR`, uploaded by the `template` CI job next to the download report.
+- Time: the step has its own deadline of 4 minutes (TUNED) inside the job's 10 minutes; if a
+  template job exceeds 9 minutes on CI, its frame-budget step moves into a job of its own that
+  reuses the packed feed (recorded as an Implementation note).
+
+```ts
+/** The `frame-budget` step of `template:smoke` (M23 §3.2). */
+export function checkTemplateFrameBudget(options: {
+  readonly template: string;
+  readonly origin: string;
+  readonly startLevel: string;
+  readonly budgets: PerfBudgets;
+  readonly reportDir: string | null;
+  readonly deadline: number;
+}): Promise<readonly FrameBudgetPassRecord[]>;
+```
+
+### 3.3 `room-content` Work Queue
+
+M22 left open that `settle()` resolved before a Room's content arrived. M23 adds one engine Work
+Queue, registered by `@toyart/engine` like the M24 queues (§3.4 of M24):
+
+- `name: "room-content"`. `pending()` is 1 from the moment the Game starts joining a Room (auto
+  join, quick join, an invite, a server-driven Level change) until the first Snapshot of that Room
+  is applied, and, in an Open World Room, until every Chunk of the simulate ring of the first
+  Snapshot's position has its Critical Data; else 0. `completed()` counts finished joins.
+- A failed or cancelled join completes the queue (pending 0) so settle never hangs on an offline
+  Game; `whenIdle()` resolves then too.
+- Without a Game server (Vite only) the queue never becomes pending.
+
+## 4. Impostor owner batching (PERF-15)
+
+### 4.1 Shape
+
+An **Owner Batch** draws every near Impostor owner of one species, one part and one 64 m cell
+(`IMPOSTOR_BATCH_CELL_M`, the Chunk grid) in one `InstancedMesh` with the `generatedInstanced`
+material. It replaces the per-owner instanced draws M21's integration fix introduced: since M23
+`GeneratedDrawables` hands every placement of an Impostor owner (single or multi-instance) to
+`OwnerBatches` instead of `InstancedBatches` or the Static Batches.
+
+- Key: `${speciesKey}|${meshKey}|${part}|${cellX},${cellZ}`; the cell is the owner's position.
+- Capacity grows by doubling (`InstancedBufferAttribute` replaced, never per Frame); removal is a
+  swap with the last instance; an empty batch is disposed after `IMPOSTOR_BATCH_IDLE_FRAMES`.
+- Instance attributes: the matrix, the M11 `instanceTint`, `instancePhase`, `instanceOrigin`, and
+  `ownerState` (§4.4).
+- The batch's bounding sphere is recomputed only when an instance is added, removed or moved.
+- Owners that move (a transform revision) rewrite their instances' matrices in the place step; an
+  owner that crosses a cell boundary moves its slots to the new cell's batch.
+- `hidden` (Component) and editor-hidden owners set their hidden flag; they keep their slots.
+- Picking: a batch maps an `instanceId` to its owner Entity (`ownerAt(instanceId)`), and the
+  editor's pick path resolves batched owners through it, so selecting a tree in the editor still
+  selects its Entity.
+
+### 4.2 `OwnerBatches` (internal)
+
+```ts
+/** Owner Batches of one backend (M23 §4). Internal to @toyart/render. */
+export class OwnerBatches {
+  /** Adds or replaces the owner's placements (all parts); old slots are released first. */
+  setOwner(owner: GeneratedOwner, species: string, placements: readonly PlacedMesh[]): void;
+  removeOwner(owner: EntityId): void;
+  /** Per Frame: fade (0..1, 1 = card covers) and hidden for one owner. Allocation-free. */
+  setOwnerState(owner: EntityId, fade: number, hidden: boolean): void;
+  /** Per Frame after the state writes: uploads only the changed ranges (`addUpdateRange`). */
+  flush(): void;
+  /** The meshes of a species (for the Impostor baker), empty when none is drawn. */
+  speciesMeshes(species: string): readonly Mesh[];
+  /** The Entity drawn by instance `instanceId` of `mesh`, or null. */
+  ownerAt(mesh: Mesh, instanceId: number): EntityId | null;
+  writeStats(out: OwnerBatchStats): void;
+  dispose(): void;
+}
+```
+
+### 4.3 Owner Index
+
+`OwnerIndex` maps an owner `EntityId` to its slots (`{ batch, index }[]`, one per part and
+instance). It is kept by `OwnerBatches` itself: `setOwner`, `removeOwner` and swaps update it, so
+the Impostor renderer never walks the scene and never reads `userData.entityId` for owners.
+`ImpostorOwners.findMeshes` and its scene walk are removed; `ImpostorOwners` keeps the owner list
+(Entities with an Impostor Recipe) and their species.
+
+Required tests: an owner that moves inside its cell, moves to another cell, despawns (the swapped
+instance keeps its owner's state), changes species (Recipe or seed), becomes `hidden`, and two
+owners of one species in one cell drawing in one batch.
+
+### 4.4 `ownerState` and the material
+
+- Every `generatedInstanced` geometry carries the instance attribute `ownerState` (`vec2`, zeros for
+  non-owner batches), so the kind keeps one graph (I2).
+- Vertex stage: when `ownerState.y ≥ 0.5` (hidden) the position collapses to the instance origin
+  (no fragments, no shadow fragments; the shadow depth pass uses the same `positionNode`).
+- Fragment mask of `generatedInstanced`: keeps a pixel when `dither ≥ ownerState.x` (the M21
+  `impostorMeshCovers` rule, Bayer 4 × 4), reading the instance attribute instead of the per-object
+  uniform. The `generated` kind keeps the per-object uniform of M21 (`impostor_fade_term.ts`).
+- The Impostor renderer's per-Frame loop calls `setOwnerState(owner, fade, fade >= 1 || hidden)`
+  for each owner, then `flush()`; it no longer touches `mesh.visible` or `userData` of owner
+  meshes.
+- Generated content has no outline hulls (it is outlined by the edge pass), so there is no hull to
+  follow. Should a hull ever be built for a `generatedInstanced` mesh, it shares the geometry and
+  therefore `ownerState`, and its material MUST read the hidden flag (test in
+  `owner_state_term_test.ts` over the hull material builder).
+
+### 4.5 Card batches per species
+
+`ImpostorBatches` keys card batches by species only (`IMPOSTOR_BATCH_CELL_M` stays for Owner
+Batches). Cards are never frustum-culled, so cells only multiplied draws. Card positions stay
+relative to the Floating Origin, so a recenter rewrites them as before (`static_far_test.ts`
+precision case extended to cards).
+
+### 4.6 Impostor Variants
+
+A Recipe with `"impostor": true` MAY set `"impostorVariants": n` (integer 1–16, default
+`IMPOSTOR_VARIANTS_DEFAULT = 6`, TUNED; Recipe format stays v1, an optional field, schema
+regenerated). Every placement of such a Recipe whose seed the engine derives (Critical
+placements, decor scatter, Recipe sub-placements) draws with
+
+```ts
+/** The Impostor Variant seed of a derived seed (M23 §4.6). Pure, deterministic, integer only. */
+export function impostorVariantSeed(recipe: string, seed: number, variants: number): number;
+/** The default number of Impostor Variants of a Recipe. */
+export const IMPOSTOR_VARIANTS_DEFAULT = 6;
+```
+
+which maps `seed` onto one of `variants` fixed seeds of that Recipe (`hash(recipe, seed mod
+variants)`). A Level Entity whose `recipe` Component was authored keeps its own seed. The mapping
+is cosmetic only (I5): the Gameplay Object proxy, its collider and every Critical Data value are
+unchanged; the C# Critical Generators are untouched.
+
+### 4.7 Stats
+
+```ts
+/** `RenderStats.owners` (since M23 §4.7). */
+export interface OwnerBatchStats {
+  /** Owner Batches alive (one draw each when visible). */
+  readonly batches: number;
+  /** Owners with slots. */
+  readonly owners: number;
+  /** Owners drawn as their mesh (fade < 1 and not hidden). */
+  readonly drawnOwners: number;
+}
+```
+
+### 4.8 Exit tests
+
+- `owner_batches_test.ts`: fading and hiding an owner changes no draw count and builds no pipeline
+  (headless with the fake backend: `drawCalls` and the material/graph count constant over a fade
+  ramp).
+- `impostor_gpu_test.ts` (WebGPU GPU test, local and CI-skipped like M21's): a batched owner at
+  fade 0.5 dithers, at hidden draws nothing.
+- `frame_budget.e2e.ts`: `lookGlade` at `high` ≤ 300 with no exception.
+- No Impostor pop or seam: the M21 capture series (`look-glade` fade steps in `visual.e2e.ts`)
+  passes unchanged.
+
+## 5. Shadow caster culling (PERF-16)
+
+### 5.1 Outline hulls
+
+All three hull builders (`hull_meshes.ts`, `skinned_hulls.ts`, `cutout_hulls.ts`) already set
+`castShadow = false`. M23 adds:
+
+- `shadow_pass_outline_test.ts`: a scene with hulled, skinned and cutout targets rendered through
+  the pass counter (fake backend) has no `outline` entry in any `shadowMaps[i].tagged`.
+- `frame_budget.e2e.ts` asserts `shadowMaps[i].tagged.outline` is absent or 0 in every case.
+
+### 5.2 Far cascade filter
+
+```ts
+/** The world bounding radius of a caster in metres (geometry sphere × max world scale, × the
+ *  largest instance scale for an instanced mesh, from `userData.toyartMaxInstanceScale`). Pure. */
+export function casterRadiusM(
+  geometryRadius: number,
+  maxWorldScale: number,
+  maxInstanceScale: number,
+): number;
+
+/** The smallest caster radius the far cascade draws: `texels × cascadeWidthM / mapSize / 2`. Pure. */
+export function farCasterMinRadiusM(texels: number, cascadeWidthM: number, mapSize: number): number;
+```
+
+- `QualitySettings.shadowFarCasterTexels: number` (new field): the minimum caster **diameter** in
+  far-cascade texels. TUNED: `low` 0 (no shadow maps), `medium` 6, `high` 8, `ultra` 6.
+- `ToyCascades._init` wraps the last cascade's ShadowNode `renderShadow`: for that call it sets a
+  render-object function that forwards to the one `updateShadow` installed only when
+  `casterRadiusM(…) ≥ minRadius`, then restores it. `minRadius` is updated in `update()` from the
+  far cascade's orthographic width and the map size, allocation-free.
+- With one fitted map (side-scroller and three-quarter rigs) or one cascade nothing is filtered.
+- Instanced batches record `userData.toyartMaxInstanceScale` when their instance data is built
+  (generated, owner and card batches); a mesh without it counts as 1.
+- The Grass Field and Impostor cards keep their own rules (they never cast into cascades; contact
+  shadows at `ultra` only) — `grass_materials.ts` and `impostor_batches.ts` stay as they are.
+- Risk control: the threshold keeps the cut under one far-cascade texel at the cascade split for a
+  caster's own shadow; the capture case `look-glade` at `high` must pass unchanged (I3).
+
+Exit tests: `far_caster_filter_test.ts` (a small and a large caster, the filter installed only
+around the last cascade and restored after), `caster_radius_test.ts`, and on the glade
+(`frame_budget.e2e.ts`) `shadowMaps[1].drawCalls < shadowMaps[0].drawCalls` at `high`.
+
+## 6. Decor and Open World draws (PERF-01, PERF-06)
+
+### 6.1 Decor Cells
+
+- A generated instanced placement on the `decor` layer with more than `DECOR_CELL_INSTANCES = 64`
+  (TUNED) instances is split into one batch per **Decor Cell** of `DECOR_CELL_M = 32` m (TUNED)
+  when it is built (instances binned by their origin; each bin keeps its rank order, so density
+  still sets `mesh.count`).
+- Per Frame each decor batch is culled on the CPU (`mesh.visible = false`) when the nearest point
+  of its bounding sphere is farther than `LAYER_CULL_DISTANCE.decor × drawDistanceScale` from the
+  camera. The vertex shrink of M11 stays for the fade band.
+- The cull loop reads precomputed sphere centres and radii; allocation-free (I4).
+
+### 6.2 Open World ring decor
+
+Render-ring Chunks whose nearest point lies beyond the decor cull distance submit their Recipe
+without the decor steps (only terrain dressing and Gameplay Object meshes), like low-detail
+Chunks skip everything but the terrain. A Chunk that comes within range regenerates with decor
+(the existing change path of `recipe_content.ts`).
+
+### 6.3 Starter content
+
+The open-world starter's Recipes may be tuned (understory density, `minDistance`, fern frond
+counts at mesh lod 1 and 2) until `level.meadow` meets the budget; each change is recorded with its
+before and after counts on the milestone page. No change of Style (M18 I1): the starter keeps its
+palette, Mood, silhouettes and composition; the Art Review sheet of the starter is compared before
+and after.
+
+### 6.4 Contingency: Low Detail Tiles
+
+If, after §4–§6.3, an Open World starter case is still over its draw limit because of terrain
+Static Batches, the low-detail ring's terrain merges into tiles of 2 × 2 Chunks (one draw per tile
+and Material Family). This is implemented only on that evidence and then recorded as an
+Implementation note with its numbers.
+
+## 7. Long Frames (PERF-18)
+
+### 7.1 Definition
+
+A **Long Frame** is a worked Frame whose duration (from one Frame's start to the next's) is over
+`LONG_FRAME_MS = 50` ms. `budgets.json` gains `limits.frame.longFrameMs: 50`; a test checks it
+equals the core constant. Warm-up ends when `__toyart.state().ready` is true and
+`__toyart.settle()` resolved.
+
+### 7.2 Engine record (core + engine)
+
+```ts
+/** Why the engine thinks a Frame was long (M23 §7.2). */
+export type LongFrameCause =
+  /** One System took at least half the Frame. */
+  | "system"
+  /** Render CPU took at least half the Frame. */
+  | "render"
+  /** A Work Queue completed work in this Frame and neither of the above holds. */
+  | "work"
+  /** The engine's measured time is under half the Frame: GC, the browser or other scripts. */
+  | "outside";
+
+/** One Long Frame as the engine saw it (M23 §7.2). */
+export interface LongFrame {
+  /** The worked Frame counter. */
+  readonly frame: number;
+  /** `performance.now()` at the Frame's start, ms. */
+  readonly startMs: number;
+  readonly frameMs: number;
+  readonly simulationMs: number;
+  readonly renderCpuMs: number;
+  /** The slowest System of the Frame, or null. */
+  readonly topSystem: { readonly name: string; readonly ms: number } | null;
+  /** Work Queues whose `completed()` advanced in this Frame. */
+  readonly work: readonly string[];
+  readonly cause: LongFrameCause;
+}
+
+/** The Long Frame threshold, ms. */
+export const LONG_FRAME_MS = 50;
+```
+
+- `GameProfiler.longFrames(): readonly LongFrame[]`: the last `LONG_FRAME_RING = 64` Long Frames
+  since profiling was enabled (copies; oldest first). Recording runs only while the profiler is
+  enabled (`?profile=1`, `game.profiler.enable()`), into a preallocated ring (I4); the Work Queue
+  counts are read once per Frame from the registry's existing counters.
+- `__toyart.perf()` gains `longFrames: LongFrame[]` (same data).
+
+### 7.3 Attribution
+
+The probe joins each Long Frame it measured with the browser's Long Animation Frame entries
+(`PerformanceObserver` type `long-animation-frame`, where available) overlapping its time span,
+keeping the top three scripts by duration (`sourceURL`, `sourceFunctionName`, `invoker`). The
+reported attribution is, in order: `work:<queue>` when the engine cause is `work`;
+`system:<name>`; `render` (with the Frame's largest render pass by draw calls); a LoAF script
+outside the engine's Frame callback (`script:<function>`); else `gc-or-browser`.
+
+### 7.4 `probe:fps`
+
+- New: after warm-up the probe records every Frame of its window and fails when any Frame is
+  over `limits.frame.longFrameMs`, printing each Long Frame with its attribution (§7.3).
+- `--mobile` measures a 60 s window by default (`--seconds` still overrides); desktop stays 10 s.
+- The record gains `longFrames` (count, the attributed list) and `windowSeconds`.
+- Pass rules otherwise unchanged (mobile: mean ≥ 29 fps, p95 ≤ 36 ms; desktop: mean ≥ 58 fps, p95
+  ≤ 18.5 ms).
+
+### 7.5 Fixes
+
+The fixes the baseline attribution calls for land in M23, each with a test of its own (a headless
+test of the spreading or the allocation, never a timing test). Known before measuring: Impostor
+bakes and Generation Pool results applied in one Frame (§9.3). Each fix is listed with its
+attribution before and after on the milestone page.
+
+### 7.6 Real phone
+
+A manual pass on a real mid-range phone for each starter and the demo at `low`: 30 fps and no Long
+Frame after warm-up, recorded with the device model, browser version and date. The Reference
+Hardware phone class of `docs/performance.md` is unchanged unless the owner decides otherwise.
+
+## 8. Load probe and load fixes (PERF-19)
+
+### 8.1 `deno task probe:load`
+
+```text
+deno task probe:load [--url <game url>] [--level <name>]... [--throttle-mbit 20] [--quality high]
+```
+
+- Headed real GPU (`TOYART_E2E_CHANNEL`, default `chrome`), not in CI, like `probe:fps`.
+- Without `--url` it builds the sandbox for automation and probes the four Look Target Levels;
+  `--url` probes a running Game (a starter from `dotnet run`, or the demo) at its `--level`s (default
+  its start Level).
+- Per Level: a **cold** open in a fresh browser context with `?nocache=1` and the network
+  throttled to `--throttle-mbit` (default `limits.load.throttleMbit`), then a filling open and a
+  **warm** open in one shared context with the cache on; each records the
+  `__toyart.generation.loadReport()` phases and `firstPlayableMs`.
+- Verdict per Level: cold `firstPlayableMs ≤ limits.load.firstPlayableMs`, and warm generation
+  total ≤ `limits.generation.warmCacheRatio` × cold. Records go to
+  `apps/sandbox/perf/out/load-*.json`; failures print and the probe exits 1.
+
+### 8.2 Impostor misses after first playable
+
+The Level warm-up keeps `impostors.loadCached()` (cache hits draw cards from the first playable
+Frame) but no longer runs `bakePending()`: misses bake after the first playable Frame under the
+shared bake budget (§9.3), like Texture Bake misses (M21 §9.1). Until its atlas exists a species
+draws its meshes at every distance (no card), so nothing disappears. `loadReport().impostorsMs`
+counts only cache lookups in the load; `look_load.e2e.ts` keeps its warm ratio check.
+
+### 8.3 Warm-up split
+
+The baseline (§0.1) shows the warm-up dominating a cold load. `GenerationLoadReport` gains three
+optional fields, each part of `warmUpMs`:
+
+```ts
+interface GenerationLoadReport {
+  // … M21 fields …
+  /** Since M23 (§8.3): step 4, `scenePass.compileAsync`, ms. */
+  readonly compileMs?: number;
+  /** Since M23: step 5, the hidden warm-up Frames, ms. */
+  readonly hiddenFramesMs?: number;
+  /** Since M23: the presented Frame and the GPU idle wait, ms. */
+  readonly presentMs?: number;
+}
+```
+
+`probe:load` prints them. The fixes the split calls for (for example the step 4 compile starting
+while bakes and figures still run, or pipelines the hidden Frames create synchronously compiled
+through `compileAsync` first) land with their before and after numbers on the milestone page.
+The M21 compile isolation (one scene pass compile at a time, `scene_compile_lock.ts`) and the held
+scene draw stay. A fix that does not measurably shorten the cold load on the reference machine is
+not merged.
+
+## 9. Generation on low-end CPUs (PERF-22)
+
+### 9.1 Mesh Detail
+
+- `computeMeshDetail` MUST measure ≤ 4 ms for the 6,000-vertex case of `mesh_detail_bench.ts` on
+  the reference machine, by exact optimisations first (allocation and bounds hoisting, integer
+  voxel stepping, earlier exits); any change of the AO values is held to a mean AO error ≤ 0.023
+  against the 256-ray reference (`mesh_detail_test.ts`, the threshold tightened from 0.04).
+- If AO values change, the Generation Cache keys of generated meshes MUST change (the mesh
+  detail version in the cache key is bumped), so no stale detail is read.
+- `budgets.json` gains:
+
+```json
+"benchmarks": { "...": "baselines as before" },
+"limits": {
+  "benchmarks": {
+    "referenceCalibrationMs": 0,
+    "absoluteMs": { "packages/procgen/src/mesh/mesh_detail_bench.ts#computeMeshDetail": 4 }
+  }
+}
+```
+
+`referenceCalibrationMs` is the TS calibration bench's mean on the reference machine (VERIFIED,
+written by the stream that measures it). `bench:check` converts a bench mean to reference ms as
+`mean × referenceCalibrationMs / runCalibrationMean` and fails with TAE9717 when that is over its
+`absoluteMs` limit in the run and its rerun, like the server's PERF-04 limits. The bench's name
+states "budget 4 ms".
+
+### 9.2 Generation Pool size
+
+```ts
+/** Worker count from the Capability Report (M23 §9.2). Pure. */
+export function generationPoolSize(capabilities: {
+  readonly hardwareConcurrency: number;
+  readonly deviceMemoryGb: number | null;
+}): number;
+```
+
+- `cores − 1` for up to 5 cores, `cores − 2` from 6, clamped to `1..MAX_GENERATION_WORKERS` (4);
+  then at most 2 when `deviceMemoryGb ≤ 4` and 1 when `≤ 2`. A missing core count counts as 2.
+- `@toyart/engine` passes it to the procgen Plugin when the Game set no `generationWorkers`;
+  `defaultGenerationPoolSize()` stays for headless use and delegates with a null memory.
+
+### 9.3 One per-Frame bake budget
+
+- `FrameBakeBudget` (render internal) holds `BAKE_FRAME_BUDGET_MS` (3, unchanged) per worked
+  Frame: Texture Bakes and Impostor bakes after the first playable Frame both draw from it; a
+  submit over the budget earns rest Frames (`bakeRestFrames`), whoever submitted it.
+- An Impostor species bakes in slices of `IMPOSTOR_VIEWS_PER_FRAME = 8` (TUNED) of its 64 atlas
+  views per Frame; the atlas is read back and cached once all views are done; a re-bake (Mood turn)
+  keeps showing the old atlas until the new one is complete.
+- Generation Pool results are applied in the existing slices (`GENERATION_APPLY_VERTICES`); the
+  mobile proxy (4× CPU) shows no Long Frame attributed to `work:impostor-bakes`,
+  `work:texture-bakes` or `work:generation` after the first playable Frame.
+
+## 10. Errors
+
+| Code    | Title                         | Where                     | Why / fix                                                                         |
+| ------- | ----------------------------- | ------------------------- | --------------------------------------------------------------------------------- |
+| TAE9733 | Starter over the frame budget | `template:smoke` step     | Names the case and its largest pass; reduce draws, never raise the limit (M23 I1) |
+| TAE9734 | Long Frame after warm-up      | `probe:fps`               | Lists each Long Frame with its attribution (§7.3)                                 |
+| TAE9735 | Load probe over budget        | `probe:load`              | Cold first playable or warm ratio over the Budget File's limit                    |
+| TAE7966 | Invalid Impostor Variants     | procgen Recipe validation | `impostorVariants` outside 1–16 or without `"impostor": true`                     |
+
+Each gets its `## TAEnnnn` entry in `docs/errors.md` and its catalog line (`errors_catalog_test`).
+
+## 11. Tests, CI, streams, ADRs, terms and doc updates
+
+### 11.1 Exit criteria → tests
+
+| Exit criterion (milestone page)                                 | Test                                                                                      |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Showcase Levels ≤ 300 draws at `high`, ≤ 120 at `low`           | `frame_budget.e2e.ts` (Look Targets, sandbox, demo), `template:smoke` `frame-budget` step |
+| Glade exception removed                                         | `frame_budget_cases_test.ts` asserts `DRAW_CALL_EXCEPTIONS` is empty                      |
+| Fading or hiding an owner adds no draw call or pipeline         | `owner_batches_test.ts`, `impostor_gpu_test.ts`                                           |
+| Owner index survives move, despawn, species change              | `owner_index_test.ts`                                                                     |
+| No outline hull in a shadow map                                 | `shadow_pass_outline_test.ts`; `frame_budget.e2e.ts` per case                             |
+| Far cascade draws fewer casters than the near one on the glade  | `frame_budget.e2e.ts` (`lookGlade` `high`); `far_caster_filter_test.ts`                   |
+| 30 fps at `low` with no Long Frame after warm-up (mobile proxy) | `probe:fps --mobile`, recorded; `long_frames_test.ts` (probe logic, stubbed)              |
+| Long Frames attributed                                          | `long_frame_ring_test.ts` (core), `long_frame_attribution_test.ts` (probe)                |
+| Real phone                                                      | manual record                                                                             |
+| Cold first playable ≤ 5 s on a real GPU                         | `probe:load`, recorded; `load_verdict_test.ts`                                            |
+| Warm generation ≤ 0.5 × cold                                    | `look_load.e2e.ts` (Look Targets), `probe:load` (starters, demo)                          |
+| Shards under 8 minutes with the showcase Levels                 | M24's shard report, recorded                                                              |
+| Eager growth under 80 kB                                        | `check:bundle`                                                                            |
+| Mesh Detail ≤ 4 ms, AO error ≤ 0.023                            | `bench:check` absolute limit; `mesh_detail_test.ts`                                       |
+| No bake or pool result Frame over 50 ms under 4× CPU            | `probe:fps --mobile` attribution, recorded; `frame_bake_budget_test.ts`                   |
+| Settle waits for Room content                                   | `room_content_queue_test.ts`                                                              |
+| M21 baselines unchanged; PERF-01, -02, -13, -14 pass            | `visual.e2e.ts`, `frame_budget.e2e.ts`, `memory.e2e.ts`, `perf:check`, `look_load.e2e.ts` |
+| No steady-state allocation                                      | `test:alloc` cases: owner state writes and flush, far filter, decor cull, Long Frame ring |
+
+### 11.2 CI changes
+
+- `template` job: the `frame-budget` step runs inside `template:smoke --mode run`; the report
+  directory's `frame-budget-*.json` uploads with the download report.
+- `frame-budget-*` shards: the demo cases (shard weights from the first run).
+- `bench` job: the absolute TS limit (§9.1).
+
+### 11.3 Streams
+
+| Stream | Scope (disjoint files)                                                                                                                          | Wave |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| Seed   | core `LongFrame` types and constant, error codes and `errors.md`, CONTEXT.md terms, ADR 0142/0143 text, `budgets.json` keys, Quality field      | 0    |
+| A      | Owner Batches, Owner Index, `ownerState` term, card batches per species, Impostor Variants, generated drawables hand-off, editor pick path (§4) | 1    |
+| B      | Far cascade filter, caster radius, outline shadow test (§5)                                                                                     | 1    |
+| C      | Decor Cells and CPU cull, Open World ring decor, starter content tuning (§6)                                                                    | 1    |
+| D      | Long Frame ring and `game.profiler.longFrames()`, `__toyart.perf()`, `probe:fps` long-frame check and LoAF attribution (§7)                     | 1    |
+| E      | `probe:load`, Impostor misses after first playable, `FrameBakeBudget`, Impostor view slices (§8, §9.3)                                          | 1    |
+| F      | Mesh Detail speed, AO test, bench absolute limits, Generation Pool size (§9.1, §9.2)                                                            | 1    |
+| G      | Workload: demo cases and demo `?level=`, `template:smoke` frame-budget step, `room-content` queue (§3)                                          | 1    |
+| H      | Docs: guides, package READMEs, features.md, milestone page                                                                                      | 2    |
+
+Overlaps resolved at integration: A and E both touch `impostor_renderer.ts` → A owns the per-Frame
+owner loop, E owns `#bakeOne`, `bakePending` and the warm-up call; E rebases on A. A and B both
+touch instance data (`toyartMaxInstanceScale`) → B adds the field in `instance_data.ts`, A writes it
+for Owner Batches. A and C both touch `generated_drawables.ts` → A owns the Impostor hand-off, C the
+decor split in `instanced_batches.ts` and `decor_cells.ts`.
+
+### 11.4 ADRs
+
+- 0142 Impostor owners share instanced Owner Batches per species, part and cell, with per-instance
+  state and an Owner Index; Impostor Variants for derived seeds; card batches per species.
+- 0143 The far shadow cascade skips casters under a Quality-scaled texel size through a
+  render-object filter; outline hulls never cast.
+
+### 11.5 Terms (`CONTEXT.md`)
+
+- **Owner Batch**: one instanced draw of the near Impostor owners of one species, part and cell.
+- **Impostor Variant**: one of a few fixed seeds an Impostor Recipe's derived placements share.
+- **Decor Cell**: the 32 m bin a large decor placement is split into for CPU culling.
+- **Long Frame**: a worked Frame over 50 ms after warm-up, with its attribution.
+
+### 11.6 Doc updates
+
+`docs/performance.md` (Long Frames and attribution, `probe:load`, starter frame budget, far cascade
+culling), `docs/procedural-art.md` (Impostor Variants, Owner Batches), `packages/render/README.md`,
+`packages/procgen/README.md`, `packages/core/README.md`, `docs/features.md` (PERF-01, PERF-03,
+PERF-06, PERF-10, PERF-14 notes; PERF-15, -16, -18, -19, -22 status), the M23 milestone page,
+`AGENTS.md`, `README.md`.
+
+## 12. Deferred
+
+- Per-pass GPU time (timestamp queries per pass): Long Frame attribution uses render CPU and the
+  largest pass by draws instead.
+- Instanced GPU skinning (PERF-12), unchanged.
+- Low Detail Tiles (§6.4) unless the evidence calls for them.
