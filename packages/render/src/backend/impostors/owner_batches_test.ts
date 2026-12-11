@@ -3,7 +3,7 @@
  * count and builds no material or graph (headless: the batches drawn and the recording material
  * source stay constant); a flush uploads only the written `ownerState` range; the baker gets one
  * owner's meshes per species; picking resolves an instance to its owner Entity. The GPU half
- * (dither and hidden pixels) is in `impostor_gpu_test.ts`.
+ * (dither, hidden pixels and shadows of a real batch) is in `owner_batch_gpu_test.ts`.
  *
  * @module
  */
@@ -156,5 +156,75 @@ Deno.test("Owner Batches: a pick on a batch selects the owner Entity of the hit 
     (candidate) => candidate.id !== entities[3].id,
   );
   assert(only3?.id !== entities[3].id, "accept sees the resolved Entity");
+  bench.content.dispose();
+});
+
+/** The `ownerState` attribute of the first oak batch. */
+function oakState(scene: Any): Any {
+  const oak = (scene.children as Any[]).find((child: Any) =>
+    String(child.name).includes("tree.layered-oak") && child.count > 0
+  );
+  return oak.geometry.getAttribute(OWNER_STATE_ATTRIBUTE);
+}
+
+Deno.test("Owner Batches: a range the backend has not uploaded (batch not drawn) is widened", async () => {
+  const { bench, entities, owners } = await grove();
+  const state = oakState(bench.scene);
+  state.updateRanges.length = 0; // the first full upload happened
+  owners.setOwnerState(entities[0].id, 0.5, false);
+  owners.flush();
+  const [range] = state.updateRanges;
+  const first = { start: range.start, end: range.start + range.count };
+  // The batch is not drawn (culled): the backend keeps the range, and the next write adds to it.
+  owners.setOwnerState(entities[3].id, 0.5, false);
+  owners.flush();
+  assertEquals(state.updateRanges, [range]);
+  assert(range.start <= first.start && range.start + range.count >= first.end, "first kept");
+  assert(range.count > first.end - first.start, "the second write added");
+  bench.content.dispose();
+});
+
+Deno.test("Owner Batches: a pending whole-buffer upload is not shrunk by a later write", async () => {
+  const { bench, entities, owners } = await grove();
+  const state = oakState(bench.scene);
+  // The full upload of the settle is still pending (never drawn).
+  assertEquals(state.updateRanges.length, 1);
+  assertEquals(state.updateRanges[0].count, state.array.length, "the whole buffer");
+  owners.setOwnerState(entities[2].id, 0.5, false);
+  owners.flush();
+  assertEquals(state.updateRanges.length, 1);
+  assertEquals([state.updateRanges[0].start, state.updateRanges[0].count], [
+    0,
+    state.array.length,
+  ]);
+  bench.content.dispose();
+});
+
+Deno.test("Owner Batches: an unchanged fractional fade uploads nothing (float32 compare)", async () => {
+  const { bench, entities, owners } = await grove();
+  const state = oakState(bench.scene);
+  const fade = 0.1 + 0.2; // not a float32
+  owners.setOwnerState(entities[1].id, fade, false);
+  owners.flush();
+  state.updateRanges.length = 0;
+  const version = state.version;
+  for (let frame = 0; frame < 3; frame++) {
+    owners.setOwnerState(entities[1].id, fade, false);
+    owners.flush();
+  }
+  assertEquals(state.version, version, "no upload while the camera stands still");
+  assertEquals(state.updateRanges.length, 0);
+  bench.content.dispose();
+});
+
+Deno.test("Owner Batches: sync uploads a moved owner's matrices without a state flush", async () => {
+  const { bench, entities } = await grove();
+  const oak = (bench.scene.children as Any[]).find((child: Any) =>
+    String(child.name).includes("tree.layered-oak") && child.count > 0
+  );
+  const version = oak.instanceMatrix.version;
+  entities[0].transform.position.x += 1; // inside its cell
+  bench.content.sync({ x: 0, y: 0, z: 0 });
+  assert(oak.instanceMatrix.version > version, "uploaded with no Impostor renderer flush");
   bench.content.dispose();
 });

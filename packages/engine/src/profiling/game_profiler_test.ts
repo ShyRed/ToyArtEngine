@@ -25,14 +25,14 @@ Deno.test("longFrames() lists the Frames over LONG_FRAME_MS while profiling, as 
   const { simulation, ms } = slowSimulation();
   const profiler = createGameProfiler(simulation.profiler);
   ms[0] = LONG_FRAME_MS + 10;
-  simulation.step(1);
-  simulation.step(1);
+  simulation.advance(1 / 60);
+  simulation.advance(1 / 60);
   assertEquals(profiler.longFrames(), [], "nothing is recorded while the profiler is off");
 
   await profiler.enable();
-  simulation.step(1); // Frame 3, judged when Frame 4 starts
+  simulation.advance(1 / 60); // Frame 3, judged when Frame 4 starts
   ms[0] = 1;
-  simulation.step(1);
+  simulation.advance(1 / 60);
   const frames = profiler.longFrames();
   assertEquals(frames.length, 1);
   assertEquals(frames[0].frame, 3);

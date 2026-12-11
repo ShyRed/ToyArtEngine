@@ -12,7 +12,8 @@
  * - Each Frame {@link OwnerBatches.sync} places the batches at their cell corner minus the
  *   Floating Origin, rewrites the matrices of owners that moved (an owner that crossed a cell
  *   moves to the other cell's batch), applies `hidden` and editor hiding, recomputes changed
- *   bounding spheres and frees batches empty for `IMPOSTOR_BATCH_IDLE_FRAMES`.
+ *   bounding spheres, frees batches empty for `IMPOSTOR_BATCH_IDLE_FRAMES` and flushes what it
+ *   changed (so instances, moves and hiding upload even when no Impostor owner is tracked).
  * - The Impostor renderer then writes each owner's state and calls {@link OwnerBatches.flush},
  *   which uploads only the changed `ownerState` ranges. Neither allocates.
  * - {@link OwnerBatches.speciesMeshes} gives the Impostor baker one owner's meshes of a species,
@@ -182,6 +183,15 @@ export class OwnerBatches {
     return this.#index.has(owner);
   }
 
+  /**
+   * True when the owner has instances of `species`: after a Recipe or seed change its old
+   * species' instances stay until the new content lands, and they are not the new species' meshes.
+   */
+  drawsSpecies(owner: EntityId, species: string): boolean {
+    const record = this.#records.get(owner);
+    return record !== undefined && record.species === species && this.#index.has(owner);
+  }
+
   /** The Entities the editor hides (a live set, read every sync). */
   setEditorHidden(hidden: ReadonlySet<EntityId>): void {
     this.#editorHidden = hidden;
@@ -213,7 +223,8 @@ export class OwnerBatches {
 
   /**
    * Per Frame (generated content's sync): places the batches, follows moved owners and hiding,
-   * recomputes changed bounds and frees long-idle batches. Allocation-free when nothing moved.
+   * recomputes changed bounds, frees long-idle batches and flushes the changes. Allocation-free
+   * when nothing moved.
    */
   sync(origin: Readonly<Vec3>): void {
     const records = this.#recordList;
@@ -245,6 +256,9 @@ export class OwnerBatches {
       }
       if (batch.fullUpload) this.#queue(batch);
     }
+    // Structural changes, moves and hiding upload here, whether or not the Impostor renderer
+    // writes states this Frame (it flushes its own writes again).
+    this.flush();
   }
 
   /** The meshes of a species (for the Impostor baker), empty when none is drawn. */
@@ -254,6 +268,15 @@ export class OwnerBatches {
       if (record.species === species) return this.#species.meshesOf(species, record);
     }
     return [];
+  }
+
+  /**
+   * Holds the species' meshes of {@link speciesMeshes} while a bake draws copies of them (they
+   * share geometry and materials): an owner change meanwhile frees them only when the returned
+   * function lets go (M23 §9.3).
+   */
+  holdSpeciesMeshes(species: string): () => void {
+    return this.#species.hold(species);
   }
 
   /** The Entity drawn by instance `instanceId` of `mesh`, or null (also for a hidden instance). */

@@ -7,7 +7,9 @@
  * copies them into its private scene).
  *
  * Built on the first request and kept until an owner of the species changes, so a species that
- * bakes in several steps reads the same meshes.
+ * bakes in several steps reads the same meshes. A running bake {@link SpeciesMeshes.hold}s them:
+ * its copies share their geometry and materials, so an owner change while it runs only forgets
+ * them (the next request builds anew) and frees them when the bake lets go.
  *
  * @module
  */
@@ -54,6 +56,9 @@ interface Built {
 export class SpeciesMeshes {
   readonly #context: SpeciesMeshesContext;
   readonly #built = new Map<string, Built>();
+  /** The meshes a running bake holds, and whether they were invalidated meanwhile. */
+  #held: Built | null = null;
+  #heldStale = false;
 
   constructor(context: SpeciesMeshesContext) {
     this.#context = context;
@@ -69,21 +74,57 @@ export class SpeciesMeshes {
     return built.meshes;
   }
 
-  /** Frees the species' bake meshes (an owner of it changed). */
+  /**
+   * Holds the species' built meshes for a bake that draws copies of them; the returned function
+   * lets go (idempotent), freeing them if they were invalidated meanwhile. One bake at a time:
+   * holding lets go of the previous hold.
+   */
+  hold(species: string): () => void {
+    this.#letGo();
+    const built = this.#built.get(species);
+    if (built === undefined) return () => {};
+    this.#held = built;
+    this.#heldStale = false;
+    return () => {
+      if (this.#held === built) this.#letGo();
+    };
+  }
+
+  /**
+   * Forgets the species' bake meshes (an owner of it changed) and frees them, unless a bake holds
+   * them: then they are freed when it lets go.
+   */
   invalidate(species: string): void {
     const built = this.#built.get(species);
     if (built === undefined) return;
     this.#built.delete(species);
+    if (built === this.#held) this.#heldStale = true;
+    else this.#free(built);
+  }
+
+  /** Frees every species' bake meshes, held ones too. */
+  dispose(): void {
+    for (const species of [...this.#built.keys()]) this.invalidate(species);
+    if (this.#held !== null) {
+      this.#heldStale = true;
+      this.#letGo();
+    }
+  }
+
+  #letGo(): void {
+    const held = this.#held;
+    if (held === null) return;
+    this.#held = null;
+    if (this.#heldStale) this.#free(held);
+    this.#heldStale = false;
+  }
+
+  #free(built: Built): void {
     for (const draw of built.draws) {
       disposeDrawGeometry(draw.mesh.geometry, draw.entry.users <= 1);
       this.#context.materials.release(draw.material);
       this.#context.release(draw.entry);
     }
-  }
-
-  /** Frees every species' bake meshes. */
-  dispose(): void {
-    for (const species of [...this.#built.keys()]) this.invalidate(species);
   }
 
   #build(source: SpeciesSource): Built {

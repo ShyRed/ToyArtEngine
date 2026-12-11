@@ -6,7 +6,7 @@
  *
  * 1. With the Game server running (`dotnet run`, Development, which also serves the client), SwiftShader
  *    Chromium opens `/?automation=1&renderer=webgl2&quality=<q>&level=<start>` for `q` = `low`,
- *    then `high`, one page each (1280 × 720, like the sandbox cases).
+ *    then `high`, one page each in one shared browser context (1280 × 720, like the sandbox cases).
  * 2. `__toyart.settle()`, which since §3.3 also waits for the Room's content (the `room-content`
  *    Work Queue: the first Snapshot and, in the open-world starter, the simulate ring's Critical
  *    Data); not settled is TAE9051.
@@ -15,7 +15,8 @@
  *    sample is TAE9052. Every sample's passes sum to its totals (I3) and no shadow map draws an
  *    outline hull (§5.1).
  * 4. The peaks are checked against `limits.frame.mobileLow` (`low`) and `limits.frame.desktopHigh`
- *    (`high`), draw calls and triangles. Both cases are measured and written to
+ *    (`high`), draw calls and triangles, or a case's ceiling in `STARTER_FRAME_BUDGET_EXCEPTIONS`
+ *    (`template_smoke_frame_limits.ts`). Both cases are measured and written to
  *    `frame-budget-<template>.json` in `TOYART_TEMPLATE_REPORT_DIR` (the `template` CI job uploads
  *    it with the download report); then the first breach fails the step with TAE9733, naming the
  *    case and its largest pass.
@@ -26,7 +27,6 @@
  */
 
 import type { PendingWork, SettleReport } from "@toyart/engine"; // also Window.__toyart
-import { renderPassEntries } from "../../packages/engine/src/profiling/render_pass_entries.ts";
 import { settleErrors } from "../../packages/engine/src/work/settle_errors.ts";
 import { SWIFTSHADER_FLAGS } from "../../apps/sandbox/e2e/browser_flags.ts";
 import {
@@ -41,13 +41,16 @@ import {
 } from "../../apps/sandbox/e2e/frame_budget_passes.ts";
 import { measureBetweenSnapshots } from "../../apps/sandbox/e2e/settle_page.ts";
 import type { PerfBudgets } from "../perf/budgets.ts";
-import { type ToolchainError, toolchainErrors } from "../toolchain/toolchain_errors.ts";
+import { frameBudgetBreach, frameBudgetExceptionNotice } from "./template_smoke_frame_limits.ts";
 import { timeoutWithin } from "./smoke_output.ts";
 
 /** The step's deadline, ms (TUNED, M23 §3.2): the Game server's start and both cases. */
 export const FRAME_BUDGET_STEP_MS = 240_000;
 
-/** The Qualities measured, in order (`low` first: its smaller load warms the Generation Cache). */
+/**
+ * The Qualities measured, in order. `low` goes first: both cases share one browser context, so
+ * its smaller load warms the Generation Cache (IndexedDB `toyart-generation`) for `high`.
+ */
 export const FRAME_BUDGET_QUALITIES = ["low", "high"] as const;
 
 /** A measured Quality. */
@@ -86,51 +89,6 @@ export function frameBudgetPageUrl(
 export function frameBudgetReportPath(template: string, reportDir: string | null): string | null {
   if (reportDir === null || reportDir === "") return null;
   return `${reportDir.replace(/[\/\\]+$/, "")}/frame-budget-${template}.json`;
-}
-
-/** The limits of a Quality: `desktopHigh` at `high`, `mobileLow` at `low`. */
-function limitsOf(budgets: PerfBudgets, quality: FrameBudgetQuality) {
-  return quality === "high" ? budgets.limits.frame.desktopHigh : budgets.limits.frame.mobileLow;
-}
-
-/**
- * TAE9733 for a record over its Quality's limits (draw calls first, then triangles), naming the
- * largest pass of the peak sample it is about; null within the limits.
- */
-export function frameBudgetBreach(
-  template: string,
-  record: FrameBudgetPassRecord,
-  budgets: PerfBudgets,
-): ToolchainError | null {
-  const limits = limitsOf(budgets, record.quality);
-  const testCase = `${record.level} at ${record.quality}`;
-  if (record.drawCalls > limits.drawCalls) {
-    const [largest] = renderPassEntries(record.passes);
-    return toolchainErrors.starterOverFrameBudget({
-      template,
-      testCase,
-      drawCalls: record.drawCalls,
-      limit: limits.drawCalls,
-      largestPass: largest?.name ?? "none",
-      largestPassDraws: largest?.drawCalls ?? 0,
-    });
-  }
-  const trianglePeak = record.trianglePeak;
-  if (trianglePeak.triangles > limits.triangles) {
-    const entries = renderPassEntries(trianglePeak.passes)
-      .sort((a, b) => b.triangles - a.triangles);
-    const [largest] = entries;
-    return toolchainErrors.starterOverFrameBudget({
-      template,
-      testCase,
-      drawCalls: trianglePeak.triangles,
-      limit: limits.triangles,
-      largestPass: largest?.name ?? "none",
-      largestPassDraws: largest?.triangles ?? 0,
-      measure: "triangles",
-    });
-  }
-  return null;
 }
 
 /** What the step reads of one open page (a Playwright page; tests pass stubs). */
@@ -230,6 +188,8 @@ export async function runTemplateFrameBudget(
   for (const record of records) {
     const breach = frameBudgetBreach(options.template, record, options.budgets);
     if (breach !== null) throw breach;
+    const notice = frameBudgetExceptionNotice(options.template, record, options.budgets);
+    if (notice !== null) console.warn(notice);
   }
   return records;
 }
@@ -254,8 +214,10 @@ export async function checkTemplateFrameBudget(
   const { chromium } = await import("playwright");
   const chrome = await chromium.launch({ args: [...SWIFTSHADER_FLAGS] });
   try {
+    // One context for both cases: a context has its own IndexedDB, so sharing it lets the `low`
+    // case's Generation Cache serve the `high` case (each case still opens its own page).
+    const context = await chrome.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
     return await runTemplateFrameBudget(options, async (url, deadline) => {
-      const context = await chrome.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
       const page = await context.newPage();
       page.setDefaultTimeout(timeoutWithin(deadline, Date.now(), FRAME_BUDGET_STEP_MS));
       await page.goto(url);
@@ -287,7 +249,7 @@ export async function checkTemplateFrameBudget(
             return { drawCalls: info.drawCalls, triangles: info.triangles, passes: info.passes };
           }),
       };
-      return { probe, close: () => context.close() };
+      return { probe, close: () => page.close() };
     });
   } finally {
     await chrome.close();

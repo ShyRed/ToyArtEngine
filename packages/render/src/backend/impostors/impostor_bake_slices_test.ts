@@ -109,12 +109,13 @@ function setup(options: { budget?: FrameBakeBudget } = {}) {
 }
 
 /** A tree whose species missed the cache in the Level warm-up's lookups. */
-async function missedTree(context: ReturnType<typeof setup>): Promise<void> {
+async function missedTree(context: ReturnType<typeof setup>) {
   const { bench, world, impostors, store } = context;
-  world.spawn({ transform: {}, recipe: { recipe: "tree.layered-oak", seed: 1 } });
+  const tree = world.spawn({ transform: {}, recipe: { recipe: "tree.layered-oak", seed: 1 } });
   await bench.settle();
   await impostors.loadCached();
   assertEquals(store.loads, 1, "one lookup, missed");
+  return tree;
 }
 
 const VIEWS = IMPOSTOR_GRID * IMPOSTOR_GRID;
@@ -219,5 +220,53 @@ Deno.test("the drain finishes the bake in progress at once", async () => {
   assertEquals(store.saves, 1);
   assertEquals(impostors.pending, 0);
   assertEquals(impostors.stats.atlasBytes, atlasBytes(SETTINGS.impostorViewSize));
+  context.dispose();
+});
+
+Deno.test("an owner change while a species bakes keeps the bake's meshes whole until it ends", async () => {
+  const context = setup();
+  const { bench, world, renderer, impostors } = context;
+  await missedTree(context);
+  const owners = bench.content.drawables.owners;
+  const meshes = owners.speciesMeshes("tree.layered-oak#1") as Any[];
+  impostors.frame(FAR_CAMERA); // the bake begins from these meshes
+  assertEquals(renderer.renders, IMPOSTOR_VIEWS_PER_FRAME);
+  world.spawn({
+    transform: { position: { x: 8, y: 0, z: 0 } },
+    recipe: { recipe: "tree.layered-oak", seed: 1 },
+  });
+  await bench.settle(); // a new owner of the species: its bake meshes are invalidated
+  assert(owners.speciesMeshes("tree.layered-oak#1")[0] !== meshes[0], "the next bake builds anew");
+  for (const mesh of meshes) {
+    assert(mesh.geometry.getAttribute("position") !== undefined, "held: shared attributes stay");
+    assert(mesh.geometry.getIndex() !== null);
+  }
+  for (let frame = 1; frame < 8; frame++) impostors.frame(FAR_CAMERA);
+  assertEquals(renderer.renders, VIEWS, "the bake went on, no view twice");
+  assertEquals(impostors.stats.instances, 2, "its atlas was adopted");
+  for (const mesh of meshes) {
+    assertEquals(mesh.geometry.getAttribute("position"), undefined, "freed once the bake ended");
+  }
+  context.dispose();
+});
+
+Deno.test("after a seed change the new species bakes once its meshes land, not before", async () => {
+  const context = setup();
+  const { bench, renderer, impostors } = context;
+  const tree = await missedTree(context);
+  for (let frame = 0; frame < 8; frame++) impostors.frame(FAR_CAMERA);
+  assertEquals(renderer.renders, VIEWS);
+  tree.recipe.seed = 4;
+  for (let frame = 0; frame < 3; frame++) {
+    impostors.frame(FAR_CAMERA); // the old species' instances still draw: nothing to bake yet
+    await answers();
+  }
+  assertEquals(renderer.renders, VIEWS, "no bake from no meshes");
+  await bench.settle();
+  impostors.frame(FAR_CAMERA); // asks the cache for the new species
+  await answers(); // missed
+  for (let frame = 0; frame < 8; frame++) impostors.frame(FAR_CAMERA);
+  assertEquals(renderer.renders, 2 * VIEWS, "the new species baked from its own meshes");
+  assertEquals(impostors.stats.instances, 1, "and draws its card");
   context.dispose();
 });

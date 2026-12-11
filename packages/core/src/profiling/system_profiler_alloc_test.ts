@@ -67,12 +67,12 @@ Deno.test({
     const queue = createCountedQueue("texture-bakes");
     simulation.world.resource("workQueues").register(queue);
     await assertNoAllocation({
-      label: "simulation.step with a Long Frame recorded every Frame",
+      label: "simulation.advance with a Long Frame recorded every Frame",
       warmUp: 20_000,
       iteration: () => {
         queue.started();
         queue.finished();
-        simulation.step(1);
+        simulation.advance(1 / 60);
       },
     });
     if (simulation.profiler.longFrames().length !== 64) throw new Error("no Long Frames recorded");

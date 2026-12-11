@@ -464,7 +464,7 @@ export const toolchainErrorTemplates = {
     why: () =>
       "Every Starter Template must stay within the frame budget a Game Developer copies from it (M23 I1).",
     fix: () =>
-      "Reduce the draws of the largest pass (batching, culling, fewer decor pieces); never raise the limit.",
+      "Reduce the draw calls or triangles of the largest pass (batching, culling, fewer or lighter decor pieces); never raise the limit (M23 I1).",
   }),
   /** `probe:fps`: a Long Frame after warm-up (M23 §7.4). */
   longFrameAfterWarmUp: entry<{ app: string; frames: readonly string[] }>({
@@ -489,7 +489,7 @@ export const toolchainErrorTemplates = {
     why: () =>
       "The cold first playable time and the warm-to-cold ratio are held to the limits of tools/perf/budgets.json (M23 §8).",
     fix: () =>
-      "Load less before the first playable Frame or make the Generation Cache cover more; raise the limit only with a reason in the same change.",
+      "Load less before the first playable Frame or make the Generation Cache cover more; never raise the limit (M23 I1).",
   }),
 };
 

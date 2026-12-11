@@ -501,6 +501,9 @@ class Loop implements Simulation {
     if (!Number.isSafeInteger(ticks) || ticks < 0) throw coreErrors.invalidStepCount({ ticks });
     this.#assertOutsidePhase("step()");
     const clock = this.#parts.clock;
+    // M23 §7.2: a step() Frame is driven by hand, so neither the gap before it nor the one after
+    // it is judged as a Long Frame.
+    this.#parts.profiler.resetLongFrameClock();
     this.#profiling = this.#parts.profiler.beginFrame(this.#parts.clock.frame);
     clock.beginStepFrame(ticks);
     this.#runPhase("input");
@@ -512,6 +515,7 @@ class Loop implements Simulation {
     clock.alpha = 1;
     this.#runFramePhases();
     if (this.#profiling) this.#parts.profiler.endFrame();
+    this.#parts.profiler.resetLongFrameClock();
   }
 
   advance(realDeltaSeconds: number): FrameReport {

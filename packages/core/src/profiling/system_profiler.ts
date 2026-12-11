@@ -13,6 +13,8 @@
  * Over {@link LONG_FRAME_MS} it goes into the {@link LongFrameRing} with its slowest System and the
  * Work Queues whose `completed()` advanced between the two starts. The queues' counters are read
  * once per profiled Frame either way, into a Map keyed by queue (allocation-free once seen).
+ * `resetLongFrameClock()` drops the held Frame, so a gap the loop leaves on purpose (hidden page,
+ * idle or still frame rate, `step()`) is never judged.
  *
  * @module
  */
@@ -50,6 +52,13 @@ export interface SimulationProfiler {
    * M23 §7.2). Empty while profiling never ran.
    */
   longFrames(): LongFrame[];
+  /**
+   * Starts a fresh Long Frame clock: the Frame that ended last (or the one running now) is not
+   * judged against the gap to the next Frame start (M23 §7.2). A loop calls it when it leaves a gap
+   * on purpose (the page was hidden, the frame rate is `idle` or `still`), so a deliberate pause
+   * never shows up as a Long Frame. No allocation; a no-op while profiling is off.
+   */
+  resetLongFrameClock(): void;
 }
 
 /** One System the profiler measures: its full name and phase (index = position in the list). */
@@ -115,6 +124,8 @@ export class RingSimulationProfiler implements SimulationProfiler {
   readonly #completed = new Map<WorkQueue, number>();
   /** True when the last profiled Frame ended and waits for the next start to get its duration. */
   #held = false;
+  /** True when the running Frame must not be held for judging (the clock reset during it). */
+  #unjudged = false;
 
   /**
    * `workQueues` is the registry's live list (`WorkQueuesSeams.liveQueues`): the Work Queues a Long
@@ -157,6 +168,12 @@ export class RingSimulationProfiler implements SimulationProfiler {
     return this.#longFrames.toArray();
   }
 
+  resetLongFrameClock(): void {
+    this.#held = false;
+    // A Frame still running when the clock resets is not judged either.
+    this.#unjudged = this.#inFrame;
+  }
+
   recordGpuMs(ms: number): void {
     if (this.enabled && Number.isFinite(ms) && ms >= 0) this.#gpuMs[0] = ms;
   }
@@ -175,6 +192,7 @@ export class RingSimulationProfiler implements SimulationProfiler {
     if (this.#held) this.#judgeLastFrame(lastFrame);
     else this.#readWork(false);
     this.#held = false;
+    this.#unjudged = false;
     this.#inFrame = true;
     this.systemMs.fill(0);
     this.systemRuns.fill(0);
@@ -220,7 +238,8 @@ export class RingSimulationProfiler implements SimulationProfiler {
     this.#ringRenderMs[slot] = render;
     this.#times[3] = simulation;
     this.#times[4] = render;
-    this.#held = true;
+    this.#held = !this.#unjudged;
+    this.#unjudged = false;
     this.#ringGpuMs[slot] = this.#gpuMs[0];
     this.#gpuMs[0] = Number.NaN;
     const offset = slot * this.systemMs.length;

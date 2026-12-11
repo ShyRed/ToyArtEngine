@@ -34,8 +34,13 @@ export const ROOM_CONTENT_POLL_MS = 50;
 
 /** What the queue reads about the World. Tests pass their own. */
 export interface RoomContentSources {
-  /** Snapshots applied to the World so far; never decreases. */
-  snapshotsApplied(): number;
+  /**
+   * Room entries processed so far (a `RoomJoined`, `RoomLeft` or `LevelStart`, in arrival order
+   * with the Snapshots); never decreases.
+   */
+  roomEntries(): number;
+  /** Snapshots applied since the last Room entry: the entered Room's or Level's own. */
+  snapshotsSinceRoomEntry(): number;
   /**
    * True when nothing beyond the first Snapshot is missing: outside an Open World Room always; in
    * one once every Chunk the simulate ring wants has its Critical Data.
@@ -46,7 +51,8 @@ export interface RoomContentSources {
 /** The {@link RoomContentSources} of a Game's World. */
 export function worldRoomContentSources(world: World): RoomContentSources {
   return {
-    snapshotsApplied: () => replicationOf(world)?.snapshotsApplied ?? 0,
+    roomEntries: () => replicationOf(world)?.roomEntries ?? 0,
+    snapshotsSinceRoomEntry: () => replicationOf(world)?.snapshotsSinceRoomEntry ?? 0,
     openWorldReady: () => simulateRingHasCriticalData(world),
   };
 }
@@ -79,7 +85,7 @@ export class RoomContentQueue implements WorkQueue {
   readonly #sources: RoomContentSources;
   readonly #pollMs: number;
   #joining = false;
-  /** `snapshotsApplied()` when the join started: the join's first Snapshot raises it. */
+  /** `roomEntries()` when the join started: the join's own Room entry raises it. */
   #baseline = 0;
   #completed = 0;
   #waiters: (() => void)[] = [];
@@ -96,12 +102,14 @@ export class RoomContentQueue implements WorkQueue {
   }
 
   /**
-   * A join starts (or a server-driven Level change): pending until a Snapshot applied after this
-   * call. A second call while joining only moves the baseline (the newer join's Snapshot counts).
+   * A join starts (or a server-driven Level change): pending until a Room entry processed after
+   * this call (the join's `RoomJoined` or the change's `LevelStart`) is followed by a Snapshot.
+   * Snapshots of the previous Room or Level, applied before that entry, never count. A second
+   * call while joining only moves the baseline (the newer join's entry counts).
    */
   joinStarted(): void {
     this.#joining = true;
-    this.#baseline = this.#sources.snapshotsApplied();
+    this.#baseline = this.#sources.roomEntries();
   }
 
   /** The join failed or was cancelled (offline, refused, left): completes it at once. */
@@ -112,7 +120,10 @@ export class RoomContentQueue implements WorkQueue {
   pending(): number {
     if (!this.#joining) return 0;
     const sources = this.#sources;
-    if (sources.snapshotsApplied() > this.#baseline && sources.openWorldReady()) {
+    if (
+      sources.roomEntries() > this.#baseline && sources.snapshotsSinceRoomEntry() > 0 &&
+      sources.openWorldReady()
+    ) {
       this.#finish();
       return 0;
     }

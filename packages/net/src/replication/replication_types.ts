@@ -72,10 +72,21 @@ export interface ReplicationView {
   /** Remote replicated Entities known (materialized or not). */
   readonly remoteCount: number;
   /**
-   * Snapshots applied to the World since the Game started; never decreases. Since M23 (§3.3): the
-   * `room-content` Work Queue waits for the first Snapshot of a join through it.
+   * Snapshots applied to the World since the Game started; never decreases (M23 §3.3). The
+   * `room-content` Work Queue reads {@link roomEntries} and {@link snapshotsSinceRoomEntry}.
    */
   readonly snapshotsApplied: number;
+  /**
+   * Room entries the `net.receive` System processed (a `RoomJoined`, a `RoomLeft` or a
+   * `LevelStart`, in arrival order with the Snapshots); never decreases. Since M23 (§3.3): the
+   * `room-content` Work Queue waits for an entry after its join started.
+   */
+  readonly roomEntries: number;
+  /**
+   * Snapshots applied since the last of {@link roomEntries}: Snapshots of a previous Room or Level
+   * still queued before the entry never count (M23 §3.3).
+   */
+  readonly snapshotsSinceRoomEntry: number;
   /** Every owned and remote replicated Entity, newly built on each call. */
   entities(): readonly ReplicatedEntityInfo[];
 }

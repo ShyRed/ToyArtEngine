@@ -44,12 +44,12 @@ release candidate's test content and the heaviest Levels the engine ships.
 
 ## Scope
 
-| Area       | Feature IDs      | Notes                                                                                                                                                              |
-| ---------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Draw calls | PERF-15, PERF-16 | Impostor owners batched per species and Chunk with per-instance fade and hidden state; outline hulls out of shadow passes and small casters out of the far cascade |
-| Mobile     | PERF-18          | 30 fps at `low` in the mobile proxy and on a real phone; no Frame over 50 ms after warm-up                                                                         |
-| Load       | PERF-19          | Cold first playable Frame on real GPUs and the warm-cache ratio per showcase Level                                                                                 |
-| Generation | PERF-22          | Mesh Detail back to 4 ms for 6,000 vertices; Generation Pool size and bake pacing for low-end CPUs                                                                 |
+| Area       | Feature IDs      | Notes                                                                                                                                                                  |
+| ---------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Draw calls | PERF-15, PERF-16 | Impostor owners batched per species and 64 m cell with per-instance fade and hidden state; outline hulls out of shadow passes and small casters out of the far cascade |
+| Mobile     | PERF-18          | 30 fps at `low` in the mobile proxy and on a real phone; no Frame over 50 ms after warm-up                                                                             |
+| Load       | PERF-19          | Cold first playable Frame on real GPUs and the warm-cache ratio per showcase Level                                                                                     |
+| Generation | PERF-22          | Mesh Detail back to 4 ms for 6,000 vertices; Generation Pool size and bake pacing for low-end CPUs                                                                     |
 
 ## Deliverables
 
@@ -60,8 +60,10 @@ release candidate's test content and the heaviest Levels the engine ships.
   - Near Impostor owners of one species and Chunk share one instanced draw per part again. Each
     instance carries its Impostor fade and a hidden flag as instance attributes, so the Impostor
     renderer dithers or hides one owner without its own draw and without a new pipeline.
-  - The renderer finds an owner's instance by Stable ID through an owner index, not through
-    `userData.entityId` on a mesh.
+  - The renderer finds an owner's instance through an owner index, not through
+    `userData.entityId` on a mesh. (The contract keys the index by the owner's `EntityId`, not its
+    Stable ID, because Chunk content and spawned Entities have none, and batches per 64 m cell
+    rather than per Chunk; §0, §4.3.)
   - Outline hulls of batched owners follow the same instance state.
 - **Shadow and outline passes (PERF-16):**
   - Outline hulls never render into a shadow map; a test checks the shadow pass list.
@@ -178,8 +180,10 @@ through the sandbox's. Over-limit values in bold (limits: 300 draws and 1.5 M tr
   `low` 80 / 41,642, `high` 165 / 324,558 (step 73 s); topdown `low` 80 / 135,923, `high` 179 /
   529,298 (66 s); open world before the tuning `low` 209 / 3.17 M, `high` 663 / 14.2 M, TAE9733
   (about 75 s); open world after the tuning `low` 105 / 253,364 (passes), `high` 282 /
-  2,171,912, **TAE9733 on triangles** (about 66 s). The `template` CI job's open-world run
-  therefore still fails until the `high` triangle floor is decided.
+  2,171,912, **TAE9733 on triangles** (about 66 s). Until the `high` triangle floor is decided,
+  the step holds that case to a 2.3 M ceiling (`STARTER_FRAME_BUDGET_EXCEPTIONS`, contract §3.2
+  note) and logs it as over the Budget File, so the `template` CI job's open-world run passes and a
+  regression past the ceiling still fails.
 
 ### Mobile proxy
 

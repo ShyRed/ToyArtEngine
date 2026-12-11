@@ -2,6 +2,8 @@
  * The `room-content` Work Queue (M23 contract §3.3): pending from a join start until the join's
  * first Snapshot is applied (and, in an Open World Room, the simulate ring's Critical Data is
  * there); a failed or cancelled join completes it; a Game without a Game server never waits on it.
+ * The joins through `game.room`, the Room switch and the Level change are in
+ * `room_content_joins_test.ts`.
  *
  * @module
  */
@@ -23,26 +25,40 @@ import {
   simulateRingHasCriticalData,
 } from "./room_content_queue.ts";
 
-/** Sources a test moves by hand. */
-function fakeSources(): RoomContentSources & { applied: number; openWorld: boolean } {
-  return {
-    applied: 0,
-    openWorld: true,
-    snapshotsApplied() {
-      return this.applied;
-    },
-    openWorldReady() {
-      return this.openWorld;
-    },
-  };
+/** Sources a test moves by hand, in the order the `net.receive` System processes messages. */
+class FakeSources implements RoomContentSources {
+  entries = 0;
+  sinceEntry = 0;
+  openWorld = true;
+  roomEntries(): number {
+    return this.entries;
+  }
+  snapshotsSinceRoomEntry(): number {
+    return this.sinceEntry;
+  }
+  openWorldReady(): boolean {
+    return this.openWorld;
+  }
+  /** A `RoomJoined`, `RoomLeft` or `LevelStart` is processed. */
+  enter(): void {
+    this.entries++;
+    this.sinceEntry = 0;
+  }
+  /** A Snapshot is applied. */
+  snapshot(): void {
+    this.sinceEntry++;
+  }
 }
+
+const fakeSources = () => new FakeSources();
 
 /** Lets timers and promise callbacks run. */
 const pause = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
-Deno.test("room-content is idle until a join starts, then pending until a Snapshot is applied", () => {
+Deno.test("room-content is idle until a join starts, then pending until its Room's Snapshot", () => {
   const sources = fakeSources();
-  sources.applied = 3; // Snapshots of an earlier Room
+  sources.enter();
+  sources.snapshot(); // an earlier Room
   const queue = new RoomContentQueue(sources);
   assertEquals(queue.name, ROOM_CONTENT_QUEUE);
   assertEquals(
@@ -52,7 +68,11 @@ Deno.test("room-content is idle until a join starts, then pending until a Snapsh
   );
   queue.joinStarted();
   assertEquals(queue.pending(), 1, "the earlier Room's Snapshots do not count");
-  sources.applied = 4;
+  sources.snapshot(); // the earlier Room keeps sending until the join's RoomJoined is processed
+  assertEquals(queue.pending(), 1, "a Snapshot queued before the join's Room entry");
+  sources.enter();
+  assertEquals(queue.pending(), 1, "entered, no Snapshot of the new Room yet");
+  sources.snapshot();
   assertEquals([queue.pending(), queue.completed()], [0, 1]);
   assertEquals(queue.pending(), 0, "stays idle");
 });
@@ -62,13 +82,14 @@ Deno.test("room-content: an Open World Room waits for the simulate ring after th
   sources.openWorld = false;
   const queue = new RoomContentQueue(sources);
   queue.joinStarted();
-  sources.applied = 1;
+  sources.enter();
+  sources.snapshot();
   assertEquals(queue.pending(), 1, "the simulate ring has no Critical Data yet");
   sources.openWorld = true;
   assertEquals([queue.pending(), queue.completed()], [0, 1]);
 });
 
-Deno.test("room-content: a failed or cancelled join completes it; a newer join moves the baseline", () => {
+Deno.test("room-content: a failed or cancelled join completes it; a Level change waits for LevelStart", () => {
   const sources = fakeSources();
   const queue = new RoomContentQueue(sources);
   queue.joinStarted();
@@ -76,11 +97,14 @@ Deno.test("room-content: a failed or cancelled join completes it; a newer join m
   assertEquals([queue.pending(), queue.completed()], [0, 1], "failed joins count as finished");
   queue.joinEnded();
   assertEquals(queue.completed(), 1, "ending no join changes nothing");
-  queue.joinStarted();
-  sources.applied = 1;
-  queue.joinStarted(); // a Level change after the first Snapshot: wait for the new Level's
+  queue.joinStarted(); // LevelChange
+  sources.snapshot(); // the waiting phase: the server still sends the Room's Snapshots
+  sources.snapshot();
+  assertEquals(queue.pending(), 1, "Snapshots before the LevelStart do not count");
+  queue.joinStarted(); // LevelStart arrives: moves the baseline, its entry is not processed yet
+  sources.enter(); // net.receive processes the LevelStart
   assertEquals(queue.pending(), 1);
-  sources.applied = 2;
+  sources.snapshot();
   assertEquals([queue.pending(), queue.completed()], [0, 2]);
 });
 
@@ -98,7 +122,8 @@ Deno.test("room-content: whenIdle resolves at once when idle, on a failed join, 
   queue.joinStarted();
   idle = false;
   const arrived = queue.whenIdle().then(() => idle = true);
-  sources.applied = 1; // nobody reads pending(): the poll finds it
+  sources.enter(); // nobody reads pending(): the poll finds it
+  sources.snapshot();
   await arrived;
   assertEquals([idle, queue.completed()], [true, 2]);
   queue.joinStarted();

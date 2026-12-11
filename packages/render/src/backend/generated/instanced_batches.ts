@@ -64,6 +64,8 @@ export interface InstancedDraw {
   readonly thins: boolean;
   /** Since M23 (§6.1): the bounding sphere of a decor draw in its owner's space, else null. */
   readonly decorSphere: DecorSphere | null;
+  /** True while {@link InstancedBatches.cullDecor} hides the draw (reset by each sync). */
+  decorCulled: boolean;
 }
 
 interface OwnerDraws {
@@ -228,13 +230,17 @@ export class InstancedBatches {
       mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
       mesh.scale.set(scale.x, scale.y, scale.z);
       mesh.visible = !hidden;
+      draws[index].decorCulled = false;
     }
   }
 
   /**
    * Each Frame after {@link InstancedBatches.sync} (M23 §6.1): hides every decor draw whose
    * bounding sphere's nearest point is farther than `cullDistance` from `camera` (World
-   * Positions). Returns the decor draws culled. Allocation-free.
+   * Positions), and shows again a draw an earlier cull since the sync hid that is in range now
+   * (the editor's capture culls twice, from the rig and then from the View Override, with no sync
+   * between). A draw `hidden` or editor-hidden stays hidden. Returns the decor draws culled.
+   * Allocation-free.
    */
   cullDecor(camera: Readonly<Vec3>, cullDistance: number): number {
     let culled = 0;
@@ -245,10 +251,14 @@ export class InstancedBatches {
       for (let index = 0; index < draws.length; index++) {
         const draw = draws[index];
         const sphere = draw.decorSphere;
-        if (sphere === null || !draw.mesh.visible) continue;
+        if (sphere === null || (!draw.mesh.visible && !draw.decorCulled)) continue;
         if (decorCellCulled(sphere, transform, camera, cullDistance)) {
           draw.mesh.visible = false;
+          draw.decorCulled = true;
           culled++;
+        } else if (draw.decorCulled) {
+          draw.mesh.visible = true;
+          draw.decorCulled = false;
         }
       }
     }
@@ -321,6 +331,14 @@ export class InstancedBatches {
     const decorSphere = placement.fades && bounds !== null
       ? { x: bounds.center.x, y: bounds.center.y, z: bounds.center.z, radius: bounds.radius }
       : null;
-    return { entry, mesh, material, ranks: placement.ranks, thins: placement.thins, decorSphere };
+    return {
+      entry,
+      mesh,
+      material,
+      ranks: placement.ranks,
+      thins: placement.thins,
+      decorSphere,
+      decorCulled: false,
+    };
   }
 }

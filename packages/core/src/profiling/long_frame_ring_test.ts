@@ -2,7 +2,8 @@
  * Long Frames (PERF-18; M23 contract §7.2): the {@link LongFrameRing} classifies the cause in the
  * contract's order, wraps at LONG_FRAME_RING, returns copies, and the Simulation profiler records a
  * Frame over LONG_FRAME_MS (start to next start) with its slowest System, its simulation and render
- * CPU ms and the Work Queues whose `completed()` advanced, only while profiling is enabled.
+ * CPU ms and the Work Queues whose `completed()` advanced, only while profiling is enabled. Gaps
+ * the loop leaves on purpose (`resetLongFrameClock()`, `step()`) are never Long Frames.
  *
  * @module
  */
@@ -12,6 +13,7 @@ import { createSimulation } from "../loop/simulation.ts";
 import { definePlugin } from "../schedule/plugin.ts";
 import { defineSystem } from "../schedule/system.ts";
 import { createCountedQueue } from "../work/counted_queue.ts";
+import { RingSimulationProfiler } from "./system_profiler.ts";
 import {
   LONG_FRAME_FIELD,
   LONG_FRAME_MAX_WORK,
@@ -148,13 +150,16 @@ function longFrameSimulation(profile = true) {
   return { simulation, clock, slowMs, queue };
 }
 
+/** One Tick per `advance()` Frame at the default 60 Hz. */
+const TICK_SECONDS = 1 / 60;
+
 Deno.test("the profiler records a Frame over LONG_FRAME_MS from its start to the next start", () => {
   const { simulation, clock, slowMs, queue } = longFrameSimulation();
-  simulation.step(1); // Frame 1: 3 ms
+  simulation.advance(TICK_SECONDS); // Frame 1: 3 ms
   slowMs[0] = 60;
-  simulation.step(1); // Frame 2: the slow System takes 60 ms
+  simulation.advance(TICK_SECONDS); // Frame 2: the slow System takes 60 ms
   slowMs[0] = 1;
-  simulation.step(1); // Frame 3 starts: Frame 2 is judged
+  simulation.advance(TICK_SECONDS); // Frame 3 starts: Frame 2 is judged
   assertEquals(simulation.profiler.longFrames().length, 1);
   const [slow] = simulation.profiler.longFrames();
   assertEquals(slow.frame, 2);
@@ -165,12 +170,12 @@ Deno.test("the profiler records a Frame over LONG_FRAME_MS from its start to the
 
   // Time outside the engine's Frame: GC or the browser.
   clock.now += 70;
-  simulation.step(1);
+  simulation.advance(TICK_SECONDS);
   // A Work Queue completed work in a slow Frame the engine did not spend.
   queue.started();
   queue.finished();
   clock.now += 70;
-  simulation.step(1);
+  simulation.advance(TICK_SECONDS);
   const frames = simulation.profiler.longFrames();
   assertEquals(frames.map((frame) => [frame.frame, frame.cause, frame.work]), [
     [2, "system", []],
@@ -184,20 +189,77 @@ Deno.test("Long Frames are recorded only while profiling; enable() starts afresh
   const { simulation, clock } = longFrameSimulation(false);
   for (let frame = 0; frame < 3; frame++) {
     clock.now += 100;
-    simulation.step(1);
+    simulation.advance(TICK_SECONDS);
   }
   assertEquals(simulation.profiler.longFrames(), []);
   simulation.profiler.enable();
-  simulation.step(1);
+  simulation.advance(TICK_SECONDS);
   clock.now += 100;
-  simulation.step(1);
+  simulation.advance(TICK_SECONDS);
   assertEquals(simulation.profiler.longFrames().length, 1);
   simulation.profiler.disable();
   clock.now += 100;
-  simulation.step(1);
+  simulation.advance(TICK_SECONDS);
   simulation.profiler.enable(); // a fresh start: keeps nothing from before
   assertEquals(simulation.profiler.longFrames(), []);
   // The gap while disabled is not a Long Frame of the first Frame after enable().
-  simulation.step(1);
+  simulation.advance(TICK_SECONDS);
   assertEquals(simulation.profiler.longFrames(), []);
+});
+
+Deno.test("resetLongFrameClock() keeps a deliberate gap (hidden page, idle, still) out of the record", () => {
+  const { simulation, clock } = longFrameSimulation();
+  simulation.advance(TICK_SECONDS);
+  // An idle editor works once per second: the loop resets the clock before each such Frame.
+  for (let frame = 0; frame < 3; frame++) {
+    clock.now += 1_000;
+    simulation.profiler.resetLongFrameClock();
+    simulation.advance(TICK_SECONDS);
+  }
+  assertEquals(simulation.profiler.longFrames(), []);
+  clock.now += 5_000;
+  simulation.advance(TICK_SECONDS);
+  assertEquals(simulation.profiler.longFrames().length, 1, "without a reset the gap is judged");
+  // Frames after the gap are judged again.
+  clock.now += 70;
+  simulation.advance(TICK_SECONDS);
+  assertEquals(simulation.profiler.longFrames().length, 2);
+  simulation.profiler.resetLongFrameClock();
+  simulation.profiler.resetLongFrameClock(); // idempotent
+  clock.now += 70;
+  simulation.advance(TICK_SECONDS);
+  assertEquals(simulation.profiler.longFrames().length, 2);
+});
+
+Deno.test("a step() Frame is never judged against the gap before or after it", () => {
+  const { simulation, clock, slowMs } = longFrameSimulation();
+  simulation.advance(TICK_SECONDS);
+  clock.now += 500; // a test waits between Frames
+  simulation.step(1);
+  clock.now += 500;
+  simulation.step(1);
+  clock.now += 500;
+  simulation.advance(TICK_SECONDS);
+  assertEquals(simulation.profiler.longFrames(), []);
+  // A slow advance() Frame after a step() is still judged at the next start.
+  slowMs[0] = 60;
+  simulation.advance(TICK_SECONDS);
+  slowMs[0] = 1;
+  simulation.advance(TICK_SECONDS);
+  assertEquals(simulation.profiler.longFrames().map((frame) => frame.cause), ["system"]);
+});
+
+Deno.test("a reset while a Frame runs keeps that Frame out of the record too", () => {
+  const clock = { now: 0 };
+  const profiler = new RingSimulationProfiler([], () => clock.now);
+  profiler.enable();
+  profiler.beginFrame(0);
+  profiler.resetLongFrameClock(); // the page hid while Frame 1 ran
+  profiler.endFrame();
+  clock.now += 5_000;
+  profiler.beginFrame(1);
+  profiler.endFrame();
+  clock.now += 70;
+  profiler.beginFrame(2); // Frame 2 is judged again
+  assertEquals(profiler.longFrames().map((frame) => [frame.frame, frame.frameMs]), [[2, 70]]);
 });

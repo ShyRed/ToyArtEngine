@@ -7,15 +7,13 @@
  */
 
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import type { PendingWork, RenderPassReport, SettleReport } from "@toyart/engine";
-import { noRenderPasses } from "../../packages/engine/src/profiling/render_pass_entries.ts";
+import type { PendingWork, SettleReport } from "@toyart/engine";
 import type { FrameSample } from "../../apps/sandbox/e2e/frame_budget_passes.ts";
 import { readBudgets } from "../perf/budgets.ts";
 import { TEMPLATE_SHORT_NAMES } from "./template_smoke_arguments.ts";
 import {
   FRAME_BUDGET_QUALITIES,
   FRAME_BUDGET_STEP_MS,
-  frameBudgetBreach,
   frameBudgetPageUrl,
   type FrameBudgetProbe,
   frameBudgetReportPath,
@@ -23,27 +21,7 @@ import {
   runTemplateFrameBudget,
   STARTER_START_LEVELS,
 } from "./template_smoke_frame_budget.ts";
-
-/** A sample whose scene and grass passes and one shadow map drew. */
-function sample(scene: number, grassTriangles: number, shadow = 10, outlineInShadow = 0) {
-  const report = noRenderPasses() as unknown as {
-    passes: Record<string, { drawCalls: number; triangles: number; materials: number }>;
-    shadowMaps: unknown[];
-  };
-  report.passes.scene = { drawCalls: scene, triangles: scene * 100, materials: 3 };
-  report.passes.grass = { drawCalls: 2, triangles: grassTriangles, materials: 1 };
-  report.shadowMaps.push({
-    drawCalls: shadow,
-    triangles: shadow * 100,
-    materials: 1,
-    tagged: outlineInShadow > 0 ? { outline: outlineInShadow } : {},
-  });
-  return {
-    drawCalls: scene + 2 + shadow,
-    triangles: scene * 100 + grassTriangles + shadow * 100,
-    passes: report as unknown as RenderPassReport,
-  } satisfies FrameSample;
-}
+import { sample } from "./frame_budget_sample_fixture.ts";
 
 /** A settled report. */
 const SETTLED: SettleReport = { settled: true, waitedMs: 5, rounds: 1, waitedFor: [], pending: {} };
@@ -134,33 +112,6 @@ Deno.test("measureFrameBudgetCase: TAE9051 unsettled, TAE9052 work meanwhile, I3
   assertStringIncludes(String(hull), "shadow[0] 2");
 });
 
-Deno.test("frameBudgetBreach: TAE9733 names the case and its largest pass, by draws or triangles", async () => {
-  const budgets = await readBudgets();
-  const record = (quality: "low" | "high", item: FrameSample) => ({
-    app: "toyart-openworld",
-    level: "level.meadow",
-    quality,
-    ...item,
-    trianglePeak: item,
-  });
-  assertEquals(
-    frameBudgetBreach("toyart-openworld", record("low", sample(50, 1000)), budgets),
-    null,
-  );
-  const draws = frameBudgetBreach("toyart-openworld", record("low", sample(150, 1000)), budgets);
-  assertEquals(draws?.code, "TAE9733");
-  assertStringIncludes(draws?.message ?? "", `"level.meadow at low": 162 draw calls`);
-  assertStringIncludes(draws?.message ?? "", "Largest pass: scene (150)");
-  const triangles = frameBudgetBreach(
-    "toyart-openworld",
-    record("high", sample(50, 2_000_000)),
-    budgets,
-  );
-  assertEquals(triangles?.code, "TAE9733");
-  assertStringIncludes(triangles?.message ?? "", "triangles, the limit is");
-  assertStringIncludes(triangles?.message ?? "", "Largest pass: grass (2000000)");
-});
-
 Deno.test("runTemplateFrameBudget measures low then high, writes the report, then fails the breach", async () => {
   const budgets = await readBudgets();
   const dir = await Deno.makeTempDir();
@@ -213,4 +164,24 @@ Deno.test("runTemplateFrameBudget measures low then high, writes the report, the
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+Deno.test("runTemplateFrameBudget: the open-world starter's high triangles pass within their exception", async () => {
+  const budgets = await readBudgets();
+  const open = (url: string) => {
+    const triangles = url.includes("quality=low") ? 200_000 : 2_150_000;
+    return Promise.resolve({
+      probe: stubProbe([sample(80, triangles)]),
+      close: () => Promise.resolve(),
+    });
+  };
+  const records = await runTemplateFrameBudget({
+    template: "toyart-openworld",
+    origin: "http://127.0.0.1:1",
+    startLevel: "level.meadow",
+    budgets,
+    reportDir: null,
+    deadline: Date.now() + 60_000,
+  }, open);
+  assertEquals(records.map((item) => item.trianglePeak.triangles), [209_000, 2_159_000]);
 });

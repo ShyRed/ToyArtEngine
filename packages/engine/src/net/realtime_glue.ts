@@ -198,7 +198,10 @@ export class RealtimeGlue {
   /**
    * M23 §3.3: registers the `room-content` queue and feeds it the join events: the room's own
    * joins (`RealtimeGameRoom`), and a server-driven Level change, pending from `LevelChange` until
-   * the first Snapshot after `LevelStart`.
+   * the first Snapshot after `LevelStart`. `LevelStart` starts a wait of its own too, so a Player
+   * who joined during a Level change (no `LevelChange` of its own) waits for the new Level and the
+   * waiting phase's Snapshots never count: the queue counts from the `LevelStart` the `net.receive`
+   * System processes.
    */
   #attachRoomContent(world: World): void {
     const { queue, unregister } = registerRoomContentQueue(world);
@@ -207,9 +210,7 @@ export class RealtimeGlue {
     const client = this.client;
     const stops = [
       client.on("LevelChange", () => queue.joinStarted()),
-      client.on("LevelStart", () => {
-        if (queue.joining) queue.joinStarted(); // the new Level's Snapshots count from here
-      }),
+      client.on("LevelStart", () => queue.joinStarted()),
     ];
     this.#stopRoomContent = () => {
       for (const stop of stops) stop();

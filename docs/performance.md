@@ -1,11 +1,12 @@
 # Performance
 
 How ToyArtEngine keeps its performance budgets: the budget file, the reference hardware, profiling,
-the per-pass draw report, the settle signal, the probes, the benchmarks, the soak, CI time and the
-manual release checklist. The binding contracts are
-[M18 runtime API](architecture/m18-runtime-api.md) §4, §15, §16 and §17 and, for the per-pass
+the per-pass draw report, the showcase draw calls, the settle signal, the probes, the benchmarks,
+the soak, CI time and the manual release checklist. The binding contracts are
+[M18 runtime API](architecture/m18-runtime-api.md) §4, §15, §16 and §17; for the per-pass
 report, the settle signal and CI time, [M24 runtime API](architecture/m24-runtime-api.md) §3, §4,
-§7, §8 and §9.
+§7, §8 and §9; and for the showcase frame budgets, Long Frames, `probe:load` and generation on
+low-end CPUs, [M23 runtime API](architecture/m23-runtime-api.md) §3 and §5 to §9.
 
 ## Budgets
 
@@ -16,6 +17,8 @@ Every limit lives in one file, `tools/perf/budgets.json` (read by `readBudgets` 
   - Frame, desktop `high`: 60 fps, simulation ≤ 4 ms, render CPU ≤ 6 ms, ≤ 300 draw calls,
     ≤ 1.5 M triangles, with 63 Remote Copies.
   - Frame, mobile `low`: 30 fps, ≤ 120 draw calls, ≤ 300 k triangles, with 15 Remote Copies.
+  - Long Frame (M23): no worked Frame over `frame.longFrameMs` (50 ms, the core constant
+    `LONG_FRAME_MS`) after warm-up.
   - Memory: JS heap ≤ 512 MB on desktop and mobile (M21; it was 256 MB on mobile); textures
     ≤ 1024 MB and ≤ 256 MB.
   - Load: `core` ≤ 1.5 MB gzip; first playable Frame ≤ 5 s at 20 Mbit/s. On a software GPU
@@ -27,6 +30,14 @@ Every limit lives in one file, `tools/perf/budgets.json` (read by `readBudgets` 
   - Soak: live heap growth ≤ 10 % plus 16 MB slack.
   - Download (M22): the First Playable Set of the demo and of every template ≤ 3 MB gzip
     (`download.firstPlayableGzipBytes`).
+  - Benchmarks (M23): absolute limits in reference ms per TypeScript bench id
+    (`benchmarks.absoluteMs`, for example Mesh Detail ≤ 4 ms for 6,000 vertices) and the
+    calibration mean of the reference machine they are converted with
+    (`benchmarks.referenceCalibrationMs`); see [Benchmarks](#benchmarks).
+
+No limit is raised to make a check pass (M23 invariant I1): an over-limit case is fixed where its
+draws, triangles or milliseconds come from.
+
 - `bundles`: gzip bytes per app (`sandbox`, `demo`) and group (`eager`, `core`, `total`) from the
   last accepted build.
 - `benchmarks`: the Calibrated Ratio per bench id from the last accepted CI run.
@@ -34,14 +45,16 @@ Every limit lives in one file, `tools/perf/budgets.json` (read by `readBudgets` 
 | Budget                          | Check                                                                    | Where                         |
 | ------------------------------- | ------------------------------------------------------------------------ | ----------------------------- |
 | fps, simulation, render CPU     | `deno task probe:fps` (sandbox cases, `--url` per Game, `--pop-screens`) | reference machine (recorded)  |
-| mobile 30 fps                   | `probe:fps --mobile`; the reference phone (release checklist below)      | reference machine, manual     |
-| draw calls, triangles           | `frame_budget.e2e.ts`                                                    | CI shard `perf-e2e`           |
+| mobile 30 fps, Long Frames      | `probe:fps --mobile`; the reference phone (release checklist below)      | reference machine, manual     |
+| draw calls, triangles           | `frame_budget.e2e.ts` (sandbox, Look Targets, demo Levels)               | CI shards `frame-budget-*`    |
+| starter draw calls, triangles   | `frame-budget` step of `template:smoke --mode run` (TAE9733)             | CI job `template`             |
+| first playable on a real GPU    | `deno task probe:load` (cold and warm, TAE9735)                          | reference machine (recorded)  |
 | JS heap, textures               | `memory.e2e.ts` (2 min)                                                  | CI shards `memory-*`          |
 | `core` size, bundle regressions | `deno task perf:check` (after `deno task build`)                         | `ci:static`                   |
 | first playable Frame            | `load_budget.e2e.ts` (demo production build, 20 Mbit/s, 40 ms, no cache) | CI shard `perf-e2e`           |
 | First Playable Set ≤ 3 MB       | `demo.e2e.ts`, `template:smoke --mode run`; `perf:check --download`      | CI shard `demo`, `template`   |
 | tick, downstream, Critical      | `deno task bench:check` (server benches); `deno task soak`               | CI jobs `bench`, `soak-smoke` |
-| benchmark regressions           | `deno task bench:check`                                                  | CI job `bench`                |
+| benchmark regressions, limits   | `deno task bench:check`                                                  | CI job `bench`                |
 
 ### Download budget
 
@@ -136,6 +149,57 @@ Where to read it:
   report folder, uploaded with the shard's
   `e2e-report-*` artifact. The milestone page's baseline table is built from these files.
 
+## Showcase draw calls
+
+M23 holds every showcase Level (the Look Targets, the three Starter Templates and the demo
+Levels) to the frame budget's draw calls and triangles, by removing draws where they are
+structural; the measured tables are on the
+[M23 milestone page](roadmap/m23-performance-hardening.md#measured-results).
+
+### Frame budget cases
+
+- `frame_budget.e2e.ts` runs the sandbox and Look Target cases and, since M23, one case per demo
+  Level (`tabletop`, `shelfOne`, `windowsill`) at `high` and `low` against the demo build. A demo
+  case opens `?level=<name>&automation=1` directly; its shard weight key is
+  `demo:<level>@<quality>`, and its record in `frame-budget-passes.json` carries `app: "demo"`.
+  `DRAW_CALL_EXCEPTIONS` is empty: no case has a ceiling above the Budget File.
+- Every sample checks that no shadow map draws an outline hull (`shadowMaps[i].tagged.outline` is
+  0), and the glade at `high` that the far cascade draws fewer casters than the near one.
+- The Starter Templates exist only as generated Games, so `deno task template:smoke --mode run`
+  checks them in its `frame-budget` step (after `download`, for `toyart-sidescroller`,
+  `toyart-topdown` and `toyart-openworld`; the base template skips it). The step starts the Game
+  server, opens the start Level in SwiftShader Chromium at `low`, then `high`, settles (the
+  `room-content` queue waits for the Room's content), samples five Frames inside
+  `measureUnchanged` and checks the peaks against `limits.frame.mobileLow` and
+  `limits.frame.desktopHigh`. A case over its draw call or triangle limit fails with **TAE9733**,
+  naming the measure and the largest pass. The records go to
+  `<TOYART_TEMPLATE_REPORT_DIR>/frame-budget-<template>.json`, uploaded by the `template` CI job.
+  The step has a 4-minute deadline, the server start included. One recorded exception holds the
+  open-world starter's `high` case to 2.3 M triangles instead of 1.5 M until the owner decides its
+  triangle floor (`STARTER_FRAME_BUDGET_EXCEPTIONS` in
+  `tools/template/template_smoke_frame_limits.ts`; the Budget File is unchanged); the step logs it
+  in every run.
+
+### Where the draws went
+
+- **Owner Batches** (PERF-15, ADR 0142): near Impostor owners of one species share one instanced
+  draw per part and 64 m cell; fading or hiding an owner changes a per-instance attribute, never
+  a draw or a pipeline, and a batch whose owners are all behind their cards is not drawn. Cards
+  batch per species. `RenderStats.owners` reports the batches, owners and drawn owners
+  ([procedural-art.md](procedural-art.md#impostors)).
+- **Far cascade culling** (PERF-16, ADR 0143): the last shadow cascade skips a caster whose world
+  bounding radius covers fewer far-cascade texels than the Quality's `shadowFarCasterTexels`
+  (`medium` 6, `high` 8, `ultra` 6; `low` has no shadow maps). Instanced batches count with their
+  largest instance scale. With one fitted shadow map or one cascade nothing is filtered. Outline
+  hulls never cast into a shadow map.
+- **Decor Cells** (PERF-06): a generated decor placement of more than 16 instances is split into
+  32 m Decor Cells, and each cell is culled on the CPU once it is wholly beyond the decor cull
+  distance (`LAYER_CULL_DISTANCE.decor × drawDistanceScale`); the vertex shrink stays for the fade
+  band. Open World render-ring Chunks beyond that distance generate without their decor steps and
+  get them back within range (32 m hysteresis).
+- **Water grid per Quality:** the sea's grid is capped at 64 segments at `low` (256 above), with
+  flat vertex waves where a cell is longer than a wavelength.
+
 ## Settle and pending work
 
 Every asynchronous piece of engine work that a test could wait for sits in a named **Work Queue**,
@@ -180,8 +244,9 @@ tests settle once after each change of the page (open, `step`, Quality switch) a
 `measureUnchanged`. Visual captures, Art Review sheet cells, frame-budget samples and the Look
 Target checks work that way; no capture waits a fixed time any more. The soak stops its key
 holds, settles and then takes the heap reference (its readiness is `ready` or `unsettled`; an
-unsettled page logs its pending queues and is measured anyway). `probe:fps` settles before its
-warm-up delay. Headless tests use `TestWorld.settle()` ([game-testing.md](game-testing.md#settle)).
+unsettled page logs its pending queues and is measured anyway). `probe:fps` settles and starts its
+measuring window right after (no fixed warm-up delay since M23). Headless tests use
+`TestWorld.settle()` ([game-testing.md](game-testing.md#settle)).
 
 A Plugin with its own asynchronous work registers a queue too, so tests wait for it:
 `createCountedQueue(name)` from `@toyart/engine` gives a queue with `started()` and `finished()`;
@@ -194,7 +259,8 @@ returns the unregister function. A duplicate name fails with **TAE1201**.
 `chrome`) and is not part of CI:
 
 ```text
-deno task probe:fps [--case <name>|all] [--url <game url>] [--mobile] [--bots <n>] [--seconds 10]
+deno task probe:fps [--case <name>|all] [--url <game url>] [--mobile | --ultra] [--bots <n>]
+                    [--seconds <n>] [--pop-screens]
 ```
 
 - With no `--url` it builds the sandbox for automation and runs the sandbox cases
@@ -202,17 +268,72 @@ deno task probe:fps [--case <name>|all] [--url <game url>] [--mobile] [--bots <n
 - `--url` probes a running Game, for example a Starter Template from `dotnet run`. The probe adds
   `automation=1`, `quality=high` and `profile=1` unless the URL sets them.
 - `--mobile` emulates the phone (390 × 844, touch, device scale 3, 4× CPU throttle) at
-  `quality=low`. It passes at mean ≥ 29 fps and p95 ≤ 36 ms; this is a proxy, not the reference
-  phone.
+  `quality=low` over a 60 s window. It passes at mean ≥ 29 fps and p95 ≤ 36 ms with no Long Frame;
+  this is a proxy, not the reference phone.
+- `--ultra` measures at `quality=ultra` and records without a pass mark (`ultra` has no frame
+  budget); its Long Frames are listed but do not fail.
+- `--pop-screens` closes every open Screen once the Game is ready, so a Game whose title Screen
+  holds Ticks is measured in play.
 - `--bots <n>` (with `--url` of a Game whose start Level is an Open World) runs
   `deno task soak --url <origin> --bots <n>` during the measurement; set `TOYART_SOAK_ADMIN_KEY`.
 - Desktop runs pass at mean ≥ 58 fps and p95 ≤ 18.5 ms, with the simulation and render CPU means
   within the budget file's desktop limits.
-- The statistics cover only the Frames of the measuring window (3 s warm-up, then `--seconds`),
-  never the Level's load Frames.
+- The warm-up ends when `__toyart.state().ready` is true and `__toyart.settle()` resolved; the
+  measuring window (`--seconds`, default 10, 60 with `--mobile`) starts right after it. The
+  statistics cover every Frame of the window, never the Level's load Frames.
 - Each record prints as JSON (frame statistics, `simulationMs`, `renderCpuMs`, `gpuMs`, draw
-  calls, triangles, dynamic scale, Quality) and is written to `apps/sandbox/perf/out/`. Copy it
-  to the milestone page.
+  calls, triangles, dynamic scale, Quality, `windowSeconds`, `longFrames`) and is written to
+  `apps/sandbox/perf/out/`. Copy it to the milestone page.
+
+### Long Frames
+
+A **Long Frame** is a worked Frame (from its start to the next Frame's start) over
+`limits.frame.longFrameMs`, 50 ms, after warm-up (PERF-18). Any Long Frame in the window fails
+`probe:fps` with **TAE9734**, which lists each one with its attribution.
+
+- While the profiler is enabled (`?profile=1`, `game.profiler.enable()`), the engine keeps the
+  last 64 Long Frames in a preallocated ring: `game.profiler.longFrames()` and
+  `__toyart.perf().longFrames`. Each `LongFrame` (`@toyart/core`) holds its Frame number, start,
+  duration, simulation and render CPU ms, the slowest System, the Work Queues that completed work
+  in it, and a cause: `system` (one System took at least half the Frame), `render` (render CPU
+  did), `work` (a Work Queue completed work and neither holds) or `outside` (the engine measured
+  under half the Frame: garbage collection, the browser or other scripts).
+- The probe polls every 4 s, stitches the Frame times across polls and joins each Long Frame with
+  the browser's Long Animation Frames (where the browser reports them) by time. The reported
+  attribution is, in order: `work:<queue>`, `system:<name>`, `render` (with the largest render
+  pass by draw calls), `script:<function>` for a script outside the engine's Frame callback, else
+  `gc-or-browser`.
+- A Long Frame is fixed where it is attributed: slice the named Work Queue, speed up the System or
+  the render work, or move the script out of the Frame. Bakes and Generation Pool results are
+  already paced (one 3 ms per-Frame bake budget shared by Texture Bakes and Impostor bakes, 8
+  Impostor atlas views per Frame).
+
+### `probe:load`
+
+`deno task probe:load` measures loads on a real GPU (PERF-19), headed like `probe:fps`
+(`TOYART_E2E_CHANNEL`, default `chrome`) and not part of CI:
+
+```text
+deno task probe:load [--url <game url>] [--level <name>]... [--throttle-mbit 20] [--quality high]
+```
+
+- Without `--url` it builds the sandbox for automation and probes the four Look Target Levels;
+  `--url` probes a running Game (a starter from `dotnet run`, or the demo) at its `--level`s, or
+  its start Level.
+- Per Level it opens the Level **cold** in a fresh browser context with `?nocache=1`, then a
+  filling and a **warm** open in one shared context with the Generation Cache on, all at
+  `--throttle-mbit` (default `limits.load.throttleMbit`) in a 1920 × 1080 desktop context.
+- Each open waits for `__toyart.state().ready` and records `__toyart.generation.loadReport()`,
+  then times draining `__toyart.generation.whenIdle()`. The report splits the warm-up into
+  `compileMs` (the scene pass compile), `hiddenFramesMs` (the hidden warm-up Frames) and
+  `presentMs` (the presented Frame and the GPU idle wait).
+- It passes when the cold `firstPlayableMs` is within `limits.load.firstPlayableMs` and the warm
+  generation total (the report's total without the warm-up, plus draining the deferred bakes) is
+  at most `limits.generation.warmCacheRatio` × the cold one; otherwise it fails with **TAE9735**
+  and exits 1. Records go to `apps/sandbox/perf/out/load-<level>-<yyyy-mm-dd>.json`; copy them to
+  the milestone page.
+- Impostor misses bake after the first playable Frame (like Texture Bake misses), so a cold load
+  waits only for the Impostor cache lookups.
 
 ## Benchmarks
 
@@ -227,6 +348,11 @@ literal substring; a filter that matches nothing fails.
 - A ratio more than 10 % over its baseline is measured once more; only when the rerun is also
   over does the check fail with **TAE9717**. The server's absolute limits (`tick64`,
   `critical.chunk`) fail the same way.
+- TypeScript benches can have absolute limits too (M23): `limits.benchmarks.absoluteMs` maps a
+  bench id to a limit in reference ms. A mean is converted as
+  `mean × referenceCalibrationMs / run calibration mean` and fails with **TAE9717** when it is over
+  in the run and its rerun. Mesh Detail is held to 4 ms for 6,000 vertices this way; while
+  `referenceCalibrationMs` is 0 the limits are listed as a **TAE9719** warning and not checked.
 - A bench without a baseline is a **TAE9719** warning.
 - A bench that throws, and a baseline whose bench did not run (renamed or deleted), fail with
   **TAE9717**.
@@ -331,9 +457,9 @@ event, the nightly run included. The fix is to rebalance (below) or split the sh
 The QA-04 visual cases run in 12 shards (`VISUAL_SHARD_COUNT`) and the frame-budget cases in 6
 (`FRAME_BUDGET_SHARD_COUNT`), both in `apps/sandbox/e2e/ci_shards.ts`. They are split by weight,
 not by count: `apps/sandbox/e2e/shard_weights.json` holds each case's measured CI seconds (visual
-cases by id, from a CI run's `visual timing` log lines; frame-budget cases as `<level>@<quality>`
-or `remotePlayers`, from the JUnit step times), with a fallback (90 s visual, 60 s frame budget)
-for a case without a weight. `balanceByWeight` (`shard_weights.ts`) puts the heaviest unit first
+cases by id, from a CI run's `visual timing` log lines; frame-budget cases as `<level>@<quality>`,
+`demo:<level>@<quality>` for the demo Levels, or `remotePlayers`, from the JUnit step times),
+with a fallback (90 s visual, 60 s frame budget) for a case without a weight. `balanceByWeight` (`shard_weights.ts`) puts the heaviest unit first
 into the lightest shard; a visual series stays one unit. The target is at most 6.5 minutes of
 `deno task e2e` per shard (about 40 s of it is the build and the browser), checked against the
 weights by `visual_shards_test.ts` and `e2e_shards_test.ts`, which also fail on a case without a

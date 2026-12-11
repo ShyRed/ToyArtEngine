@@ -52,6 +52,8 @@ export class ImpostorBakeSlices {
   readonly #baker: ImpostorBaker;
   readonly #exemption: BakeExemption | null;
   #active: ActiveImpostorBake | null = null;
+  /** Lets go of the active bake's source meshes (`OwnerBatches.holdSpeciesMeshes`). */
+  #release: (() => void) | null = null;
 
   constructor(three: Any, baker: ImpostorBaker, exemption: BakeExemption | null) {
     this.#three = three;
@@ -67,7 +69,8 @@ export class ImpostorBakeSlices {
   /**
    * Begins a bake of `species` from `meshes` under `light` into a new atlas of `viewSize` px
    * views (the atlas clear renders inside the exemption). False when the meshes have no extent:
-   * nothing is baked and no bake is active.
+   * nothing is baked and no bake is active. `release` is called once when the bake ends
+   * (finished, cancelled or never begun): the meshes stay intact until then.
    */
   start(
     species: Species,
@@ -76,6 +79,7 @@ export class ImpostorBakeSlices {
     light: ImpostorLight,
     cacheKey: string | null,
     viewSize: number,
+    release: (() => void) | null = null,
   ): boolean {
     this.cancel();
     const target = createImpostorAtlas(this.#three, viewSize);
@@ -88,8 +92,10 @@ export class ImpostorBakeSlices {
     }
     if (job === null) {
       target.dispose();
+      release?.();
       return false;
     }
+    this.#release = release;
     this.#active = {
       species,
       generation: species.generation,
@@ -118,6 +124,7 @@ export class ImpostorBakeSlices {
     }
     if (!done) return null;
     this.#active = null;
+    this.#letGo();
     return active;
   }
 
@@ -140,5 +147,12 @@ export class ImpostorBakeSlices {
     this.#active = null;
     this.#baker.cancel(active.job);
     active.target.dispose();
+    this.#letGo();
+  }
+
+  #letGo(): void {
+    const release = this.#release;
+    this.#release = null;
+    release?.();
   }
 }

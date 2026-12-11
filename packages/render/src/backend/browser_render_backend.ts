@@ -230,6 +230,8 @@ export class BrowserRenderBackend implements RenderBackend {
       settings: this.settings,
       cameraPhysics: options.cameraPhysics,
       shake: options.shake,
+      // The View Override camera, as `render.cull` uses (the editor exists before any sync).
+      viewPosition: (rig) => this.editor.cullState(rig).cameraPosition,
     });
     this.#parts = parts;
     this.generated = parts.generated;

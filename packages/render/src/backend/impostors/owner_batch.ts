@@ -244,7 +244,8 @@ function copyFloats(array: Float32Array, floats: number, from: number, to: numbe
 
 /**
  * Writes instance `index`'s `ownerState` (fade, hidden 0/1) and widens the dirty range; true when
- * a value changed. Allocation-free.
+ * a value changed. The fade is compared as the float32 the buffer holds, so an unchanged fade
+ * writes nothing. Allocation-free.
  */
 export function writeOwnerState(
   batch: OwnerBatch,
@@ -254,7 +255,7 @@ export function writeOwnerState(
 ): boolean {
   const state = batch.state.array as Float32Array;
   const at = index * OWNER_STATE_FLOATS;
-  if (state[at] === fade && state[at + 1] === hidden) return false;
+  if (state[at] === Math.fround(fade) && state[at + 1] === hidden) return false;
   state[at] = fade;
   state[at + 1] = hidden;
   if (batch.stateFrom === batch.stateTo) {
@@ -271,6 +272,11 @@ export function writeOwnerState(
  * Marks the batch's changed buffers for upload: every buffer after a structural change, else only
  * the written `ownerState` range (`updateRanges` with one reused range object). Allocation-free
  * while the backend has not cleared the ranges.
+ *
+ * The backend uploads an attribute's ranges, and clears them, only when it draws the attribute.
+ * A batch that is not drawn (culled in every pass, or `visible = false`) keeps its pending range,
+ * so a later write widens it instead of replacing it; a whole-buffer upload is pending as one
+ * range over the whole buffer, so a later partial write cannot shrink it.
  */
 export function uploadOwnerBatch(batch: OwnerBatch): void {
   const state = batch.state;
@@ -279,23 +285,47 @@ export function uploadOwnerBatch(batch: OwnerBatch): void {
     batch.mesh.instanceMatrix.needsUpdate = true;
     batch.tints.needsUpdate = true;
     batch.origins.needsUpdate = true;
-    state.updateRanges.length = 0;
-    state.needsUpdate = true;
+    markStateRange(state, batch.range, 0, state.array.length);
   } else if (batch.stateTo > batch.stateFrom) {
-    const range = batch.range;
-    range.start = batch.stateFrom * OWNER_STATE_FLOATS;
-    range.count = (batch.stateTo - batch.stateFrom) * OWNER_STATE_FLOATS;
-    const ranges = state.updateRanges;
-    if (ranges.length === 0) ranges.push(range);
-    else if (ranges[0] !== range || ranges.length > 1) {
-      // Ranges another writer left: upload the whole buffer instead of merging.
-      ranges.length = 0;
-    }
-    state.needsUpdate = true;
+    markStateRange(
+      state,
+      batch.range,
+      batch.stateFrom * OWNER_STATE_FLOATS,
+      batch.stateTo * OWNER_STATE_FLOATS,
+    );
   }
   batch.stateFrom = 0;
   batch.stateTo = 0;
   batch.mesh.visible = hasShownInstance(batch);
+}
+
+/**
+ * Queues the `ownerState` floats [from, to) for upload through the reused `range`: widened while
+ * the range is still pending (the backend has not uploaded it), else set anew. Ranges another
+ * writer left make it the whole buffer.
+ */
+function markStateRange(
+  state: Any,
+  range: { start: number; count: number },
+  from: number,
+  to: number,
+): void {
+  const ranges = state.updateRanges;
+  if (ranges.length === 1 && ranges[0] === range) {
+    const end = Math.max(range.start + range.count, to);
+    range.start = Math.min(range.start, from);
+    range.count = end - range.start;
+  } else {
+    if (ranges.length > 0) {
+      from = 0;
+      to = state.array.length;
+      ranges.length = 0;
+    }
+    range.start = from;
+    range.count = to - from;
+    ranges.push(range);
+  }
+  state.needsUpdate = true;
 }
 
 /**

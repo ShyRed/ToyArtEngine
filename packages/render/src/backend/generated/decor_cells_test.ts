@@ -129,7 +129,7 @@ function setup(density = 1) {
     batches.show(owner, [{ entry, placement }]);
     return owner;
   };
-  return { batches, scene, show };
+  return { batches, scene, show, world: sim.world };
 }
 
 Deno.test("instanced batches: a large decor placement draws one batch per Decor Cell", () => {
@@ -168,4 +168,26 @@ Deno.test("cullDecor: hides decor cells beyond the cull distance by their neares
   assertEquals(batches.meshesOf(owner.id).map((drawn) => drawn.visible), [true, true, true, true]);
   batches.sync({ x: 0, y: 0, z: 0 });
   assertEquals(batches.cullDecor({ x: 0, y: 0, z: 400 }, cull), 4);
+});
+
+Deno.test("cullDecor: a second cull with no sync between shows again what the first one hid", () => {
+  const { batches, show } = setup();
+  const owner = show(row(200, 0.5)); // cells at x 0–32, 32–64, 64–96, 96–100
+  const cull = LAYER_CULL_DISTANCE.decor;
+  batches.sync({ x: 0, y: 0, z: 0 });
+  // The editor's capture: a cull from the Camera Rig, then one from the View Override camera.
+  assertEquals(batches.cullDecor({ x: 0, y: 0, z: 400 }, cull), 4);
+  assertEquals(batches.cullDecor({ x: 50, y: 0, z: 0 }, cull), 0);
+  assertEquals(batches.meshesOf(owner.id).map((drawn) => drawn.visible), [true, true, true, true]);
+});
+
+Deno.test("cullDecor: a hidden owner's decor stays hidden in range", () => {
+  const { batches, show, world } = setup();
+  const owner = show(row(200, 0.5));
+  world.add(owner, "hidden", {});
+  world.flush();
+  batches.sync({ x: 0, y: 0, z: 0 });
+  batches.cullDecor({ x: 0, y: 0, z: 400 }, LAYER_CULL_DISTANCE.decor);
+  batches.cullDecor({ x: 50, y: 0, z: 0 }, LAYER_CULL_DISTANCE.decor);
+  assert(batches.meshesOf(owner.id).every((drawn) => !drawn.visible));
 });

@@ -44,8 +44,10 @@ around Characters, distant Impostors and generated Toy Figures, at up to an opt-
 Quality. Tests wait for the engine's own work queues to settle, and CI runs only the browser
 tests a change can reach. The UI shares design tokens, bundled fonts and icons; the editor is a
 docking workspace in a dark or light studio theme; menus, HUD and dialogue look finished; and the
-showcase starters and demo stay under a 3 MB first download. Next are M23
-(performance hardening), then M19, the 1.0 release candidate. What each milestone delivered is on its roadmap page.
+showcase starters and demo stay under a 3 MB first download. M23 (performance hardening) brings
+the showcase Levels' draw calls back under the frame budget by batching distant trees, culling
+small far shadows and decor, and adds probes for long Frames and real-GPU loads; next is M19, the
+1.0 release candidate. What each milestone delivered is on its roadmap page.
 
 ## Make a Game
 

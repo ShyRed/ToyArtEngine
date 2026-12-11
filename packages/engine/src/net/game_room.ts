@@ -215,6 +215,8 @@ export class RealtimeGameRoom implements GameRoom {
       client.onStatus(() => {
         const joined = client.room;
         if (joined !== null) this.#lastRoomId = joined.info.roomId;
+        // M23 §3.3: closed for good (a refused handshake, a kick, close()): no content follows.
+        if (client.status === "closed") this.#content?.joinEnded();
         this.#notify();
       }),
       // M20 §11.5: guest seats change game.room.localPlayers.
@@ -492,6 +494,7 @@ export class RealtimeGameRoom implements GameRoom {
     if (this.#disposed || this.#offline) return;
     if (account === null) {
       this.#accountId = null;
+      this.#content?.joinEnded(); // signed out: a join still waiting is cancelled
       if (this.#client.status !== "idle") this.#client.close();
       return;
     }

@@ -163,7 +163,14 @@ points with per-instance variation, and later steps can `avoid` earlier steps' i
 - Since M21 a Recipe may set `"impostor": true` at its top level (optional; the format stays 1):
   its output is an Impostor species that render draws as atlas cards far away. The shipped trees,
   `bush.clump`, `fern.clump`, `mushroom.giant`, `cactus.column`, `rock.stack`, `cliff.tier` and
-  `rock.stepping-stone` set it.
+  `rock.stepping-stone` set it. Since M23 such a Recipe may also set `"impostorVariants": n` (an
+  integer 1–16, default 6): Critical placements of it draw with one of n Impostor Variant seeds
+  (`impostorVariantSeed` in `@toyart/render`), so they share a few species. Outside that range or
+  without `"impostor": true` it is TAE7966 (listed in TAE7904 next to other problems).
+- Since M23 a recipe job's `RecipeInput.decor` (default true) set to false skips the steps whose
+  placed Recipes are all tagged `decor` and places nothing on a point that picks a `decor` Recipe;
+  render sets it for Open World ring Chunks beyond the decor cull distance. `isDecorRecipe(library,
+  name)` (`@toyart/procgen/generators`) is the shared rule.
 - The Resource `recipes` (`recipesOf(world)`, a `RecipeLibrary`) gets the shipped presets from
   `loadGenerators`; the engine adds the Project's after them. `resolveRecipe` gives complete params (defaults ← `extends` chain ←
   params ← overrides, ranges sampled with `paramSeed`); `runRecipe` gives distinct meshes and one
@@ -184,7 +191,11 @@ points with per-instance variation, and later steps can `avoid` earlier steps' i
   `@toyart/procgen/generators` is the shared last step of every mesh Generator. `neutralMeshDetail`
   is `(1, 0, 0, 0)`. `shade` holds the vertical gradient only; `applyVertexAo` is gone.
   `terrainDressing@1` keeps neutral detail. Transferables, `validateMeshData` and
-  `hashGeneratedMesh` include `detail` and `bake`.
+  `hashGeneratedMesh` include `detail` and `bake`. Since M23 (PERF-22) the AO tracer
+  (`mesh_ao.ts`) casts 12 rays of a two-dimensional Sobol set (mean AO error 0.0197 against a
+  256-ray reference, held at ≤ 0.023), and 6,000 vertices take about 3.4 ms; `bench:check` holds
+  `mesh_detail_bench.ts` to 4 ms as a reference-calibrated absolute limit. `MESH_DETAIL_VERSION`
+  (2) is part of every Generation Cache key (`meshDetail@2`), so older detail misses.
 - **Texture Bake specs (PROC-33).** `MeshData.bake` (`TextureBakeSpec | null`; `MeshBuilder.bake`)
   names a part's own bake: `recipe` (`BakeRecipeId`, one of `BAKE_RECIPES`), `seed`, `params`,
   `tileM`; null uses the family's bake from style. `BAKE_RECIPE_INFO` lists each recipe's params,
@@ -217,9 +228,12 @@ points with per-instance variation, and later steps can `avoid` earlier steps' i
 ## Generation Pool (PROC-04)
 
 `createGenerationPool({ size, generators, createWorker?, workerGenerators? })` runs `recipe`,
-`generator` and `merge` jobs in module workers (default `min(4, max(1, cores − 1))`; `size: 0` runs
-inline; any size but an integer in 0..4 is TAE7916, and `createProcgenPlugin({ generationWorkers })`
-checks it at startup). Jobs queue by priority, then FIFO; they cancel by `AbortSignal` or
+`generator` and `merge` jobs in module workers (`size: 0` runs inline; any size but an integer in
+0..4 is TAE7916, and `createProcgenPlugin({ generationWorkers })` checks it at startup). Since M23
+(PERF-22) a Game without `generationWorkers` gets `generationPoolSize(capabilities)`: `cores − 1`
+up to 5 cores, `cores − 2` from 6, clamped to 1..`MAX_GENERATION_WORKERS` (4), then at most 2 with
+`deviceMemoryGb ≤ 4` and 1 with `≤ 2` (`GenerationPoolCapabilities`; a missing core count counts
+as 2). `defaultGenerationPoolSize()` stays for headless use. Jobs queue by priority, then FIFO; they cancel by `AbortSignal` or
 `cancelGroup(group)`, and results transfer their typed-array buffers. `whenIdle()` resolves when
 nothing is pending; `dispose()` terminates the workers. A failed job rejects with TAE7911, as does a
 job that is not structured-cloneable; a worker that crashes is terminated and replaced.

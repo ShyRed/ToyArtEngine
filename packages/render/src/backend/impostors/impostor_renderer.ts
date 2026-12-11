@@ -141,7 +141,10 @@ export class ImpostorRenderer {
     this.#options = options;
     this.#settings = options.settings;
     this.#ownerBatches = options.owners;
-    this.#owners = new ImpostorOwners(world, (entity) => options.owners.has(entity));
+    this.#owners = new ImpostorOwners(
+      world,
+      (entity, species) => options.owners.drawsSpecies(entity, species),
+    );
     this.#batches = new ImpostorBatches(three, scene, options.backend === "webgpu");
     this.#baker = new ImpostorBaker(three, renderer);
     this.#keyLight = new ImpostorKeyLight(scene);
@@ -192,14 +195,16 @@ export class ImpostorRenderer {
 
   /** One Frame seen from `camera` (render space). */
   frame(camera: { readonly x: number; readonly y: number; readonly z: number } | null): void {
+    // Before the empty check: an Entity whose Recipe became an Impostor Recipe joins the list.
+    this.#owners.refreshSpecies();
     const owners = this.#owners.list;
     this.#batches.begin();
     if (owners.length === 0 || camera === null) {
+      this.#ownerBatches.flush();
       this.#batches.end();
       this.stats.instances = 0;
       return;
     }
-    this.#owners.refreshSpecies();
     this.#checkKeyLight();
     this.#bakeStep();
     const origin = this.#world.resource("floatingOrigin").position;
@@ -263,9 +268,9 @@ export class ImpostorRenderer {
    * warm-up.
    */
   async loadCached(): Promise<void> {
+    this.#owners.refreshSpecies();
     this.#dropUnusedSpecies();
     if (this.#options.store === null || this.#owners.list.length === 0) return;
-    this.#owners.refreshSpecies();
     this.#checkKeyLight();
     const loads: Promise<void>[] = [];
     for (const owner of this.#owners.list) {
@@ -284,9 +289,9 @@ export class ImpostorRenderer {
    * no budget). Since M23 (§8.2) the Level warm-up no longer calls it. Returns the species baked.
    */
   bakePending(): number {
+    this.#owners.refreshSpecies();
     this.#dropUnusedSpecies();
     if (this.#owners.list.length === 0) return 0;
-    this.#owners.refreshSpecies();
     this.#checkKeyLight();
     let baked = 0;
     if (this.#slices.dropStale(this.#staleBake)) {
@@ -446,13 +451,17 @@ export class ImpostorRenderer {
     const light = this.#keyLight.light();
     // The species' meshes from the Owner Batches: one owner's, at the render-space origin
     // (M23 §4.2), so the card offset is measured from the owner's pivot.
+    // Held until the bake ends: its copies share their geometry and materials, which an owner
+    // change of the species would otherwise free between two slices.
+    const meshes = this.#ownerBatches.speciesMeshes(species.key);
     const begun = this.#slices.start(
       species,
-      this.#ownerBatches.speciesMeshes(species.key),
+      meshes,
       RENDER_SPACE_ORIGIN,
       light,
       this.#cacheKey(species, light),
       this.#settings.impostorViewSize,
+      this.#ownerBatches.holdSpeciesMeshes(species.key),
     );
     if (!begun) {
       species.baked = true;

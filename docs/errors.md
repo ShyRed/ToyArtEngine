@@ -4799,10 +4799,11 @@ and text.
 - Level: error (the `template:smoke` step fails)
 - Factory: `toolchainErrors.starterOverFrameBudget` in `tools/toolchain/toolchain_errors.ts`
 - Raised by: the `frame-budget` step of `deno task template:smoke` (PERF-01, M23 §3.2) when a
-  Starter Template's case draws more than its limit; the message names the template, the case
-  and its largest pass
-- Fix: reduce the draws of the largest pass (batching, culling, fewer decor pieces); never raise
-  the limit (M23 I1).
+  Starter Template's case is over its draw call or triangle limit (`limits.frame.desktopHigh` at
+  `high`, `limits.frame.mobileLow` at `low`); the message names the template, the case, the
+  measure (`draw calls` or `triangles`) and the largest pass
+- Fix: reduce the draw calls or triangles of the largest pass (batching, culling, fewer or lighter
+  decor pieces); never raise the limit (M23 I1).
 
 <a id="tae9734"></a>
 
@@ -4824,8 +4825,9 @@ and text.
 - Factory: `toolchainErrors.loadProbeOverBudget` in `tools/toolchain/toolchain_errors.ts`
 - Raised by: `deno task probe:load` (PERF-19, M23 §8.1) when the cold first playable time or the
   warm-to-cold ratio is over its limit in `tools/perf/budgets.json`
-- Fix: load less before the first playable Frame or let the Generation Cache cover more; raise
-  the limit only with a reason in the same change.
+- Fix: load less before the first playable Frame or let the Generation Cache cover more; never
+  raise the limit (M23 I1). `probe:load` prints the warm-up split (`compileMs`, `hiddenFramesMs`,
+  `presentMs`) to show which phase to shorten.
 
 <a id="tae9801"></a>
 
