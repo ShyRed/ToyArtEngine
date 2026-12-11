@@ -15,8 +15,8 @@
  *    sample is TAE9052. Every sample's passes sum to its totals (I3) and no shadow map draws an
  *    outline hull (§5.1).
  * 4. The peaks are checked against `limits.frame.mobileLow` (`low`) and `limits.frame.desktopHigh`
- *    (`high`), draw calls and triangles, or a case's ceiling in `STARTER_FRAME_BUDGET_EXCEPTIONS`
- *    (`template_smoke_frame_limits.ts`). Both cases are measured and written to
+ *    (`high`), draw calls and triangles (`template_smoke_frame_limits.ts`). Both cases are
+ *    measured and written to
  *    `frame-budget-<template>.json` in `TOYART_TEMPLATE_REPORT_DIR` (the `template` CI job uploads
  *    it with the download report); then the first breach fails the step with TAE9733, naming the
  *    case and its largest pass.
@@ -41,7 +41,7 @@ import {
 } from "../../apps/sandbox/e2e/frame_budget_passes.ts";
 import { measureBetweenSnapshots } from "../../apps/sandbox/e2e/settle_page.ts";
 import type { PerfBudgets } from "../perf/budgets.ts";
-import { frameBudgetBreach, frameBudgetExceptionNotice } from "./template_smoke_frame_limits.ts";
+import { frameBudgetBreach } from "./template_smoke_frame_limits.ts";
 import { timeoutWithin } from "./smoke_output.ts";
 
 /** The step's deadline, ms (TUNED, M23 §3.2): the Game server's start and both cases. */
@@ -188,8 +188,6 @@ export async function runTemplateFrameBudget(
   for (const record of records) {
     const breach = frameBudgetBreach(options.template, record, options.budgets);
     if (breach !== null) throw breach;
-    const notice = frameBudgetExceptionNotice(options.template, record, options.budgets);
-    if (notice !== null) console.warn(notice);
   }
   return records;
 }

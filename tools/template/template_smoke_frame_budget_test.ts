@@ -166,22 +166,26 @@ Deno.test("runTemplateFrameBudget measures low then high, writes the report, the
   }
 });
 
-Deno.test("runTemplateFrameBudget: the open-world starter's high triangles pass within their exception", async () => {
+Deno.test("runTemplateFrameBudget: the open-world starter's high triangles are held to the Budget File", async () => {
   const budgets = await readBudgets();
-  const open = (url: string) => {
-    const triangles = url.includes("quality=low") ? 200_000 : 2_150_000;
-    return Promise.resolve({
-      probe: stubProbe([sample(80, triangles)]),
-      close: () => Promise.resolve(),
+  const run = (highTriangles: number) =>
+    runTemplateFrameBudget({
+      template: "toyart-openworld",
+      origin: "http://127.0.0.1:1",
+      startLevel: "level.meadow",
+      budgets,
+      reportDir: null,
+      deadline: Date.now() + 60_000,
+    }, (url: string) => {
+      const triangles = url.includes("quality=low") ? 200_000 : highTriangles;
+      return Promise.resolve({
+        probe: stubProbe([sample(80, triangles)]),
+        close: () => Promise.resolve(),
+      });
     });
-  };
-  const records = await runTemplateFrameBudget({
-    template: "toyart-openworld",
-    origin: "http://127.0.0.1:1",
-    startLevel: "level.meadow",
-    budgets,
-    reportDir: null,
-    deadline: Date.now() + 60_000,
-  }, open);
-  assertEquals(records.map((item) => item.trianglePeak.triangles), [209_000, 2_159_000]);
+  const records = await run(1_340_000);
+  assertEquals(records.map((item) => item.trianglePeak.triangles), [209_000, 1_349_000]);
+  const error = await assertRejects(() => run(1_600_000));
+  assertStringIncludes(String(error), "TAE9733");
+  assertStringIncludes(String(error), "triangles, the limit is 1500000");
 });

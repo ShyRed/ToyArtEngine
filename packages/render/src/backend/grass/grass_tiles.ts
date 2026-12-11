@@ -82,6 +82,11 @@ export class GrassTilePlan {
   readonly fade: Float32Array;
   /** Tile indices sorted nearest first (`order[0 .. count)`). */
   readonly order: Int32Array;
+  /**
+   * 1 while the tile is drawn, 0 when `cullGrassTiles` found it outside the view (M23 §6.6);
+   * the planner sets every tile to 1.
+   */
+  readonly visible: Uint8Array;
 
   constructor(capacity: number) {
     this.capacity = capacity;
@@ -97,6 +102,7 @@ export class GrassTilePlan {
     this.cardCount = new Uint32Array(capacity);
     this.fade = new Float32Array(capacity);
     this.order = new Int32Array(capacity);
+    this.visible = new Uint8Array(capacity);
   }
 }
 
@@ -233,6 +239,7 @@ function collectTiles(
       out.depth[i] = depth;
       out.distance[i] = distance;
       out.order[i] = i;
+      out.visible[i] = 1;
     }
   }
 }

@@ -47,6 +47,29 @@ export function snapToWaterGrid(value: number): number {
 }
 
 /**
+ * Most cells per side of one water patch (M23 §6.6, TUNED): a grid with more cells per side is
+ * drawn as {@link waterPatchLayout} patches of at most this many, so the renderer's frustum culling
+ * leaves the patches out of view undrawn; a grid at `low`'s cap stays one draw.
+ */
+export const WATER_PATCH_SEGMENTS = 64;
+
+/** How a water grid is cut into patches: patches per side and cells per side of each patch. */
+export interface WaterPatchLayout {
+  readonly patchesPerSide: number;
+  readonly patchSegments: number;
+}
+
+/**
+ * The patches of a grid of `segments` cells per side: the fewest patches per side of at most
+ * {@link WATER_PATCH_SEGMENTS} cells, each with an equal share (rounded up, so the drawn grid has
+ * `patchesPerSide × patchSegments` ≥ `segments` cells per side).
+ */
+export function waterPatchLayout(segments: number): WaterPatchLayout {
+  const patchesPerSide = Math.max(1, Math.ceil(segments / WATER_PATCH_SEGMENTS));
+  return { patchesPerSide, patchSegments: Math.ceil(segments / patchesPerSide) };
+}
+
+/**
  * Most cells per side of a water grid at each Quality (TUNED, M23 §6.5): `low` keeps 64 (an
  * 896 m sea draws 8 k triangles instead of 131 k); the others keep {@link MAX_WATER_SEGMENTS}.
  */

@@ -1,9 +1,10 @@
 /**
  * Water rendering (REN-17, M13 §10.1): the CPU references (64 m camera snap, grid segments, waves
  * periodic on the 1024 m tile and continuous, depth bands, reflection on `high` only) and a render
- * smoke test of `WaterRenderer` on a stand-in three module: one transparent, shadowless mesh per
- * Entity, placed from World Positions minus the Floating Origin, snapped under the camera with
- * `followCamera`, uniforms and geometry following Component changes, removed on despawn.
+ * smoke test of `WaterRenderer` on a stand-in three module: one transparent, shadowless grid per
+ * Entity (patches of at most `WATER_PATCH_SEGMENTS` cells per side, M23 §6.6), placed from World
+ * Positions minus the Floating Origin, snapped under the camera with `followCamera`, uniforms and
+ * geometry following Component changes, removed on despawn.
  *
  * @module
  */
@@ -19,8 +20,10 @@ import {
   drawnWaveHeight,
   reflectionStrength,
   snapToWaterGrid,
+  WATER_PATCH_SEGMENTS,
   WATER_REFLECTION_STRENGTH,
   waterGridSegments,
+  waterPatchLayout,
   waveCyclesPerTile,
   waveOffset,
 } from "./water_params.ts";
@@ -162,9 +165,21 @@ function setup() {
   return { sim, renderer, scene, disposed };
 }
 
+Deno.test("waterPatchLayout: at most WATER_PATCH_SEGMENTS cells a patch, a single patch up to it", () => {
+  assertEquals(WATER_PATCH_SEGMENTS, 64);
+  assertEquals(waterPatchLayout(16), { patchesPerSide: 1, patchSegments: 16 });
+  assertEquals(waterPatchLayout(64), { patchesPerSide: 1, patchSegments: 64 }); // `low`'s sea
+  assertEquals(waterPatchLayout(256), { patchesPerSide: 4, patchSegments: 64 }); // `high`'s sea
+  assertEquals(waterPatchLayout(150), { patchesPerSide: 3, patchSegments: 50 });
+  assertEquals(waterPatchLayout(130), { patchesPerSide: 3, patchSegments: 44 }); // never coarser
+});
+
 Deno.test("WaterRenderer: one transparent, shadowless mesh per water Entity at World − origin", () => {
   const { sim, renderer, scene, disposed } = setup();
-  const pond = sim.world.spawn({ transform: { position: { x: 2050, y: 1, z: -10 } }, water: {} });
+  const pond = sim.world.spawn({
+    transform: { position: { x: 2050, y: 1, z: -10 } },
+    water: { size: 64 },
+  });
   assertEquals(renderer.count, 1);
   assertEquals(scene.children.length, 1);
   const mesh = renderer.meshOf(pond.id) as unknown as {
@@ -178,21 +193,54 @@ Deno.test("WaterRenderer: one transparent, shadowless mesh per water Entity at W
   assertEquals(mesh.material.depthWrite, false);
   assert(mesh.material.colorNode !== null, "the water graph is assigned");
   assertEquals([mesh.castShadow, mesh.receiveShadow], [false, false]);
-  assertEquals(mesh.geometry.size, 256);
+  assertEquals(mesh.geometry.size, 64);
 
   renderer.update({ x: 0, y: 10, z: 0 }, { x: 2048, y: 0, z: 0 }, "high");
   assertEquals({ ...mesh.position }, { x: 2, y: 1, z: -10 });
 
   pond.water!.size = 32;
   renderer.update({ x: 0, y: 10, z: 0 }, { x: 2048, y: 0, z: 0 }, "high");
-  assertEquals(renderer.meshOf(pond.id)!.geometry as unknown as { size: number }, mesh.geometry);
-  assertEquals((mesh.geometry as { size: number }).size, 32, "a new size rebuilds the grid");
+  const rebuilt = renderer.meshOf(pond.id)! as unknown as typeof mesh;
+  assertEquals(rebuilt.geometry.size, 32, "a new size rebuilds the grid");
+  assertEquals(rebuilt.material, mesh.material, "same material");
+  assertEquals(scene.children, [rebuilt]);
   assertEquals(disposed.geometries, 1);
 
   sim.world.despawn(pond);
   assertEquals(renderer.count, 0);
   assertEquals(scene.children.length, 0);
   assertEquals(disposed, { geometries: 2, materials: 1 });
+  renderer.dispose();
+});
+
+Deno.test("WaterRenderer: a sea wider than one patch draws patches that tile its grid", () => {
+  const { sim, renderer, scene, disposed } = setup();
+  const sea = sim.world.spawn({
+    transform: { position: { x: 0, y: -0.5, z: 0 } },
+    water: { followCamera: true, size: 896 },
+  });
+  const meshes = renderer.meshesOf(sea.id) as unknown as readonly {
+    position: { x: number; y: number; z: number };
+    geometry: { size: number; segments: number };
+    material: unknown;
+  }[];
+  assertEquals(meshes.length, 16);
+  assertEquals(scene.children.length, 16);
+  for (const mesh of meshes) {
+    assertEquals(mesh.geometry, meshes[0].geometry, "one shared patch geometry");
+    assertEquals(mesh.material, meshes[0].material, "one material");
+  }
+  assertEquals(meshes[0].geometry.size, 224);
+  assertEquals(meshes[0].geometry.segments, 64);
+  renderer.update({ x: 10, y: 10, z: 0 }, { x: 0, y: 0, z: 0 }, "high");
+  const centres = meshes.map((mesh) => [mesh.position.x, mesh.position.z]);
+  assertEquals(centres[0], [-336, -336]);
+  assertEquals(centres[1], [-112, -336]);
+  assertEquals(centres[15], [336, 336]);
+  assertEquals(meshes[0].position.y, -0.5);
+  sim.world.despawn(sea);
+  assertEquals(scene.children.length, 0);
+  assertEquals(disposed, { geometries: 1, materials: 1 });
   renderer.dispose();
 });
 
@@ -207,16 +255,17 @@ Deno.test("WaterRenderer: a Quality switch to low rebuilds a coarser, flat grid 
   const material = renderer.meshOf(sea.id)!.material;
   const origin = { x: 0, y: 0, z: 0 };
   renderer.update({ x: 0, y: 10, z: 0 }, origin, "high");
-  assertEquals(geometry().segments, 256);
+  assertEquals([geometry().segments, renderer.meshesOf(sea.id).length], [64, 16]); // 4 × 4 × 64²
   assertEquals(disposed.geometries, 0, "high keeps the first grid");
   renderer.update({ x: 0, y: 10, z: 0 }, origin, "low");
-  assertEquals(geometry().segments, 64);
+  assertEquals([geometry().segments, renderer.meshesOf(sea.id).length], [64, 1]); // one draw
+  assertEquals(geometry().size, 896);
   assertEquals(disposed.geometries, 1);
   assertEquals(renderer.meshOf(sea.id)!.material, material, "same material, no new graph");
   renderer.update({ x: 0, y: 10, z: 0 }, origin, "low");
   assertEquals(disposed.geometries, 1, "no rebuild while the Quality stays");
   renderer.update({ x: 0, y: 10, z: 0 }, origin, "high");
-  assertEquals(geometry().segments, 256);
+  assertEquals([geometry().segments, renderer.meshesOf(sea.id).length], [64, 16]);
   renderer.dispose();
 });
 
@@ -224,7 +273,7 @@ Deno.test("WaterRenderer: followCamera snaps x and z to the 64 m grid under the 
   const { sim, renderer } = setup();
   const sea = sim.world.spawn({
     transform: { position: { x: 0, y: -0.5, z: 0 } },
-    water: { followCamera: true, size: 896 },
+    water: { followCamera: true, size: 64 },
   });
   const mesh = renderer.meshOf(sea.id)!;
   renderer.update({ x: 1_000_100, y: 30, z: -70 }, { x: 999_424, y: 0, z: 0 }, "medium");

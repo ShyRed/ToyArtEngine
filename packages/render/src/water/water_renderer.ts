@@ -1,9 +1,12 @@
 /**
- * Draws every `transform` + `water` Entity (REN-17, M13 contract §10.1): one grid mesh per Entity
- * with its own toon water material (`water_material.ts`), created and removed by query hooks.
+ * Draws every `transform` + `water` Entity (REN-17, M13 contract §10.1): one grid per Entity with
+ * its own toon water material (`water_material.ts`), created and removed by query hooks. Since
+ * M23 (§6.6) a grid of more than `WATER_PATCH_SEGMENTS` cells per side is drawn as patches (one
+ * mesh each, sharing the material and one patch geometry), so the patches out of the camera's view
+ * are culled like any mesh; the waves read World Positions, so the patches join seamlessly.
  *
  * Per Frame ({@link WaterRenderer.update}), allocation-free on steady Frames:
- * - the mesh sits at the Entity's World Position minus the Floating Origin; with `followCamera` its
+ * - the grid sits at the Entity's World Position minus the Floating Origin; with `followCamera` its
  *   x and z snap to the 64 m grid under the camera (World Positions, `snapToWaterGrid`), so a sea
  *   follows the Player without its waves sliding (they are periodic in render space on the tile);
  * - a changed Component writes the uniforms; a changed `size` rebuilds the grid geometry, and so
@@ -48,6 +51,7 @@ import {
   reflectionStrength,
   snapToWaterGrid,
   waterGridSegments,
+  waterPatchLayout,
 } from "./water_params.ts";
 import { probeTintNode } from "../backend/materials/environment_term.ts";
 
@@ -67,7 +71,10 @@ type WaterData = WaterEntity["water"];
 
 interface Surface {
   readonly entity: WaterEntity;
-  readonly mesh: Mesh;
+  /** One mesh per patch, row-major (one mesh for a grid of a single patch). */
+  meshes: Mesh[];
+  /** Each patch centre's offset from the grid centre (x, z), parallel to {@link meshes}. */
+  offsets: Float64Array;
   readonly material: MeshBasicNodeMaterial;
   readonly uniforms: WaterUniforms;
   /** A copy of the Component the uniforms were written from. */
@@ -105,9 +112,14 @@ export class WaterRenderer {
     return this.#list.length;
   }
 
-  /** The mesh of an Entity's surface (tests, picking). */
+  /** The first patch mesh of an Entity's surface (tests, picking). */
   meshOf(id: EntityId): Mesh | undefined {
-    return this.#surfaces.get(id)?.mesh;
+    return this.#surfaces.get(id)?.meshes[0];
+  }
+
+  /** Every patch mesh of an Entity's surface, row-major (tests). */
+  meshesOf(id: EntityId): readonly Mesh[] {
+    return this.#surfaces.get(id)?.meshes ?? [];
   }
 
   /** Subscribes to the water query (existing Entities get a surface at once). Outside phases. */
@@ -125,7 +137,7 @@ export class WaterRenderer {
     const sky = this.#options.skyColor();
     for (let index = 0; index < this.#list.length; index++) {
       const surface = this.#list[index];
-      const { entity, mesh, uniforms } = surface;
+      const { entity, uniforms } = surface;
       const water = entity.water;
       const segments = waterGridSegments(water.size, level);
       if (!equalsData(Water.fields, surface.snapshot, water) || segments !== surface.segments) {
@@ -141,7 +153,15 @@ export class WaterRenderer {
       const position = entity.transform.position;
       const x = water.followCamera ? snapToWaterGrid(camera.x) : position.x;
       const z = water.followCamera ? snapToWaterGrid(camera.z) : position.z;
-      mesh.position.set(x - origin.x, position.y - origin.y, z - origin.z);
+      const meshes = surface.meshes;
+      const offsets = surface.offsets;
+      for (let patch = 0; patch < meshes.length; patch++) {
+        meshes[patch].position.set(
+          x + offsets[patch * 2] - origin.x,
+          position.y - origin.y,
+          z + offsets[patch * 2 + 1] - origin.z,
+        );
+      }
     }
   }
 
@@ -163,21 +183,50 @@ export class WaterRenderer {
     writeWaterUniforms(uniforms, entity.water);
     const segments = waterGridSegments(entity.water.size);
     uniforms.waveHeight.value = drawnWaveHeight(entity.water, segments);
-    const mesh = new three.Mesh(this.#geometry(entity.water.size, segments), material);
-    mesh.name = `toyart:water:${entity.id}`;
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    this.#options.scene.add(mesh);
     const surface: Surface = {
       entity,
-      mesh,
+      meshes: [],
+      offsets: new Float64Array(0),
       material,
       uniforms,
       snapshot: structuredClone(entity.water),
       segments,
     };
+    this.#build(surface, entity.water.size, segments);
     this.#surfaces.set(entity.id, surface);
     this.#list.push(surface);
+  }
+
+  /** Builds the surface's patch meshes for a grid of `size` m and `segments` cells per side. */
+  #build(surface: Surface, size: number, segments: number): void {
+    const three = this.#three;
+    const { patchesPerSide, patchSegments } = waterPatchLayout(segments);
+    const patchSize = size / patchesPerSide;
+    const geometry = this.#geometry(patchSize, patchSegments);
+    const meshes: Mesh[] = [];
+    const offsets = new Float64Array(patchesPerSide * patchesPerSide * 2);
+    for (let row = 0; row < patchesPerSide; row++) {
+      for (let column = 0; column < patchesPerSide; column++) {
+        const mesh = new three.Mesh(geometry, surface.material);
+        mesh.name = `toyart:water:${surface.entity.id}`;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        this.#options.scene.add(mesh);
+        const patch = meshes.length;
+        offsets[patch * 2] = (column + 0.5) * patchSize - size / 2;
+        offsets[patch * 2 + 1] = (row + 0.5) * patchSize - size / 2;
+        meshes.push(mesh);
+      }
+    }
+    surface.meshes = meshes;
+    surface.offsets = offsets;
+    surface.segments = segments;
+  }
+
+  /** Removes the surface's patch meshes and frees their shared geometry. */
+  #unbuild(surface: Surface): void {
+    for (const mesh of surface.meshes) mesh.removeFromParent();
+    surface.meshes[0]?.geometry.dispose();
   }
 
   #remove(id: EntityId): void {
@@ -189,16 +238,13 @@ export class WaterRenderer {
       this.#list[index] = this.#list[this.#list.length - 1];
       this.#list.pop();
     }
-    surface.mesh.removeFromParent();
-    surface.mesh.geometry.dispose();
+    this.#unbuild(surface);
     surface.material.dispose();
   }
 
   #resize(surface: Surface, size: number, segments: number): void {
-    const previous = surface.mesh.geometry;
-    surface.mesh.geometry = this.#geometry(size, segments);
-    surface.segments = segments;
-    previous.dispose();
+    this.#unbuild(surface);
+    this.#build(surface, size, segments);
   }
 
   /** A horizontal grid of `size` metres with `segments` cells per side (normal +y), centred. */

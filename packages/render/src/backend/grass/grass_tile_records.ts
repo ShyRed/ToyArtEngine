@@ -48,8 +48,9 @@ export function grassTileTextureFloats(): number {
 
 /**
  * Writes the records of field `fieldIndex`'s `kind` draw from `plan` into `data` (a field's tile
- * texture, {@link grassTileTextureFloats} floats) and returns the draw's instance count. The planned
- * blades or cards of the tiles written are added to `plan.drawnBlades` / `plan.drawnCards`.
+ * texture, {@link grassTileTextureFloats} floats) and returns the draw's instance count. Tiles
+ * culled out of view (`plan.visible`, M23 §6.6) are left out. The planned blades or cards of the
+ * tiles written are added to `plan.drawnBlades` / `plan.drawnCards`.
  */
 export function writeGrassTileRecords(
   plan: GrassTilePlan,
@@ -64,7 +65,7 @@ export function writeGrassTileRecords(
   let instances = 0;
   for (let k = 0; k < plan.count && slot < GRASS_DRAW_TILES; k++) {
     const i = plan.order[k];
-    if (plan.field[i] !== fieldIndex) continue;
+    if (plan.field[i] !== fieldIndex || plan.visible[i] === 0) continue;
     const count = kind === "blades" ? plan.bladeCount[i] : plan.cardCount[i];
     if (count === 0) continue;
     const key = plan.row[i] * field.tilesX + plan.column[i];

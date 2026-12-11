@@ -261,15 +261,10 @@ part of the workload and skips it).
 - Implementation note (template fixes): both cases share one browser context (each opens its own
   page), so the `low` case's Generation Cache (IndexedDB `toyart-generation`, per context) really
   serves the `high` case; before, each case had its own context and `high` always loaded cold.
-- Implementation note (template fixes): until the owner decides the open-world starter's `high`
-  triangle floor (§6.3 note), its `high` case is held to a ceiling instead of the 1.5 M limit, so
-  the `template` CI job's open-world run does not fail on a known, recorded gap.
-  `STARTER_FRAME_BUDGET_EXCEPTIONS` in `template_smoke_frame_limits.ts` (like the sandbox's
-  `DRAW_CALL_EXCEPTIONS`) holds `toyart-openworld` at `high` to **2,300,000 triangles** (TUNED,
-  about 6 % over the step's 2,171,912), the draw limit unchanged; a regression past the ceiling is
-  still TAE9733, and the step logs the case as over the Budget File within its exception in every
-  run. `budgets.json` is not changed (I1). Lifting the exception is part of the owner decision: the
-  entry is removed once `level.meadow` meets 1.5 M, or replaced by what the decision sets.
+- Implementation note (template fixes): the limits live in `template_smoke_frame_limits.ts`
+  (`starterFrameLimits`, `frameBudgetBreach`). For a while the open-world starter's `high` case
+  was held to a 2.3 M triangle ceiling (`STARTER_FRAME_BUDGET_EXCEPTIONS`); since §6.6 it meets
+  1.5 M, and the exception mechanism is gone: every starter is held to the Budget File's limits.
 
 ```ts
 /** The `frame-budget` step of `template:smoke` (M23 §3.2). */
@@ -724,9 +719,8 @@ and after.
 - Implementation note (measurement): `high` still misses the 1.5 M triangle limit. Its floor
   without any decor or tree is about 1.46 M: the Grass Field 838 k (the 150,000-blade `high`
   budget, as in the glade), terrain Static Batches 268 k, the shadow maps 221 k (mostly terrain in
-  the far cascade) and the sea 131 k. Meeting it needs an owner decision on one of those; §6.4
-  does not apply (the draws are within the limit). Until then the template step holds that case to
-  a 2.3 M ceiling (§3.2 note, `STARTER_FRAME_BUDGET_EXCEPTIONS`).
+  the far cascade) and the sea 131 k. §6.4 does not apply (the draws are within the limit); §6.6
+  brings the case under the limit.
 
 ### 6.4 Contingency: Low Detail Tiles
 
@@ -751,6 +745,50 @@ cells, 256 per side).
   triangles and no vertex waves; a 64 m pond keeps its 2 m cells and its waves.
 - No Look Target or baseline case has water (`water` is only in Open World Levels), so no
   baseline moves. Tests: `water_test.ts`.
+
+### 6.6 Open World triangles (added by the measurement)
+
+Not planned in the contract; added because after §6.1–§6.5 the open-world starter's `level.meadow`
+still drew 2.16 M triangles at `high` (limit 1.5 M). Measured on the development machine (Edge, real
+GPU, `renderer=webgl2`, after the Chunks streamed in), the Grass Field was 838 k (one field's 150,000
+blades of 5 triangles, nearest the camera, behind it as much as in front), the understory decor
+827 k (flower clusters alone 347 k: three daisies of 80-triangle petals each, 2,064 triangles a
+cluster), terrain 268 k (155 k of it in the shadow maps) and the sea 131 k. Changes, each
+measured (draws / triangles at `high`):
+
+1. **Grass tile culling** (engine, `backend/grass/grass_tile_culling.ts`): after `planGrassTiles`
+   (unchanged: the budget is still spent nearest first over every tile around the camera), the
+   tiles whose bounds lie outside the camera's view frustum (`writeFrustumPlanes`, five planes in
+   render space) are marked `GrassTilePlan.visible = 0`, and `writeGrassTileRecords` leaves them
+   out. A tile's bounds are its ground rectangle widened by `GRASS_CULL_MARGIN_M` (1 m) and its
+   ground height range (`GrassTileHeights`, from the field's height grid, recomputed when
+   `heightsVersion` moves) up to `GRASS_CULL_HEIGHT_SHARE` (1.5) blade heights above. Every tile in
+   view keeps its counts, records and seeds, so the drawn grass is the same picture;
+   `renderer.grass.stats.blades` and `.cards` now count the tiles drawn, `.tiles` the tiles
+   planned. Allocation-free (`grass_alloc_test.ts`). 261 / 2.16 M → 258 / 1.84 M (grass 838 k →
+   517 k).
+2. **Two-segment blades in Open World fields** (engine): an Open World Chunk's implicit field
+   (`OPEN_WORLD_BLADE_SEGMENTS = 2`, TUNED, `GrassFieldSource.bladeSegments`) draws
+   `SHORT_BLADE_VERTICES`: the root pair, a pair at half height of width 0.8 (the same blade area
+   as the three-segment blade) and the tip, 3 triangles instead of 5. Same attributes and the same
+   blade material, so no new pipeline; authored fields (every Look Target's) keep three segments.
+   → 258 / 1.65 M (grass 320 k).
+3. **Water patches** (engine, `water_params.ts`, `water_renderer.ts`): a grid of more than
+   `WATER_PATCH_SEGMENTS` (64, TUNED) cells per side is drawn as `waterPatchLayout` patches of at
+   most 64 (one mesh each, one shared patch geometry and the surface's material), so three's
+   frustum culling skips the patches out of view; the waves read World Positions, so patches join
+   without seams. `low`'s 64-cell sea stays one draw. `WaterRenderer.meshesOf(id)` lists the
+   patches (`meshOf` is the first). → 264 / 1.57 M (sea 131 k → 57 k, 7 of 16 patches drawn).
+4. **The starter's flower** (content, §6.3): the understory places `openworld.flower`, which
+   `extends` `flower.cluster` with `clusterCount: 1` (one daisy, 688 triangles) and the `decor`
+   tag. From the Open World camera the clusters read as single pink specks; the camp's own flower
+   clusters in the Level are unchanged. → **264 / 1,341,167**, and `low` 117 / 169,033.
+
+The terrain's shadow casting (155 k) was measured too: with no terrain caster the capture changes
+in 166 of 921,600 pixels, but a general rule (a heightfield whose steepest slope is below the key
+light's elevation cannot shadow anything above it) needs the terrain kept apart in the Static
+Batch merge; it is not needed for the limit and is left open. Tests: `grass_tile_culling_test.ts`,
+`grass_alloc_test.ts`, `water_test.ts`, `template_smoke_frame_limits_test.ts`.
 
 ## 7. Long Frames (PERF-18)
 

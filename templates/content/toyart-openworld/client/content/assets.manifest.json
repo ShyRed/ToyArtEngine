@@ -62,12 +62,19 @@
       "hash": "sha256-381199a3ccfe8898702d540cdf67bbf54bafcb28122e79e62e3d265fead34e29",
       "size": 579
     },
+    "recipe.openworld-flower": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/openworld.flower.recipe.json",
+      "hash": "sha256-8211689ad35d825c40480965581b02f00c48a648b8ae7613aa8df1f4bc967415",
+      "size": 659
+    },
     "recipe.openworld-meadow": {
       "type": "recipe",
       "deps": [],
       "file": "recipes/openworld.meadow.recipe.json",
-      "hash": "sha256-cfded7689c0dbbd6f3ed134cd68289d3694cb9aacec14fb718808a1f934888c6",
-      "size": 3173
+      "hash": "sha256-0ae2dad8939aa6138075762b054be894ea72bb6ec839538c868c8b79554ec77f",
+      "size": 3167
     },
     "table.items": {
       "type": "dataTable",

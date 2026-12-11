@@ -140,28 +140,28 @@ Games (`dotnet run`, Development), the demo through its dev server with `?level=
 through the sandbox's. Over-limit values in bold (limits: 300 draws and 1.5 M triangles at `high`,
 120 and 300 k at `low`).
 
-| Level                                  | Quality | Draw calls |  Triangles | Scene | Shadow maps | Outline | Impostor | Grass | Post |
-| -------------------------------------- | ------- | ---------: | ---------: | ----: | ----------: | ------: | -------: | ----: | ---: |
-| `lookGlade`                            | `high`  |        272 |  1,281,438 |    84 | 82 + 71 (2) |       6 |        4 |     2 |   23 |
-| `lookGlade`                            | `low`   |         92 |    215,385 |    71 |           0 |       6 |        8 |     2 |    5 |
-| `lookMeadow`                           | `high`  |        160 |    403,676 |    81 |      46 (1) |       5 |        3 |     2 |   23 |
-| `lookMeadow`                           | `low`   |         88 |     76,595 |    73 |           0 |       5 |        5 |     0 |    5 |
-| `lookVillage`                          | `high`  |        106 |    292,738 |    44 |      31 (1) |       5 |        0 |     4 |   22 |
-| `lookVillage`                          | `low`   |         57 |     58,339 |    44 |           0 |       5 |        0 |     3 |    5 |
-| `lookDesert`                           | `high`  |        114 |     73,261 |    45 |      40 (1) |       6 |        0 |     0 |   23 |
-| `lookDesert`                           | `low`   |         41 |     18,741 |    24 |           0 |       6 |        6 |     0 |    5 |
-| `toyart-openworld` `level.meadow`      | `high`  |        261 | **2.16 M** |   137 | 32 + 47 (2) |       5 |        7 |    10 |   23 |
-| `toyart-openworld` `level.meadow`      | `low`   |        117 |    261,559 |    92 |           0 |      10 |        8 |     2 |    5 |
-| `toyart-sidescroller` `level.meadow-1` | `high`  |        150 |    315,229 |    64 |      47 (1) |       5 |        7 |     4 |   23 |
-| `toyart-sidescroller` `level.meadow-1` | `low`   |         91 |     45,956 |    67 |           0 |      10 |       10 |     0 |    4 |
-| `toyart-topdown` `level.garden`        | `high`  |        163 |    520,833 |    65 |      66 (1) |       4 |        0 |     5 |   23 |
-| `toyart-topdown` `level.garden`        | `low`   |         82 |    136,809 |    61 |           0 |       8 |        6 |     2 |    5 |
-| demo `tabletop`                        | `high`  |        129 |     80,739 |    59 |      36 (1) |      11 |        0 |     0 |   23 |
-| demo `tabletop`                        | `low`   |         72 |     35,569 |    59 |           0 |       8 |        0 |     0 |    5 |
-| demo `shelfOne`                        | `high`  |        107 |     37,253 |    49 |      20 (1) |      15 |        0 |     0 |   23 |
-| demo `shelfOne`                        | `low`   |         68 |     18,017 |    47 |           0 |      15 |        1 |     0 |    5 |
-| demo `windowsill`                      | `high`  |         92 |     76,393 |    32 |      29 (1) |       7 |        0 |     1 |   23 |
-| demo `windowsill`                      | `low`   |         46 |     24,633 |    30 |           0 |       7 |        3 |     1 |    5 |
+| Level                                  | Quality | Draw calls | Triangles | Scene | Shadow maps | Outline | Impostor | Grass | Post |
+| -------------------------------------- | ------- | ---------: | --------: | ----: | ----------: | ------: | -------: | ----: | ---: |
+| `lookGlade`                            | `high`  |        272 | 1,281,438 |    84 | 82 + 71 (2) |       6 |        4 |     2 |   23 |
+| `lookGlade`                            | `low`   |         92 |   215,385 |    71 |           0 |       6 |        8 |     2 |    5 |
+| `lookMeadow`                           | `high`  |        160 |   403,676 |    81 |      46 (1) |       5 |        3 |     2 |   23 |
+| `lookMeadow`                           | `low`   |         88 |    76,595 |    73 |           0 |       5 |        5 |     0 |    5 |
+| `lookVillage`                          | `high`  |        106 |   292,738 |    44 |      31 (1) |       5 |        0 |     4 |   22 |
+| `lookVillage`                          | `low`   |         57 |    58,339 |    44 |           0 |       5 |        0 |     3 |    5 |
+| `lookDesert`                           | `high`  |        114 |    73,261 |    45 |      40 (1) |       6 |        0 |     0 |   23 |
+| `lookDesert`                           | `low`   |         41 |    18,741 |    24 |           0 |       6 |        6 |     0 |    5 |
+| `toyart-openworld` `level.meadow`      | `high`  |        264 | 1,341,167 |   143 | 32 + 47 (2) |       5 |        7 |     7 |   23 |
+| `toyart-openworld` `level.meadow`      | `low`   |        117 |   169,033 |    92 |           0 |      10 |        8 |     2 |    5 |
+| `toyart-sidescroller` `level.meadow-1` | `high`  |        150 |   315,229 |    64 |      47 (1) |       5 |        7 |     4 |   23 |
+| `toyart-sidescroller` `level.meadow-1` | `low`   |         91 |    45,956 |    67 |           0 |      10 |       10 |     0 |    4 |
+| `toyart-topdown` `level.garden`        | `high`  |        163 |   520,833 |    65 |      66 (1) |       4 |        0 |     5 |   23 |
+| `toyart-topdown` `level.garden`        | `low`   |         82 |   136,809 |    61 |           0 |       8 |        6 |     2 |    5 |
+| demo `tabletop`                        | `high`  |        129 |    80,739 |    59 |      36 (1) |      11 |        0 |     0 |   23 |
+| demo `tabletop`                        | `low`   |         72 |    35,569 |    59 |           0 |       8 |        0 |     0 |    5 |
+| demo `shelfOne`                        | `high`  |        107 |    37,253 |    49 |      20 (1) |      15 |        0 |     0 |   23 |
+| demo `shelfOne`                        | `low`   |         68 |    18,017 |    47 |           0 |      15 |        1 |     0 |    5 |
+| demo `windowsill`                      | `high`  |         92 |    76,393 |    32 |      29 (1) |       7 |        0 |     1 |   23 |
+| demo `windowsill`                      | `low`   |         46 |    24,633 |    30 |           0 |       7 |        3 |     1 |    5 |
 
 - **Glade:** 272 draws at `high` (288 before the Owner Batch visibility fix, 335 in the CI
   baseline); the far cascade draws fewer casters than the near one (71 < 82), and no shadow map
@@ -173,17 +173,18 @@ through the sandbox's. Over-limit values in bold (limits: 300 draws and 1.5 M tr
   `DECOR_CELL_INSTANCES` 64 → 16 288 / 2.12 M, 124 / 377 k → the water grid at `low` (contract
   §6.5), fern and flower variants 3 → 2 275 / 2.13 M, 121 / 252 k → mushroom variants 2 → 1
   **261 / 2.16 M, 117 / 262 k**. `DECOR_CELL_INSTANCES` 32 measured 269 / 2.60 M, 116 / 417 k.
-- **Open World at `high` still misses the triangle limit.** Its floor without decor or trees is
-  about 1.46 M: Grass Field 838 k (the `high` blade budget, as in the glade), terrain Static
-  Batches 268 k, shadow maps 221 k, sea 131 k. Needs an owner decision (contract §6.3 note).
+- **Open World triangles** (contract §6.6), from 261 / 2.16 M at `high`: Grass Field tiles
+  outside the view frustum not drawn 258 / 1.84 M (grass 838 k → 517 k) → two-segment blades in
+  Open World fields 258 / 1.65 M (grass 320 k) → the sea drawn as 64-cell patches, culled 264 /
+  1.57 M (sea 131 k → 57 k) → the understory's flower one daisy instead of three
+  (`openworld.flower`) **264 / 1,341,167**; `low` 117 / 169,033. Left: decor 597 k (ferns,
+  mushrooms, bushes, flowers), terrain 268 k (155 k of it in the shadow maps), grass 320 k.
 - **Template `frame-budget` step** (SwiftShader, `template:smoke --mode run`): sidescroller
   `low` 80 / 41,642, `high` 165 / 324,558 (step 73 s); topdown `low` 80 / 135,923, `high` 179 /
   529,298 (66 s); open world before the tuning `low` 209 / 3.17 M, `high` 663 / 14.2 M, TAE9733
   (about 75 s); open world after the tuning `low` 105 / 253,364 (passes), `high` 282 /
-  2,171,912, **TAE9733 on triangles** (about 66 s). Until the `high` triangle floor is decided,
-  the step holds that case to a 2.3 M ceiling (`STARTER_FRAME_BUDGET_EXCEPTIONS`, contract §3.2
-  note) and logs it as over the Budget File, so the `template` CI job's open-world run passes and a
-  regression past the ceiling still fails.
+  2,171,912, TAE9733 on triangles (about 66 s); after contract §6.6 `low` 105 / 160,958, `high`
+  263 / 1,335,246 (both pass). No starter has an exception any more.
 
 ### Mobile proxy
 

@@ -17,6 +17,13 @@ import { OPEN_WORLD_CHUNK_M, terrainGrassGrid, terrainGroundSampler } from "./op
 /** Blades per m² of an Open World field at full grass weight (the `grassField` default). */
 const OPEN_WORLD_BLADES_PER_M2 = 400;
 
+/**
+ * Segments of an Open World field's blades (M23 §6.6, TUNED): its 0.18 m blades show no third
+ * segment's bend at the distances a wide Open World view shows them, and 3 triangles a blade
+ * instead of 5 take two fifths off the field's largest triangle cost.
+ */
+export const OPEN_WORLD_BLADE_SEGMENTS = 2;
+
 /** One Chunk with grass and the Entities that keep it. */
 interface ChunkRecord {
   source: GrassFieldSource | null;
@@ -120,6 +127,7 @@ function chunkSource(
       terrainGroundSampler(terrain),
     ),
     heightsVersion: 0,
+    bladeSegments: OPEN_WORLD_BLADE_SEGMENTS,
     params: {
       bladeHeight: 0.18,
       wind: 1,

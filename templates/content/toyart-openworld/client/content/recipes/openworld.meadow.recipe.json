@@ -3,7 +3,7 @@
   "type": "recipe",
   "formatVersion": 1,
   "id": "recipe.openworld-meadow",
-  "doc": "The template Open World Recipe of level.meadow, run per Chunk: gentle meadow hills with a few ponds below sea level, layered trees and stone stacks with collision proxies and two spawn points (critical, on the Game server), then the dressed ground and an understory of ferns, flower clusters, bushes and small mushrooms (cosmetic, on every client; the grass is the terrain's own Grass Field).",
+  "doc": "The template Open World Recipe of level.meadow, run per Chunk: gentle meadow hills with a few ponds below sea level, layered trees and stone stacks with collision proxies and two spawn points (critical, on the Game server), then the dressed ground and an understory of ferns, flowers, bushes and small mushrooms (cosmetic, on every client; the grass is the terrain's own Grass Field).",
   "extends": null,
   "generator": null,
   "generatorVersion": null,
@@ -108,7 +108,7 @@
           "weight": 4
         },
         {
-          "recipe": "flower.cluster",
+          "recipe": "openworld.flower",
           "variants": 2,
           "variation": {},
           "weight": 3

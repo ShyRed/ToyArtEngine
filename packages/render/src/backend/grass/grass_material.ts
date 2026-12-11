@@ -60,6 +60,25 @@ export const BLADE_VERTICES: readonly (readonly [number, number])[] = [
 /** The blade's 5 triangles. */
 export const BLADE_INDICES: readonly number[] = [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6];
 
+/**
+ * The 5 vertices of the two-segment blade of Open World fields (M23 §6.6): the root pair, a pair
+ * at half height and the tip. The middle pair's width (0.8) gives the blade the same area as
+ * {@link BLADE_VERTICES}, so a field covers the ground as densely with 3 triangles a blade.
+ */
+export const SHORT_BLADE_VERTICES: readonly (readonly [number, number])[] = [
+  [-1, 0],
+  [1, 0],
+  [-0.8, 0.5],
+  [0.8, 0.5],
+  [0, 1],
+];
+
+/** The two-segment blade's 3 triangles. */
+export const SHORT_BLADE_INDICES: readonly number[] = [0, 1, 2, 2, 1, 3, 2, 3, 4];
+
+/** Segments of a blade: 3 ({@link BLADE_VERTICES}) or 2 ({@link SHORT_BLADE_VERTICES}). */
+export type GrassBladeSegments = 2 | 3;
+
 /** The uniforms every field shares (one set per backend). */
 export interface GrassSharedUniforms {
   /** Render clock seconds. */
@@ -272,16 +291,21 @@ export function grassBladeNodes(
   };
 }
 
-/** The blade geometry: 7 vertices, 5 triangles, drawn `instanceCount` times. */
-export function createBladeGeometry(three: Any): Any {
+/**
+ * The blade geometry, drawn `instanceCount` times: 7 vertices and 5 triangles with 3 `segments`,
+ * 5 vertices and 3 triangles with 2. Both have the same attributes, so they draw through the same
+ * blade pipeline.
+ */
+export function createBladeGeometry(three: Any, segments: GrassBladeSegments = 3): Any {
+  const vertices = segments === 2 ? SHORT_BLADE_VERTICES : BLADE_VERTICES;
   const geometry = new three.InstancedBufferGeometry();
-  const positions = new Float32Array(BLADE_VERTICES.length * 3);
-  BLADE_VERTICES.forEach(([side, t], i) => {
+  const positions = new Float32Array(vertices.length * 3);
+  vertices.forEach(([side, t], i) => {
     positions[i * 3] = side;
     positions[i * 3 + 1] = t;
   });
   geometry.setAttribute("position", new three.BufferAttribute(positions, 3));
-  geometry.setIndex([...BLADE_INDICES]);
+  geometry.setIndex([...(segments === 2 ? SHORT_BLADE_INDICES : BLADE_INDICES)]);
   geometry.instanceCount = 0;
   return geometry;
 }

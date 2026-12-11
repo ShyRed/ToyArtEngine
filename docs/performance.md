@@ -174,11 +174,8 @@ structural; the measured tables are on the
   `limits.frame.desktopHigh`. A case over its draw call or triangle limit fails with **TAE9733**,
   naming the measure and the largest pass. The records go to
   `<TOYART_TEMPLATE_REPORT_DIR>/frame-budget-<template>.json`, uploaded by the `template` CI job.
-  The step has a 4-minute deadline, the server start included. One recorded exception holds the
-  open-world starter's `high` case to 2.3 M triangles instead of 1.5 M until the owner decides its
-  triangle floor (`STARTER_FRAME_BUDGET_EXCEPTIONS` in
-  `tools/template/template_smoke_frame_limits.ts`; the Budget File is unchanged); the step logs it
-  in every run.
+  The step has a 4-minute deadline, the server start included. Every starter is held to the Budget
+  File's limits; there are no exceptions (`tools/template/template_smoke_frame_limits.ts`).
 
 ### Where the draws went
 
@@ -198,7 +195,15 @@ structural; the measured tables are on the
   band. Open World render-ring Chunks beyond that distance generate without their decor steps and
   get them back within range (32 m hysteresis).
 - **Water grid per Quality:** the sea's grid is capped at 64 segments at `low` (256 above), with
-  flat vertex waves where a cell is longer than a wavelength.
+  flat vertex waves where a cell is longer than a wavelength. A grid of more than 64 segments per
+  side is drawn as patches of at most 64 (one draw each, one material), so the patches out of view
+  are frustum-culled: `high`'s 896 m sea draws about 7 of its 16 patches.
+- **Grass tile culling:** after the blade budget is planned around the camera (nearest first,
+  unchanged), the Grass Field tiles whose bounds lie outside the view frustum are left out of the
+  draws, so the grass in view is the same and the blades behind the camera cost nothing.
+- **Open World blades:** the implicit Grass Fields of Open World Chunks draw two-segment blades (3
+  triangles, the same area) instead of three-segment ones (5 triangles); authored fields keep
+  three segments.
 
 ## Settle and pending work
 

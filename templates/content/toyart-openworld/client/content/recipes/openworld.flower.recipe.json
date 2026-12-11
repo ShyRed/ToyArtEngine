@@ -1,0 +1,21 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.openworld-flower",
+  "doc": "The meadow understory's flower: one daisy of flower.cluster instead of three (M23 §6.6). From the Open World camera the understory's clusters read as single pink specks, and a daisy of 80-triangle petals is 688 triangles, so the understory keeps its flowers at a third of the cost.",
+  "extends": "flower.cluster",
+  "generator": "plant",
+  "generatorVersion": 2,
+  "name": "openworld.flower",
+  "params": {
+    "clusterCount": 1
+  },
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "flower",
+    "plant",
+    "decor"
+  ]
+}

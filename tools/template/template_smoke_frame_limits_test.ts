@@ -1,7 +1,6 @@
 /**
  * The limits of the starters' `frame-budget` step (M23 §3.2): the Budget File's frame limits per
- * Quality, the starter exceptions' ceilings, TAE9733 naming the largest pass and the notice for a
- * case within its exception.
+ * Quality for every starter, and TAE9733 naming the largest pass.
  *
  * @module
  */
@@ -9,12 +8,7 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { readBudgets } from "../perf/budgets.ts";
 import { record, sample } from "./frame_budget_sample_fixture.ts";
-import {
-  frameBudgetBreach,
-  frameBudgetExceptionNotice,
-  STARTER_FRAME_BUDGET_EXCEPTIONS,
-  starterFrameLimits,
-} from "./template_smoke_frame_limits.ts";
+import { frameBudgetBreach, starterFrameLimits } from "./template_smoke_frame_limits.ts";
 
 Deno.test("frameBudgetBreach: TAE9733 names the case and its largest pass, by draws or triangles", async () => {
   const budgets = await readBudgets();
@@ -35,56 +29,18 @@ Deno.test("frameBudgetBreach: TAE9733 names the case and its largest pass, by dr
   assertStringIncludes(triangles?.message ?? "", "Largest pass: grass (2000000)");
 });
 
-Deno.test("starterFrameLimits: the Budget File per Quality, an exception's ceiling for its case only", async () => {
+Deno.test("starterFrameLimits: the Budget File's limits per Quality, never raised (M23 I1)", async () => {
   const budgets = await readBudgets();
-  const high = budgets.limits.frame.desktopHigh;
-  const low = budgets.limits.frame.mobileLow;
-  assertEquals(starterFrameLimits(budgets, "toyart-topdown", "high"), {
-    drawCalls: high.drawCalls,
-    triangles: high.triangles,
-    exception: null,
-  });
-  assertEquals(starterFrameLimits(budgets, "toyart-openworld", "low"), {
-    drawCalls: low.drawCalls,
-    triangles: low.triangles,
-    exception: null,
-  });
-  const openWorld = starterFrameLimits(budgets, "toyart-openworld", "high");
-  assertEquals(openWorld.drawCalls, high.drawCalls, "the draw limit is not excepted");
-  assertEquals(openWorld.triangles, 2_300_000, "the triangle ceiling (TUNED, M23 §3.2 note)");
-  assertEquals(
-    starterFrameLimits(budgets, "toyart-openworld", "high", []).triangles,
-    high.triangles,
-  );
+  assertEquals(starterFrameLimits(budgets, "high"), { drawCalls: 300, triangles: 1_500_000 });
+  assertEquals(starterFrameLimits(budgets, "low"), { drawCalls: 120, triangles: 300_000 });
 });
 
-Deno.test("M23 I1: the starter exceptions only hold the open-world high triangles, above the Budget File", async () => {
+Deno.test("the open-world starter at high: its measured 1.34 M triangles pass, 1.5 M is the limit", async () => {
   const budgets = await readBudgets();
-  assertEquals(
-    STARTER_FRAME_BUDGET_EXCEPTIONS.map((item) => [item.template, item.quality]),
-    [["toyart-openworld", "high"]],
-  );
-  for (const exception of STARTER_FRAME_BUDGET_EXCEPTIONS) {
-    assertEquals(exception.drawCalls, undefined, "no draw-call exception");
-    assertEquals(budgets.limits.frame.desktopHigh.triangles, 1_500_000, "the limit is not raised");
-  }
-});
-
-Deno.test("the open-world starter at high: its measured 2.17 M triangles pass, a regression past the ceiling fails", async () => {
-  const budgets = await readBudgets();
-  const measured = record("toyart-openworld", "level.meadow", "high", sample(170, 2_150_000));
-  assertEquals(measured.trianglePeak.triangles, 2_168_000);
+  const measured = record("toyart-openworld", "level.meadow", "high", sample(260, 1_340_000));
   assertEquals(frameBudgetBreach("toyart-openworld", measured, budgets), null);
-  const notice = frameBudgetExceptionNotice("toyart-openworld", measured, budgets);
-  assertStringIncludes(notice ?? "", "2168000 triangles (limit 1500000)");
-  assertStringIncludes(notice ?? "", "awaits an owner decision");
-  const regressed = record("toyart-openworld", "level.meadow", "high", sample(170, 2_400_000));
+  const regressed = record("toyart-openworld", "level.meadow", "high", sample(260, 1_600_000));
   const breach = frameBudgetBreach("toyart-openworld", regressed, budgets);
   assertEquals(breach?.code, "TAE9733");
-  assertStringIncludes(breach?.message ?? "", "triangles, the limit is 2300000");
-  const overDraws = record("toyart-openworld", "level.meadow", "high", sample(400, 1000));
-  assertEquals(frameBudgetBreach("toyart-openworld", overDraws, budgets)?.code, "TAE9733");
-  const within = record("toyart-openworld", "level.meadow", "high", sample(170, 1_000_000));
-  assertEquals(frameBudgetExceptionNotice("toyart-openworld", within, budgets), null);
-  assertEquals(frameBudgetExceptionNotice("toyart-topdown", measured, budgets), null);
+  assertStringIncludes(breach?.message ?? "", "triangles, the limit is 1500000");
 });

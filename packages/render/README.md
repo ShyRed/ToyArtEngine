@@ -276,6 +276,7 @@ Recipes and Kit Grids drawn as derived render state (contract `docs/architecture
   `positionWorld` outside its allowlist.
 - **Water** (`water` Component, REN-17): flat color bands by depth, foam lines, gentle periodic
   waves, toon rim, a sky Fresnel reflection on `high`; drawn after opaque geometry, no shadows.
+  Since M23 a grid of more than 64 cells per side draws as frustum-culled patches.
   Colors and numbers: [docs/art-style/principles.md](../../docs/art-style/principles.md#101-water).
 - **Mesh LOD** (REN-19): imported `<name>_LOD1` / `<name>_LOD2` nodes are picked by projected size
   (`LOD_SCREEN_FRACTIONS`, 10 % hysteresis, scaled by the Quality Preset's draw distance).
@@ -419,7 +420,9 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   (`GrassField`) and `grassBender` (`GrassBender`); blades built in the vertex stage per
   `GRASS_TILE_M` tile from a tile records texture, cards beyond the blade range, the
   `GRASS_MAX_BENDERS` nearest benders in a fixed uniform array (`grassBendOffset` is the pure
-  reference). Open World Chunks get implicit fields from the terrain's `grass` weight. An invalid
+  reference). Open World Chunks get implicit fields from the terrain's `grass` weight, drawn with
+  two-segment blades (M23). Since M23 tiles outside the view frustum are planned but not drawn.
+  An invalid
   density grid is TAE2025. The density helpers are re-exported from `@toyart/procgen`.
 - **Impostors** (`renderer.impostors`, `RenderImpostors`, `ImpostorStats`): Entities whose Recipe
   sets `impostor: true` never join a Static Batch; since M23 they draw in Owner Batches (below).

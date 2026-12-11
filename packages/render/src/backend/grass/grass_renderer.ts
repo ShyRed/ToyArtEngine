@@ -1,7 +1,8 @@
 /**
  * The Grass Field renderer of one backend (REN-38; M21 contract §12.2): each Frame it plans the
- * tiles of every field around the camera (`planGrassTiles`), writes each field's tile records and
- * instance counts, uploads the nearest Grass Benders and the render clock, and reports
+ * tiles of every field around the camera (`planGrassTiles`), leaves the tiles outside the camera's
+ * view frustum out (`cullGrassTiles`, M23 §6.6), writes each field's tile records and instance
+ * counts, uploads the nearest Grass Benders and the render clock, and reports
  * `renderer.grass.stats`. Sources (authored and Open World fields) come from
  * `grass_field_sources.ts`; GPU resources per field from `grass_field_draw.ts`.
  *
@@ -26,6 +27,7 @@ import {
   type GrassSharedUniforms,
   uploadGrassBenders,
 } from "./grass_material.ts";
+import { cullGrassTiles, GrassTileHeights, updateGrassTileHeights } from "./grass_tile_culling.ts";
 import { writeGrassTileRecords } from "./grass_tile_records.ts";
 import {
   type GrassFieldTiles,
@@ -42,10 +44,11 @@ type MutableGrassStats = {
   -readonly [K in keyof GrassStats]: GrassStats[K];
 };
 
-/** A field's draw and the colour it is tinted with. */
+/** A field's draw, the colour it is tinted with and its tiles' ground height ranges. */
 interface FieldEntry {
   readonly draw: GrassFieldDraw;
   color: ColorSource;
+  readonly heights: GrassTileHeights;
 }
 
 /** The Grass Fields of one backend (see the module doc). */
@@ -111,11 +114,13 @@ export class GrassRenderer {
 
   /**
    * One Frame seen from `camera` (render space) at render clock `nowS`. Without a camera nothing
-   * is planned and every field draws nothing.
+   * is planned and every field draws nothing. With `frustumPlanes` (five render-space planes,
+   * `writeFrustumPlanes`) the tiles outside them are not drawn; the plan is the same either way.
    */
   frame(
     camera: { readonly x: number; readonly y: number; readonly z: number } | null,
     nowS: number,
+    frustumPlanes: Float64Array | null = null,
   ): void {
     this.#sources.update();
     if (this.#sources.version !== this.#sourcesVersion) this.#syncDraws();
@@ -142,6 +147,11 @@ export class GrassRenderer {
       const entry = this.#fieldEntries[i];
       const draw = entry.draw;
       const tiles = this.#tiles[i];
+      if (frustumPlanes !== null) {
+        const source = draw.source;
+        updateGrassTileHeights(entry.heights, tiles, source);
+        cullGrassTiles(plan, i, tiles, entry.heights, source, frustumPlanes, origin);
+      }
       const blades = writeGrassTileRecords(plan, i, tiles, "blades", draw.tileData);
       const cards = writeGrassTileRecords(plan, i, tiles, "cards", draw.tileData);
       if (entry.color.ref !== draw.source.params.colorSlot) {
@@ -212,6 +222,7 @@ export class GrassRenderer {
         entry = {
           draw: new GrassFieldDraw(this.#three, this.#materials, this.#scene, source),
           color: this.#colors.source(source.params.colorSlot),
+          heights: new GrassTileHeights(source.tiles.tilesX * source.tiles.tilesZ),
         };
         this.#entries.set(source, entry);
       }
