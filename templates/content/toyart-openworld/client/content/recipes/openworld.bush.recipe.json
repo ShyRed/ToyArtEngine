@@ -1,0 +1,20 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.openworld-bush",
+  "doc": "The meadow understory's bush: bush.clump tagged decor, so the understory fades it at the decor cull distance, culls it per Decor Cell beyond and leaves it out of far ring Chunks, like the flowers and mushrooms (M23 §6.3).",
+  "extends": "bush.clump",
+  "generator": "plant",
+  "generatorVersion": 2,
+  "name": "openworld.bush",
+  "params": {},
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "bush",
+    "plant",
+    "foliage",
+    "decor"
+  ]
+}

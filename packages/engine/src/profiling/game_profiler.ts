@@ -2,12 +2,13 @@
  * `game.profiler` (DEV-10; M18 contract §5.2): the Game's view of the Simulation profiler.
  * `enable()` resolves once the report code is loaded (the lazy part arrives with the profiling
  * stream; today it resolves at once). Since M24 (§4.3) the report carries the renderer's Render
- * Pass Report of the last worked Frame (`renderPasses`, null headless).
+ * Pass Report of the last worked Frame (`renderPasses`, null headless). Since M23 (§7.2)
+ * `longFrames()` returns the last Long Frames the profiler recorded.
  *
  * @module
  */
 
-import type { ProfileReport, SimulationProfiler } from "@toyart/core";
+import type { LongFrame, ProfileReport, SimulationProfiler } from "@toyart/core";
 import type { RenderPassReport, RenderStats } from "@toyart/render";
 import { copyRenderPassReport } from "./render_pass_entries.ts";
 
@@ -25,6 +26,13 @@ export interface GameProfiler {
   disable(): void;
   /** The profiler's window, plus the Render Pass Report since M24 (a copy; allocates). */
   report(): GameProfileReport;
+  /**
+   * The last `LONG_FRAME_RING` (64) Long Frames since profiling was enabled, oldest first (copies;
+   * M23 §7.2): worked Frames over `LONG_FRAME_MS` from their start to the next Frame's start, with
+   * their slowest System, simulation and render CPU ms, the Work Queues that completed work and
+   * the cause. Recorded only while the profiler is enabled; empty before.
+   */
+  longFrames(): readonly LongFrame[];
 }
 
 /**
@@ -48,5 +56,6 @@ export function createGameProfiler(
       ...profiler.report(),
       renderPasses: renderer === undefined ? null : copyRenderPassReport(renderer.stats.passes),
     }),
+    longFrames: () => profiler.longFrames(),
   };
 }

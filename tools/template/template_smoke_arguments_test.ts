@@ -109,6 +109,23 @@ Deno.test("stepsForMode: run and aot share pack/install/new; run tests after che
   assertEquals(ids("all"), [...ids("run"), "publish", "server-smoke"]);
 });
 
+Deno.test("M23 §3.2: the Starter Templates run frame-budget after download; the base skips it", () => {
+  for (const template of TEMPLATE_SHORT_NAMES) {
+    const ids = stepsForMode("run", template).map((step) => step.id);
+    if (template === "toyart-game") {
+      assert(!ids.includes("frame-budget"), template);
+      continue;
+    }
+    assertEquals(ids.indexOf("frame-budget"), ids.indexOf("download") + 1, template);
+    assert(stepsForMode("all", template).some((step) => step.id === "frame-budget"));
+    assert(!stepsForMode("aot", template).some((step) => step.id === "frame-budget"));
+    assert(
+      stepsForMode("run", template).find((step) => step.id === "frame-budget")!.title
+        .includes(`frame-budget-${template}.json`),
+    );
+  }
+});
+
 Deno.test("stepsForMode names the template and Game; only the base checks its own Levels", () => {
   const title = (template: typeof TEMPLATE_SHORT_NAMES[number], id: string) =>
     stepsForMode("run", template).find((step) => step.id === id)?.title ?? "";

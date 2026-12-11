@@ -1,0 +1,20 @@
+{
+  "$schema": "../schemas/recipe.schema.json",
+  "type": "recipe",
+  "formatVersion": 1,
+  "id": "recipe.openworld-fern",
+  "doc": "The meadow understory's fern: fern.clump tagged decor, so the understory fades it at the decor cull distance, culls it per Decor Cell beyond and leaves it out of far ring Chunks, like the flowers and mushrooms (M23 §6.3).",
+  "extends": "fern.clump",
+  "generator": "plant",
+  "generatorVersion": 2,
+  "name": "openworld.fern",
+  "params": {},
+  "seed": null,
+  "steps": [],
+  "tags": [
+    "fern",
+    "plant",
+    "foliage",
+    "decor"
+  ]
+}

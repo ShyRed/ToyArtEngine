@@ -26,13 +26,14 @@ function recordingMembers(calls: string[]): VisualMembers {
     bakes: member("bakes"),
     grass: member("grass"),
     impostors: member("impostors"),
+    bakeBudget: { beginFrame: () => calls.push("bakeBudget.beginFrame") },
   } as unknown as VisualMembers;
 }
 
-Deno.test("a regular Frame runs every member's beforeDraw", () => {
+Deno.test("a regular Frame begins the shared bake budget, then runs every member's beforeDraw", () => {
   const calls: string[] = [];
   visualMembersBeforeDraw(recordingMembers(calls));
-  assertEquals(calls, ["environment", "bakes", "grass", "impostors"]);
+  assertEquals(calls, ["bakeBudget.beginFrame", "environment", "bakes", "grass", "impostors"]);
 });
 
 Deno.test("a capture's view re-plans the environment's view, the grass and the Impostors only", () => {

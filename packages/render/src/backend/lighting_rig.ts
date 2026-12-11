@@ -116,6 +116,8 @@ export class LightingRig {
   readonly #fit = createShadowFit();
   #shadowMapSize: number;
   #shadowHalfExtent = 0;
+  /** Since M23 (§5.2): `QualitySettings.shadowFarCasterTexels`, passed to the cascades. */
+  #farCasterTexels: number;
   /** Since M21 (§8.1): the applied shadow mode (null until the first `setShadowMode`). */
   #mode: ShadowMode | null = null;
   #cascades: KeyLightCascades | null = null;
@@ -161,6 +163,7 @@ export class LightingRig {
       quality.maxSpotLights,
     );
     this.#shadowMapSize = -1;
+    this.#farCasterTexels = quality.shadowFarCasterTexels;
     this.#applyShadowMap(quality.shadowMapSize);
   }
 
@@ -169,8 +172,12 @@ export class LightingRig {
     this.pool.start();
   }
 
-  /** Quality switch only (U3, U8): key shadow on/off and map size, light pool size. */
+  /**
+   * Quality switch only (U3, U8): key shadow on/off and map size, light pool size; since M23 the
+   * far cascade's caster threshold.
+   */
   applyQuality(quality: QualitySettings): void {
+    this.#farCasterTexels = quality.shadowFarCasterTexels;
     this.#applyShadowMap(quality.shadowMapSize);
     this.pool.resize(quality.maxLocalLights, quality.maxSpotLights);
   }
@@ -233,7 +240,8 @@ export class LightingRig {
     );
     this.#place(this.key, this.#fit.center, frame);
     this.#fitShadowCamera(this.#fit.halfExtent);
-    this.#cascades?.update(shadow); // M21 §8.1: style values, normal bias and splits per cascade
+    // M21 §8.1: style values, normal bias and splits per cascade; M23 §5.2: far caster threshold
+    this.#cascades?.update(shadow, this.#farCasterTexels);
 
     writeLinearColor(vector, CHANNEL.backColor, this.back.color);
     this.back.intensity = vector[CHANNEL.backIntensity];

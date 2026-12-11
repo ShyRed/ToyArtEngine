@@ -4,10 +4,13 @@
  * (`impostorMeshCovers`), so mesh and card dither against each other and every pixel shows one
  * of them.
  *
- * The card share reaches the graph as a **per-object uniform** read from the drawn object's
- * `userData[IMPOSTOR_FADE_USER_DATA]` (0 or absent: the whole mesh), written by the Impostor
- * renderer each Frame into an {@link ImpostorFadeValue} (a number also works). Both generated kinds always carry the mask, so a fade changes a uniform
- * value per draw and never builds a pipeline (I2); every other kind has no mask.
+ * Since M23 (§4.4, ADR 0142) the `generatedInstanced` kind reads the card share per instance from
+ * the `ownerState` attribute (`owner_state_term.ts`): Impostor owners draw in Owner Batches, one
+ * instance per owner. The `generated` kind keeps the M21 **per-object uniform** read from the drawn
+ * object's `userData[IMPOSTOR_FADE_USER_DATA]` (0 or absent: the whole mesh), an
+ * {@link ImpostorFadeValue} (a number also works). Both generated kinds always carry the mask, so a
+ * fade changes an attribute or uniform value and never builds a pipeline (I2); every other kind
+ * has no mask.
  *
  * The dither is the card's 4 × 4 Bayer value (`impostorDither`), computed arithmetically from the
  * pixel's bits so the graph needs no array uniform: `bayer4(x, y) = 4 · b2(x mod 2, y mod 2) +
@@ -18,6 +21,7 @@
 
 import type { TslNode } from "../three_types.ts";
 import type { MaterialTermContext } from "./material_terms.ts";
+import { ownerFadeNode } from "./owner_state_term.ts";
 
 /** The `userData` key of a drawn object's card share 0 … 1 (absent = 0, the whole mesh). */
 export const IMPOSTOR_FADE_USER_DATA = "toyartImpostorFade";
@@ -66,7 +70,9 @@ export function impostorFadeMask(context: MaterialTermContext): TslNode | null {
   const { key, tsl } = context;
   if (!hasImpostorFadeMask(key.kind)) return null;
   const { floor, fract, screenCoordinate } = tsl;
-  const fade = tsl.uniform(0).onObjectUpdate(objectImpostorFade);
+  const fade = key.kind === "generatedInstanced"
+    ? ownerFadeNode(tsl)
+    : tsl.uniform(0).onObjectUpdate(objectImpostorFade);
   // x mod 4 as floats: exact, since every step divides by a power of two.
   const pixel = fract(floor(screenCoordinate.xy).div(4)).mul(4);
   const low = fract(pixel.div(2)).mul(2);

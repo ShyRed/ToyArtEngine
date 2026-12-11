@@ -37,6 +37,12 @@ export interface RecipeDocument {
    * the mesh. Absent = false; the format stays version 1.
    */
   readonly impostor?: boolean;
+  /**
+   * Optional (M23 §4.6): how many Impostor Variants (fixed seeds) the derived placements of this
+   * Impostor Recipe share, an integer 1–16; only with `impostor: true` (TAE7966). Absent = the
+   * render default `IMPOSTOR_VARIANTS_DEFAULT` (6); the format stays version 1.
+   */
+  readonly impostorVariants?: number;
 }
 
 /** One step of a step Recipe. */
@@ -106,7 +112,16 @@ export interface RecipeInput {
    * Default `"full"`.
    */
   readonly detail?: "full" | "low";
+  /**
+   * Since M23 (§6.2): `false` places no Recipe tagged {@link DECOR_RECIPE_TAG}: steps that place
+   * only such Recipes are skipped, and the points of other steps that pick one place nothing (an
+   * Open World Chunk beyond the decor cull distance). Default `true`.
+   */
+  readonly decor?: boolean;
 }
+
+/** The Recipe tag that marks placed content as decor (thinned, faded, culled by distance). */
+export const DECOR_RECIPE_TAG = "decor";
 
 /** A mesh level of detail: 0 full, 1 reduced, 2 lowest (M13 §10.2). */
 export type MeshLod = 0 | 1 | 2;

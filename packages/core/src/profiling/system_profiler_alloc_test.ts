@@ -11,6 +11,7 @@ import { assertNoAllocation, canMeasureAllocation } from "../testing/allocation_
 import { createSimulation } from "../loop/simulation.ts";
 import { definePlugin } from "../schedule/plugin.ts";
 import { defineSystem } from "../schedule/system.ts";
+import { createCountedQueue } from "../work/counted_queue.ts";
 
 const counter = new Float64Array(1);
 
@@ -41,6 +42,40 @@ Deno.test({
         simulation.advance(1 / 30);
       },
     });
+  },
+});
+
+Deno.test({
+  name: "a profiled Frame that records a Long Frame with Work Queue names allocates nothing",
+  ignore: !canMeasureAllocation,
+  async fn() {
+    // Every Frame takes 60 ms on the fake clock and the queue completes an item in each one, so
+    // each Frame start judges and commits a Long Frame (M23 §7.2, I4).
+    const clock = new Float64Array(1);
+    const simulation = createSimulation({
+      profile: true,
+      now: () => clock[0],
+      plugins: [
+        definePlugin({
+          name: "slow",
+          systems: {
+            tick: defineSystem({ phase: "tick", run: () => void (clock[0] += 60) }),
+          },
+        }),
+      ],
+    });
+    const queue = createCountedQueue("texture-bakes");
+    simulation.world.resource("workQueues").register(queue);
+    await assertNoAllocation({
+      label: "simulation.advance with a Long Frame recorded every Frame",
+      warmUp: 20_000,
+      iteration: () => {
+        queue.started();
+        queue.finished();
+        simulation.advance(1 / 60);
+      },
+    });
+    if (simulation.profiler.longFrames().length !== 64) throw new Error("no Long Frames recorded");
   },
 });
 

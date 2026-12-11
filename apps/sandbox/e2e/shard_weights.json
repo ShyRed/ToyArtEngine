@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "source": "CI runs 48660975527, 48672479137 (feat/m22, 2026-12-10) and 48754502336 (2026-12-11), every visual case measured: scene cases averaged over the three runs, UI cases from the last one (one capture after 15 quiet Frames): visual from the `visual timing` log lines (open + step + captures + readability; a UI case's totalMs); frame budget from run 48519627766 (main, 2026-12-10), JUnit step times",
+  "source": "CI runs 48660975527, 48672479137 (feat/m22, 2026-12-10) and 48754502336 (2026-12-11), every visual case measured: scene cases averaged over the three runs, UI cases from the last one (one capture after 15 quiet Frames): visual from the `visual timing` log lines (open + step + captures + readability; a UI case's totalMs); frame budget from run 48519627766 (main, 2026-12-10), JUnit step times; the demo cases (M23 §3.1) are TUNED estimates from the sandbox cases of a similar draw count (a demo case at high like referenceDiorama, at low like platformerCourse, plus the demo build's cold first open), to be replaced by the first CI run's times",
   "fallbackSeconds": {
     "visual": 90,
     "frameBudget": 60
@@ -67,6 +67,12 @@
     "ui-title-qps": 86
   },
   "frameBudget": {
+    "demo:shelfOne@high": 25,
+    "demo:shelfOne@low": 55,
+    "demo:tabletop@high": 30,
+    "demo:tabletop@low": 55,
+    "demo:windowsill@high": 30,
+    "demo:windowsill@low": 55,
     "lookDesert@high": 42,
     "lookDesert@low": 69,
     "lookGlade@high": 102,

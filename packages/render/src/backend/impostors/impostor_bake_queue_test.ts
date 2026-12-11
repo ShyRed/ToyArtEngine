@@ -1,6 +1,6 @@
 /**
  * The Impostor bake queue (M21 contract §9.1, §13): species bake in owner order, each once, only
- * once their meshes are drawn; draining it (the Level warm-up) bakes every ready species.
+ * once their owners are drawn; draining it (the Level warm-up) bakes every ready species.
  *
  * @module
  */
@@ -12,10 +12,8 @@ import {
   nextImpostorToBake,
 } from "./impostor_bake_queue.ts";
 
-const owner = (species: string, meshes: number) => ({
-  species,
-  meshes: Array.from({ length: meshes }, () => ({})),
-});
+/** An owner; `meshes` > 0 means its generated content draws it (Owner Batch instances, M23). */
+const owner = (species: string, meshes: number) => ({ species, drawn: meshes > 0 });
 
 Deno.test("the warm-up drains the queue: every species with drawn meshes bakes once", () => {
   const owners = [owner("oak#1", 2), owner("oak#1", 2), owner("fern#3", 0), owner("rock#2", 1)];

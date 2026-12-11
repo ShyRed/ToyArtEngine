@@ -41,6 +41,7 @@ import {
   type SimulationProfiler,
 } from "../profiling/system_profiler.ts";
 import { DRAW_MEASURE, measure } from "../profiling/user_timing.ts";
+import { workQueuesSeams } from "../work/work_queues.ts";
 
 /** What happens when a System throws (§3.8). */
 export type SystemErrorPolicy = "throw" | "pause" | "log";
@@ -308,7 +309,11 @@ export function createSimulation(options: SimulationOptions = {}): Simulation {
     clock,
     debugDraw,
     runtimesByPhase,
-    profiler: new RingSimulationProfiler(profiled, settings.now),
+    profiler: new RingSimulationProfiler(
+      profiled,
+      settings.now,
+      workQueuesSeams(world.resource("workQueues")).liveQueues,
+    ),
     describe: () => formatSchedule(schedule.rows) + unreadEventsNote(events),
     runDisposers,
     loaders,
@@ -496,7 +501,10 @@ class Loop implements Simulation {
     if (!Number.isSafeInteger(ticks) || ticks < 0) throw coreErrors.invalidStepCount({ ticks });
     this.#assertOutsidePhase("step()");
     const clock = this.#parts.clock;
-    this.#profiling = this.#parts.profiler.beginFrame();
+    // M23 §7.2: a step() Frame is driven by hand, so neither the gap before it nor the one after
+    // it is judged as a Long Frame.
+    this.#parts.profiler.resetLongFrameClock();
+    this.#profiling = this.#parts.profiler.beginFrame(this.#parts.clock.frame);
     clock.beginStepFrame(ticks);
     this.#runPhase("input");
     for (let i = 0; i < ticks; i++) {
@@ -507,6 +515,7 @@ class Loop implements Simulation {
     clock.alpha = 1;
     this.#runFramePhases();
     if (this.#profiling) this.#parts.profiler.endFrame();
+    this.#parts.profiler.resetLongFrameClock();
   }
 
   advance(realDeltaSeconds: number): FrameReport {
@@ -519,7 +528,7 @@ class Loop implements Simulation {
     // The scale is read once per Frame, so setScale() inside this Frame applies to the next one.
     // The Game Speed assist multiplies it (M18 §13.6).
     const scale = clock.scale * clock.assistScale;
-    this.#profiling = this.#parts.profiler.beginFrame();
+    this.#profiling = this.#parts.profiler.beginFrame(this.#parts.clock.frame);
     clock.beginAdvanceFrame(realDelta, scale);
     this.#runPhase("input");
     // Tick holds (M04 §4.6): a hold active when the Frame starts stops its accumulation. The last

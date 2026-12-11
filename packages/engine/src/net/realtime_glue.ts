@@ -45,6 +45,7 @@ import { localPlayerCharacter } from "../local_coop/local_player_characters.ts";
 import type { LevelDefinition } from "@toyart/world";
 import type { GameErrorStrings } from "./engine_strings.ts";
 import { RealtimeGameRoom } from "./game_room.ts";
+import { registerRoomContentQueue, type RoomContentQueue } from "../work/room_content_queue.ts";
 import type { InviteLocation } from "./invite_link.ts";
 import { EntityMessageHandlers } from "./entity_message_handlers.ts";
 import { RealtimeGameActions } from "./realtime_actions.ts";
@@ -116,6 +117,9 @@ export class RealtimeGlue {
   readonly #seams: RealtimeGlueSeams;
   readonly #net: NetClient;
   #stopAuthority: () => void = () => {};
+  /** M23 §3.3: the `room-content` Work Queue, registered in attach(). */
+  #roomContent: RoomContentQueue | null = null;
+  #stopRoomContent: () => void = () => {};
   #world: World | null = null;
   #begun = false;
   #disposed = false;
@@ -188,6 +192,30 @@ export class RealtimeGlue {
     this.#world = world;
     glues.set(world, this);
     this.#entityMessages.attach(world);
+    this.#attachRoomContent(world);
+  }
+
+  /**
+   * M23 §3.3: registers the `room-content` queue and feeds it the join events: the room's own
+   * joins (`RealtimeGameRoom`), and a server-driven Level change, pending from `LevelChange` until
+   * the first Snapshot after `LevelStart`. `LevelStart` starts a wait of its own too, so a Player
+   * who joined during a Level change (no `LevelChange` of its own) waits for the new Level and the
+   * waiting phase's Snapshots never count: the queue counts from the `LevelStart` the `net.receive`
+   * System processes.
+   */
+  #attachRoomContent(world: World): void {
+    const { queue, unregister } = registerRoomContentQueue(world);
+    this.#roomContent = queue;
+    this.room.setContentQueue(queue);
+    const client = this.client;
+    const stops = [
+      client.on("LevelChange", () => queue.joinStarted()),
+      client.on("LevelStart", () => queue.joinStarted()),
+    ];
+    this.#stopRoomContent = () => {
+      for (const stop of stops) stop();
+      unregister();
+    };
   }
 
   /** Loads and installs the M10 members of `game.room` and the Level flow (before connecting). */
@@ -227,6 +255,8 @@ export class RealtimeGlue {
   begin(outcome: Promise<RestoreOutcome>): void {
     if (this.#begun) return;
     this.#begun = true;
+    // M23 §3.3: an auto-joining Game is joining from here; begin() ends it if no join follows.
+    if (this.options.join === "quick") this.#roomContent?.joinStarted();
     // M24 §5.2: the realtime client's implementation loads alongside the M10 wiring.
     const client = this.client.load().catch((error: unknown) => {
       getLogger("net").error(
@@ -244,6 +274,7 @@ export class RealtimeGlue {
   dispose(): void {
     this.#disposed = true;
     this.#stopAuthority();
+    this.#stopRoomContent();
     this.room.dispose();
     if (this.#world !== null) glues.delete(this.#world);
     this.#world = null;

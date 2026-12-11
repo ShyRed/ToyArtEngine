@@ -12,6 +12,7 @@ import {
   renderPassSums,
 } from "../../../packages/engine/src/profiling/render_pass_entries.ts";
 import {
+  farCascadeError,
   FRAME_BUDGET_PASSES_FILE,
   frameBudgetPassRecord,
   type FrameSample,
@@ -19,6 +20,7 @@ import {
   passBreakdown,
   passSumError,
   peakSample,
+  shadowOutlineError,
   writeFrameBudgetPasses,
 } from "./frame_budget_passes.ts";
 
@@ -103,4 +105,45 @@ Deno.test("writeFrameBudgetPasses writes the shard's cases into the report folde
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+/** `base` with shadow maps of these draw calls, `outline` the outline-tagged ones of each. */
+function withShadowMaps(
+  base: FrameSample,
+  maps: readonly { readonly drawCalls: number; readonly outline?: number }[],
+): FrameSample {
+  const shadowMaps = maps.map((map) => ({
+    drawCalls: map.drawCalls,
+    triangles: map.drawCalls * 100,
+    materials: 1,
+    tagged: map.outline === undefined ? {} : { outline: map.outline },
+  }));
+  return { ...base, passes: { ...base.passes, shadowMaps } };
+}
+
+Deno.test("M23 §5.1: shadowOutlineError accepts an absent or zero outline tag, names a map with one", () => {
+  const base = sample(140, 12, 61);
+  assertEquals(shadowOutlineError(base), null, "outline: 0");
+  assertEquals(shadowOutlineError(withShadowMaps(base, [{ drawCalls: 61 }])), null, "absent");
+  const message = shadowOutlineError(
+    withShadowMaps(base, [{ drawCalls: 61 }, { drawCalls: 40, outline: 3 }]),
+  );
+  assertStringIncludes(message ?? "", "shadow[1] 3");
+});
+
+Deno.test("M23 §5.2: farCascadeError wants the last cascade below the first", () => {
+  const base = sample(140, 12, 61);
+  assertEquals(farCascadeError(withShadowMaps(base, [{ drawCalls: 65 }, { drawCalls: 40 }])), null);
+  assertStringIncludes(
+    farCascadeError(withShadowMaps(base, [{ drawCalls: 65 }, { drawCalls: 146 }])) ?? "",
+    "far cascade drew 146 calls, the near one 65",
+  );
+  assertStringIncludes(farCascadeError(base) ?? "", "1 shadow maps");
+});
+
+Deno.test("M23: a record names its app outside the sandbox only", () => {
+  const peak = peakSample([sample(140, 12, 61)]);
+  assertEquals(frameBudgetPassRecord("lookGlade", "high", peak).app, undefined);
+  assertEquals(frameBudgetPassRecord("lookGlade", "high", peak, "sandbox").app, undefined);
+  assertEquals(frameBudgetPassRecord("tabletop", "low", peak, "demo").app, "demo");
 });

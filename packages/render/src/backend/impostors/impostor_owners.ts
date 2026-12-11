@@ -1,32 +1,48 @@
 /**
  * The Impostor instances of a Level (REN-39; M21 contract §13): Entities with a `recipe` whose
  * Recipe (or Generator Preset) sets `"impostor": true`. A species is the Recipe name plus the
- * variant seed. The meshes an owner draws are found in the scene by the `userData.entityId` the
- * generated content gives them (`generated/instanced_batches.ts`).
+ * seed (for derived placements an Impostor Variant seed, M23 §4.6).
+ *
+ * Since M23 (§4.3, ADR 0142) the owners' meshes live in the Owner Batches, which index them by
+ * Entity: this list keeps only the owners and their species, and asks the batches whether an owner
+ * draws ({@link ImpostorOwner.drawn}). It never walks the scene.
  *
  * @module
  */
 
 import type { EntityId, EntityWith, Unsubscribe, World } from "@toyart/core";
-import type { Any } from "../grass/grass_material.ts";
 
 /** An Entity drawn from an Impostor species. */
 export interface ImpostorOwner {
   readonly entity: EntityWith<"transform" | "recipe">;
-  /** `<recipe>#<seed>`. */
+  /** `<recipe>#<seed>` (updated by {@link ImpostorOwners.refreshSpecies}). */
   readonly species: string;
-  /** The meshes the generated content draws for the Entity (found lazily). */
-  meshes: Any[];
+  /**
+   * True once the generated content draws the owner from its current species (it has Owner Batch
+   * instances of it; after a Recipe or seed change, not before the new content lands).
+   */
+  readonly drawn: boolean;
+}
+
+/** A `recipe` Entity with the values its species and Impostor membership were made from. */
+interface TrackedOwner extends ImpostorOwner {
+  recipe: string;
+  seed: number;
+  species: string;
+  /** True while its Recipe is an Impostor Recipe (it is in {@link ImpostorOwners.list}). */
+  listed: boolean;
 }
 
 /** True when the Recipe `name` is an Impostor species (false without procgen or the Recipe). */
 export function isImpostorRecipe(world: World, name: string): boolean {
-  if (name === "" || !world.registry.resources().some((entry) => entry.name === "recipes")) {
-    return false;
-  }
+  if (name === "" || !hasRecipes(world)) return false;
   const recipes = world.resource("recipes");
   if (!recipes.has(name)) return false;
   return (recipes.get(name) as { readonly impostor?: boolean }).impostor === true;
+}
+
+function hasRecipes(world: World): boolean {
+  return world.registry.resources().some((entry) => entry.name === "recipes");
 }
 
 /** The species key of a Recipe and seed. */
@@ -34,36 +50,36 @@ export function impostorSpeciesKey(recipe: string, seed: number): string {
   return `${recipe}#${seed}`;
 }
 
-/** Tracks the Impostor owners of a World. */
+/**
+ * Tracks the Impostor owners of a World: every `recipe` Entity is followed, and those whose Recipe
+ * is an Impostor Recipe are listed. Membership is checked again when an Entity's Recipe or seed
+ * changes and when the Recipe library changes (a hot reload may set or clear `impostor`).
+ */
 export class ImpostorOwners {
   readonly list: ImpostorOwner[] = [];
   readonly #world: World;
-  readonly #byId = new Map<EntityId, ImpostorOwner>();
+  readonly #isDrawn: (entity: EntityId, species: string) => boolean;
+  readonly #byId = new Map<EntityId, TrackedOwner>();
+  readonly #all: TrackedOwner[] = [];
   readonly #unsubscribe: Unsubscribe[] = [];
-  /** Scene walks so far (tests). */
-  scans = 0;
-  readonly #found = new Map<EntityId, Any[]>();
-  /** True when the scene gained objects (or an owner arrived) since the last walk. */
-  #sceneChanged = true;
-  #watched: Any = null;
-  readonly #onChildAdded = (): void => {
-    this.#sceneChanged = true;
-  };
-  readonly #collect = (object: Any): void => {
-    const id = object.userData?.entityId;
-    if (id === undefined || object.isMesh !== true || !this.#byId.has(id)) return;
-    const list = this.#found.get(id);
-    if (list === undefined) this.#found.set(id, [object]);
-    else list.push(object);
-  };
+  /** The Recipe library (null without procgen) and its revision at the last check. */
+  #recipes: { readonly revision: number } | null = null;
+  #revision = -1;
 
-  constructor(world: World) {
+  /**
+   * `isDrawn`: true when the Owner Batches hold instances of the Entity from `species`
+   * (`OwnerBatches.drawsSpecies`).
+   */
+  constructor(world: World, isDrawn: (entity: EntityId, species: string) => boolean) {
     this.#world = world;
+    this.#isDrawn = isDrawn;
   }
 
   /** Subscribes to `recipe` Entities (none without the Component). */
   start(): void {
     if (this.#world.registry.component("recipe") === undefined) return;
+    if (hasRecipes(this.#world)) this.#recipes = this.#world.resource("recipes");
+    this.#revision = this.#recipes?.revision ?? 0;
     const query = this.#world.query({ with: ["transform", "recipe"] });
     this.#unsubscribe.push(
       query.onEntityAdded((entity) => this.#add(entity)),
@@ -72,55 +88,24 @@ export class ImpostorOwners {
   }
 
   /**
-   * Fills each owner's `meshes` from `scene` where they are missing or were removed. The scene is
-   * walked only when an owner lacks meshes and something was added to the scene (or an owner
-   * arrived) since the last walk: the generated drawables add every draw to the scene root, which
-   * fires three's `childadded`. An owner that never gets meshes (its Recipe made none) costs
-   * nothing per call.
+   * Follows `recipe` changes: an Entity whose Recipe or seed changed gets its new species key and
+   * joins or leaves {@link list}; a Recipe library change re-checks every Entity. Allocation-free
+   * while nothing changed.
    */
-  findMeshes(scene: Any): void {
-    this.#watch(scene);
-    let missing = false;
-    for (let i = 0; i < this.list.length; i++) {
-      const owner = this.list[i];
-      if (owner.meshes.length > 0 && owner.meshes[0].parent === null) owner.meshes = [];
-      if (owner.meshes.length === 0) missing = true;
+  refreshSpecies(): void {
+    const revision = this.#recipes?.revision ?? 0;
+    const libraryChanged = revision !== this.#revision;
+    this.#revision = revision;
+    const all = this.#all;
+    for (let i = 0; i < all.length; i++) {
+      const owner = all[i];
+      const recipe = owner.entity.recipe;
+      if (!libraryChanged && recipe.recipe === owner.recipe && recipe.seed === owner.seed) continue;
+      owner.recipe = recipe.recipe;
+      owner.seed = recipe.seed;
+      owner.species = impostorSpeciesKey(recipe.recipe, recipe.seed);
+      this.#setListed(owner, isImpostorRecipe(this.#world, recipe.recipe));
     }
-    if (!missing || !this.#sceneChanged) return;
-    this.#sceneChanged = false;
-    this.scans++;
-    const found = this.#found;
-    found.clear();
-    scene.traverse(this.#collect);
-    for (const owner of this.list) {
-      const meshes = found.get(owner.entity.id);
-      if (meshes !== undefined) owner.meshes = meshes;
-    }
-    found.clear();
-  }
-
-  /**
-   * True when {@link findMeshes} could find meshes it has not seen: some owner lacks meshes (or
-   * holds removed ones) and the scene gained objects (or an owner arrived) since the last walk.
-   * The `impostor-bakes` Work Queue counts it as pending (M24 §3.4), so meshes that land between
-   * two play scans are not missed by a settle. Allocation-free.
-   */
-  get scanDue(): boolean {
-    if (!this.#sceneChanged) return false;
-    for (let i = 0; i < this.list.length; i++) {
-      const meshes = this.list[i].meshes;
-      if (meshes.length === 0 || meshes[0].parent === null) return true;
-    }
-    return false;
-  }
-
-  /** Listens to `childadded` of `scene` (once per scene). */
-  #watch(scene: Any): void {
-    if (this.#watched === scene) return;
-    this.#watched?.removeEventListener?.("childadded", this.#onChildAdded);
-    this.#watched = scene;
-    this.#sceneChanged = true;
-    scene.addEventListener?.("childadded", this.#onChildAdded);
   }
 
   /** The species some owner draws now. */
@@ -134,28 +119,41 @@ export class ImpostorOwners {
   dispose(): void {
     for (const unsubscribe of this.#unsubscribe) unsubscribe();
     this.#unsubscribe.length = 0;
-    this.#watched?.removeEventListener?.("childadded", this.#onChildAdded);
-    this.#watched = null;
     this.list.length = 0;
+    this.#all.length = 0;
     this.#byId.clear();
   }
 
   #add(entity: EntityWith<"transform" | "recipe">): void {
-    if (this.#byId.has(entity.id) || !isImpostorRecipe(this.#world, entity.recipe.recipe)) return;
-    const owner: ImpostorOwner = {
+    if (this.#byId.has(entity.id)) return;
+    const isDrawn = this.#isDrawn;
+    const owner: TrackedOwner = {
       entity,
+      recipe: entity.recipe.recipe,
+      seed: entity.recipe.seed,
       species: impostorSpeciesKey(entity.recipe.recipe, entity.recipe.seed),
-      meshes: [],
+      listed: false,
+      get drawn() {
+        return isDrawn(entity.id, this.species);
+      },
     };
     this.#byId.set(entity.id, owner);
-    this.list.push(owner);
-    this.#sceneChanged = true; // its meshes may already be in the scene
+    this.#all.push(owner);
+    this.#setListed(owner, isImpostorRecipe(this.#world, entity.recipe.recipe));
   }
 
   #remove(id: EntityId): void {
     const owner = this.#byId.get(id);
     if (owner === undefined) return;
     this.#byId.delete(id);
-    this.list.splice(this.list.indexOf(owner), 1);
+    this.#all.splice(this.#all.indexOf(owner), 1);
+    this.#setListed(owner, false);
+  }
+
+  #setListed(owner: TrackedOwner, listed: boolean): void {
+    if (owner.listed === listed) return;
+    owner.listed = listed;
+    if (listed) this.list.push(owner);
+    else this.list.splice(this.list.indexOf(owner), 1);
   }
 }

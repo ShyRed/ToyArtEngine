@@ -25,6 +25,9 @@ adds the `ultra` Quality, SMAA, the render clock, environment light, light shaft
 PCSS shadows, shaped contact shadows, the Pipeline Warm-up, Texture Bakes, Grass Fields, Impostors
 and the Toy Figure draw (REN-33 to REN-41; [below](#visual-fidelity-m21)). M24 adds the per-pass
 draw report and the renderer's Work Queues ([below](#per-pass-draw-report-and-work-queues-m24)).
+M23 batches Impostor owners in Owner Batches again, culls small casters from the far shadow
+cascade, culls decor per Decor Cell on the CPU and shares one per-Frame bake budget between
+Texture Bakes and Impostor bakes ([below](#performance-hardening-m23)).
 
 ## Responsibilities
 
@@ -273,6 +276,7 @@ Recipes and Kit Grids drawn as derived render state (contract `docs/architecture
   `positionWorld` outside its allowlist.
 - **Water** (`water` Component, REN-17): flat color bands by depth, foam lines, gentle periodic
   waves, toon rim, a sky Fresnel reflection on `high`; drawn after opaque geometry, no shadows.
+  Since M23 a grid of more than 64 cells per side draws as frustum-culled patches.
   Colors and numbers: [docs/art-style/principles.md](../../docs/art-style/principles.md#101-water).
 - **Mesh LOD** (REN-19): imported `<name>_LOD1` / `<name>_LOD2` nodes are picked by projected size
   (`LOD_SCREEN_FRACTIONS`, 10 % hysteresis, scaled by the Quality Preset's draw distance).
@@ -374,7 +378,7 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   `environmentReflections`, `lightShafts`, `godRayResolution`, `shadowCascades`, `shadowFilter`,
   `contactShadows`, `aoResolution`, `textureBakeSize`, `textureBakeGpuBytes`, `grassBlades`,
   `grassBladeRangeM`, `impostorDistanceM`, `impostorViewSize`, `figureDetail`, `figureTriangles`
-  and `pipelineBudget` (values: `docs/art-style/style-system.md`, Quality presets). `antialias`
+  and `pipelineBudget` (M23 adds `shadowFarCasterTexels`) (values: `docs/art-style/style-system.md`, Quality presets). `antialias`
   is `AntialiasMethod` (`fxaa | smaa | msaa4`): SMAA (`SMAANode`) replaces the FXAA downgrade
   wherever the scene pass cannot multisample; `renderer.effects.antialias` reports the result.
 - **`renderer.time`** (`RenderTime`: `nowS`, `frozen`, `freeze(atS)`, `unfreeze()`): the one
@@ -402,7 +406,8 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   `pipelineBudget` after warm-up is TAE2023.
 - **Texture Bakes** (`renderer.bakes`, `TextureBakes`: `stats`, `whenIdle()`, `whenCached()`):
   cache hits upload before the first playable Frame (the Level warm-up awaits `whenCached()`);
-  misses render after it, one per drawn Frame paced to 3 ms, and swap in by value; `whenIdle()`
+  misses render after it under the per-Frame bake budget shared with Impostor bakes (M23), and
+  swap in by value; `whenIdle()`
   renders the rest at once (deterministic captures wait for it). One fixed TSL
   graph per Bake Recipe renders a mipmapped RGBA8 `DataTexture` of `textureBakeSize`, cached in the
   World's session Generation Cache (`sessionGenerationCacheOf`; `?nocache=1` and
@@ -415,13 +420,16 @@ a Level load (inside the warm-up) builds a pipeline. Everything below lives unde
   (`GrassField`) and `grassBender` (`GrassBender`); blades built in the vertex stage per
   `GRASS_TILE_M` tile from a tile records texture, cards beyond the blade range, the
   `GRASS_MAX_BENDERS` nearest benders in a fixed uniform array (`grassBendOffset` is the pure
-  reference). Open World Chunks get implicit fields from the terrain's `grass` weight. An invalid
+  reference). Open World Chunks get implicit fields from the terrain's `grass` weight, drawn with
+  two-segment blades (M23). Since M23 tiles outside the view frustum are planned but not drawn.
+  An invalid
   density grid is TAE2025. The density helpers are re-exported from `@toyart/procgen`.
 - **Impostors** (`renderer.impostors`, `RenderImpostors`, `ImpostorStats`): Entities whose Recipe
-  sets `impostor: true` keep their own instanced draws (never a Static Batch) and get an 8 × 8 hemi-octahedral atlas per species (from the Generation Cache,
-  or baked on the GPU after the species first draws and then stored; re-baked when the key light
-  turns more than 15°) and switch to one instanced card draw per species and 64 m cell beyond
-  `impostorDistanceM`, card and mesh dithered complementarily over `IMPOSTOR_FADE_M`.
+  sets `impostor: true` never join a Static Batch; since M23 they draw in Owner Batches (below).
+  Each species gets an 8 × 8 hemi-octahedral atlas (from the Generation Cache, or baked on the
+  GPU after the species first draws and then stored; re-baked when the key light turns more than
+  15°) and its owners switch to the species' instanced card draw (one per species since M23)
+  beyond `impostorDistanceM`, card and mesh dithered complementarily over `IMPOSTOR_FADE_M`.
 - **Toy Figures.** The engine fills the Resource `toyFigureModels` (`ToyFigureModelSource`,
   `TOY_FIGURE_MODELS_RESOURCE`); a model slot whose asset is `mesh.toy-figure`
   (`TOY_FIGURE_MESH_ASSET`) draws it as a `SkinnedMesh` with skinned hulls and a Face Decal on a
@@ -452,6 +460,46 @@ and §4; guide [docs/performance.md](../../docs/performance.md#per-pass-draw-rep
   (`src/backend/work/render_work_queues.ts`), and `texture-bakes` (drains: deferred bakes render at
   once), `impostor-bakes` (drains) and `grass-heights` (drains), registered where those parts are
   created. `__toyart.settle()` waits on them.
+
+## Performance hardening (M23)
+
+Contract: [docs/architecture/m23-runtime-api.md](../../docs/architecture/m23-runtime-api.md) §4,
+§5, §6, §8.2 and §9.3; guides [docs/performance.md](../../docs/performance.md#showcase-draw-calls)
+and [docs/procedural-art.md](../../docs/procedural-art.md#impostors).
+
+- **Owner Batches (PERF-15, ADR 0142).** `GeneratedDrawables` hands every placement of an
+  Impostor owner to `OwnerBatches` (`src/backend/impostors/owner_batches.ts`): one
+  `InstancedMesh` per species, part and 64 m cell (`IMPOSTOR_BATCH_CELL_M`). Every
+  `generatedInstanced` geometry carries the instance attribute `ownerState` (x fade, y hidden, z
+  the sway phase; `owner_state_term.ts`), so fading or hiding an owner writes an attribute and
+  adds no draw and no pipeline; a batch with no shown instance is not drawn. The Owner Index
+  (`owner_index.ts`) maps an owner's `EntityId` to its slots, so the renderer never walks the
+  scene; `ownerAt(instanceId)` resolves editor picks. Card batches are keyed by species only.
+  `RenderStats.owners` (`OwnerBatchStats`: `batches`, `owners`, `drawnOwners`).
+- **Impostor Variants.** `impostorVariantSeed(recipe, seed, variants)` and
+  `IMPOSTOR_VARIANTS_DEFAULT` (6): Critical placements of an Impostor Recipe share the Recipe's
+  `impostorVariants` seeds, so an Open World's trees are a few species, not one per tree.
+- **Far cascade culling (PERF-16, ADR 0143).** `FarCasterFilter`
+  (`src/backend/shadows/far_caster_filter.ts`) wraps the last cascade's `renderShadow` and skips a
+  caster whose `casterRadiusM(…)` is under `farCasterMinRadiusM(shadowFarCasterTexels, width,
+  mapSize)` (Quality `shadowFarCasterTexels`: `medium` 6, `high` 8, `ultra` 6). Instanced batches
+  record their largest instance scale in `userData.toyartMaxInstanceScale`. One fitted map or one
+  cascade is not filtered. Outline hulls never cast (`shadow_pass_outline_test.ts`).
+- **Decor Cells.** A decor placement (`fades: true`) of more than `DECOR_CELL_INSTANCES` (16)
+  instances is split into `DECOR_CELL_M` (32 m) cells (`src/backend/generated/decor_cells.ts`),
+  and `GeneratedContent.cullDecor(camera)` hides each cell beyond the decor cull distance on the
+  CPU in `render.cull`. Open World render-ring Chunks beyond that distance generate without decor
+  (`RecipeInput.decor: false`, `ring_decor.ts`, `RING_DECOR_HYSTERESIS_M` 32 m). The sea's grid is
+  capped per Quality (`low` 64 segments).
+- **Bake pacing.** One `FrameBakeBudget` (3 ms of submit per worked Frame) is shared by Texture
+  Bakes and Impostor bakes. Impostor misses bake after the first playable Frame (the warm-up only
+  looks atlases up), in slices of `IMPOSTOR_VIEWS_PER_FRAME` (8) of their 64 views; until an atlas
+  is complete the species draws its meshes at every distance.
+- **Warm-up split.** `Renderer.prewarm()` resolves to `LevelWarmUpTimings` (compile, hidden
+  Frames, present), which the engine records as `compileMs`, `hiddenFramesMs` and `presentMs` in
+  the load report. On WebGPU the hidden Frames first render once with their new pipelines created
+  asynchronously (compiled in parallel by the GPU process) and wait for them, so neither step 5
+  nor the present waits for the GPU process to compile them one after another (M23 §8.3).
 
 ## Later milestones
 

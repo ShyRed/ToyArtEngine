@@ -1,8 +1,9 @@
 /**
  * Mesh Detail bench (M21 contract §10, §20.1; `deno task bench`): `computeMeshDetail` on a
  * 6 000-vertex mesh of two parts (a lumpy rock pile and a bevelled slab it stands on). The budget
- * is ≤ 5 ms on the reference machine (M21 contract §10); the setup asserts the vertex count so the bench keeps
- * measuring the budgeted size.
+ * is ≤ 4 ms on the reference machine (M23 contract §9.1): `bench:check` holds the mean, converted
+ * by the run's calibration, to `limits.benchmarks.absoluteMs` in `tools/perf/budgets.json`. The
+ * setup asserts the vertex count so the bench keeps measuring the budgeted size.
  *
  * @module
  */
@@ -46,6 +47,6 @@ if (Math.abs(vertices - BUDGET_VERTICES) > BUDGET_VERTICES * 0.1) {
   throw new Error(`mesh_detail_bench: ${vertices} vertices, expected about ${BUDGET_VERTICES}`);
 }
 
-Deno.bench("computeMeshDetail, 6 000 vertices in two parts (budget 5 ms)", () => {
+Deno.bench("computeMeshDetail, 6 000 vertices in two parts (budget 4 ms)", () => {
   computeMeshDetail(mesh);
 });

@@ -4,7 +4,8 @@
  * their desired state). The engine Plugin registers them in its `setup` and unregisters them with
  * its disposer. Queues of other packages are registered by their owners: `generation-pool` and
  * `generation-cache-writes` by procgen, `asset-loads` by assets, the render queues by each render
- * backend, `sfx-renders` by the audio runtime.
+ * backend, `sfx-renders` by the audio runtime, and since M23 (§3.3) `room-content` by the realtime
+ * glue of a Game with realtime (`room_content_queue.ts`).
  *
  * Internal module.
  *

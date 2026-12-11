@@ -1,6 +1,6 @@
 /**
  * PERF-05 allocation gates for the Grass Field Frame work (M21 contract I7, §12.2): tile planning,
- * the Grass Bender upload and the sources' update (an authored field refreshing a row of ground
+ * tile culling (M23 §6.6), the Grass Bender upload and the sources' update (an authored field refreshing a row of ground
  * heights through physics) allocate nothing per Frame. Runs only under
  * `deno test --v8-flags=--expose-gc` (`deno task test:alloc`).
  *
@@ -16,6 +16,8 @@ import { createRenderPlugin } from "../../render_plugin.ts";
 import type { CameraPhysics } from "../../render_plugin.ts";
 import { GrassBenders } from "./grass_benders.ts";
 import { GrassFieldSources } from "./grass_field_sources.ts";
+import { GRASS_HEIGHT_SAMPLES } from "./grass_heights.ts";
+import { cullGrassTiles, GrassTileHeights, updateGrassTileHeights } from "./grass_tile_culling.ts";
 import { grassFieldTiles, GrassTilePlan, planGrassTiles } from "./grass_tiles.ts";
 
 /** Long enough for the optimizing tier (the mid tier boxes some doubles). */
@@ -43,6 +45,46 @@ Deno.test({
         view.x = step - 32;
         view.z = 16 - (step >> 1);
         planGrassTiles(fields, view, quality, plan);
+      },
+    });
+  },
+});
+
+Deno.test({
+  name: "cullGrassTiles does not allocate per Frame",
+  ignore: !canMeasureAllocation,
+  async fn() {
+    const size = { x: 64, y: 64 };
+    const decoded = decodeGrassDensity({ size, density: { cellM: 0.5, data: "" } });
+    if (!decoded.ok) throw new Error("decode");
+    const tiles = grassFieldTiles(decoded.grid, 0, 0, size, 400);
+    const field = {
+      centre: { x: 0, y: 0, z: 0 },
+      size,
+      heights: new Float32Array(GRASS_HEIGHT_SAMPLES * GRASS_HEIGHT_SAMPLES).fill(1),
+      heightsVersion: 0,
+      params: { bladeHeight: 0.25 },
+    };
+    const heights = updateGrassTileHeights(new GrassTileHeights(64), tiles, field);
+    const plan = planGrassTiles(
+      [tiles],
+      { x: 0, z: 0 },
+      qualitySettings("high"),
+      new GrassTilePlan(512),
+    );
+    // Two side planes facing ±X in turn (integer coefficients: no boxed doubles in the harness).
+    const planes = new Float64Array([1, 0, 0, 0, 0, 1, 0, 8]);
+    const origin = { x: 0, y: 0, z: 0 };
+    let step = 0;
+    await assertNoAllocation({
+      label: "cullGrassTiles",
+      warmUp: WARM_UP,
+      iterations: 2_000,
+      iteration: () => {
+        step = (step + 1) & 1;
+        planes[0] = step === 0 ? 1 : -1;
+        updateGrassTileHeights(heights, tiles, field);
+        cullGrassTiles(plan, 0, tiles, heights, field, planes, origin);
       },
     });
   },

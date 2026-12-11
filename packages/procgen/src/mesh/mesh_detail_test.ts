@@ -1,16 +1,22 @@
 /**
- * Mesh Detail (M21 contract §10, §20.1): a flat plane is fully open, a cavity is occluded, convex
- * edges have positive curvature, wear follows convexity, and the result is deterministic.
+ * Mesh Detail (M21 contract §10, §20.1; M23 §9.1): a flat plane is fully open, a cavity is
+ * occluded, convex edges have positive curvature, wear follows convexity, the result is
+ * deterministic, the mean AO error against a converged 256-ray reference is at most 0.023, and the
+ * values are pinned to the Mesh Detail version.
  */
 
 import { assert, assertEquals } from "@std/assert";
 import { finishMesh } from "./finish_mesh.ts";
-import { computeMeshDetail } from "./mesh_detail.ts";
+import { computeMeshDetail, traceMeshDetail } from "./mesh_detail.ts";
+import { MESH_DETAIL_VERSION } from "./mesh_detail_version.ts";
 import { type GeneratedMesh, MESH_DETAIL_STRIDE, type MeshData } from "./mesh_data.ts";
 import { generatedMesh, transformMesh } from "./mesh_ops.ts";
 import { blob } from "./primitives/blob.ts";
 import { roundedBox } from "./primitives/rounded_box.ts";
 import { quadMesh } from "./mesh_test_helpers.ts";
+
+/** Mean AO error allowed against the 256-ray reference (M23 §9.1; M21 held it under 0.04). */
+const MAX_MEAN_AO_ERROR = 0.023;
 
 function channel(part: MeshData, offset: number): number[] {
   const out: number[] = [];
@@ -173,7 +179,7 @@ function gridPlane(cells: number, sizeM: number): MeshData {
   };
 }
 
-Deno.test("the default ray count is as close to a 256-ray reference as 24 rays (§10 budget)", () => {
+Deno.test("the default ray count is within 0.023 mean AO error of a converged 256-ray reference", () => {
   const stones = [0, 1, 2].map((seed) =>
     transformMesh(
       blob({ slot: "stone", family: "clay", radius: 0.3, noise: 0.2, seed, detail: 2 }),
@@ -186,16 +192,52 @@ Deno.test("the default ray count is as close to a 256-ray reference as 24 rays (
     size: { x: 2, y: 0.1, z: 1 },
     radius: 0.03,
   });
-  const aoWith = (rays: number | undefined) => {
+  const aoWith = (rays: number | undefined, openProbe: boolean) => {
     const mesh = withFreshDetail(generatedMesh([...stones, slab]));
-    computeMeshDetail(mesh, rays === undefined ? {} : { rays });
+    traceMeshDetail(mesh, rays === undefined ? {} : { rays }, openProbe);
     return mesh.parts.flatMap((part) => channel(part, 0));
   };
-  const reference = aoWith(256);
+  // M23 §9.1: the reference traces all 256 rays of every vertex (with the open probe it would call
+  // a vertex open after its first few rays). Measured: 0.0197 at the default 12 rays.
+  const reference = aoWith(256, false);
   const errorOf = (ao: number[]) =>
     ao.reduce((sum, value, i) => sum + Math.abs(value - reference[i]), 0) / ao.length;
-  const fewer = errorOf(aoWith(undefined));
-  const more = errorOf(aoWith(24));
-  assert(fewer < 0.04, `mean AO error ${fewer}`);
-  assert(fewer < more * 1.15, `default ${fewer} vs 24 rays ${more}`);
+  const byDefault = errorOf(aoWith(undefined, true));
+  assert(byDefault <= MAX_MEAN_AO_ERROR, `mean AO error ${byDefault}`);
+  assert(errorOf(aoWith(24, true)) < byDefault, "more rays come closer");
+});
+
+Deno.test("Mesh Detail values are pinned to MESH_DETAIL_VERSION", () => {
+  // FNV-1a of every detail byte of the stones-and-slab mesh at version 2 (M23 §9.1). A change here
+  // changes generated meshes: bump MESH_DETAIL_VERSION (Generation Cache keys carry it), then
+  // update the hashes.
+  assertEquals(MESH_DETAIL_VERSION, 2);
+  const stones = [0, 1, 2].map((seed) =>
+    transformMesh(
+      blob({ slot: "stone", family: "clay", radius: 0.3, noise: 0.2, seed, detail: 2 }),
+      { position: { x: seed * 0.45 - 0.45, y: 0.25, z: 0 } },
+    )
+  );
+  const slab = roundedBox({
+    slot: "wood",
+    family: "wood",
+    size: { x: 2, y: 0.1, z: 1 },
+    radius: 0.03,
+  });
+  const hashOf = (seed: number) => {
+    const mesh = withFreshDetail(generatedMesh([...stones, slab]));
+    computeMeshDetail(mesh, { seed });
+    let hash = 0x811c9dc5;
+    for (const part of mesh.parts) {
+      const bytes = new Uint8Array(
+        part.detail.buffer,
+        part.detail.byteOffset,
+        part.detail.byteLength,
+      );
+      for (const byte of bytes) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+    }
+    return hash.toString(16).padStart(8, "0");
+  };
+  assertEquals(hashOf(0), "28b47044");
+  assertEquals(hashOf(3), "740d5bd6");
 });

@@ -14,6 +14,17 @@ Each version section uses the headings `Added`, `Changed`, `Fixed`, `Removed`, `
 
 ### Added
 
+- Milestone M23 "Performance Hardening": Impostor owners share instanced Owner Batches per
+  species, part and 64 m cell with per-instance fade and hidden state, Impostor cards batch per
+  species, and Recipes may set `impostorVariants`; the far shadow cascade skips casters below a
+  Quality-scaled texel size (`shadowFarCasterTexels`); decor is culled per Decor Cell on the CPU,
+  Open World Grass Field tiles outside the view are not drawn and the sea is drawn in culled
+  patches; Long Frames with attribution (`game.profiler.longFrames()`, `probe:fps --mobile`
+  fails on one, TAE9734); `deno task probe:load` with the warm-up split and parallel pipeline
+  building for the hidden warm-up Frames on WebGPU (cold loads 2–3 s shorter); Impostor misses
+  bake after the first playable Frame under one per-Frame bake budget; Mesh Detail at 3.4 ms with
+  an absolute `bench:check` limit; the Generation Pool sized from the Capability Report; the
+  `room-content` Work Queue; the starters' `frame-budget` step in `template:smoke` (TAE9733).
 - Milestone M18 "Performance, Mobile and Accessibility": the Budget File with bundle and
   calibrated benchmark checks in CI, `game.profiler`, `game.platform`, `game.frameRate`, Dynamic
   Resolution and Adaptive Quality, Device Loss Recovery, Animation LOD and `low` asset variants,

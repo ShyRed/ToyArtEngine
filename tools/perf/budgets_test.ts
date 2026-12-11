@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
+import { LONG_FRAME_MS } from "@toyart/core";
 import { QUALITY_LEVELS, qualitySettings } from "@toyart/render";
 import { ToolchainError } from "../toolchain/toolchain_errors.ts";
 import {
@@ -6,6 +7,7 @@ import {
   BUDGETS_PATH,
   DEFAULT_PERF_LIMITS,
   formatBudgets,
+  MESH_DETAIL_BENCH_ID,
   type PerfBudgets,
   readBudgets,
 } from "./budgets.ts";
@@ -69,4 +71,24 @@ Deno.test("the pipeline and grass blade limits equal the Quality table (M21 §18
     assertEquals(DEFAULT_PERF_LIMITS.pipelines[level], settings.pipelineBudget, level);
     assertEquals(DEFAULT_PERF_LIMITS.grassBlades[level], settings.grassBlades, level);
   }
+});
+
+Deno.test("the Long Frame limit equals the engine's LONG_FRAME_MS (M23 §7.1)", () => {
+  assertEquals(DEFAULT_PERF_LIMITS.frame.longFrameMs, LONG_FRAME_MS);
+});
+
+Deno.test("limits.benchmarks: absolute TS bench limits by bench id (M23 §9.1)", async () => {
+  assertEquals(DEFAULT_PERF_LIMITS.benchmarks.absoluteMs[MESH_DETAIL_BENCH_ID], 4);
+  const bench = await Deno.readTextFile(
+    new URL("../../packages/procgen/src/mesh/mesh_detail_bench.ts", import.meta.url),
+  );
+  const name = MESH_DETAIL_BENCH_ID.slice(MESH_DETAIL_BENCH_ID.indexOf("#") + 1);
+  assert(bench.includes(`Deno.bench("${name}"`), "the bench id names an existing bench");
+  const broken = structuredClone(VALID) as unknown as {
+    limits: { benchmarks: { absoluteMs: Record<string, unknown> } };
+  };
+  broken.limits.benchmarks.absoluteMs["a.ts#slow"] = "fast";
+  assertEquals(budgetProblems(broken), [
+    "limits.benchmarks.absoluteMs.a.ts#slow: must be a non-negative number",
+  ]);
 });

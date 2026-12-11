@@ -23,3 +23,23 @@ export interface ImpostorStats {
 export interface RenderImpostors {
   readonly stats: ImpostorStats;
 }
+
+/** `RenderStats.owners` (since M23 §4.7): the Owner Batches of Impostor owners. */
+export interface OwnerBatchStats {
+  /** Owner Batches alive (one draw each when visible). */
+  readonly batches: number;
+  /** Owners with slots. */
+  readonly owners: number;
+  /** Owners drawn as their mesh (fade < 1 and not hidden). */
+  readonly drawnOwners: number;
+}
+
+/** {@link OwnerBatchStats} with writable fields (written in place each Frame). */
+export type MutableOwnerBatchStats = { -readonly [K in keyof OwnerBatchStats]: number };
+
+/** Owner Batch stats with every count 0 (before start, headless, no Impostor owner). */
+export const EMPTY_OWNER_BATCH_STATS: OwnerBatchStats = /* @__PURE__ */ Object.freeze({
+  batches: 0,
+  owners: 0,
+  drawnOwners: 0,
+});

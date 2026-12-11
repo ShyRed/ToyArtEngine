@@ -175,6 +175,14 @@ export interface RealtimeGameRoomOptions {
   readonly joinCodeUsed?: () => void;
 }
 
+/** The join events `game.room` reports to the `room-content` Work Queue (M23 §3.3). */
+export interface RoomJoinEvents {
+  /** A join starts: pending until its first Snapshot is applied. */
+  joinStarted(): void;
+  /** The join failed or was cancelled: no content follows. */
+  joinEnded(): void;
+}
+
 /** `game.room` of a Game with a realtime client. */
 export class RealtimeGameRoom implements GameRoom {
   /** The realtime client; kept (closed) after the room went offline. */
@@ -196,6 +204,8 @@ export class RealtimeGameRoom implements GameRoom {
   #disposed = false;
   /** The M10 members (§13.1): offline until the glue sets the realtime ones. */
   #extras: GameRoomExtras = offlineRoomExtras();
+  /** M23 §3.3: the `room-content` queue's join events (none until the glue sets them). */
+  #content: RoomJoinEvents | null = null;
 
   constructor(options: RealtimeGameRoomOptions) {
     this.#client = options.client;
@@ -205,6 +215,8 @@ export class RealtimeGameRoom implements GameRoom {
       client.onStatus(() => {
         const joined = client.room;
         if (joined !== null) this.#lastRoomId = joined.info.roomId;
+        // M23 §3.3: closed for good (a refused handshake, a kick, close()): no content follows.
+        if (client.status === "closed") this.#content?.joinEnded();
         this.#notify();
       }),
       // M20 §11.5: guest seats change game.room.localPlayers.
@@ -286,6 +298,11 @@ export class RealtimeGameRoom implements GameRoom {
     this.#extras = extras;
   }
 
+  /** M23 §3.3: where joins are reported (the realtime glue, once). */
+  setContentQueue(content: RoomJoinEvents): void {
+    this.#content = content;
+  }
+
   /** Tells the `onChange` listeners that something they read changed (the Level flow). */
   changed(): void {
     this.#notify();
@@ -296,27 +313,44 @@ export class RealtimeGameRoom implements GameRoom {
   }
 
   create(options: { readonly level?: string; readonly isPrivate?: boolean } = {}) {
-    return this.#request("create", async () => {
-      const level = options.level ?? this.#options.currentLevel();
-      return (await this.#client.createRoom({ level, isPrivate: options.isPrivate })).info;
-    });
+    return this.#request("create", () =>
+      this.#tracked(async () => {
+        const level = options.level ?? this.#options.currentLevel();
+        return (await this.#client.createRoom({ level, isPrivate: options.isPrivate })).info;
+      }));
   }
 
   join(target: { readonly joinCode: string } | { readonly roomId: string }) {
-    return this.#request("join", async () => (await this.#client.joinRoom(target)).info);
+    return this.#request(
+      "join",
+      () => this.#tracked(async () => (await this.#client.joinRoom(target)).info),
+    );
   }
 
   quickJoin(level?: string) {
-    return this.#request("quickJoin", async () => {
-      return (await this.#client.quickJoin(level ?? this.#options.currentLevel())).info;
-    });
+    return this.#request("quickJoin", () =>
+      this.#tracked(async () => {
+        return (await this.#client.quickJoin(level ?? this.#options.currentLevel())).info;
+      }));
   }
 
   leave(): Promise<void> {
     return this.#request("leave", () => {
       this.#lastRoomId = null;
+      this.#content?.joinEnded(); // a join still waiting for content is cancelled
       return this.#client.leaveRoom();
     });
+  }
+
+  /** M23 §3.3: a Game's own join is pending in `room-content` until its content or its failure. */
+  async #tracked<T>(join: () => Promise<T>): Promise<T> {
+    this.#content?.joinStarted();
+    try {
+      return await join();
+    } catch (error) {
+      this.#content?.joinEnded();
+      throw error;
+    }
   }
 
   onChange(listener: (room: GameRoom) => void): () => void {
@@ -403,7 +437,11 @@ export class RealtimeGameRoom implements GameRoom {
       this.#accountChanged(net.auth.account);
       return;
     }
-    if (result === "skipped") return; // account.restore is false: the Game signs in itself
+    if (result === "skipped") {
+      // account.restore is false: the Game signs in itself, and the join waits for that.
+      this.#content?.joinEnded();
+      return;
+    }
     // "No session" (204) also comes from servers that are not a Game server (vite preview answers
     // a POST so): ask /healthz first, which only a Game server answers with JSON.
     if (!(await isGameServer(net))) {
@@ -456,6 +494,7 @@ export class RealtimeGameRoom implements GameRoom {
     if (this.#disposed || this.#offline) return;
     if (account === null) {
       this.#accountId = null;
+      this.#content?.joinEnded(); // signed out: a join still waiting is cancelled
       if (this.#client.status !== "idle") this.#client.close();
       return;
     }
@@ -501,6 +540,7 @@ export class RealtimeGameRoom implements GameRoom {
 
   /** A join the engine starts: a full Room shows `roomFull`; a missing one falls back to quick. */
   async #engineJoin(target: JoinTarget): Promise<void> {
+    this.#content?.joinStarted();
     try {
       switch (target.kind) {
         case "quick":
@@ -518,9 +558,11 @@ export class RealtimeGameRoom implements GameRoom {
     } catch (error) {
       if (this.#disposed) return;
       const reason = isToyArtError(error, "TAE8104") ? error.details.reason : null;
+      const fallsBack = reason === "notFound" && target.kind !== "quick";
+      if (!fallsBack) this.#content?.joinEnded(); // the fallback's quick join starts its own
       if (reason === "full") {
         this.#setFull(target);
-      } else if (reason === "notFound" && target.kind !== "quick") {
+      } else if (fallsBack) {
         if (target.kind === "code") this.#joinCodeUsed(target.joinCode);
         this.#log.info(`The Room to join is gone; quick joining the current Level instead.`);
         await this.#engineJoin({ kind: "quick", level: this.#options.currentLevel() });
@@ -549,6 +591,7 @@ export class RealtimeGameRoom implements GameRoom {
   #goOffline(reason: string): void {
     if (this.#offline) return;
     this.#offline = true;
+    this.#content?.joinEnded();
     this.#log.info(`No realtime connection: ${reason}; the Game runs offline.`);
     this.#client.close();
     this.#notify();

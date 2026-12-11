@@ -172,9 +172,19 @@ export {
   paintDensity,
 } from "@toyart/procgen";
 export type { GrassDensityDecode, GrassDensityGrid, GrassDensitySource } from "@toyart/procgen";
-export type { ImpostorStats, RenderImpostors } from "./src/impostors/impostor_types.ts";
+export type {
+  ImpostorStats,
+  OwnerBatchStats,
+  RenderImpostors,
+} from "./src/impostors/impostor_types.ts";
 export { IMPOSTOR_FADE_M } from "./src/impostors/impostor_types.ts";
-export { WARM_UP_FRAMES } from "./src/pipeline_warm_up.ts";
+// Since M23 (§4.6, §5.2): Impostor Variants and far shadow cascade caster sizes.
+export {
+  IMPOSTOR_VARIANTS_DEFAULT,
+  impostorVariantSeed,
+} from "./src/impostors/impostor_variants.ts";
+export { casterRadiusM, farCasterMinRadiusM } from "./src/shadows/caster_radius.ts";
+export { type LevelWarmUpTimings, WARM_UP_FRAMES } from "./src/pipeline_warm_up.ts";
 // Since M21 (§15.2): the Toy Figure seam the engine glue fills.
 export type {
   ToyFigureClip,

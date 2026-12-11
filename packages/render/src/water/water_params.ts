@@ -46,9 +46,56 @@ export function snapToWaterGrid(value: number): number {
   return Math.round(value / WATER_FOLLOW_SNAP_M) * WATER_FOLLOW_SNAP_M;
 }
 
-/** Grid cells per side for a surface of `size` metres: one per {@link WATER_CELL_M}, 1..256. */
-export function waterGridSegments(size: number): number {
-  return Math.min(MAX_WATER_SEGMENTS, Math.max(1, Math.ceil(size / WATER_CELL_M)));
+/**
+ * Most cells per side of one water patch (M23 §6.6, TUNED): a grid with more cells per side is
+ * drawn as {@link waterPatchLayout} patches of at most this many, so the renderer's frustum culling
+ * leaves the patches out of view undrawn; a grid at `low`'s cap stays one draw.
+ */
+export const WATER_PATCH_SEGMENTS = 64;
+
+/** How a water grid is cut into patches: patches per side and cells per side of each patch. */
+export interface WaterPatchLayout {
+  readonly patchesPerSide: number;
+  readonly patchSegments: number;
+}
+
+/**
+ * The patches of a grid of `segments` cells per side: the fewest patches per side of at most
+ * {@link WATER_PATCH_SEGMENTS} cells, each with an equal share (rounded up, so the drawn grid has
+ * `patchesPerSide × patchSegments` ≥ `segments` cells per side).
+ */
+export function waterPatchLayout(segments: number): WaterPatchLayout {
+  const patchesPerSide = Math.max(1, Math.ceil(segments / WATER_PATCH_SEGMENTS));
+  return { patchesPerSide, patchSegments: Math.ceil(segments / patchesPerSide) };
+}
+
+/**
+ * Most cells per side of a water grid at each Quality (TUNED, M23 §6.5): `low` keeps 64 (an
+ * 896 m sea draws 8 k triangles instead of 131 k); the others keep {@link MAX_WATER_SEGMENTS}.
+ */
+export const WATER_MAX_SEGMENTS_BY_QUALITY: Readonly<Record<QualityLevel, number>> =
+  /* @__PURE__ */ Object.freeze({ low: 64, medium: 256, high: 256, ultra: 256 });
+
+/**
+ * Grid cells per side for a surface of `size` metres: one per {@link WATER_CELL_M}, from 1 up to
+ * the Quality's {@link WATER_MAX_SEGMENTS_BY_QUALITY} (default `high`).
+ */
+export function waterGridSegments(size: number, level: QualityLevel = "high"): number {
+  const most = Math.min(MAX_WATER_SEGMENTS, WATER_MAX_SEGMENTS_BY_QUALITY[level]);
+  return Math.min(most, Math.max(1, Math.ceil(size / WATER_CELL_M)));
+}
+
+/**
+ * The wave height a grid draws (M23 §6.5): the Component's `waveHeight` while a grid cell is at
+ * most one wavelength (`size / segments ≤ waveLength`), else 0. A grid coarser than the waves
+ * would show them as moving noise, so it stays flat; the colour bands, foam and rim are per pixel
+ * and unchanged. (`high` draws an 896 m sea in 3.5 m cells, which keeps its 6 m waves.)
+ */
+export function drawnWaveHeight(
+  water: { readonly size: number; readonly waveHeight: number; readonly waveLength: number },
+  segments: number,
+): number {
+  return water.size / segments <= water.waveLength ? water.waveHeight : 0;
 }
 
 /** Whole waves per 1024 m tile for a wavelength (at least 1): waves stay periodic on the tile. */

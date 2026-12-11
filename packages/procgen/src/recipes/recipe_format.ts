@@ -15,7 +15,10 @@ import { procgenErrors } from "../procgen_errors.ts";
 import type { RecipeDocument } from "./recipe_document.ts";
 import {
   collectRecipeProblems,
+  IMPOSTOR_VARIANTS_PATH,
+  MAX_IMPOSTOR_VARIANTS,
   MAX_PLACEMENT_VARIANTS,
+  MIN_IMPOSTOR_VARIANTS,
   MIN_PLACEMENT_VARIANTS,
   RECIPE_FILE_SUFFIX,
 } from "./recipe_rules.ts";
@@ -45,7 +48,8 @@ export const recipeFormat: DocumentFormat<RecipeDocument> = defineDocumentFormat
 
 /**
  * Checks a Recipe document against the format (envelope `type` and `formatVersion` included) and
- * returns it. Every problem is listed in one TAE7904. `file` enables the name/file name rule.
+ * returns it. Every problem is listed in one TAE7904, or in one TAE7966 when every problem is an
+ * invalid `impostorVariants` (M23 §4.6). `file` enables the name/file name rule.
  */
 export function validateRecipeDocument(value: unknown, file?: string): RecipeDocument {
   const problems: ValidationProblem[] = [];
@@ -58,9 +62,14 @@ export function validateRecipeDocument(value: unknown, file?: string): RecipeDoc
     problems.push({ path: "formatVersion", message: `expected ${RECIPE_FORMAT_VERSION}` });
   }
   collectRecipeProblems(value, file, problems);
+  const name = typeof record.name === "string" ? record.name : (file ?? "?");
+  if (problems.length > 0 && problems.every((problem) => problem.path === IMPOSTOR_VARIANTS_PATH)) {
+    const messages = problems.map((problem) => problem.message);
+    throw procgenErrors.invalidImpostorVariants({ name, problems: messages }, problems);
+  }
   if (problems.length > 0) {
     throw procgenErrors.invalidRecipe({
-      name: typeof record.name === "string" ? record.name : (file ?? "?"),
+      name,
       reason: `${problems.length} problem(s)`,
     }, problems);
   }
@@ -147,6 +156,13 @@ export function recipeJsonSchema(): Record<string, unknown> {
         type: "boolean",
         description:
           "Marks the output as an Impostor species: distant instances draw as baked cards (optional, default false).",
+      },
+      impostorVariants: {
+        type: "integer",
+        minimum: MIN_IMPOSTOR_VARIANTS,
+        maximum: MAX_IMPOSTOR_VARIANTS,
+        description:
+          'Impostor Variants: the fixed seeds the derived placements of an Impostor Recipe share (optional, default 6; only with "impostor": true).',
       },
     },
     required: [

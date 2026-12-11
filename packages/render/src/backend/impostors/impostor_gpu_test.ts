@@ -2,8 +2,9 @@
  * Impostors on a real GPU (REN-39, §13): the baker fills every atlas cell; a card covers about the
  * pixels its meshes cover from two different directions (so the card is upright and shows the
  * right view), also from an atlas read back into the Generation Cache and uploaded again; at fade
- * 0.5 the card's dither covers about half of it and the mesh's fade mask the other half. Runs the
- * WebGPU backend in Deno through wgpu; ignored without an adapter.
+ * 0.5 the card's dither covers about half of it and the mesh's fade mask the other half. A real
+ * Owner Batch's `ownerState` (M23 §4.4) is tested in `owner_batch_gpu_test.ts`. Runs the WebGPU
+ * backend in Deno through wgpu; ignored without an adapter.
  *
  * @module
  */

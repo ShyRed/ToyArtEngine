@@ -90,7 +90,8 @@ const frameBudgetShards: CiShard[] = Array.from(
     only: ["frame_budget"],
     frameBudget: `${index + 1}/${FRAME_BUDGET_SHARD_COUNT}`,
     tier: "full",
-    why: "frame_budget.e2e.ts opens nineteen fresh pages whose SwiftShader compiles take up to " +
+    why:
+      "frame_budget.e2e.ts opens twenty-five pages (since M23 six of the demo) whose SwiftShader compiles take up to " +
       "about two minutes each: a sixth of its cases' measured time per shard (shard_weights.json); " +
       "full: draw-call counts of every Level, slow on SwiftShader",
   }),

@@ -103,6 +103,11 @@ export interface QualitySettings {
   readonly godRayResolution: number;
   /** Shadow cascades for the rigs of §8.1 (0 = one fitted map). */
   readonly shadowCascades: number;
+  /**
+   * The smallest caster the far shadow cascade draws, as a diameter in far-cascade texels
+   * (M23 §5.2); 0 when there are no shadow maps. Smaller casters still shadow in the near cascade.
+   */
+  readonly shadowFarCasterTexels: number;
   /** Shadow map filter: PCSS at `ultra`, PCF elsewhere (§8.1). */
   readonly shadowFilter: "pcf" | "pcss";
   /** Screen-space contact shadows (§8.2, `ultra` only). */
@@ -162,6 +167,7 @@ const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
     lightShafts: "cards",
     godRayResolution: 0,
     shadowCascades: 0,
+    shadowFarCasterTexels: 0,
     shadowFilter: "pcf",
     contactShadows: false,
     aoResolution: 0,
@@ -202,6 +208,7 @@ const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
     lightShafts: "cards",
     godRayResolution: 0,
     shadowCascades: 2,
+    shadowFarCasterTexels: 6,
     shadowFilter: "pcf",
     contactShadows: false,
     aoResolution: 0.5,
@@ -242,6 +249,7 @@ const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
     lightShafts: "godRays",
     godRayResolution: 0.5,
     shadowCascades: 2,
+    shadowFarCasterTexels: 8,
     shadowFilter: "pcf",
     contactShadows: false,
     aoResolution: 0.5,
@@ -282,6 +290,7 @@ const QUALITY_SETTINGS: Readonly<Record<QualityLevel, QualitySettings>> = {
     lightShafts: "godRays",
     godRayResolution: 1,
     shadowCascades: 2,
+    shadowFarCasterTexels: 6,
     shadowFilter: "pcss",
     contactShadows: true,
     aoResolution: 1,

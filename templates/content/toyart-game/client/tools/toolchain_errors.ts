@@ -4,7 +4,8 @@
  * (TAE9711-TAE9716, M17 §16), the performance budget, benchmark and soak tools (TAE9717-TAE9722,
  * M18 §18), the visual manifest and Art Review sheet (TAE9723-TAE9724, M21 §19), and the CI
  * shard time limit, Shard Path Table and timing history (TAE9725-TAE9727, M24 §10), and `ui:vendor`,
- * the download budget and the UI overflow probe (TAE9728-TAE9731, M22 §20). The MSBuild targets
+ * the download budget and the UI overflow probe (TAE9728-TAE9732, M22 §20), and the starter frame
+ * budget, `probe:fps` Long Frames and `probe:load` (TAE9733-TAE9735, M23 §10). The MSBuild targets
  * raise TAE9701, TAE9704, TAE9706 and TAE9707
  * themselves (with the same titles); the Deno tools raise the rest through the factories below.
  *
@@ -436,6 +437,59 @@ export const toolchainErrorTemplates = {
       "Every Screen, HUD and dialogue element has to fit at every probed viewport, text scale and in the pseudo-locale (+40 % text length).",
     fix: () =>
       "Let the element wrap or grow (no fixed widths for text), or move it inside the safe area.",
+  }),
+  /**
+   * The starters' `frame-budget` step of `template:smoke`: a case over its draw-call or triangle
+   * limit (M23 §3.2). `drawCalls`, `limit` and `largestPassDraws` count `measure` (default draw
+   * calls).
+   */
+  starterOverFrameBudget: entry<
+    {
+      template: string;
+      testCase: string;
+      drawCalls: number;
+      limit: number;
+      largestPass: string;
+      largestPassDraws: number;
+      measure?: "draw calls" | "triangles";
+    }
+  >({
+    code: "TAE9733",
+    title: "Starter over the frame budget",
+    level: "error",
+    what: (p) =>
+      `${p.template} "${p.testCase}": ${p.drawCalls} ${
+        p.measure ?? "draw calls"
+      }, the limit is ${p.limit}. Largest pass: ${p.largestPass} (${p.largestPassDraws}).`,
+    why: () =>
+      "Every Starter Template must stay within the frame budget a Game Developer copies from it (M23 I1).",
+    fix: () =>
+      "Reduce the draw calls or triangles of the largest pass (batching, culling, fewer or lighter decor pieces); never raise the limit (M23 I1).",
+  }),
+  /** `probe:fps`: a Long Frame after warm-up (M23 §7.4). */
+  longFrameAfterWarmUp: entry<{ app: string; frames: readonly string[] }>({
+    code: "TAE9734",
+    title: "Long Frame after warm-up",
+    level: "error",
+    what: (p) =>
+      `${p.app}: ${p.frames.length} Long Frame(s) after warm-up:\n- ${p.frames.join("\n- ")}`,
+    why: () =>
+      "After warm-up no worked Frame may take longer than limits.frame.longFrameMs of the Budget File (LONG_FRAME_MS, 50 ms); a Long Frame is a visible hitch.",
+    fix: () =>
+      "Fix the attributed cause: slice the named Work Queue, speed up the named System or render work, or move the script outside the Frame.",
+  }),
+  /** `probe:load`: the cold first playable time or the warm ratio over its limit (M23 §8.1). */
+  loadProbeOverBudget: entry<
+    { app: string; measure: string; value: number; limit: number; unit: string }
+  >({
+    code: "TAE9735",
+    title: "Load probe over budget",
+    level: "error",
+    what: (p) => `${p.app}: ${p.measure} is ${p.value}${p.unit}, the limit is ${p.limit}${p.unit}.`,
+    why: () =>
+      "The cold first playable time and the warm-to-cold ratio are held to the limits of tools/perf/budgets.json (M23 §8).",
+    fix: () =>
+      "Load less before the first playable Frame or make the Generation Cache cover more; never raise the limit (M23 I1).",
   }),
 };
 

@@ -10,7 +10,8 @@ Status: M04. World, schemas, queries, Resources, events, Plugins and Behaviors, 
 loop, math, easing, seeded random, errors and logging; M03 adds Visual Components and moves the
 easing curves here from `@toyart/animation`; M04 adds Component serialization flags and versions,
 Component migrations with the leaf-path check, Stable IDs (`uid`, `stableIds`), the document codec,
-JSON Schema generation and Tick holds; M24 adds the Work Queue Registry and the settle signal.
+JSON Schema generation and Tick holds; M24 adds the Work Queue Registry and the settle signal; M23
+adds the Long Frame record of the profiler.
 
 ## Responsibilities
 
@@ -69,6 +70,15 @@ JSON Schema generation and Tick holds; M24 adds the Work Queue Registry and the 
   `ProfileReport` (`frameMs`, `simulationMs`, `renderCpuMs`, `gpuMs`, `systems` sorted by mean);
   render reports GPU time through `recordGpuMs`. Contract:
   [m18-runtime-api.md §5.1](../../docs/architecture/m18-runtime-api.md#51-core-toyartcore).
+- **Long Frames (M23, PERF-18).** A **Long Frame** is a worked Frame (from its start to the next
+  Frame's start) over `LONG_FRAME_MS` (50 ms, `limits.frame.longFrameMs` of the Budget File).
+  While the profiler is on, it judges each Frame at the next `beginFrame` and keeps the last
+  `LONG_FRAME_RING` (64) Long Frames in a preallocated ring (`src/profiling/long_frames.ts`);
+  `SimulationProfiler.longFrames()` returns copies, oldest first. A `LongFrame` holds the Frame
+  number, start, duration, simulation and render CPU ms, the slowest System, the Work Queues whose
+  `completed()` grew in it, and a `LongFrameCause` (`system`, `render`, `work` or `outside`). The
+  engine forwards it as `game.profiler.longFrames()` and `__toyart.perf().longFrames`. Contract:
+  [m23-runtime-api.md §7](../../docs/architecture/m23-runtime-api.md#7-long-frames-perf-18).
 - **Work Queues (M24, QA-24, ADR 0131).** A `WorkQueue` is a named source of asynchronous work
   with `pending()` (0 means idle; cheap, never allocates), a monotonic `completed()` and
   `whenIdle()`. The Resource `workQueues` is the Game's Work Queue Registry (`WorkQueues`, created

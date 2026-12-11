@@ -57,6 +57,12 @@
       "type": "boolean",
       "description": "Marks the output as an Impostor species: distant instances draw as baked cards (optional, default false)."
     },
+    "impostorVariants": {
+      "type": "integer",
+      "description": "Impostor Variants: the fixed seeds the derived placements of an Impostor Recipe share (optional, default 6; only with \"impostor\": true).",
+      "maximum": 16,
+      "minimum": 1
+    },
     "name": {
       "type": "string",
       "description": "<kind>.<name>; equals the file name.",

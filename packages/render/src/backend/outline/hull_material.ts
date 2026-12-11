@@ -22,6 +22,7 @@ import type { Color, ThreeModule, TslNode, TslUniform } from "../three_types.ts"
 import type { MeshBasicNodeMaterial } from "../three_types_materials.ts";
 import { toyThree } from "../materials/toy_three.ts";
 import { OUTLINE_NORMAL_ATTRIBUTE } from "./smooth_normals.ts";
+import { hiddenClip } from "../materials/owner_state_term.ts";
 
 /** A hull material and its uniforms. */
 export interface HullMaterialHandle {
@@ -38,9 +39,11 @@ export interface HullMaterialHandle {
 
 /**
  * Creates hull materials sharing one width uniform (`outline.widthPx`, at 1080 p); `skinned`
- * selects the variant for skinned hulls (default false).
+ * selects the variant for skinned hulls (default false). `ownerState` (since M23 §4.4, default
+ * false) builds the variant for a hull over a `generatedInstanced` geometry: it reads the
+ * instance's hidden flag and draws nothing for a hidden Owner Batch instance (`hiddenClip`).
  */
-export type HullMaterialFactory = (skinned?: boolean) => HullMaterialHandle;
+export type HullMaterialFactory = (skinned?: boolean, ownerState?: boolean) => HullMaterialHandle;
 
 /** Defines the hull materials of one backend; `widthPx` is shared by every hull. */
 export function defineHullMaterialFactory(
@@ -82,7 +85,7 @@ export function defineHullMaterialFactory(
     return vec4(clip.xy.add(offset), clip.zw);
   };
 
-  return (skinned = false) => {
+  return (skinned = false, ownerState = false) => {
     const material = new toy.MeshBasicNodeMaterial();
     const color = tsl.uniform(new three.Color("#3b3552"));
     const opacity = tsl.uniform(0);
@@ -94,7 +97,8 @@ export function defineHullMaterialFactory(
     material.fog = true;
     material.colorNode = color;
     material.opacityNode = opacity;
-    material.vertexNode = extrudedClip(opacity, widthScale, skinned);
+    const clip = extrudedClip(opacity, widthScale, skinned);
+    material.vertexNode = ownerState ? hiddenClip(tsl, clip) : clip;
     return { material, color, opacity, widthScale };
   };
 }

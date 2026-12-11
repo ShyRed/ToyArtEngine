@@ -21,9 +21,9 @@ import { neutralToyDetail, TOY_DETAIL_ATTRIBUTE } from "../materials/toy_attribu
 import {
   GENERATED_SWAY_ATTRIBUTE,
   INSTANCE_ORIGIN_ATTRIBUTE,
-  INSTANCE_PHASE_ATTRIBUTE,
   INSTANCE_TINT_ATTRIBUTE,
 } from "./generated_vertex.ts";
+import { OWNER_STATE_ATTRIBUTE, OWNER_STATE_FLOATS } from "./generated_attributes.ts";
 
 /** What the warm-up draws need from the backend. */
 export interface GeneratedWarmUpContext {
@@ -72,12 +72,15 @@ function warmUpGeometry(three: ThreeWithExtras, instanced: boolean) {
       new T.InstancedBufferAttribute(new Float32Array(2), 2) as never,
     );
     geometry.setAttribute(
-      INSTANCE_PHASE_ATTRIBUTE,
-      new T.InstancedBufferAttribute(new Float32Array(1), 1) as never,
-    );
-    geometry.setAttribute(
       INSTANCE_ORIGIN_ATTRIBUTE,
       new T.InstancedBufferAttribute(new Float32Array(3), 3) as never,
+    );
+    geometry.setAttribute(
+      OWNER_STATE_ATTRIBUTE,
+      new T.InstancedBufferAttribute(
+        new Float32Array(OWNER_STATE_FLOATS),
+        OWNER_STATE_FLOATS,
+      ) as never,
     );
   }
   return geometry;

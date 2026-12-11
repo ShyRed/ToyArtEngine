@@ -41,6 +41,7 @@ import type { RenderEnvironment } from "../environment.ts";
 import type { TextureBakes } from "../bakes.ts";
 import type { RenderGrass } from "../grass/grass_types.ts";
 import type { RenderImpostors } from "../impostors/impostor_types.ts";
+import type { LevelWarmUpTimings } from "../pipeline_warm_up.ts";
 
 /** Render statistics the backend updates in place (exposed read-only as `Renderer.stats`). */
 export type MutableRenderStats = { -readonly [K in keyof RenderStats]: RenderStats[K] };
@@ -119,8 +120,11 @@ export interface RenderBackend {
   draw(): void;
   /** Switch at the next Frame boundary (§8.5). Unknown level: TAE2009 (thrown). */
   setQuality(level: QualityLevel): Promise<void>;
-  /** Scene-pass compile and one off-screen render inside the guard exemption (§8.5 steps 4–5). */
-  prewarm(): Promise<void>;
+  /**
+   * Scene-pass compile and one off-screen render inside the guard exemption (§8.5 steps 4–5).
+   * Since M23 (§8.3) a backend that runs the Level warm-up resolves to its split.
+   */
+  prewarm(): Promise<LevelWarmUpTimings | void>;
   capturePixels(options?: CaptureOptions): Promise<CapturedPixels>;
   /** The last <= 600 Frame durations in ms, oldest first (a copy). */
   frameTimes(): number[];

@@ -156,7 +156,7 @@ export { SHIPPED_RECIPES } from "./src/recipes/shipped_presets.ts";
 export type { ResolvedRecipe, ResolveRecipeOptions } from "./src/recipes/resolve_params.ts";
 export { resolveRecipe } from "./src/recipes/resolve_params.ts";
 export type { RecipeContext, RecipeStepInput, RunRecipeOptions } from "./src/recipes/run_recipe.ts";
-export { DEFAULT_RECIPE_SIZE, runRecipe } from "./src/recipes/run_recipe.ts";
+export { DEFAULT_RECIPE_SIZE, isDecorRecipe, runRecipe } from "./src/recipes/run_recipe.ts";
 export {
   footprintRadius,
   INSTANCE_TINT_FLOATS,

@@ -33,7 +33,7 @@ export class GrassFieldDraw {
     this.values = createGrassFieldValues(three, source.grid, source.size);
     this.blades = createGrassDrawMesh(
       three,
-      createBladeGeometry(three),
+      createBladeGeometry(three, source.bladeSegments ?? 3),
       materials.blades,
       this.values,
     );

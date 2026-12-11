@@ -143,6 +143,7 @@ function fakeRenderer(): { renderer: Renderer; calls: string[] } {
         pendingJobs: 0,
         appliedJobs: 0,
       },
+      owners: { batches: 0, owners: 0, drawnOwners: 0 },
     },
     capture: () => Promise.reject(new Error("unused")),
     capturePixels: (options?: { deterministic?: boolean; width?: number; height?: number }) => {

@@ -112,7 +112,9 @@ Deno.test("Remote Copies are shown at server time − 100 ms, advancing with the
       }),
     );
     client.serverNowMs = 1100;
+    assertEquals(replicationOf(world)!.snapshotsApplied, 0, "queued, not applied yet");
     simulation.step(1); // spawns the copy (live after this Tick)
+    assertEquals(replicationOf(world)!.snapshotsApplied, 2, "M23 §3.3: both applied in the Tick");
     const copy = replicationOf(world)!.entities()[0].entity!;
     client.serverNowMs = 1125; // render time 1025: halfway
     simulation.step(1);

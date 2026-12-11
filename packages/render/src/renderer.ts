@@ -17,8 +17,9 @@ import type { RenderTime } from "./render_time.ts";
 import type { RenderEnvironment } from "./environment.ts";
 import type { TextureBakes } from "./bakes.ts";
 import type { RenderGrass } from "./grass/grass_types.ts";
-import type { RenderImpostors } from "./impostors/impostor_types.ts";
+import type { OwnerBatchStats, RenderImpostors } from "./impostors/impostor_types.ts";
 import type { RenderPassReport } from "./render_passes.ts";
+import type { LevelWarmUpTimings } from "./pipeline_warm_up.ts";
 
 export type { GeneratedContentStats } from "./backend/generated/generated_types.ts";
 
@@ -58,6 +59,11 @@ export interface RenderStats {
   readonly pipelinesSinceWarmUp: number;
   /** Since M24 (§4.1): the last worked Frame's per-pass breakdown (PERF-17). */
   readonly passes: RenderPassReport;
+  /**
+   * Since M23 (§4.7): the Owner Batches of Impostor owners (batches alive, owners with instances,
+   * owners drawn as their mesh). All 0 without Impostor owners.
+   */
+  readonly owners: OwnerBatchStats;
 }
 /** Size and mode of a capture. */
 export interface CaptureOptions {
@@ -262,8 +268,10 @@ export interface Renderer {
   autoQuality: boolean;
   /** Pre-compile the current scene through the pipeline's scene pass (scenePass.compileAsync) and
    *  render once off screen (§8.5 steps 4–5); engine calls it after Level loads. Builds inside are
-   *  exempt from the recompile guard. */
-  prewarm(): Promise<void>;
+   *  exempt from the recompile guard. Since M23 (§8.3) the browser renderer resolves to the
+   *  split of its Level warm-up (compile, hidden Frames, present) for the load report; other
+   *  renderers resolve to nothing. */
+  prewarm(): Promise<LevelWarmUpTimings | void>;
   /**
    * glTF model slots by what they draw (M04 §12.7, `renderInfo().models`): static and skinned
    * models, checker toy blocks of missing Assets, and slots still loading (blob shadow only). All 0

@@ -7,6 +7,7 @@
  */
 
 import type { GrassDensityGrid } from "@toyart/procgen";
+import type { GrassBladeSegments } from "./grass_material.ts";
 import type { GrassFieldTiles } from "./grass_tiles.ts";
 
 /** The field values a draw reads. */
@@ -31,4 +32,9 @@ export interface GrassFieldSource {
   /** Bumps whenever `heights` changes. */
   heightsVersion: number;
   readonly params: GrassFieldParams;
+  /**
+   * Segments of the field's blades (M23 §6.6): 2 for an Open World Chunk's implicit field, whose
+   * short blades are seen over a wide view; absent: 3 (authored fields).
+   */
+  readonly bladeSegments?: GrassBladeSegments;
 }

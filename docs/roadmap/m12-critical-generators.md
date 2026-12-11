@@ -85,7 +85,7 @@ Deferred parts follow contract §20.
 | QA-05   | Implemented (`critical-golden.json`, `CriticalGoldenTests`, `CriticalGoldenSetTests`; the CI `dotnet` matrix runs linux-x64 and `ubuntu-24.04-arm`)                                                                                                                  |
 | PROC-21 | Implemented (`terrain@1`, 65 × 65 heights and materials per 64 m Chunk, ≤ 20 ms; `TerrainGeneratorTests`, `TerrainPerformanceTests`)                                                                                                                                 |
 | PROC-22 | Implemented (`layout@1` rooms, corridors, doors and walls on a grid; `LayoutGeneratorTests`)                                                                                                                                                                         |
-| PROC-24 | Implemented (`placements@1` spawns, resources and loot table ids, validated before caching; `PlacementsGeneratorTests`, `CriticalOutputValidatorTests`)       |
+| PROC-24 | Implemented (`placements@1` spawns, resources and loot table ids, validated before caching; `PlacementsGeneratorTests`, `CriticalOutputValidatorTests`)                                                                                                              |
 | PROC-30 | Implemented (Gameplay Objects with type, transform, variant seed, proxy and loot table id; `PlacementsGeneratorTests`, `critical_fixture_test.ts`); loot table contents with M16                                                                                     |
 | PROC-28 | Implemented (protocol v3 `CriticalData` with tagged millimetre payloads, the `criticalData()` DSL and Game codegen; `critical_fixture_test.ts`, `CriticalDataFixtureTests`, `RoomCriticalDeliveryTests`, `game_codegen_test.ts`)                                     |
 | PROC-29 | Implemented (`CriticalParams` Live Preview with 300 ms debounce and authorization; `RoomCriticalPreviewTests`, `CriticalPreviewAuthorizationTests`, `realtime_critical_test.ts`, `critical.e2e.ts`)                                                                  |
@@ -104,25 +104,25 @@ M06 (SQLite), M08 (editor inspector for Recipes).
 Local runs at the final state after review fixes (Windows 11, Deno 2.9.5, .NET SDK 11.0.100,
 Playwright Chromium with SwiftShader).
 
-| Command                                        | Result |
-| ---------------------------------------------- | ------ |
-| `TOYART_E2E=1 deno task verify`                | Pass: format check, lint, check, 4,046 TS tests, `test:alloc`, `codegen:check`, assets checks, `procgen:preview --all`, build, `check:bundle`, 25 e2e files (10m1s); C# format check, build, 1,142 tests |
-| `deno task check:bundle`                       | Pass: eager chunks +25.3 kB (sandbox) and +24.0 kB (demo) gzip since M05, under the 28 kB cap raised in M12 |
-| `dotnet pack -c Release -o artifacts/packages` | Passed (`ToyArtEngine.Server`, `.Protocol`, `.Client`, template) |
-| `deno task template:smoke --mode run`          | Passed in 73 s, all 9 steps, including the walk and proxy ray on the generated `level.yard` |
+| Command                                        | Result                                                                                                                                                                                                                                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TOYART_E2E=1 deno task verify`                | Pass: format check, lint, check, 4,046 TS tests, `test:alloc`, `codegen:check`, assets checks, `procgen:preview --all`, build, `check:bundle`, 25 e2e files (10m1s); C# format check, build, 1,142 tests                                                            |
+| `deno task check:bundle`                       | Pass: eager chunks +25.3 kB (sandbox) and +24.0 kB (demo) gzip since M05, under the 28 kB cap raised in M12                                                                                                                                                         |
+| `dotnet pack -c Release -o artifacts/packages` | Passed (`ToyArtEngine.Server`, `.Protocol`, `.Client`, template)                                                                                                                                                                                                    |
+| `deno task template:smoke --mode run`          | Passed in 73 s, all 9 steps, including the walk and proxy ray on the generated `level.yard`                                                                                                                                                                         |
 | Browser check                                  | Through `deno task dev`: `level.critical-yard` gets revision 1 of `yard.sample` (17 Gameplay Objects, 56 colliders from Critical Data, the Player Character on the layout floor); the demo reaches its title Screen through `deno task dev:demo`; no console errors |
-| `deno task template:smoke --mode aot`          | Not run locally (no Visual Studio C++ tools); left to the CI `template-aot` job |
+| `deno task template:smoke --mode aot`          | Not run locally (no Visual Studio C++ tools); left to the CI `template-aot` job                                                                                                                                                                                     |
 
 ### Exit criteria and their tests
 
-| Exit criterion                                                        | Tests                                                                                                                           |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Golden hashes per Generator, version and seed on x64 and arm64        | `CriticalGoldenTests`, `CriticalGoldenSetTests` (update mode refuses to change an existing version's hash); CI `dotnet` matrix |
-| One 65 × 65 terrain Chunk in at most 20 ms                            | `TerrainPerformanceTests` (median of 9 runs after 3 warm-ups)                                                                   |
-| Second request from the cache; a version bump drops only its rows     | `CriticalCacheTests`, `CriticalDataRepositoryTests`                                                                             |
-| Template Level playable on server terrain and proxies only            | `template:smoke` yard check (walk, feet on terrain, proxy ray), `critical.e2e.ts`, `critical_content_test.ts` invariant 6       |
-| Terrain change on all clients within 1 s; cosmetic change local only  | `critical.e2e.ts` (two pages in one Room), `RoomCriticalPreviewTests`, `critical_preview_test.ts`                               |
-| No Critical Generator logic in `packages/`                            | `tools/toolchain/critical_boundary_test.ts` against `schemas/critical-generators.json`                                         |
+| Exit criterion                                                       | Tests                                                                                                                          |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Golden hashes per Generator, version and seed on x64 and arm64       | `CriticalGoldenTests`, `CriticalGoldenSetTests` (update mode refuses to change an existing version's hash); CI `dotnet` matrix |
+| One 65 × 65 terrain Chunk in at most 20 ms                           | `TerrainPerformanceTests` (median of 9 runs after 3 warm-ups)                                                                  |
+| Second request from the cache; a version bump drops only its rows    | `CriticalCacheTests`, `CriticalDataRepositoryTests`                                                                            |
+| Template Level playable on server terrain and proxies only           | `template:smoke` yard check (walk, feet on terrain, proxy ray), `critical.e2e.ts`, `critical_content_test.ts` invariant 6      |
+| Terrain change on all clients within 1 s; cosmetic change local only | `critical.e2e.ts` (two pages in one Room), `RoomCriticalPreviewTests`, `critical_preview_test.ts`                              |
+| No Critical Generator logic in `packages/`                           | `tools/toolchain/critical_boundary_test.ts` against `schemas/critical-generators.json`                                         |
 
 ## Open issues
 

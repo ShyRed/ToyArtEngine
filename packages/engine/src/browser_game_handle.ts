@@ -110,6 +110,8 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
   #stopQualityAttribute: (() => void) | null = null;
   #frameRequest: number | null = null;
   #lastFrameTime: number | null = null;
+  /** True when the last worked Frame ran under a relaxed Frame Rate Cap (its gap was intended). */
+  #lastFrameRelaxed = false;
   /** The display rate from every animation frame (M18 §6). */
   readonly #displayRate = new DisplayRateEstimator();
   /** Pad activity while the loop is held still (M22 §13.2). */
@@ -598,6 +600,7 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       this.#lastFrameTime = null;
       this.#displayRate.reset();
       this.frameRate.resetClock();
+      this.simulation.profiler.resetLongFrameClock(); // M23 §7.2: a hidden page is no Long Frame
     };
     pageDocument.addEventListener("visibilitychange", onVisibilityChange);
     this.#stopWatchingVisibility = () =>
@@ -618,6 +621,11 @@ export class BrowserGameHandle extends GameHandle implements BrowserGame {
       const elapsed = this.#lastFrameTime === null ? 0 : (now - this.#lastFrameTime) / 1000;
       const delta = Math.min(elapsed, MAX_FRAME_DELTA_SECONDS);
       this.#lastFrameTime = now;
+      // M23 §7.2: a gap the cap leaves on purpose (paused, unfocused, idle, still) is no Long
+      // Frame, on its way in and on the first Frame back.
+      const relaxed = this.frameRate.relaxed;
+      if (relaxed || this.#lastFrameRelaxed) this.simulation.profiler.resetLongFrameClock();
+      this.#lastFrameRelaxed = relaxed;
       let failed = false;
       try {
         this.simulation.advance(delta);

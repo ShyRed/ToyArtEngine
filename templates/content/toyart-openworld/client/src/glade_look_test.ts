@@ -121,11 +121,35 @@ Deno.test("the Level Recipe keeps its critical terrain and dresses with Nature R
   const understory = recipe.steps.find((step) => step.id === "understory")!;
   assertEquals(understory.side, "cosmetic");
   assertEquals(understory.place.map((place) => place.recipe), [
-    "fern.clump",
-    "flower.cluster",
-    "bush.clump",
+    "openworld.fern",
+    "openworld.flower",
+    "openworld.bush",
     "mushroom.small-cluster",
   ]);
+});
+
+Deno.test("the understory's fern and bush are decor: faded, cell-culled, left out of far Chunks", async () => {
+  // M23 §6.3: the meadow's own fern and bush extend the shipped ones and add the `decor` tag, so
+  // the open world's understory stays within the frame budget like its flowers and mushrooms.
+  for (const [file, base] of [["openworld.fern", "fern.clump"], ["openworld.bush", "bush.clump"]]) {
+    const recipe = await readJson<{ extends: string; tags: string[]; params: object }>(
+      `recipes/${file}.recipe.json`,
+    );
+    assertEquals(recipe.extends, base);
+    assert(recipe.tags.includes("decor"), `${file} is decor`);
+    assertEquals(recipe.params, {}, `${file} keeps the shape of ${base}`);
+  }
+});
+
+Deno.test("the understory's flower is one decor daisy of flower.cluster", async () => {
+  // M23 §6.6: three daisies of 80-triangle petals per cluster were the understory's largest
+  // triangle cost; from the Open World camera a cluster reads as one speck, so one daisy stays.
+  const recipe = await readJson<{ extends: string; tags: string[]; params: object }>(
+    "recipes/openworld.flower.recipe.json",
+  );
+  assertEquals(recipe.extends, "flower.cluster");
+  assert(recipe.tags.includes("decor"), "openworld.flower is decor");
+  assertEquals(recipe.params, { clusterCount: 1 });
 });
 
 Deno.test("every colour the glade names is a Diorama Palette Slot", async () => {

@@ -29,6 +29,7 @@ import { createBackendEnvironment } from "./environment/create_environment.ts";
 import { createBackendBakes } from "./bakes/create_bakes.ts";
 import { createBackendGrass } from "./grass/create_grass.ts";
 import { createBackendImpostors } from "./impostors/create_impostors.ts";
+import { FrameBakeBudget } from "./bakes/frame_bake_budget.ts";
 
 /** What every member factory receives. */
 export interface VisualMemberContext {
@@ -58,6 +59,12 @@ export interface VisualMemberContext {
   readonly activeCamera: () => PerspectiveCamera | OrthographicCamera;
   /** Physics reads (ground heights below Grass Fields); absent in headless tests. Stream N. */
   readonly cameraPhysics?: CameraPhysics;
+  /**
+   * Since M23 (§9.3): the per-Frame bake budget the Texture Bakes and the Impostor bakes share;
+   * {@link createVisualMembers} creates it when absent, and {@link visualMembersBeforeDraw}
+   * begins its Frame.
+   */
+  readonly bakeBudget?: FrameBakeBudget;
 }
 
 /** The lifecycle hooks every member has besides its public face. */
@@ -110,10 +117,10 @@ export type BackendImpostors = RenderImpostors & VisualMemberHooks & {
    */
   loadCached(): Promise<void>;
   /**
-   * The Level warm-up (§9.1 step 2): bakes every species whose meshes are drawn now; returns how
-   * many were baked.
+   * Since M23 (§8.2): the Level warm-up is done; cache-missed Impostor species bake from the next
+   * drawn Frame on, in slices under the shared bake budget (the warm-up no longer bakes them).
    */
-  bakePending(): number;
+  startDeferred(): void;
   /**
    * A deterministic capture's settle step (§16): every species whose meshes are drawn gets its
    * atlas now (cache answers awaited, misses baked), so none lands between two captures.
@@ -137,15 +144,20 @@ export interface VisualMembers {
   readonly bakes: BackendBakes;
   readonly grass: BackendGrass;
   readonly impostors: BackendImpostors;
+  /** Since M23 (§9.3): the per-Frame bake budget the Texture Bakes and Impostors share. */
+  readonly bakeBudget: FrameBakeBudget;
 }
 
-/** Creates the members through their factory seams. */
+/** Creates the members through their factory seams (with one shared bake budget, M23 §9.3). */
 export function createVisualMembers(context: VisualMemberContext): VisualMembers {
+  const bakeBudget = context.bakeBudget ?? new FrameBakeBudget();
+  const shared: VisualMemberContext = { ...context, bakeBudget };
   return {
-    environment: createBackendEnvironment(context),
-    bakes: createBackendBakes(context),
-    grass: createBackendGrass(context),
-    impostors: createBackendImpostors(context),
+    environment: createBackendEnvironment(shared),
+    bakes: createBackendBakes(shared),
+    grass: createBackendGrass(shared),
+    impostors: createBackendImpostors(shared),
+    bakeBudget,
   };
 }
 
@@ -164,6 +176,7 @@ export function applyVisualMembersQuality(members: VisualMembers, settings: Qual
 
 /** Once per drawn Frame before the main render. Allocation-free. */
 export function visualMembersBeforeDraw(members: VisualMembers): void {
+  members.bakeBudget.beginFrame(); // M23 §9.3: before the bakes and Impostors spend from it
   members.environment.beforeDraw();
   members.bakes.beforeDraw();
   members.grass.beforeDraw();
@@ -187,9 +200,9 @@ export function visualMembersPlanView(members: VisualMembers): void {
 /**
  * Since M21 (§9.1 step 2): resolves when the Texture Bakes have their Generation Cache answers
  * (hits resident, misses deferred to play: `TextureBakes.whenCached`) and the Impostor species
- * have theirs ({@link BackendImpostors.loadCached}). The Level warm-up awaits it before compiling,
- * then bakes the remaining Impostor atlases ({@link BackendImpostors.bakePending}) inside its
- * recompile-guard exemption.
+ * have theirs ({@link BackendImpostors.loadCached}). The Level warm-up awaits it before compiling.
+ * Since M23 (§8.2) the Impostor misses, like the Texture Bake misses, bake after the first
+ * playable Frame ({@link BackendImpostors.startDeferred}).
  */
 export async function visualMembersIdle(members: VisualMembers): Promise<void> {
   await members.bakes.whenCached();

@@ -237,8 +237,10 @@ names the Level; no bake is ever dropped. A bake that fails to render leaves the
 bake ([TAE2022](errors.md#tae2022)). `game.renderer.bakes.stats` reports resident textures, GPU
 bytes, renders, cache hits and misses and the time spent. Bakes stay off the first-playable path:
 the Level warm-up uploads cache hits (`bakes.whenCached()`), and a cache miss keeps the neutral
-bake until it renders in play, at most one per Frame and about 3 ms of GPU submit per Frame, then
-swaps in. `bakes.whenIdle()` resolves when every requested bake is resident and renders the
+bake until it renders in play, then swaps in. Since M23 Texture Bakes and Impostor bakes share one
+per-Frame bake budget (`FrameBakeBudget`, 3 ms of submit per worked Frame): a bake starts only
+while the Frame's spent time is under it, and a Frame that went over earns rest Frames, whoever
+submitted the bake. `bakes.whenIdle()` resolves when every requested bake is resident and renders the
 remaining ones at once; deterministic captures and `__toyart.generation.whenIdle()` wait for it.
 
 Bakes may differ slightly between GPU vendors (they are cosmetic); the backend kind is part of the
@@ -259,8 +261,12 @@ four floats per vertex in `MeshData.detail`, `[ao, curvature, wear, 0]`.
   (`materials[family].wear`).
 
 A Game's own mesh Generator gets the same by ending with `finishMesh(parts, sockets, { seed })`, or
-by calling `computeMeshDetail(mesh, options)` on a `GeneratedMesh`. Options (`rays` 16, `grid` 32,
-`reach` 0.35, `wearThreshold`, `seed`) are TUNED defaults. Since M21 `shade` holds only the vertical
+by calling `computeMeshDetail(mesh, options)` on a `GeneratedMesh`. Options (`rays` 12, `grid` 32,
+`reach` 0.35, `wearThreshold`, `seed`) are TUNED defaults. Since M23 (PERF-22) the AO rays follow a
+two-dimensional Sobol sequence over the whole hemisphere (12 rays, mean AO error 0.0197 against a
+256-ray reference, held at ≤ 0.023 by `mesh_detail_test.ts`), and 6,000 vertices take about 3.4 ms
+(`bench:check` enforces 4 ms). The Mesh Detail version is part of every Generation Cache key
+(`meshDetail@2`), so detail cached before M23 misses once. Since M21 `shade` holds only the vertical
 gradient; the M11 vertex AO (`applyVertexAo`) is gone. Mesh Generators `toyPrimitive`, `kitPiece`,
 `building`, `plant` and `rock` are version 2 for this; Recipes that pinned version 1 were moved to 2.
 
@@ -375,16 +381,34 @@ Impostor **species** with a top-level `"impostor": true` (an optional field; Rec
 - **Baking.** After a species' meshes first draw, the renderer bakes them through the toy material
   (current Mood, no outline) from 8 × 8 hemi-octahedral directions into an atlas of
   `impostorViewSize` px cells, or uploads the atlas from the Generation Cache. The Level warm-up
-  does this for every drawn species; species that appear later bake one per Frame. Atlases re-bake when the Mood's key light
-  turns by more than 15°, because the shading is baked in.
-- **Own draws.** An Entity with an Impostor Recipe never joins its Chunk's Static Batch: its
-  meshes stay its own instanced draws, so the renderer can bake, hide and dither them per Entity.
+  only looks atlases up in the cache (M23); a miss bakes after the first playable Frame in slices
+  of 8 views per Frame under the shared per-Frame bake budget (see Texture Bakes), and until its
+  atlas is complete the species draws its meshes at every distance, so nothing disappears.
+  Atlases re-bake when the Mood's key light turns by more than 15°, because the shading is baked
+  in; a re-bake keeps showing the old atlas until the new one is complete.
+- **Owner Batches.** An Entity with an Impostor Recipe (an Impostor owner) never joins its Chunk's
+  Static Batch. Since M23 (PERF-15, [ADR 0142](adr/0142-impostor-owner-batches.md)) the near
+  owners of one species share an **Owner Batch**: one instanced draw per species, mesh part and
+  64 m cell. Each instance carries its owner's fade and a hidden flag in the `ownerState` instance
+  attribute, so fading or hiding an owner changes an attribute, never a draw or a pipeline, and a
+  batch whose owners are all behind their cards or hidden is not drawn. The renderer finds an
+  owner's instances through the Owner Index by its `EntityId`, so Chunk content and spawned
+  Entities (which have no Stable ID) work alike.
 - **Switching.** An Entity with an Impostor Recipe beyond `impostorDistanceM` × the draw distance
-  scale moves from its meshes to its species' card batch (one instanced draw per species and 64 m
-  cell). Over the last `IMPOSTOR_FADE_M` (4 m) the card dithers in with a screen-door pattern while
-  the mesh dithers out with the complementary pattern (outline hulls stay whole), then the mesh
-  hides. No transparency, no sorting, no pop.
-- `game.renderer.impostors.stats` reports species, card instances, atlas bytes and bake time.
+  scale moves from its meshes to its species' card batch (one instanced draw per species; cards
+  are never frustum-culled, so they are not split into cells). Over the last `IMPOSTOR_FADE_M`
+  (4 m) the card dithers in with a screen-door pattern while the mesh dithers out with the
+  complementary pattern, then the mesh hides. No transparency, no sorting, no pop.
+- **Impostor Variants.** Every placement with its own seed would be its own species, with its own
+  atlas and card batch. So the placements of an Impostor Recipe whose seed the engine derives
+  (Critical placements) use one of a few **Impostor Variants**: `impostorVariantSeed(recipe,
+  seed, variants)` maps the seed onto one of the Recipe's `impostorVariants` fixed seeds (an
+  optional Recipe field, an integer 1–16, default `IMPOSTOR_VARIANTS_DEFAULT` 6; outside that
+  range, or without `"impostor": true`, it fails with [TAE7966](errors.md#tae7966)). A Level
+  Entity whose `recipe` Component was authored keeps its seed. The mapping is cosmetic only: the
+  Gameplay Object proxy, its collider and the Critical Data are unchanged.
+- `game.renderer.impostors.stats` reports species, card instances, atlas bytes and bake time;
+  `RenderStats.owners` reports the Owner Batches, owners and owners drawn as their mesh.
 
 The shipped Recipes with `impostor: true` are `tree.layered-oak`, `tree.layered-birch`,
 `tree.fan-palm`, `bush.clump`, `fern.clump`, `mushroom.giant`, `cactus.column`, `rock.stack`,
@@ -482,8 +506,8 @@ Every distinct node graph is a render pipeline, and compiling one mid-play is a 
 **Pipeline Warm-up** (REN-41) runs behind the loading Screen after a Level's content is applied:
 
 1. **Baking** ("Painting the toys…"): Generators and Toy Figures (`generation.whenIdle()`), then
-   Texture Bakes and the Impostor atlases' cache lookups; the atlases the cache missed bake at the
-   start of the next phase.
+   Texture Bakes and the Impostor atlases' cache lookups; since M23 the atlases the cache missed
+   bake after the first playable Frame, like Texture Bake misses.
 2. **Warming up** ("Getting ready…"): the shadow mode for the Level's camera rig, the environment
    map, `compileAsync` of the scene pass, then `WARM_UP_FRAMES` (3) hidden Frames with culling off
    through the real shadow passes and post graph, which compiles what `compileAsync` does not
@@ -500,7 +524,9 @@ For Level loads after `start()` the loading Screen shows the phase under its pro
 `__toyart.generation.loadReport()` (dev and automation builds) returns the last Level load's
 report: `meshesMs`, `bakesMs`, `figuresMs`, `impostorsMs`, `warmUpMs`, `totalMs`,
 `firstPlayableMs`, the cache hits and misses, and `cache` (`"cold"`, `"warm"` when at least 80 %
-of lookups hit, or `"off"`) (PERF-14). Budgets and their checks are in
+of lookups hit, or `"off"`) (PERF-14). Since M23 it splits `warmUpMs` into `compileMs`,
+`hiddenFramesMs` and `presentMs` where the renderer reports them; `deno task probe:load` prints
+them for cold and warm opens on a real GPU ([performance.md](performance.md#probeload)). Budgets and their checks are in
 [performance.md](performance.md#look-targets-m21).
 
 ## Render Time and frozen captures

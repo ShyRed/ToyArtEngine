@@ -8,7 +8,7 @@
  * @module
  */
 
-import type { World } from "@toyart/core";
+import type { Vec3, World } from "@toyart/core";
 import { usedCameraYawDeg } from "../camera/active_camera.ts";
 import type { QualitySettings } from "../quality.ts";
 import { CameraRig, type CameraRigOptions } from "./camera_rig.ts";
@@ -71,6 +71,12 @@ export interface BackendPartsOptions {
   readonly settings: QualitySettings;
   readonly cameraPhysics?: CameraRigOptions["cameraPhysics"];
   readonly shake?: CameraRigOptions["shake"];
+  /**
+   * The World Position the view is drawn from, given the Camera Rig's: the editor's View Override
+   * camera while it is set (M23 §6.2: Open World ring decor is kept around the view being drawn).
+   * Default: the rig's position.
+   */
+  readonly viewPosition?: (rig: Readonly<Vec3>) => Readonly<Vec3>;
 }
 
 /** Creates every part (nothing subscribed to the World yet: see {@link startBackendParts}). */
@@ -119,6 +125,11 @@ export function createBackendParts(
     three,
     (front) => materials.entryOf(front)?.handle.uniforms.baseColor.value,
   );
+  // Followed Entities are drawn as meshes or glTF models (M04 §12.1).
+  const cameraRig = new CameraRig(three, world, { slotOf: (id) => sync.drawnSlotOf(id) }, {
+    cameraPhysics: options.cameraPhysics,
+    shake: options.shake ?? { shakeScale: 1 },
+  });
   return {
     scene,
     debugScene,
@@ -136,11 +147,7 @@ export function createBackendParts(
     cutoutHulls,
     particles: new ParticleSystem(three, world, scene, materials, settings),
     lighting: new LightingRig(three, world, scene, colors, settings),
-    // Followed Entities are drawn as meshes or glTF models (M04 §12.1).
-    cameraRig: new CameraRig(three, world, { slotOf: (id) => sync.drawnSlotOf(id) }, {
-      cameraPhysics: options.cameraPhysics,
-      shake: options.shake ?? { shakeScale: 1 },
-    }),
+    cameraRig,
     sky,
     fog,
     postUniforms,
@@ -156,8 +163,21 @@ export function createBackendParts(
       palette: paletteFrameOf(world, styleUniforms),
       quality: settings,
       setCullDistance: (cull) => generatedStage.setCullDistance(cull),
+      // M23 §6.2: Open World ring decor, kept around the drawn view (the editor's camera too).
+      camera: drawnViewCamera(cameraRig.position, options.viewPosition),
     }),
   };
+}
+
+/**
+ * The World Position generated content measures Open World ring decor from (M23 §6.2): the
+ * `viewPosition` of the rig's (live) `rigPosition`, or the rig's own without one.
+ */
+export function drawnViewCamera(
+  rigPosition: Readonly<Vec3>,
+  viewPosition?: (rig: Readonly<Vec3>) => Readonly<Vec3>,
+): () => Readonly<Vec3> {
+  return viewPosition === undefined ? () => rigPosition : () => viewPosition(rigPosition);
 }
 
 /** The Frame's palette for generated colors, as one reused view (no object per call). */

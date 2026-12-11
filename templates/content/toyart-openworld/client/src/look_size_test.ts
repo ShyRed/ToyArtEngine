@@ -60,7 +60,13 @@ Deno.test("the glade with its Level Recipe is at most 150 kB gzip", async () => 
   const recipes = await projectRecipes();
   const level = await Deno.readTextFile(new URL("levels/meadow.level.json", CONTENT));
   const download = await levelDownload(level, recipes);
-  assertEquals(download.recipes, ["openworld.meadow"]);
+  // The Level Recipe and the understory's fern, flower and bush it places (M23 §6.3, §6.6).
+  assertEquals(download.recipes, [
+    "openworld.bush",
+    "openworld.fern",
+    "openworld.flower",
+    "openworld.meadow",
+  ]);
   assert(download.gzipBytes <= LEVEL_GZIP_LIMIT, `${download.gzipBytes} B > ${LEVEL_GZIP_LIMIT} B`);
 });
 

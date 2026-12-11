@@ -51,6 +51,7 @@ Deno.test({
       settings,
       backend: "webgl2",
       store,
+      owners: bench.content.drawables.owners,
     });
     impostors.start();
     // Trees from 10 m to 80 m: meshes, cards and both inside the fade band as the camera moves.

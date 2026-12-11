@@ -25,13 +25,23 @@ export function createBackendImpostors(context: VisualMemberContext): BackendImp
       backend: context.backend,
       store: new ImpostorAtlasStore(Promise.resolve(sessionGenerationCacheOf(context.world))),
       editorHidden: (entity) => context.parts.generated.isEditorHidden(entity),
+      owners: context.parts.generated.drawables.owners,
+      // M23 §9.3: misses bake in play, in slices under the bake budget the Texture Bakes share;
+      // a slice's bake-scene builds are bake work, exempt from the recompile guard.
+      budget: context.bakeBudget,
+      bakeExemption: {
+        begin: () => context.parts.counters.beginQualitySwitch(),
+        end: () => context.parts.counters.endQualitySwitch(),
+      },
     },
   );
   impostors.start();
   return {
     stats: impostors.stats,
     loadCached: () => impostors.loadCached(),
-    bakePending: () => impostors.bakePending(),
+    startDeferred() {
+      impostors.startDeferred();
+    },
     settle: () => impostors.settle(),
     workQueue: {
       name: "impostor-bakes",

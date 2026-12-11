@@ -158,6 +158,15 @@ function backlogIsFull(client: RealtimeClient, state: ReplicationState): boolean
   return true;
 }
 
+/**
+ * M23 §3.3: a Room (or a Level of it) was entered or left here in the queue: only Snapshots
+ * applied after this point are its content, whatever arrived before it.
+ */
+function enterRoom(state: ReplicationState): void {
+  state.roomEntries += 1;
+  state.snapshotsSinceRoomEntry = 0;
+}
+
 /** The queue was drained (or dropped): the backlog starts again from nothing. */
 function resetBacklog(state: ReplicationState): void {
   state.queuedSnapshots = 0;
@@ -186,7 +195,11 @@ export const receiveSystem = defineSystem({
       const message = queue[i];
       switch (message.kind) {
         case "snapshot":
-          if (!resync) applySnapshot(world, state, message.snapshot);
+          if (!resync) {
+            applySnapshot(world, state, message.snapshot);
+            state.snapshotsApplied += 1;
+            state.snapshotsSinceRoomEntry += 1;
+          }
           break;
         case "correction":
           if (!resync) {
@@ -196,6 +209,7 @@ export const receiveSystem = defineSystem({
         case "roomChanged":
           forgetRoom(world, state, true);
           state.pendingSpawn = message.spawn;
+          enterRoom(state);
           break;
         case "welcome":
           resetOwnedBaseline(state);
@@ -215,6 +229,7 @@ export const receiveSystem = defineSystem({
         case "levelStart":
           state.levelPaused = false;
           state.pendingSpawn = message.start.spawn;
+          enterRoom(state);
           // The server despawned the Player Character for the change: send everything again.
           if (state.character !== null) resendOwnedDeltas(state.character);
           break;

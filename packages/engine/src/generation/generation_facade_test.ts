@@ -159,12 +159,31 @@ Deno.test("__toyart.generation and renderInfo().generated report the counters", 
 Deno.test("procgen options: headless defaults to inline generation, options win", () => {
   const worker = () => ({}) as Worker;
   assertEquals(resolveProcgenOptions({}, "none"), { generationWorkers: 0 });
-  assertEquals(resolveProcgenOptions({}, "browser"), {});
+  const eightCores = { hardwareConcurrency: 8, deviceMemoryGb: 8 };
+  assertEquals(resolveProcgenOptions({}, "browser", eightCores), { generationWorkers: 4 });
   assertEquals(
     resolveProcgenOptions({ generationWorkers: 2, generationWorker: worker }, "none"),
     { generationWorkers: 2, generationWorker: worker },
   );
-  assertEquals(resolveProcgenOptions({ generators: [] }, "browser"), { generators: [] });
+  assertEquals(resolveProcgenOptions({ generationWorkers: 3 }, "browser", eightCores), {
+    generationWorkers: 3,
+  });
+  assertEquals(resolveProcgenOptions({ generators: [] }, "browser", eightCores), {
+    generators: [],
+    generationWorkers: 4,
+  });
+});
+
+Deno.test("procgen options: a browser Game sizes its pool from the Capability Report (M23 §9.2)", () => {
+  const options = (hardwareConcurrency: number, deviceMemoryGb: number | null) =>
+    resolveProcgenOptions({}, "browser", { hardwareConcurrency, deviceMemoryGb });
+  assertEquals(options(4, null), { generationWorkers: 3 });
+  assertEquals(options(8, 4), { generationWorkers: 2 });
+  assertEquals(options(8, 2), { generationWorkers: 1 });
+  assertEquals(options(0, null), { generationWorkers: 1 }, "a missing core count counts as 2");
+  // Without a seam it reads the page's report (here Deno's navigator): always 1..4 workers.
+  const fromPage = resolveProcgenOptions({}, "browser").generationWorkers;
+  assertEquals(typeof fromPage === "number" && fromPage >= 1 && fromPage <= 4, true);
 });
 
 Deno.test("game.generation.cache switches the session Generation Cache, keyed by ENGINE_VERSION", async () => {

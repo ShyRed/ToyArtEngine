@@ -25,10 +25,21 @@ export const FRAME_BUDGET_LEVELS = [
  */
 export const FRAME_BUDGET_LOOK_LEVELS: readonly string[] = LOOK_LEVELS.map((level) => level.name);
 
-/** One frame budget case. */
+/**
+ * The demo Levels of the frame budget (M23 §3.1), by the names the demo's `?level=` takes
+ * (`apps/demo/src/start_level.ts`).
+ */
+export const FRAME_BUDGET_DEMO_LEVELS: readonly string[] = ["tabletop", "shelfOne", "windowsill"];
+
+/** The app a Level case opens: the sandbox build (`SANDBOX_URL`) or the demo build (`DEMO_URL`). */
+export type FrameBudgetApp = "sandbox" | "demo";
+
+/** One frame budget case (since M23 a Level case names its app). */
 export type FrameBudgetCase =
   | {
     readonly kind: "level";
+    /** Default "sandbox"; "demo" opens `DEMO_URL` (the demo build). */
+    readonly app?: FrameBudgetApp;
     readonly level: string;
     readonly quality: "high" | "low";
     /** An M21 Look Target Level (since M24 every case settles before it measures). */
@@ -38,7 +49,7 @@ export type FrameBudgetCase =
 
 /**
  * The cases in order: every Level at `high`, then at `low`, then the remote Players case, then the
- * Look Target Levels at `high` and `low` (M21).
+ * Look Target Levels at `high` and `low` (M21), then the demo Levels at `high` and `low` (M23).
  */
 export const FRAME_BUDGET_CASES: readonly FrameBudgetCase[] = [
   ...(["high", "low"] as const).flatMap((quality) =>
@@ -53,7 +64,20 @@ export const FRAME_BUDGET_CASES: readonly FrameBudgetCase[] = [
       look: true as const,
     }))
   ),
+  ...(["high", "low"] as const).flatMap((quality) =>
+    FRAME_BUDGET_DEMO_LEVELS.map((level) => ({
+      kind: "level" as const,
+      app: "demo" as const,
+      level,
+      quality,
+    }))
+  ),
 ];
+
+/** The app of a case: its `app`, else the sandbox. */
+export function frameBudgetApp(item: FrameBudgetCase): FrameBudgetApp {
+  return item.kind === "level" ? item.app ?? "sandbox" : "sandbox";
+}
 
 /**
  * A case allowed above the budget's draw calls until a later milestone fixes it: the check uses
@@ -69,12 +93,11 @@ export interface DrawCallException {
 }
 
 /**
- * The draw-call exceptions (owner's decision, M21 §18.3 note): lookGlade at `high` draws 335-336
- * calls against 300, because every Impostor owner keeps its own instanced draw.
+ * The draw-call exceptions: none since M23 (§3.1). The M21 one (lookGlade at `high`, 350 until
+ * M23 PERF-15) is gone with the Impostor Owner Batches; the type and {@link drawCallLimit} stay
+ * for later milestones.
  */
-export const DRAW_CALL_EXCEPTIONS: readonly DrawCallException[] = [
-  { level: "lookGlade", quality: "high", drawCalls: 350, until: "M23 PERF-15" },
-];
+export const DRAW_CALL_EXCEPTIONS: readonly DrawCallException[] = [];
 
 /** The draw-call ceiling of a case: its exception's, else the budget's `budgetDrawCalls`. */
 export function drawCallLimit(
