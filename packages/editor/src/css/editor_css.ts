@@ -264,7 +264,8 @@ export const EDITOR_CSS: string = EDITOR_SHELL_CSS + EDITOR_PANELS_CSS;
 
 /** Every selector of {@link EDITOR_CSS} (tests check the E8 prefix). */
 export function editorCssSelectors(css: string = EDITOR_CSS): string[] {
-  const withoutBlocks = css.replace(/\{[^}]*\}/g, "\n");
+  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "\n");
+  const withoutBlocks = withoutComments.replace(/\{[^}]*\}/g, "\n");
   return withoutBlocks
     .split(/[,\n]/)
     .map((selector) => selector.trim())

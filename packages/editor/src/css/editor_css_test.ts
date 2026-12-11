@@ -14,6 +14,11 @@ Deno.test("every selector is scoped to [data-toyart-editor]", () => {
   assertEquals(selectors.filter((selector) => !selector.startsWith("[data-toyart-editor]")), []);
 });
 
+Deno.test("comments are not selectors", () => {
+  const css = "/* a, b */\n[data-toyart-editor] .x { color: inherit; }\n/* c\nd */\n";
+  assertEquals(editorCssSelectors(css), ["[data-toyart-editor] .x"]);
+});
+
 Deno.test("a collapsed dock shrinks to its tab strip and leaves the viewport free", () => {
   // Left and right docks stretch from the toolbar to the bottom edge; collapsed, only the header
   // row stays, so the strip of panel tabs no longer covers a full-height column of the canvas.
