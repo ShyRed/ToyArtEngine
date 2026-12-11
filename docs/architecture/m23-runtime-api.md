@@ -500,6 +500,23 @@ Exit tests: `far_caster_filter_test.ts` (a small and a large caster, the filter 
 around the last cascade and restored after), `caster_radius_test.ts`, and on the glade
 (`frame_budget.e2e.ts`) `shadowMaps[1].drawCalls < shadowMaps[0].drawCalls` at `high`.
 
+- Implementation note (stream BC): `FarCasterFilter` (`backend/shadows/far_caster_filter.ts`)
+  is created by `createCascades` and exposed as `KeyLightCascades.farCasters` (internal);
+  `KeyLightCascades.update(keyShadow, farCasterTexels = 0)` takes the Quality's
+  `shadowFarCasterTexels`, which `LightingRig` keeps from its constructor and `applyQuality`. The
+  minimum radius is read from the far cascade's shadow camera (`right − left`) and `mapSize.width`
+  in `update`, so it follows three's frustum fit one Frame late. The world scale is the longest
+  basis column of `matrixWorld`; a caster whose geometry has no bounding sphere is kept (never
+  computed in the filter). With `minRadiusM` 0 the original `renderShadow` runs untouched, and the
+  previous render-object function is restored in a `finally`. The `userData` key is
+  `MAX_INSTANCE_SCALE_KEY = "toyartMaxInstanceScale"` in `backend/generated/instance_data.ts`
+  (`InstanceArrays.maxScale`: uniform scale × the footprint when it widens); `instanced_batches.ts`
+  writes it for generated batches; owner and card batches are stream A's. Headless tests:
+  `far_caster_filter_test.ts`, `cascades_test.ts` (only the last cascade wrapped, radius from the
+  width, one cascade unfiltered), `shadow_pass_outline_test.ts` (§5.1, in `backend/shadows/`, real
+  hulls of all three builders through the pass counter with two shadow-map renders, the far one
+  through the filter) and the `test:alloc` file `backend/m23_shadow_decor_alloc_test.ts`.
+
 ## 6. Decor and Open World draws (PERF-01, PERF-06)
 
 ### 6.1 Decor Cells
@@ -512,6 +529,17 @@ around the last cascade and restored after), `caster_radius_test.ts`, and on the
   of its bounding sphere is farther than `LAYER_CULL_DISTANCE.decor × drawDistanceScale` from the
   camera. The vertex shrink of M11 stays for the fade band.
 - The cull loop reads precomputed sphere centres and radii; allocation-free (I4).
+- Implementation note (stream BC): "decor" is a generated placement with `fades: true` (Recipe
+  content placing a Recipe tagged `decor`; Kit Grids and other content never fade). The split runs
+  where draws are built (`PreparedDraws` calls `splitDecorCells` from `decor_cells.ts`), so a
+  placement's cache entry is still acquired and released once; cells keep the placement's mesh key
+  and share its geometry. Each decor draw keeps its instanced bounding sphere (computed at the full
+  instance count, owner space) as `decorSphere`; `GeneratedContent.cullDecor(camera)` runs in
+  `render.cull` after `cullByLayer` with the same camera (the View Override's in the editor) and
+  the distance `LAYER_CULL_DISTANCE.decor × drawDistanceScale` set by `applyQuality`. The test is
+  `dist(camera, centre) > cull + radius × max |owner scale|`, compared squared in one function: a
+  fractional number returned across a call was boxed (`test:alloc`). Tests:
+  `decor_cells_test.ts`; the cull loop is in `m23_shadow_decor_alloc_test.ts`.
 
 ### 6.2 Open World ring decor
 
@@ -519,6 +547,29 @@ Render-ring Chunks whose nearest point lies beyond the decor cull distance submi
 without the decor steps (only terrain dressing and Gameplay Object meshes), like low-detail
 Chunks skip everything but the terrain. A Chunk that comes within range regenerates with decor
 (the existing change path of `recipe_content.ts`).
+
+- Hysteresis: a Chunk gains decor when its nearest point is within the decor cull distance and
+  drops it only beyond the cull distance plus `RING_DECOR_HYSTERESIS_M = 32` m (TUNED, one Decor
+  Cell; `backend/generated/ring_decor.ts`).
+- Implementation note (stream BC): the job carries the new optional procgen input
+  `RecipeInput.decor?: boolean` (default true; `input.decor: false`). `runRecipe` then skips the
+  steps whose placed Recipes are all tagged `decor` and, in mixed steps, places nothing on a
+  point that picks a `decor` Recipe; every point draws its own seeded pick, so the other instances
+  keep their places (they may lose avoid circles of skipped decor, which only later steps that
+  `avoid` a decor step read). `isDecorRecipe(library, name)` is exported from
+  `@toyart/procgen/generators` so render and procgen share the rule. The rule applies to every
+  full-detail Entity with `criticalInput` (simulate and render ring; low detail already has no
+  decor) whose Recipe places a `decor` Recipe, so a Gameplay Object's Recipe never regenerates for
+  it. The distance is horizontal, camera to the nearest point of the Chunk's 64 m square (never
+  larger than the vertex fade's 3D distance), read from the Camera Rig's position of the previous
+  Frame; without a camera every Chunk keeps its decor. The decor state is part of the Entity's
+  signature (`|noDecor`), so it debounces like any change. The open-world starter places
+  `fern.clump` and `bush.clump`, which are not tagged `decor`: they stay in ring Chunks (and are
+  not thinned or faded); only its flowers and mushrooms are dropped until §6.3 changes that.
+- Implementation note (stream BC): `refreshCriticalSignature` looked Critical Data up with a new
+  `{ x, z }` per Chunk Entity per Frame (40 bytes each); it now reuses one key object. Covered by
+  the ring decor case of `m23_shadow_decor_alloc_test.ts`; `recipe_ring_decor_test.ts` tests the
+  rule, the hysteresis and the exemptions.
 
 ### 6.3 Starter content
 

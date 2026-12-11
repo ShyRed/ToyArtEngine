@@ -17,15 +17,16 @@ import type { GeneratedMesh } from "../mesh/mesh_data.ts";
 import { procgenErrors } from "../procgen_errors.ts";
 import { objectSeed, stepSeed, variantSeed } from "../seeds/seed_hierarchy.ts";
 import { instanceVariation } from "../variation/variation.ts";
-import type {
-  AvoidShape,
-  MeshLod,
-  RecipeDocument,
-  RecipeInput,
-  RecipeOutput,
-  RecipePlacement,
-  RecipeStep,
-  ScatterPoints,
+import {
+  type AvoidShape,
+  DECOR_RECIPE_TAG,
+  type MeshLod,
+  type RecipeDocument,
+  type RecipeInput,
+  type RecipeOutput,
+  type RecipePlacement,
+  type RecipeStep,
+  type ScatterPoints,
 } from "./recipe_document.ts";
 import type { RecipeLibrary } from "./recipe_library.ts";
 import { footprintRadius, meshKeyOf, RecipeOutputBuilder } from "./recipe_output.ts";
@@ -96,7 +97,10 @@ interface Footprint {
  * With `input.lod` (M13 §10.2) every Generator, placed Recipes included, receives that mesh level
  * of detail and mesh keys carry it. With `input.detail: "low"` (M13 §8.3) only `terrainDressing`
  * steps run, with lod 2; every other step is skipped (a single-Generator Recipe of another
- * Generator gives an empty output).
+ * Generator gives an empty output). With `input.decor: false` (M23 §6.2) the steps that place only
+ * Recipes tagged `decor` are skipped and the points of other steps that pick a `decor` Recipe place
+ * nothing (every point draws its own seeded pick, so the other instances are unchanged); the input
+ * passed on to Generators drops the flag.
  */
 export function runRecipe(
   context: RecipeContext,
@@ -114,6 +118,7 @@ export function runRecipe(
     ...(lod === 0 ? {} : { lod }),
     ...(low ? { detail: "low" as const } : {}),
   };
+  const skipDecor = options.input?.decor === false;
   const overrides = splitOverrides(options.overrides ?? {});
   const out = new RecipeOutputBuilder();
   if (low && document.generator !== null && document.generator !== DRESSING_GENERATOR) {
@@ -122,7 +127,7 @@ export function runRecipe(
   if (document.generator !== null) {
     runSingle(context, document, seed, input, overrides, out);
   } else {
-    runSteps(context, document, seed, input, overrides, out);
+    runSteps(context, document, seed, input, overrides, out, skipDecor);
   }
   return out.build();
 }
@@ -163,6 +168,7 @@ function runSteps(
   input: RecipeInput,
   overrides: SplitOverrides,
   out: RecipeOutputBuilder,
+  skipDecor: boolean,
 ): void {
   const outputs = new Map<string, unknown>();
   const footprints = new Map<string, Footprint[]>();
@@ -170,6 +176,7 @@ function runSteps(
   const terrain = firstTerrain(input.critical);
   for (const step of document.steps) {
     if (input.detail === "low" && step.generator !== DRESSING_GENERATOR) continue;
+    if (skipDecor && placesOnlyDecor(context.library, step)) continue;
     const seedOfStep = stepSeed(seed, step.id);
     const avoid: AvoidShape[] = [...input.avoid, ...criticalAvoid];
     for (const earlier of step.input.avoid) {
@@ -215,9 +222,22 @@ function runSteps(
         out,
         terrain,
         input.lod ?? 0,
+        skipDecor,
       ),
     );
   }
+}
+
+/** True when `recipe` is a known Recipe tagged `decor` (M23 §6.2). */
+export function isDecorRecipe(library: RecipeLibrary, recipe: string): boolean {
+  return library.has(recipe) && library.get(recipe).tags.includes(DECOR_RECIPE_TAG);
+}
+
+/** True when a step places Recipes and every one of them is tagged `decor` (M23 §6.2). */
+export function placesOnlyDecor(library: RecipeLibrary, step: RecipeStep): boolean {
+  if (step.place.length === 0) return false;
+  for (const placement of step.place) if (!isDecorRecipe(library, placement.recipe)) return false;
+  return true;
 }
 
 /** Runs one step's Generator (or takes a critical step's supplied output). */
@@ -283,13 +303,19 @@ function placeInstances(
   out: RecipeOutputBuilder,
   terrain: TerrainField | undefined,
   lod: MeshLod,
+  skipDecor = false,
 ): Footprint[] {
   const weights = step.place.map((placement) => placement.weight);
+  const skipped = skipDecor
+    ? step.place.map((placement) => isDecorRecipe(context.library, placement.recipe))
+    : null;
   const footprints: Footprint[] = [];
   for (let i = 0; i < points.ranks.length; i++) {
     const seedOfPoint = objectSeed(seed, i);
     const random = new SeededRandom(seedOfPoint);
-    const placement = step.place[random.weightedIndex(weights)];
+    const pick = random.weightedIndex(weights);
+    if (skipped !== null && skipped[pick]) continue; // M23 §6.2: no decor beyond its distance
+    const placement = step.place[pick];
     const variant = random.int(0, (placement.variants ?? DEFAULT_PLACEMENT_VARIANTS) - 1);
     const key = variantMesh(context, document, placement, seed, variant, overrides, out, lod);
     const variation = instanceVariation(seedOfPoint, placement.variation ?? {});

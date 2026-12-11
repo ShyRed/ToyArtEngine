@@ -119,6 +119,11 @@ export function createBackendParts(
     three,
     (front) => materials.entryOf(front)?.handle.uniforms.baseColor.value,
   );
+  // Followed Entities are drawn as meshes or glTF models (M04 §12.1).
+  const cameraRig = new CameraRig(three, world, { slotOf: (id) => sync.drawnSlotOf(id) }, {
+    cameraPhysics: options.cameraPhysics,
+    shake: options.shake ?? { shakeScale: 1 },
+  });
   return {
     scene,
     debugScene,
@@ -136,11 +141,7 @@ export function createBackendParts(
     cutoutHulls,
     particles: new ParticleSystem(three, world, scene, materials, settings),
     lighting: new LightingRig(three, world, scene, colors, settings),
-    // Followed Entities are drawn as meshes or glTF models (M04 §12.1).
-    cameraRig: new CameraRig(three, world, { slotOf: (id) => sync.drawnSlotOf(id) }, {
-      cameraPhysics: options.cameraPhysics,
-      shake: options.shake ?? { shakeScale: 1 },
-    }),
+    cameraRig,
     sky,
     fog,
     postUniforms,
@@ -156,6 +157,7 @@ export function createBackendParts(
       palette: paletteFrameOf(world, styleUniforms),
       quality: settings,
       setCullDistance: (cull) => generatedStage.setCullDistance(cull),
+      camera: () => cameraRig.position, // M23 §6.2: Open World ring decor
     }),
   };
 }

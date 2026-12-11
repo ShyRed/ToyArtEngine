@@ -7,7 +7,9 @@
  *   pivot in the owner's space, for the distance fade);
  * - density: instances are sorted by rank, so a Quality Preset's `decorDensity` only sets
  *   `count = upperBound(ranks, decorDensity)` (no regeneration, no new buffers);
- * - 4×4 helpers for owner (Entity) matrices and static-batch item matrices.
+ * - 4×4 helpers for owner (Entity) matrices and static-batch item matrices;
+ * - since M23 (§5.2): the largest instance scale of a batch, recorded on its mesh as
+ *   `userData[MAX_INSTANCE_SCALE_KEY]` for the far cascade caster filter.
  *
  * @module
  */
@@ -18,6 +20,13 @@ import type { Quat, Vec3 } from "@toyart/core";
 export const TRANSFORM_FLOATS = 5;
 /** Floats per instance tint (dL, dHue degrees). */
 export const TINT_FLOATS = 2;
+
+/**
+ * `userData` key of an instanced batch's largest instance scale (M23 §5.2): the far cascade
+ * filter multiplies the geometry's bounding radius by it. Generated, owner and card batches write
+ * it when their instance data is built; a mesh without it counts as 1.
+ */
+export const MAX_INSTANCE_SCALE_KEY = "toyartMaxInstanceScale";
 
 /** The per-instance arrays one instanced batch uploads. */
 export interface InstanceArrays {
@@ -31,6 +40,8 @@ export interface InstanceArrays {
   readonly origins: Float32Array;
   /** Instances held. */
   readonly count: number;
+  /** The largest instance scale (uniform scale × the footprint when it widens), 0 when empty. */
+  readonly maxScale: number;
 }
 
 /** Number of ranks below `value` in an ascending array (binary search). */
@@ -102,8 +113,11 @@ export function instanceArrays(
   const count = transforms.length / TRANSFORM_FLOATS;
   const matrices = new Float32Array(count * 16);
   const origins = new Float32Array(count * 3);
+  let maxScale = 0;
+  const widen = Math.max(1, Math.abs(footprint));
   for (let index = 0; index < count; index++) {
     const t = index * TRANSFORM_FLOATS;
+    maxScale = Math.max(maxScale, Math.abs(transforms[t + 4]) * widen);
     writeYawScaleMatrix(
       transforms[t],
       transforms[t + 1],
@@ -124,6 +138,7 @@ export function instanceArrays(
     phases: ranks.length === count ? Float32Array.from(ranks) : new Float32Array(count),
     origins,
     count,
+    maxScale,
   };
 }
 

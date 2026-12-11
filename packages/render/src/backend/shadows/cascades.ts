@@ -12,6 +12,10 @@
  * size and recomputes the splits only when the camera's projection changed: uniforms and light
  * placement only, never a rebuild (§0.1).
  *
+ * - Since M23 (§5.2, ADR 0143): the last cascade's ShadowNode renders through a
+ *   {@link FarCasterFilter} that skips casters under `shadowFarCasterTexels` far-cascade texels
+ *   (diameter); `update` sets its minimum radius from that cascade's ortho width and map size.
+ *   With one cascade nothing is filtered.
  * - Implementation note (stream I): three's `fade` blends cascades over a margin it derives from
  *   the cascade depth (about 10–25 %), not exactly the 10 % band of §8.1; the band is not a
  *   parameter of `CSMShadowNode` in three 0.187.
@@ -28,7 +32,9 @@ import {
   SHADOW_FAR_M,
   shadowNormalBias,
 } from "../../shadows/shadow_mode.ts";
+import { farCasterMinRadiusM } from "../../shadows/caster_radius.ts";
 import type { CsmShadowNode, CsmShadowNodeConstructor } from "../three_types_post.ts";
+import { FarCasterFilter, type WrappableShadowNode } from "./far_caster_filter.ts";
 
 /** Metres the cascade lights stand back from the cascade bounds toward the light. */
 export const CASCADE_LIGHT_MARGIN_M = 40;
@@ -53,15 +59,21 @@ interface ProjectionView {
 /** The private `CSMShadowNode` members the subclass extends (pinned to three 0.187). */
 interface CsmInternals extends CsmShadowNode {
   _init(builder: unknown): void;
-  readonly _shadowNodes: readonly { dispose(): void }[];
+  readonly _shadowNodes: readonly ({ dispose(): void } & WrappableShadowNode)[];
 }
 
 /** The cascades of one key light (see the module doc). */
 export interface KeyLightCascades {
   /** The node to assign to `light.shadow.shadowNode`. */
   readonly node: CsmShadowNode;
-  /** Per Frame after the key light is placed: style values, normal bias, splits. Allocation-free. */
-  update(keyShadow: KeyShadowView): void;
+  /** The far cascade's caster filter (M23 §5.2); installed at the node's first build. */
+  readonly farCasters: FarCasterFilter;
+  /**
+   * Per Frame after the key light is placed: style values, normal bias, splits, and the far
+   * cascade's minimum caster radius from `farCasterTexels` (`QualitySettings.shadowFarCasterTexels`,
+   * default 0: no filtering). Allocation-free.
+   */
+  update(keyShadow: KeyShadowView, farCasterTexels?: number): void;
 }
 
 /**
@@ -75,6 +87,7 @@ export function createCascades(
 ): KeyLightCascades {
   const Base = Csm as unknown as new (light: unknown, data: unknown) => CsmInternals;
   let disposed = false;
+  const farCasters = new FarCasterFilter();
   class ToyCascades extends Base {
     override _init(builder: unknown): void {
       super._init(builder);
@@ -84,6 +97,8 @@ export function createCascades(
         shadow.camera.far = CASCADE_SHADOW_FAR_M;
         if (filterNode !== null) shadow.filterNode = filterNode;
       }
+      const nodes = this._shadowNodes;
+      if (nodes.length > 1) farCasters.install(nodes[nodes.length - 1]); // M23 §5.2
     }
 
     override dispose(): void {
@@ -106,7 +121,8 @@ export function createCascades(
   const seen = { fov: NaN, aspect: NaN, near: NaN, far: NaN, zoom: NaN };
   return {
     node,
-    update(keyShadow) {
+    farCasters,
+    update(keyShadow, farCasterTexels = 0) {
       const lights = node.lights;
       if (lights.length === 0) return; // not built yet
       const camera = node.camera as ProjectionView | null;
@@ -120,6 +136,14 @@ export function createCascades(
           shadow.mapSize.width,
         );
       }
+      const far = lights[lights.length - 1].shadow;
+      farCasters.minRadiusM = lights.length > 1
+        ? farCasterMinRadiusM(
+          farCasterTexels,
+          far.camera.right - far.camera.left,
+          far.mapSize.width,
+        )
+        : 0;
     },
   };
 }

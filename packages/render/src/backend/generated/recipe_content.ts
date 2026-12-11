@@ -34,6 +34,9 @@
  *   Critical Data. A change of either, or of the summary, regenerates.
  * - Since M18 (AST-18, §11): the Quality Preset's `meshLodBias` (`low` 1) is added to that mesh lod
  *   (clamped to 2) when a job is submitted; a Quality switch affects jobs submitted afterwards.
+ * - Since M23 (§6.2): a full-detail Chunk Entity whose Recipe has decor steps runs without them
+ *   (`input.decor: false`) while its Chunk lies beyond the decor cull distance (`ring_decor.ts`,
+ *   with hysteresis); crossing into range regenerates it with decor like any other change.
  *
  * @module
  */
@@ -87,6 +90,7 @@ import { REGENERATE_DEBOUNCE_MS } from "./static_batch_plan.ts";
 import { swapRemove } from "./swap_remove.ts";
 import { chunkGenerationTimingOf } from "./chunk_generation_timing.ts";
 import { biasedMeshLod } from "../../lod/lod_selection.ts";
+import { chunkKeepsDecor, hasDecorSteps, type RingDecorView } from "./ring_decor.ts";
 
 export { DECOR_TAG, groupOf, placementsOf };
 
@@ -114,7 +118,17 @@ interface Tracked {
   avoid: string;
   /** False until the avoid shapes were read once. */
   avoidRead: boolean;
-  closure: { revision: number; recipe: string; json: string; steps: boolean; avoids: boolean };
+  closure: {
+    revision: number;
+    recipe: string;
+    json: string;
+    steps: boolean;
+    avoids: boolean;
+    /** True when the Recipe has a step `input.decor: false` skips (M23 §6.2). */
+    decorSteps: boolean;
+  };
+  /** False while the Entity's Chunk runs without decor (M23 §6.2). */
+  decor: boolean;
   /** Jobs of this Entity not settled (a cancelled one settles later). */
   inFlight: number;
   /** Submissions so far: part of the mesh keys. */
@@ -142,6 +156,8 @@ export interface RecipeContentContext {
    * added to the job's mesh lod (`biasedMeshLod`). Absent: 0.
    */
   readonly meshLodBias?: () => number;
+  /** Since M23 (§6.2): the camera and decor distance of Open World ring decor. Absent: decor. */
+  readonly ringDecor?: RingDecorView;
 }
 
 /** The Recipe Entities of one backend (see the module doc). */
@@ -241,7 +257,15 @@ export class RecipeContent {
       componentJson: "",
       avoid: "[]",
       avoidRead: false,
-      closure: { revision: -1, recipe: "", json: "", steps: false, avoids: false },
+      closure: {
+        revision: -1,
+        recipe: "",
+        json: "",
+        steps: false,
+        avoids: false,
+        decorSteps: false,
+      },
+      decor: true,
       inFlight: 0,
       revision: 0,
       error: null,
@@ -315,6 +339,12 @@ export class RecipeContent {
       closure.json = known ? JSON.stringify(this.#closureOf(component)) : "missing";
       closure.steps = known && library.get(component.recipe).steps.length > 0;
       closure.avoids = known && (closure.steps || !this.#meshGenerator(component.recipe));
+      closure.decorSteps = known && closure.steps && hasDecorSteps(library, component.recipe);
+      changed = true;
+    }
+    const decor = this.#keepsDecor(tracked);
+    if (decor !== tracked.decor) {
+      tracked.decor = decor;
       changed = true;
     }
     const avoids = closure.avoids && component.avoid === "auto";
@@ -340,9 +370,29 @@ export class RecipeContent {
     if (critical || changed || tracked.signature === AWAITING_CRITICAL) {
       tracked.signature = `${tracked.componentJson}|${closure.json}|${
         avoids ? tracked.avoid : "[]"
-      }${tracked.critical.key}`;
+      }${tracked.critical.key}${tracked.decor ? "" : "|noDecor"}`;
     }
     return tracked.signature;
+  }
+
+  /**
+   * M23 §6.2: false while a full-detail Chunk Entity with decor steps lies beyond the decor cull
+   * distance (with hysteresis). Allocation-free.
+   */
+  #keepsDecor(tracked: Tracked): boolean {
+    const marker = tracked.entity.criticalInput;
+    const view = this.#context.ringDecor;
+    if (view === undefined || marker === undefined || marker.detail === "low") return true;
+    if (!tracked.closure.decorSteps) return true;
+    const camera = view.camera();
+    if (camera === null) return true;
+    return chunkKeepsDecor(
+      tracked.decor,
+      marker.chunkX,
+      marker.chunkZ,
+      camera,
+      view.cullDistance(),
+    );
   }
 
   /** The Recipe closure of a run of the Component (its Generators' Recipe params included). */
@@ -433,6 +483,7 @@ export class RecipeContent {
         ...(critical === undefined ? {} : { critical }),
         ...(lod === 0 ? {} : { lod }),
         ...(low ? { detail: "low" as const } : {}),
+        ...(tracked.decor ? {} : { decor: false }),
       },
       recipes: this.#closureOf(component),
     };

@@ -11,6 +11,10 @@
  * - Each Frame the owner's transform (minus the Floating Origin) places its meshes; an owner with
  *   `hidden`, or hidden by the editor, is not drawn.
  * - Thinned decor casts no shadow, like the felt tufts; the rest does.
+ * - Since M23 (§6.1): decor placements of more than `DECOR_CELL_INSTANCES` instances are built as
+ *   one draw per Decor Cell (`decor_cells.ts`), and {@link InstancedBatches.cullDecor} hides decor
+ *   draws beyond the decor cull distance on the CPU each Frame. Every draw records its largest
+ *   instance scale in `userData.toyartMaxInstanceScale` (M23 §5.2, far cascade filter).
  * - The bounding sphere covers every instance (computed at the full count), so raising the decor
  *   density never culls instances that came back.
  * - New content is built one draw per apply slice and staged at instance count 0
@@ -30,7 +34,8 @@ import type { Material } from "../three_types.ts";
 import { disposeDrawGeometry, drawGeometry } from "./generated_geometry.ts";
 import type { GeneratedMeshCache, MeshEntry } from "./generated_mesh_cache.ts";
 import type { GeneratedOwner, GeneratedPlacement } from "./generated_types.ts";
-import { densityCount, instanceArrays } from "./instance_data.ts";
+import { decorCellCulled, type DecorSphere } from "./decor_cells.ts";
+import { densityCount, instanceArrays, MAX_INSTANCE_SCALE_KEY } from "./instance_data.ts";
 import { type DrawSource, PreparedDraws } from "./prepared_draws.ts";
 import { swapRemove } from "./swap_remove.ts";
 import {
@@ -57,6 +62,8 @@ export interface InstancedDraw {
   readonly material: Material;
   readonly ranks: Float32Array;
   readonly thins: boolean;
+  /** Since M23 (§6.1): the bounding sphere of a decor draw in its owner's space, else null. */
+  readonly decorSphere: DecorSphere | null;
 }
 
 interface OwnerDraws {
@@ -224,6 +231,30 @@ export class InstancedBatches {
     }
   }
 
+  /**
+   * Each Frame after {@link InstancedBatches.sync} (M23 §6.1): hides every decor draw whose
+   * bounding sphere's nearest point is farther than `cullDistance` from `camera` (World
+   * Positions). Returns the decor draws culled. Allocation-free.
+   */
+  cullDecor(camera: Readonly<Vec3>, cullDistance: number): number {
+    let culled = 0;
+    const owners = this.#ownerList;
+    for (let o = 0; o < owners.length; o++) {
+      const transform = owners[o].owner.transform;
+      const draws = owners[o].draws;
+      for (let index = 0; index < draws.length; index++) {
+        const draw = draws[index];
+        const sphere = draw.decorSphere;
+        if (sphere === null || !draw.mesh.visible) continue;
+        if (decorCellCulled(sphere, transform, camera, cullDistance)) {
+          draw.mesh.visible = false;
+          culled++;
+        }
+      }
+    }
+    return culled;
+  }
+
   /** Writes the batches, instances held and instances drawn after density. Allocation-free. */
   writeCounts(out: { batches: number; instances: number; visibleInstances: number }): void {
     let batches = 0, instances = 0, visibleInstances = 0;
@@ -282,9 +313,14 @@ export class InstancedBatches {
     mesh.count = 0;
     mesh.name = `generated:${owner.id}:${entry.key}:${part.family}`;
     mesh.userData.entityId = owner.id;
+    mesh.userData[MAX_INSTANCE_SCALE_KEY] = data.maxScale; // M23 §5.2
     mesh.castShadow = !placement.thins;
     mesh.receiveShadow = true;
     this.#scene.add(mesh as never);
-    return { entry, mesh, material, ranks: placement.ranks, thins: placement.thins };
+    const bounds = mesh.boundingSphere;
+    const decorSphere = placement.fades && bounds !== null
+      ? { x: bounds.center.x, y: bounds.center.y, z: bounds.center.z, radius: bounds.radius }
+      : null;
+    return { entry, mesh, material, ranks: placement.ranks, thins: placement.thins, decorSphere };
   }
 }
