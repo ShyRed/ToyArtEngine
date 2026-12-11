@@ -1,6 +1,6 @@
 # M23 Performance Hardening
 
-**Status:** in progress · **Depends on:** [M22](m22-ui-and-showcase-polish.md), [M24](m24-ci-measurement-and-bundle.md) · **Features:** 5 · [Roadmap](README.md)
+**Status:** done · **Depends on:** [M22](m22-ui-and-showcase-polish.md), [M24](m24-ci-measurement-and-bundle.md) · **Features:** 5 · [Roadmap](README.md)
 
 ## Goal
 
@@ -252,15 +252,15 @@ asynchronously and waits for them before step 5 (contract §8.3). Cold opens as 
 makes them (fresh context, `?nocache=1`, 20 Mbit/s, 40 ms, 1920 × 1080, `high`, Edge, real GPU),
 before and after interleaved, 2026-12-11; medians (5 opens per sandbox Level, 3 per demo Level):
 
-| Level             | Cold first playable before → after | Range after    | Warm-up before → after | Compile / hidden Frames / present after |
-| ----------------- | ---------------------------------: | -------------- | ---------------------: | --------------------------------------- |
-| `lookMeadow`      |              7,129 → **4,970 ms** | 4,717–6,294    |          4,248 → 2,127 | 1,551 / 491 / 81                        |
-| `lookGlade`       |              7,458 → **5,175 ms** | 4,876–5,849    |          4,622 → 2,374 | 1,705 / 545 / 75                        |
-| `lookVillage`     |              6,980 → **4,591 ms** | 4,531–4,851    |          4,121 → 1,790 | 1,254 / 473 / 71                        |
-| `lookDesert`      |              6,701 → **4,606 ms** | 4,454–5,539    |          3,948 → 1,842 | 1,249 / 516 / 71                        |
-| demo `tabletop`   |              6,447 → **5,038 ms** | 4,706–5,972    |          3,659 → 2,234 | 1,659 / 504 / 64                        |
-| demo `shelfOne`   |              8,746 → **5,636 ms** | 5,348–5,719    |          5,835 → 2,715 | 1,831 / 799 / 78                        |
-| demo `windowsill` |              7,853 → **5,407 ms** | 4,862–6,016    |          5,046 → 2,353 | 1,516 / 750 / 78                        |
+| Level             | Cold first playable before → after | Range after | Warm-up before → after | Compile / hidden Frames / present after |
+| ----------------- | ---------------------------------: | ----------- | ---------------------: | --------------------------------------- |
+| `lookMeadow`      |               7,129 → **4,970 ms** | 4,717–6,294 |          4,248 → 2,127 | 1,551 / 491 / 81                        |
+| `lookGlade`       |               7,458 → **5,175 ms** | 4,876–5,849 |          4,622 → 2,374 | 1,705 / 545 / 75                        |
+| `lookVillage`     |               6,980 → **4,591 ms** | 4,531–4,851 |          4,121 → 1,790 | 1,254 / 473 / 71                        |
+| `lookDesert`      |               6,701 → **4,606 ms** | 4,454–5,539 |          3,948 → 1,842 | 1,249 / 516 / 71                        |
+| demo `tabletop`   |               6,447 → **5,038 ms** | 4,706–5,972 |          3,659 → 2,234 | 1,659 / 504 / 64                        |
+| demo `shelfOne`   |               8,746 → **5,636 ms** | 5,348–5,719 |          5,835 → 2,715 | 1,831 / 799 / 78                        |
+| demo `windowsill` |               7,853 → **5,407 ms** | 4,862–6,016 |          5,046 → 2,353 | 1,516 / 750 / 78                        |
 
 - The present (with its GPU idle wait) went from 2.0–3.5 s to 64–81 ms; the hidden Frames grew by
   0.2–0.4 s (the parallel pass waits for its slowest pipeline). Every open kept
@@ -326,6 +326,33 @@ Limits are the values in `tools/perf/budgets.json`; no limit is raised in this m
   as a contact sheet in its own commit), and PERF-01, PERF-02, PERF-13 and PERF-14 still pass.
 - **Definition of done:** the usual AGENTS.md checklist, `template:smoke --mode run` for every
   Starter Template, and `TOYART_E2E=1 deno task e2e` on all shards.
+
+## Open issues
+
+- **Cold load still above 5 s on four Levels.** Parallel pipeline building for the hidden warm-up
+  Frames cut every cold first playable by 2.0–3.1 s. `lookMeadow`, `lookVillage` and
+  `lookDesert` now load within `limits.load.firstPlayableMs`, but `lookGlade` (about 5.2 s) and the
+  three demo Levels (5.0–5.6 s) still miss it by up to 0.6 s on the development machine. What is
+  left on the critical path: the throttled download (the 1.6 MB Rapier compat build), a serial
+  chain of small requests before the first Frame (String Tables, lazy modules, the font, the Level
+  document), and three's node building in the scene compile. Each has a candidate fix: fetch these
+  alongside Rapier, a smaller Rapier build (an ADR 0028 change), or start the compile while
+  figures and bakes run.
+- **Long Frames in the mobile proxy.** One or two Frames of 51–65 ms per minute remain on every
+  starter and the demo under the 4× CPU throttle, with no engine cause attributed. A first trace
+  could not tell garbage collection from a compositor or GPU process stall, because the trace's
+  own overhead caused Long Frames. The next trace should be leaner: stream only the timeline and
+  GC categories, and mark the engine's Long Frame times in it.
+- **Real-phone pass not done** (contract §7.6): the starters and the demo on a mid-range phone,
+  recorded with the device model and browser.
+- **A key press during a load** creates the `AudioContext` on the main thread (472 ms in one
+  trace); a Player who presses a key while a Level loads pays that once.
+- **WebGL2 hidden warm-up Frames** take 13–17 s at `high` on the glade, the Look Target meadow and
+  the open world (0.2–0.5 s on WebGPU). This slows the CI backend's loads. The parallel pipeline
+  pass is WebGPU-only, because three's WebGL backend never marks an asynchronous program ready.
+- **Terrain shadow casting** costs 155 k triangles at `high` in the open-world starter. An exact
+  rule could drop it (terrain gentler than the key light's elevation casts no shadow), but it needs
+  terrain kept apart in the Static Batch merge. The limit holds without it (contract §6.6).
 
 ## Demo
 
