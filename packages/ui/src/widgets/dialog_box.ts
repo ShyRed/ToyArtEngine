@@ -162,7 +162,9 @@ function portraitFrame(ui: UiRuntime, options: DialogBoxOptions, speakerName: st
   frame.setAttribute("aria-hidden", "true");
   const initial = document.createElement("span");
   initial.setAttribute("class", "toy-dialog__initial");
-  const first = graphemesOf(speakerName.trim(), ui.localization.locale)[0] ?? "";
+  // The first letter or digit: a name may open with a quote or a bracket (the Pseudo-locale's ⟦).
+  const first = graphemesOf(speakerName.trim(), ui.localization.locale)
+    .find((grapheme) => /[\p{L}\p{N}]/u.test(grapheme)) ?? "";
   initial.append(document.createTextNode(first.toLocaleUpperCase(ui.localization.locale)));
   frame.append(initial);
   const url = options.portrait ?? "";

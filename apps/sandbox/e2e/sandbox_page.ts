@@ -40,6 +40,8 @@ export interface SandboxPage {
 export interface OpenSandboxOptions {
   /** How long the page may take to become ready, ms (default: the hello scenario's 60 s). */
   readonly readyTimeoutMs?: number;
+  /** Runs on the new page before it navigates (device emulation the first layout must see). */
+  readonly beforeLoad?: (page: Page) => Promise<void>;
 }
 
 /**
@@ -67,6 +69,7 @@ export async function openSandbox(
     if (m.type() === "error") consoleErrors.push(m.text());
   });
   page.on("pageerror", (error) => consoleErrors.push(`pageerror: ${error.message}`));
+  await options.beforeLoad?.(page);
   await page.goto(`${baseUrl}/?${query}`);
   await waitUntilReady(page, consoleErrors, readyTimeoutMs);
   return { page, consoleErrors };

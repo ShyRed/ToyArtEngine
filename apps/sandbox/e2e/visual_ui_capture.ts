@@ -6,7 +6,7 @@
  *
  * 1. A fresh browser context per case (no Local Settings, no stored Workspace State) at the case's
  *    viewport; the mobile proxy is a touch device (coarse pointer) whose safe-area insets are
- *    {@link MOBILE_SAFE_AREA_INSETS}: injected through the emulated device
+ *    {@link MOBILE_SAFE_AREA_INSETS}, injected before the page loads: through the emulated device
  *    (`Emulation.setSafeAreaInsetsOverride`), or, where the browser lacks that command, as the
  *    Overlay's `--toy-safe-*` values.
  * 2. `/?<caseQuery>` (`ui=1`, the locale, frozen render time), ready, settled.
@@ -82,8 +82,10 @@ function uiContext(browser: Browser, ui: VisualCaseUi): Promise<BrowserContext> 
 }
 
 /**
- * Gives the mobile proxy its safe-area insets: through the emulated device when the browser has
- * the command, else as the Overlay's `--toy-safe-*` (after the page is ready). Returns how.
+ * Gives the mobile proxy its safe-area insets before the page loads, as a phone has them from its
+ * first layout: through the emulated device when the browser has the command, else as the
+ * Overlay's `--toy-safe-*`. Insets added after load moved the touch menu button down without the
+ * touch layer re-measuring it, so the top-right HUD slot started under the button. Returns how.
  */
 async function injectSafeArea(page: Page, context: BrowserContext): Promise<"device" | "css"> {
   try {
@@ -94,10 +96,13 @@ async function injectSafeArea(page: Page, context: BrowserContext): Promise<"dev
     return "device";
   } catch {
     const { top, right, bottom, left } = MOBILE_SAFE_AREA_INSETS;
-    await page.addStyleTag({
-      content: `[data-toyart-overlay][data-toyart-overlay] { --toy-safe-top: ${top}px; ` +
-        `--toy-safe-right: ${right}px; --toy-safe-bottom: ${bottom}px; --toy-safe-left: ${left}px; }`,
-    });
+    const css = `[data-toyart-overlay][data-toyart-overlay] { --toy-safe-top: ${top}px; ` +
+      `--toy-safe-right: ${right}px; --toy-safe-bottom: ${bottom}px; --toy-safe-left: ${left}px; }`;
+    await page.addInitScript((content: string) => {
+      const style = document.createElement("style");
+      style.textContent = content;
+      document.documentElement.append(style);
+    }, css);
     return "css";
   }
 }
@@ -175,13 +180,16 @@ export async function captureUiCase(
       context,
       caseQuery(manifest, visualCase),
       uiCaseViewport(ui),
-      { readyTimeoutMs: caseReadyTimeoutMs(visualCase) },
+      {
+        readyTimeoutMs: caseReadyTimeoutMs(visualCase),
+        beforeLoad: ui.mobile === true
+          ? async (page) => {
+            const how = await injectSafeArea(page, context);
+            console.log(`visual ${visualCase.id}: safe-area insets by ${how}`);
+          }
+          : undefined,
+      },
     );
-    if (ui.mobile === true) {
-      console.log(
-        `visual ${visualCase.id}: safe-area insets by ${await injectSafeArea(page, context)}`,
-      );
-    }
     step("openMs");
     await settlePage(page, { timeoutMs: caseReadyTimeoutMs(visualCase) });
     step("settleMs");

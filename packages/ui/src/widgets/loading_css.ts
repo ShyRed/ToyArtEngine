@@ -28,7 +28,8 @@ ${O} .toy-loading__tip {
   animation: toy-loading-tip-in var(--toy-motion-base, 220ms) ease-out both;
 }
 ${O} .toy-loading__tip > toy-icon { flex: none; width: 1.25em; height: 1.25em; color: var(--toy-color-accent, var(--toy-color-primary)); }
-${O} .toy-loading__tip-label { font-weight: 700; margin-right: var(--toy-space-1, 4px); }
+${O} .toy-loading__tip-label { flex: none; white-space: nowrap; font-weight: 700; margin-right: var(--toy-space-1, 4px); }
+${O} .toy-loading__tip-text { flex: 1 1 auto; min-width: 0; }
 @keyframes toy-loading-tip-in { from { opacity: 0; } to { opacity: 1; } }
 ${O}[data-toy-reduce-motion="true"] .toy-loading__tip { animation: none; }
 `;

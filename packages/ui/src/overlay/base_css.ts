@@ -94,7 +94,10 @@ ${O} .toy-slots, ${O} [data-toy-layer="modal"], ${O} [data-toy-layer="toast"] {
     max(var(--toy-gutter), var(--toy-safe-bottom)) max(var(--toy-gutter), var(--toy-safe-left));
 }
 ${O}[data-toy-touch-controls="true"] .toy-slots {
-  padding-bottom: calc(max(var(--toy-gutter), var(--toy-safe-bottom)) + 168px);
+  padding-bottom: max(
+    var(--toy-touch-reserve-bottom, calc(max(var(--toy-gutter), var(--toy-safe-bottom)) + 168px)),
+    max(var(--toy-gutter), var(--toy-safe-bottom))
+  );
 }
 ${O} .toy-slots {
   display: grid; gap: var(--toy-gutter);

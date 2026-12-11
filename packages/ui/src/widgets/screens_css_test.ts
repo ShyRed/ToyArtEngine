@@ -125,3 +125,9 @@ Deno.test("ensureScreensCss mounts the rules once on the Overlay root", () => {
     test.game.stop();
   }
 });
+
+Deno.test("the loading tip's label keeps its width; only the tip text wraps", () => {
+  // A long tip squeezed the label "Tip" into a column of single letters (the QA-23 captures).
+  assert(LOADING_CSS.includes(".toy-loading__tip-label { flex: none; white-space: nowrap;"));
+  assert(LOADING_CSS.includes(".toy-loading__tip-text { flex: 1 1 auto; min-width: 0; }"));
+});

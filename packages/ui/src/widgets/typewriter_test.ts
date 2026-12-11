@@ -10,7 +10,8 @@
 import { assert, assertEquals } from "@std/assert";
 import { createScreenTestUi } from "../screens/screen_test_support.ts";
 import type { FakeUiElement } from "../testing/fake_dom.ts";
-import { advanceFrames } from "../testing/ui_test_kit.ts";
+import { advanceFrames, uiModulesLoaded } from "../testing/ui_test_kit.ts";
+import { PSEUDO_LOCALE } from "../localization/pseudo_locale.ts";
 import { uiRuntimeInternal } from "../ui_runtime.ts";
 import { dialogBox, speakerColorValue } from "./dialog_box.ts";
 import { graphemesOf, Typewriter, typewriter, TYPEWRITER_CPS } from "./typewriter.ts";
@@ -150,6 +151,30 @@ Deno.test("a portrait URL shows the image over the initial; speakerColor takes f
     const sheets = test.document.body!.querySelectorAll('style[data-toyart-css="dialogue"]');
     assertEquals(sheets.length, 1);
     box.dispose();
+  } finally {
+    test.game.stop();
+  }
+});
+
+Deno.test("the portrait initial is the name's first letter, not the Pseudo-locale's bracket", async () => {
+  const test = start();
+  try {
+    const { ui, container } = test;
+    ui.localization.setLocale(PSEUDO_LOCALE);
+    await uiModulesLoaded(ui);
+    dialogBox(ui, container as never, {
+      speakerKey: "menu.language",
+      textKey: "goal.exit",
+      portrait: "",
+      choices: [],
+      choose: () => {},
+    });
+    const initial = container.querySelector(".toy-dialog__initial")!.textContent!;
+    assert(ui.localization.t("menu.language").startsWith("⟦"));
+    assertEquals(
+      initial,
+      ui.localization.t("menu.language").charAt(1).toLocaleUpperCase(PSEUDO_LOCALE),
+    );
   } finally {
     test.game.stop();
   }

@@ -1361,6 +1361,14 @@ Implementation note (review): `hudBar` writes `aria-valuenow`, `--toy-bar-value`
 max or the locale change (PERF-05). `packages/ui/src/widgets/hud/hud_alloc_test.ts` is part of `deno
 task test:alloc`.
 
+Implementation note (visual review): the `ui-hud-mobile` capture showed the bottom-left HUD meter
+under the movement stick. The M05 reserve of a fixed 168 px above the bottom edge is too small for
+the M18 Touch Layouts (a 6 rem stick at 75 % of an 844 px phone reaches about 270 px up). The touch
+view now measures the top of the highest shown stick or button in the bottom half whenever the touch
+layer resizes, a control shows or hides, or customisation ends, and writes the distance from the
+layer's bottom edge plus 8 px as `--toy-touch-reserve-bottom` on the Overlay root; the slots end
+above it, and the fixed 168 px stays the fallback before a measurement and in headless runs.
+
 ## 15. Dialogue and toasts v2, UI sounds (UI-24)
 
 ### 15.1 Dialogue box
@@ -1395,6 +1403,9 @@ from `@toyart/engine`, and the dialogue Screen is modal and holds Ticks.
 Implementation note (E2): the topdown gardener's `toyFigure` is on a child Entity `gardener-figure`
 (his transform is the old capsule centre and must stay), so dialogue portraits find no `toyFigure`
 on him and show his initial.
+
+Implementation note (visual review): the initial is the speaker name's first letter or digit, so a
+name that opens with a quote or the Pseudo-locale's `⟦` still shows a letter.
 
 ### 15.2 Portraits
 

@@ -82,7 +82,7 @@ export function mountTouchView(
     element.style.top = layoutPosition("top", "bottom", SAFE_HEIGHT, control);
   };
   for (const entry of controls) place(entry);
-  const menuCorner = watchMenuCorner(layer, root, controls);
+  const menuCorner = watchReserves(layer, root, controls);
 
   return {
     root,
@@ -107,7 +107,7 @@ export function mountTouchView(
       if (unbound) element.setAttribute("data-toy-unbound", "");
       else element.removeAttribute("data-toy-unbound");
       showIf(element, !unbound || editing);
-      if (!unbound) menuCorner.measure();
+      menuCorner.measure();
     },
     setEditing(on) {
       editing = on;
@@ -124,6 +124,7 @@ export function mountTouchView(
         else showIf(element, on || !element.hasAttribute("data-toy-unbound"));
         if (!on) place(entry);
       }
+      if (!on) menuCorner.measure();
     },
     moveTo(index, x, y) {
       const element = controls[index].element;
@@ -157,15 +158,25 @@ export function layoutPosition(
     `calc(100% - var(--toy-safe-${end}, 0px) - ${half}))`;
 }
 
+/** Space between the highest bottom control and the HUD slots above it, px. */
+const BOTTOM_RESERVE_GAP_PX = 8;
+
 /**
- * The menu button's corner reserve: a menu button (`Touch.Menu`) in the top half carries
- * `data-toy-corner="top-left"` or `"top-right"`, and its bottom edge, measured from the top of the
- * touch layer whenever that layer resizes or the button shows, is written as
- * `--toy-touch-menu-bottom` on the Overlay root. `TOUCH_CSS` starts that corner's HUD slot below it,
- * as the slot used to start below the M05 pause button the menu button replaces. Without
- * `ResizeObserver` (headless) nothing is measured.
+ * The space the touch controls take from the HUD, measured whenever the touch layer resizes, a
+ * control shows or hides, or customisation ends; without `ResizeObserver` (headless) nothing is
+ * measured.
+ *
+ * - The menu button's corner: a menu button (`Touch.Menu`) in the top half carries
+ *   `data-toy-corner="top-left"` or `"top-right"`, and its bottom edge from the top of the touch
+ *   layer is written as `--toy-touch-menu-bottom` on the Overlay root. `TOUCH_CSS` starts that
+ *   corner's HUD slot below it, as the slot used to start below the M05 pause button the menu
+ *   button replaces.
+ * - The bottom reserve: the distance from the layer's bottom edge to the top of the highest shown
+ *   stick or button in the bottom half, plus {@link BOTTOM_RESERVE_GAP_PX}, is written as
+ *   `--toy-touch-reserve-bottom`; the Overlay's slots end above it instead of at the fixed 168 px
+ *   (a stick of 6 rem at 80 % of a 844 px phone reaches about 270 px up).
  */
-function watchMenuCorner(
+function watchReserves(
   layer: HTMLElement,
   root: HTMLElement,
   controls: readonly TouchControlElement[],
@@ -173,17 +184,34 @@ function watchMenuCorner(
   const menu = controls.find((entry) =>
     entry.control.binding === "Touch.Menu" && entry.control.y < 0.5
   );
+  const bottomControls = controls.filter((entry) =>
+    (entry.control.kind === "stick" || entry.control.kind === "button") && entry.control.y >= 0.5
+  );
   const overlayRoot = (layer.parentElement as HTMLElement | null | undefined) ?? null;
   const Observer = (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
-  if (menu === undefined || overlayRoot === null || Observer === undefined) {
-    return { measure() {}, stop() {} };
+  if (overlayRoot === null || Observer === undefined) return { measure() {}, stop() {} };
+  if (menu !== undefined) {
+    menu.element.setAttribute("data-toy-corner", menu.control.x < 0.5 ? "top-left" : "top-right");
   }
-  menu.element.setAttribute("data-toy-corner", menu.control.x < 0.5 ? "top-left" : "top-right");
   const measure = (): void => {
-    const box = menu.element.getBoundingClientRect();
-    if (box.height === 0) return; // hidden: its corner keeps no reserve (TOUCH_CSS checks unbound)
-    const bottom = box.top + box.height - root.getBoundingClientRect().top;
-    overlayRoot.style.setProperty("--toy-touch-menu-bottom", `${bottom}px`);
+    const layerBox = root.getBoundingClientRect();
+    const menuBox = menu?.element.getBoundingClientRect();
+    // A hidden menu button keeps no corner reserve (TOUCH_CSS checks unbound).
+    if (menuBox !== undefined && menuBox.height > 0) {
+      const bottom = menuBox.top + menuBox.height - layerBox.top;
+      overlayRoot.style.setProperty("--toy-touch-menu-bottom", `${bottom}px`);
+    }
+    let highest = Number.POSITIVE_INFINITY;
+    for (const entry of bottomControls) {
+      const box = entry.element.getBoundingClientRect();
+      if (box.height > 0) highest = Math.min(highest, box.top);
+    }
+    if (highest === Number.POSITIVE_INFINITY) {
+      overlayRoot.style.removeProperty("--toy-touch-reserve-bottom");
+    } else {
+      const reserve = layerBox.top + layerBox.height - highest + BOTTOM_RESERVE_GAP_PX;
+      overlayRoot.style.setProperty("--toy-touch-reserve-bottom", `${reserve}px`);
+    }
   };
   const observer = new Observer(measure);
   observer.observe(root);
@@ -192,6 +220,7 @@ function watchMenuCorner(
     stop() {
       observer.disconnect();
       overlayRoot.style.removeProperty("--toy-touch-menu-bottom");
+      overlayRoot.style.removeProperty("--toy-touch-reserve-bottom");
     },
   };
 }
