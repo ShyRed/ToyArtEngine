@@ -16,6 +16,7 @@ import type { ThreeModule, TslNode } from "../backend/three_types.ts";
 import { createRenderPlugin } from "../render_plugin.ts";
 import {
   depthBand,
+  drawnWaveHeight,
   reflectionStrength,
   snapToWaterGrid,
   WATER_REFLECTION_STRENGTH,
@@ -39,6 +40,17 @@ Deno.test("water params: 64 m snap, grid segments, bands, reflection only on hig
   assertEquals(reflectionStrength("high", "auto"), WATER_REFLECTION_STRENGTH);
   assertEquals(reflectionStrength("medium", "auto"), 0);
   assertEquals(reflectionStrength("high", "off"), 0);
+});
+
+Deno.test("water grid per Quality: low caps a sea at 64 cells and flattens waves it cannot carry", () => {
+  assertEquals(waterGridSegments(896, "low"), 64);
+  assertEquals(waterGridSegments(896, "medium"), 256);
+  assertEquals(waterGridSegments(896, "ultra"), 256);
+  assertEquals(waterGridSegments(64, "low"), 32, "a small pond keeps its 2 m cells");
+  const sea = { size: 896, waveHeight: 0.08, waveLength: 6 };
+  assertEquals(drawnWaveHeight(sea, 256), 0.08, "3.5 m cells carry 6 m waves");
+  assertEquals(drawnWaveHeight(sea, 64), 0, "14 m cells would alias them: flat");
+  assertEquals(drawnWaveHeight({ ...sea, waveLength: 32 }, 64), 0.08, "long swells stay");
 });
 
 Deno.test("water waves are periodic on the 1024 m tile and continuous across its border", () => {
@@ -181,6 +193,30 @@ Deno.test("WaterRenderer: one transparent, shadowless mesh per water Entity at W
   assertEquals(renderer.count, 0);
   assertEquals(scene.children.length, 0);
   assertEquals(disposed, { geometries: 2, materials: 1 });
+  renderer.dispose();
+});
+
+Deno.test("WaterRenderer: a Quality switch to low rebuilds a coarser, flat grid and back", () => {
+  const { sim, renderer, disposed } = setup();
+  const sea = sim.world.spawn({
+    transform: { position: { x: 0, y: -0.5, z: 0 } },
+    water: { followCamera: true, size: 896 },
+  });
+  const geometry = () =>
+    renderer.meshOf(sea.id)!.geometry as unknown as { size: number; segments: number };
+  const material = renderer.meshOf(sea.id)!.material;
+  const origin = { x: 0, y: 0, z: 0 };
+  renderer.update({ x: 0, y: 10, z: 0 }, origin, "high");
+  assertEquals(geometry().segments, 256);
+  assertEquals(disposed.geometries, 0, "high keeps the first grid");
+  renderer.update({ x: 0, y: 10, z: 0 }, origin, "low");
+  assertEquals(geometry().segments, 64);
+  assertEquals(disposed.geometries, 1);
+  assertEquals(renderer.meshOf(sea.id)!.material, material, "same material, no new graph");
+  renderer.update({ x: 0, y: 10, z: 0 }, origin, "low");
+  assertEquals(disposed.geometries, 1, "no rebuild while the Quality stays");
+  renderer.update({ x: 0, y: 10, z: 0 }, origin, "high");
+  assertEquals(geometry().segments, 256);
   renderer.dispose();
 });
 

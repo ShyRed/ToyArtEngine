@@ -11,6 +11,9 @@
  *   never per Frame. Removal moves the last instance into the gap (`removeInstance`).
  * - `userData.toyartMaxInstanceScale` holds the largest instance scale (§5.2, the far cascade's
  *   caster radius); `userData[OWNER_BATCH_USER_DATA]` the batch, for picking (`ownerAt`).
+ * - A batch whose instances are all hidden (every owner behind its card, or hidden) is not drawn
+ *   (`mesh.visible = false` from its next upload): its instances would collapse to no fragments
+ *   anyway, so the picture is the same with one draw less per pass (scene and each shadow map).
  *
  * @module
  */
@@ -292,6 +295,19 @@ export function uploadOwnerBatch(batch: OwnerBatch): void {
   }
   batch.stateFrom = 0;
   batch.stateTo = 0;
+  batch.mesh.visible = hasShownInstance(batch);
+}
+
+/**
+ * True when some instance of the batch is not hidden (`ownerState.y < 0.5`). Read at an upload
+ * only, so a batch whose owners are all behind their cards issues no draw. Allocation-free.
+ */
+export function hasShownInstance(batch: OwnerBatch): boolean {
+  const state = batch.state.array as Float32Array;
+  for (let i = 0; i < batch.count; i++) {
+    if (state[i * OWNER_STATE_FLOATS + 1] < 0.5) return true;
+  }
+  return false;
 }
 
 /** Removes the batch's mesh and frees its geometry and material (not the mesh entry). */

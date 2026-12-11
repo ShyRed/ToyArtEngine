@@ -55,11 +55,12 @@ function row(
   return { meshKey: "bush", mesh, transforms, tints, ranks, thins: fades, fades };
 }
 
-Deno.test("splitDecorCells: only decor placements over 64 instances split, by 32 m origin bins", () => {
-  assertEquals(DECOR_CELL_INSTANCES, 64);
+Deno.test("splitDecorCells: only decor placements over 16 instances split, by 32 m origin bins", () => {
+  assertEquals(DECOR_CELL_INSTANCES, 16);
   assertEquals(DECOR_CELL_M, 32);
-  const small = row(DECOR_CELL_INSTANCES, 1);
-  assertEquals(splitDecorCells(small), [small], "64 instances stay whole");
+  const small = row(DECOR_CELL_INSTANCES, 4);
+  assertEquals(splitDecorCells(small), [small], "16 instances stay whole");
+  assertEquals(splitDecorCells(row(DECOR_CELL_INSTANCES + 1, 4)).length, 3, "17 over 64 m split");
   const solid = row(200, 0.5, false);
   assertEquals(splitDecorCells(solid), [solid], "non-decor stays whole");
   const dense = row(200, 0.1); // 20 m: one cell

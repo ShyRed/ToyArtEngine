@@ -7,6 +7,7 @@ import { hashGeneratedMesh } from "../mesh/mesh_hash.ts";
 import { collectRecipeProblems } from "../recipes/recipe_rules.ts";
 import type { ValidationProblem } from "@toyart/core";
 import { scallopFactor } from "./scallop.ts";
+import { fernFronds } from "../plants/plant_forms.ts";
 
 const registry = createGeneratorRegistry(MESH_GENERATORS);
 const run = (name: string, params: Record<string, unknown>, seed = 3) => {
@@ -44,6 +45,23 @@ Deno.test("plant@2 fan palms and ferns: fronds sway from 0 at the root to 1 at t
   const sway = fern.parts[0].sway;
   assert(Math.min(...sway) < 0.1 && Math.max(...sway) > 0.9);
   assert(fern.bounds.max.y < 0.6 && fern.bounds.min.y > -0.01);
+});
+
+Deno.test("plant@2 ferns keep fewer fronds at mesh lod 1 and 2, every frond at lod 0", () => {
+  assertEquals([5, 9, 12].map((n) => fernFronds(n, 0)), [5, 9, 12]);
+  assertEquals([5, 9, 12].map((n) => fernFronds(n, 1)), [3, 5, 7]);
+  assertEquals([5, 9, 12].map((n) => fernFronds(n, 2)), [3, 4, 5]);
+  const params = { form: "fern", height: 0.5, canopyCount: 5 };
+  const lod = (level: 0 | 1 | 2) =>
+    registry.run<GeneratedMesh>("plant", 3, params, level === 0 ? undefined : { lod: level });
+  const [near, mid, far] = [lod(0), lod(1), lod(2)];
+  assertEquals(hashGeneratedMesh(near), hashGeneratedMesh(run("plant", params)), "lod 0 as before");
+  const frondTriangles = meshTriangleCount(near) / 9;
+  assertEquals(meshTriangleCount(mid), 5 * frondTriangles);
+  assertEquals(meshTriangleCount(far), 4 * frondTriangles);
+  // The rosette keeps its reach: the far fern spans at least 80 % of the near one.
+  const span = (mesh: GeneratedMesh) => mesh.bounds.max.x - mesh.bounds.min.x;
+  assert(span(far) > 0.8 * span(near), `${span(far)} vs ${span(near)}`);
 });
 
 Deno.test("plant@2 keeps the plant@1 forms: no bake, and a single flower without a cluster", () => {

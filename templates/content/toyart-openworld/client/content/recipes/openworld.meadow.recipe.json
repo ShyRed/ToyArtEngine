@@ -98,30 +98,30 @@
         "clumpScale": 8,
         "clumping": 0.35,
         "margin": 0.5,
-        "minDistance": 1.6
+        "minDistance": 2.4
       },
       "place": [
         {
-          "recipe": "fern.clump",
-          "variants": 3,
+          "recipe": "openworld.fern",
+          "variants": 2,
           "variation": {},
           "weight": 4
         },
         {
           "recipe": "flower.cluster",
-          "variants": 3,
+          "variants": 2,
           "variation": {},
           "weight": 3
         },
         {
-          "recipe": "bush.clump",
+          "recipe": "openworld.bush",
           "variants": 2,
           "variation": {},
           "weight": 2
         },
         {
           "recipe": "mushroom.small-cluster",
-          "variants": 2,
+          "variants": 1,
           "variation": {},
           "weight": 2
         }

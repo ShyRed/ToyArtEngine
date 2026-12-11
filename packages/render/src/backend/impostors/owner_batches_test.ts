@@ -37,7 +37,7 @@ async function grove() {
   return { bench, entities, owners: bench.content.drawables.owners };
 }
 
-Deno.test("Owner Batches: a fade ramp and hiding change no draw count and build no material", async () => {
+Deno.test("Owner Batches: a fade ramp and hiding add no draw and build no material", async () => {
   const { bench, entities, owners } = await grove();
   const draws = ownerDraws(bench.scene);
   const acquired = bench.materials.acquired.length;
@@ -51,7 +51,11 @@ Deno.test("Owner Batches: a fade ramp and hiding change no draw count and build 
     }
     owners.flush();
     bench.content.sync({ x: 0, y: 0, z: 0 });
-    assertEquals(ownerDraws(bench.scene), draws, `step ${step}: same draws`);
+    const now = ownerDraws(bench.scene);
+    // A batch draws until its last owner is behind its card (then not at all), never more.
+    assert(now <= draws, `step ${step}: no draw added`);
+    if (step === 0) assertEquals(now, draws, "every owner shown: every batch draws");
+    if (step === 10) assertEquals(now, 0, "every owner behind its card: no batch draws");
     assertEquals(bench.materials.acquired.length, acquired, "no material acquired");
     assertEquals(bench.materials.live, live);
     assertEquals(bench.scene.children.length, children, "no mesh built");
@@ -60,6 +64,31 @@ Deno.test("Owner Batches: a fade ramp and hiding change no draw count and build 
   owners.writeStats(stats);
   assertEquals(stats.owners, 6);
   assertEquals(stats.drawnOwners, 0, "every owner behind its card");
+  bench.content.dispose();
+});
+
+Deno.test("Owner Batches: a batch whose owners are all hidden is not drawn", async () => {
+  const { bench, entities, owners } = await grove();
+  owners.flush();
+  const draws = ownerDraws(bench.scene);
+  const bushes = entities.slice(4);
+  const bushBatches = () =>
+    (bench.scene.children as Any[]).filter((child: Any) =>
+      String(child.name).includes("bush.clump") && child.visible && child.count > 0
+    ).length;
+  const bushDraws = bushBatches();
+  assert(bushDraws > 0);
+  owners.setOwnerState(bushes[0].id, 1, true);
+  owners.flush();
+  assertEquals(bushBatches(), bushDraws, "one bush still shown: its batches draw");
+  owners.setOwnerState(bushes[1].id, 0.5, false);
+  owners.setOwnerState(bushes[1].id, 1, true);
+  owners.flush();
+  assertEquals(bushBatches(), 0, "both bushes behind their cards");
+  assertEquals(ownerDraws(bench.scene), draws - bushDraws, "the oak batches still draw");
+  owners.setOwnerState(bushes[0].id, 0.9, false);
+  owners.flush();
+  assertEquals(bushBatches(), bushDraws, "a bush back in the fade band draws again");
   bench.content.dispose();
 });
 

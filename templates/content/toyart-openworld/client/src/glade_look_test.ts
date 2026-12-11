@@ -121,11 +121,24 @@ Deno.test("the Level Recipe keeps its critical terrain and dresses with Nature R
   const understory = recipe.steps.find((step) => step.id === "understory")!;
   assertEquals(understory.side, "cosmetic");
   assertEquals(understory.place.map((place) => place.recipe), [
-    "fern.clump",
+    "openworld.fern",
     "flower.cluster",
-    "bush.clump",
+    "openworld.bush",
     "mushroom.small-cluster",
   ]);
+});
+
+Deno.test("the understory's fern and bush are decor: faded, cell-culled, left out of far Chunks", async () => {
+  // M23 §6.3: the meadow's own fern and bush extend the shipped ones and add the `decor` tag, so
+  // the open world's understory stays within the frame budget like its flowers and mushrooms.
+  for (const [file, base] of [["openworld.fern", "fern.clump"], ["openworld.bush", "bush.clump"]]) {
+    const recipe = await readJson<{ extends: string; tags: string[]; params: object }>(
+      `recipes/${file}.recipe.json`,
+    );
+    assertEquals(recipe.extends, base);
+    assert(recipe.tags.includes("decor"), `${file} is decor`);
+    assertEquals(recipe.params, {}, `${file} keeps the shape of ${base}`);
+  }
 });
 
 Deno.test("every colour the glade names is a Diorama Palette Slot", async () => {

@@ -48,12 +48,26 @@
       "hash": "sha256-75d4e28c3c3a09da7ed9fe8cf0c84b9d0ace22847d515d8de198354d1978a6c4",
       "size": 1053
     },
+    "recipe.openworld-bush": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/openworld.bush.recipe.json",
+      "hash": "sha256-0e23394f48068a7591593e96282327500c11b1698e8b85eed6bbb709efbbdbbd",
+      "size": 579
+    },
+    "recipe.openworld-fern": {
+      "type": "recipe",
+      "deps": [],
+      "file": "recipes/openworld.fern.recipe.json",
+      "hash": "sha256-381199a3ccfe8898702d540cdf67bbf54bafcb28122e79e62e3d265fead34e29",
+      "size": 579
+    },
     "recipe.openworld-meadow": {
       "type": "recipe",
       "deps": [],
       "file": "recipes/openworld.meadow.recipe.json",
-      "hash": "sha256-7e35050bcb832f80c67f50625d2033282818cbcbc020d8f42254d39e5a5c5047",
-      "size": 3165
+      "hash": "sha256-cfded7689c0dbbd6f3ed134cd68289d3694cb9aacec14fb718808a1f934888c6",
+      "size": 3173
     },
     "table.items": {
       "type": "dataTable",

@@ -139,9 +139,25 @@ export function fanPalmParts(p: PlantParams, seed: Seed, random: SeededRandom): 
   return parts;
 }
 
-/** A fern: 5–12 serrated fronds rising from the ground and arching over. */
+/**
+ * Fronds a fern keeps at a mesh level of detail (TUNED, M23 contract §6.3): every frond at lod 0,
+ * 60 % at lod 1 and 40 % at lod 2, never fewer than 3. A frond is one blob at its minimum detail,
+ * so the frond count is what a far fern can lose.
+ */
+export function fernFronds(fronds: number, lod: 0 | 1 | 2 = 0): number {
+  if (lod === 0) return fronds;
+  return Math.max(3, Math.round(fronds * (lod === 1 ? 0.6 : 0.4)));
+}
+
+/**
+ * A fern: 5–12 serrated fronds rising from the ground and arching over. At mesh lod 1 and 2 it
+ * keeps fewer, wider fronds ({@link fernFronds}) around the same rosette; lod 0 is unchanged.
+ */
 export function fernParts(p: PlantParams, seed: Seed, random: SeededRandom): MeshData[] {
-  const fronds = Math.max(5, Math.min(12, p.canopyCount + 4));
+  const full = Math.max(5, Math.min(12, p.canopyCount + 4));
+  const fronds = fernFronds(full, p.lod);
+  // Fewer fronds at a far lod are widened (at most 1.4 ×) so the rosette keeps its mass.
+  const widen = Math.min(1.4, full / fronds);
   const length = p.height * 1.15;
   const root = { x: 0, y: 0, z: 0 };
   const parts: MeshData[] = [];
@@ -151,7 +167,7 @@ export function fernParts(p: PlantParams, seed: Seed, random: SeededRandom): Mes
       family: PLANT_FAMILIES.leaves,
       seed: partSeed(seed, "fern", i),
       length: length * random.range(0.8, 1),
-      width: length * 0.22,
+      width: length * 0.22 * widen,
       droop: length * random.range(0.45, 0.6),
       leaflets: 6,
       pitch: random.range(0.75, 1.05),

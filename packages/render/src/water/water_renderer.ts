@@ -6,7 +6,8 @@
  * - the mesh sits at the Entity's World Position minus the Floating Origin; with `followCamera` its
  *   x and z snap to the 64 m grid under the camera (World Positions, `snapToWaterGrid`), so a sea
  *   follows the Player without its waves sliding (they are periodic in render space on the tile);
- * - a changed Component writes the uniforms; a changed `size` rebuilds the grid geometry;
+ * - a changed Component writes the uniforms; a changed `size` rebuilds the grid geometry, and so
+ *   does a Quality whose grid cap differs (M23 §6.5: `low` draws a coarser, flat grid);
  * - the sky reflection follows the Quality level (`high` only) and the sky's horizon colour.
  *
  * The meshes never cast or receive shadows and are transparent, so three draws them after opaque
@@ -42,7 +43,12 @@ import {
   type WaterUniforms,
   writeWaterUniforms,
 } from "./water_material.ts";
-import { reflectionStrength, snapToWaterGrid, waterGridSegments } from "./water_params.ts";
+import {
+  drawnWaveHeight,
+  reflectionStrength,
+  snapToWaterGrid,
+  waterGridSegments,
+} from "./water_params.ts";
 import { probeTintNode } from "../backend/materials/environment_term.ts";
 
 /** The three.js members water uses beyond the shared module type. */
@@ -66,6 +72,8 @@ interface Surface {
   readonly uniforms: WaterUniforms;
   /** A copy of the Component the uniforms were written from. */
   snapshot: WaterData;
+  /** Grid cells per side of the mesh (the Quality's cap, M23 §6.5). */
+  segments: number;
 }
 
 /** What {@link WaterRenderer} draws with besides the three module. */
@@ -119,10 +127,14 @@ export class WaterRenderer {
       const surface = this.#list[index];
       const { entity, mesh, uniforms } = surface;
       const water = entity.water;
-      if (!equalsData(Water.fields, surface.snapshot, water)) {
-        if (water.size !== surface.snapshot.size) this.#resize(surface, water.size);
+      const segments = waterGridSegments(water.size, level);
+      if (!equalsData(Water.fields, surface.snapshot, water) || segments !== surface.segments) {
+        if (water.size !== surface.snapshot.size || segments !== surface.segments) {
+          this.#resize(surface, water.size, segments);
+        }
         surface.snapshot = structuredClone(water);
         writeWaterUniforms(uniforms, water);
+        uniforms.waveHeight.value = drawnWaveHeight(water, segments);
       }
       uniforms.reflection.value = reflectionStrength(level, water.reflections);
       uniforms.skyColor.value.copy(sky);
@@ -149,7 +161,9 @@ export class WaterRenderer {
     const uniforms = createWaterUniforms(tsl, () => new three.Color("#ffffff"));
     buildWaterMaterial(tsl, material, uniforms, this.#options.tickTime, probeTintNode(three));
     writeWaterUniforms(uniforms, entity.water);
-    const mesh = new three.Mesh(this.#geometry(entity.water.size), material);
+    const segments = waterGridSegments(entity.water.size);
+    uniforms.waveHeight.value = drawnWaveHeight(entity.water, segments);
+    const mesh = new three.Mesh(this.#geometry(entity.water.size, segments), material);
     mesh.name = `toyart:water:${entity.id}`;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
@@ -160,6 +174,7 @@ export class WaterRenderer {
       material,
       uniforms,
       snapshot: structuredClone(entity.water),
+      segments,
     };
     this.#surfaces.set(entity.id, surface);
     this.#list.push(surface);
@@ -179,16 +194,16 @@ export class WaterRenderer {
     surface.material.dispose();
   }
 
-  #resize(surface: Surface, size: number): void {
+  #resize(surface: Surface, size: number, segments: number): void {
     const previous = surface.mesh.geometry;
-    surface.mesh.geometry = this.#geometry(size);
+    surface.mesh.geometry = this.#geometry(size, segments);
+    surface.segments = segments;
     previous.dispose();
   }
 
-  /** A horizontal grid of `size` metres (normal +y), centred on the origin. */
-  #geometry(size: number): BufferGeometry {
+  /** A horizontal grid of `size` metres with `segments` cells per side (normal +y), centred. */
+  #geometry(size: number, segments: number): BufferGeometry {
     const extras = this.#three as unknown as WaterThree;
-    const segments = waterGridSegments(size);
     return new extras.PlaneGeometry(size, size, segments, segments).rotateX(-Math.PI / 2);
   }
 }

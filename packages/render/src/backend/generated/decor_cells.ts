@@ -23,7 +23,7 @@ import type { GeneratedPlacement } from "./generated_types.ts";
 import { TINT_FLOATS, TRANSFORM_FLOATS } from "./instance_data.ts";
 
 /** Decor placements with more instances than this are split into Decor Cells (TUNED). */
-export const DECOR_CELL_INSTANCES = 64;
+export const DECOR_CELL_INSTANCES = 16;
 /** The edge of a Decor Cell, metres (TUNED). */
 export const DECOR_CELL_M = 32;
 

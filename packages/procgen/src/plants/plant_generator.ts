@@ -56,8 +56,9 @@ export const MIN_TRUNK_SHARE = 0.06;
  * the tip.
  *
  * Mesh LOD (M13 §10.2, `input.lod`): trunks, branches and cone layers get fewer radial and bevel
- * segments, canopy blobs one subdivision fewer per level; flowers and tufts are already minimal.
- * Lod 0 is the M11 output unchanged.
+ * segments, canopy blobs one subdivision fewer per level; a fern keeps fewer, wider fronds (since
+ * M23 §6.3: 60 % at lod 1, 40 % at lod 2); flowers and tufts are already minimal. Lod 0 is the
+ * M11 output unchanged.
  */
 export const plant = defineGenerator({
   name: "plant",

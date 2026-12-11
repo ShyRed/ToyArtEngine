@@ -427,6 +427,16 @@ owners of one species in one cell drawing in one batch.
   origin by `1 − step(0.5, ownerState.y)` (`owner_state_term.ts`). The hull material factory takes
   an optional second parameter `ownerState`. With it the hull's clip position becomes a point
   outside the clip volume when the owner is hidden.
+- Implementation note (measurement): a batch whose instances are all hidden (every owner behind
+  its card or hidden) is not drawn at all: `uploadOwnerBatch` sets `mesh.visible` to "some
+  instance has `ownerState.y < 0.5`" whenever the batch uploads (`hasShownInstance` in
+  `owner_batch.ts`). The collapsed instances drew no fragment anyway, so the picture is unchanged,
+  but each such batch cost one draw in the scene and in every shadow map: on the open-world
+  starter's `level.meadow` at `high` the tree and rock Owner Batches drew 231 times per Frame
+  (scene and both cascades) for about 40 owners in front of their cards, and the glade at `high`
+  went from 288 to 272 draws (`low` 110 to 93). The Impostor renderer still never touches
+  `mesh.visible`; fading an owner never adds a draw (`owner_batches_test.ts` now asserts at most
+  the starting count, and none once every owner is behind its card).
 
 ### 4.5 Card batches per species
 
@@ -582,6 +592,13 @@ around the last cascade and restored after), `caster_radius_test.ts`, and on the
   `dist(camera, centre) > cull + radius × max |owner scale|`, compared squared in one function: a
   fractional number returned across a call was boxed (`test:alloc`). Tests:
   `decor_cells_test.ts`; the cull loop is in `m23_shadow_decor_alloc_test.ts`.
+- Implementation note (measurement): `DECOR_CELL_INSTANCES` is TUNED from 64 to **16**;
+  `DECOR_CELL_M` stays 32. With the starter's sparser understory (§6.3) most per-Chunk decor
+  placements held 17–64 instances, stayed whole and kept a Chunk-sized sphere that was culled only
+  beyond about 105 m. Measured on `level.meadow` with the §6.3 content (development machine,
+  WebGL2), draws / triangles at `high`, then `low`: 64 → 252 / 3.25 M, 109 / 449 k; 32 → 269 /
+  2.60 M, 116 / 417 k; 16 → 288 / 2.12 M, 124 / 377 k (before the variant cut of §6.3, which
+  brought 16 to 261 / 2.16 M and 117 / 262 k with the §6.5 water grid).
 
 ### 6.2 Open World ring decor
 
@@ -621,12 +638,58 @@ before and after counts on the milestone page. No change of Style (M18 I1): the 
 palette, Mood, silhouettes and composition; the Art Review sheet of the starter is compared before
 and after.
 
+- Implementation note (measurement): the starter's tuning, each step measured on the development
+  machine (Edge, real GPU, `renderer=webgl2`, after the Chunks streamed in; draws / triangles at
+  `high`, then `low`):
+  1. Baseline of the integrated tree: 641 / 14.1 M, 222 / 3.20 M. The understory's ferns and
+     bushes (not tagged `decor`) drew in every full-detail Chunk: 10 M of the triangles.
+  2. Owner Batches with no shown instance not drawn (§4.4 note), the fern's lod 1–2 fronds (below)
+     and the starter's own `openworld.fern` and `openworld.bush` (`extends` `fern.clump` and
+     `bush.clump` with the `decor` tag, so they fade at the decor cull distance, are culled per
+     Decor Cell and are left out of far ring Chunks like the flowers and mushrooms): 288 / 4.11 M,
+     128 / 696 k.
+  3. Understory `minDistance` 1.6 → 2.4 m: 252 / 3.25 M, 109 / 449 k.
+  4. `DECOR_CELL_INSTANCES` 64 → 16 (§6.1 note): 288 / 2.12 M, 124 / 377 k.
+  5. The water grid at `low` (§6.5), fern and flower variants 3 → 2: 275 / 2.13 M, 121 / 252 k.
+  6. Mushroom variants 2 → 1: **261 / 2.16 M, 117 / 262 k**.
+     The palette, Mood and the near composition are unchanged; ferns and bushes now thin out past the
+     decor cull distance (60 m at `high`) instead of carpeting the far hills. The Art Review
+     comparison of the starter before and after is open (the art sheet covers the Look Targets only).
+- Implementation note (measurement): the fern of `plant@2` keeps fewer fronds at mesh lod 1 and 2
+  (`fernFronds` in `plant_forms.ts`, TUNED: 60 % and 40 %, at least 3, widened up to 1.4 ×, so a
+  9-frond fern draws 5 and 4 fronds of 80 triangles). lod 0 is unchanged (pinned hashes hold),
+  so no Look Target moves. The Generator Version is not bumped (the lod 0 output is the
+  Generator's contract); a browser's Generation Cache may serve a pre-M23 lod 1–2 fern until the
+  engine's next minor version.
+- Implementation note (measurement): `high` still misses the 1.5 M triangle limit. Its floor
+  without any decor or tree is about 1.46 M: the Grass Field 838 k (the 150,000-blade `high`
+  budget, as in the glade), terrain Static Batches 268 k, the shadow maps 221 k (mostly terrain in
+  the far cascade) and the sea 131 k. Meeting it needs an owner decision on one of those; §6.4
+  does not apply (the draws are within the limit).
+
 ### 6.4 Contingency: Low Detail Tiles
 
 If, after §4–§6.3, an Open World starter case is still over its draw limit because of terrain
 Static Batches, the low-detail ring's terrain merges into tiles of 2 × 2 Chunks (one draw per tile
 and Material Family). This is implemented only on that evidence and then recorded as an
 Implementation note with its numbers.
+
+### 6.5 Water grid per Quality (added by the measurement)
+
+Not planned in the contract; added because after §6.1–§6.3 the open world's sea was the largest
+single triangle cost at `low` (131 k of the 300 k limit: an 896 m camera-following sea in 2 m
+cells, 256 per side).
+
+- `WATER_MAX_SEGMENTS_BY_QUALITY` (TUNED, `water/water_params.ts`, internal): `low` 64,
+  `medium`, `high`, `ultra` 256 (unchanged). `waterGridSegments(size, level)` caps the grid at the
+  Quality's value; the water renderer rebuilds the grid when a Quality switch changes it (same
+  material, no new graph).
+- `drawnWaveHeight(water, segments)`: the vertex waves draw only while a grid cell is at most one
+  wavelength, else the surface is flat (a coarser grid would show the waves as moving noise). The
+  colour bands, foam and rim are per pixel and unchanged. At `low` the 896 m sea draws 8 k
+  triangles and no vertex waves; a 64 m pond keeps its 2 m cells and its waves.
+- No Look Target or baseline case has water (`water` is only in Open World Levels), so no
+  baseline moves. Tests: `water_test.ts`.
 
 ## 7. Long Frames (PERF-18)
 

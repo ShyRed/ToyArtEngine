@@ -129,6 +129,121 @@ The other Look Target and sandbox rows at `low` are in M24's table, all within l
 - **Cold load** (`level.meadow-1` at `high`, WebGPU, Development server): first playable 7.5–9.8 s,
   `warmUpMs` 5.5–5.7 s of it.
 
+## Measured results
+
+Measured on 2026-12-11 on the development machine (Edge 158, real GPU) with the integrated M23
+tree plus the tuning below. Draw calls and triangles: `renderer=webgl2` (the CI backend), after
+`__toyart.settle()` and, in the open world, 20 s for the Chunks; starters as freshly generated
+Games (`dotnet run`, Development), the demo through its dev server with `?level=`, the Look Targets
+through the sandbox's. Over-limit values in bold (limits: 300 draws and 1.5 M triangles at `high`,
+120 and 300 k at `low`).
+
+| Level                                  | Quality | Draw calls |  Triangles | Scene | Shadow maps | Outline | Impostor | Grass | Post |
+| -------------------------------------- | ------- | ---------: | ---------: | ----: | ----------: | ------: | -------: | ----: | ---: |
+| `lookGlade`                            | `high`  |        272 |  1,281,438 |    84 | 82 + 71 (2) |       6 |        4 |     2 |   23 |
+| `lookGlade`                            | `low`   |         92 |    215,385 |    71 |           0 |       6 |        8 |     2 |    5 |
+| `lookMeadow`                           | `high`  |        160 |    403,676 |    81 |      46 (1) |       5 |        3 |     2 |   23 |
+| `lookMeadow`                           | `low`   |         88 |     76,595 |    73 |           0 |       5 |        5 |     0 |    5 |
+| `lookVillage`                          | `high`  |        106 |    292,738 |    44 |      31 (1) |       5 |        0 |     4 |   22 |
+| `lookVillage`                          | `low`   |         57 |     58,339 |    44 |           0 |       5 |        0 |     3 |    5 |
+| `lookDesert`                           | `high`  |        114 |     73,261 |    45 |      40 (1) |       6 |        0 |     0 |   23 |
+| `lookDesert`                           | `low`   |         41 |     18,741 |    24 |           0 |       6 |        6 |     0 |    5 |
+| `toyart-openworld` `level.meadow`      | `high`  |        261 | **2.16 M** |   137 | 32 + 47 (2) |       5 |        7 |    10 |   23 |
+| `toyart-openworld` `level.meadow`      | `low`   |        117 |    261,559 |    92 |           0 |      10 |        8 |     2 |    5 |
+| `toyart-sidescroller` `level.meadow-1` | `high`  |        150 |    315,229 |    64 |      47 (1) |       5 |        7 |     4 |   23 |
+| `toyart-sidescroller` `level.meadow-1` | `low`   |         91 |     45,956 |    67 |           0 |      10 |       10 |     0 |    4 |
+| `toyart-topdown` `level.garden`        | `high`  |        163 |    520,833 |    65 |      66 (1) |       4 |        0 |     5 |   23 |
+| `toyart-topdown` `level.garden`        | `low`   |         82 |    136,809 |    61 |           0 |       8 |        6 |     2 |    5 |
+| demo `tabletop`                        | `high`  |        129 |     80,739 |    59 |      36 (1) |      11 |        0 |     0 |   23 |
+| demo `tabletop`                        | `low`   |         72 |     35,569 |    59 |           0 |       8 |        0 |     0 |    5 |
+| demo `shelfOne`                        | `high`  |        107 |     37,253 |    49 |      20 (1) |      15 |        0 |     0 |   23 |
+| demo `shelfOne`                        | `low`   |         68 |     18,017 |    47 |           0 |      15 |        1 |     0 |    5 |
+| demo `windowsill`                      | `high`  |         92 |     76,393 |    32 |      29 (1) |       7 |        0 |     1 |   23 |
+| demo `windowsill`                      | `low`   |         46 |     24,633 |    30 |           0 |       7 |        3 |     1 |    5 |
+
+- **Glade:** 272 draws at `high` (288 before the Owner Batch visibility fix, 335 in the CI
+  baseline); the far cascade draws fewer casters than the near one (71 < 82), and no shadow map
+  holds an outline hull in any case above.
+- **Open World meadow, step by step** (draws / triangles at `high`, then `low`; contract §6.3):
+  baseline of the integrated tree 641 / 14.1 M, 222 / 3.20 M → Owner Batches whose owners are all
+  behind their cards not drawn, fern lod 1–2 fronds and the understory's fern and bush as `decor`
+  288 / 4.11 M, 128 / 696 k → understory `minDistance` 1.6 → 2.4 m 252 / 3.25 M, 109 / 449 k →
+  `DECOR_CELL_INSTANCES` 64 → 16 288 / 2.12 M, 124 / 377 k → the water grid at `low` (contract
+  §6.5), fern and flower variants 3 → 2 275 / 2.13 M, 121 / 252 k → mushroom variants 2 → 1
+  **261 / 2.16 M, 117 / 262 k**. `DECOR_CELL_INSTANCES` 32 measured 269 / 2.60 M, 116 / 417 k.
+- **Open World at `high` still misses the triangle limit.** Its floor without decor or trees is
+  about 1.46 M: Grass Field 838 k (the `high` blade budget, as in the glade), terrain Static
+  Batches 268 k, shadow maps 221 k, sea 131 k. Needs an owner decision (contract §6.3 note).
+- **Template `frame-budget` step** (SwiftShader, `template:smoke --mode run`): sidescroller
+  `low` 80 / 41,642, `high` 165 / 324,558 (step 73 s); topdown `low` 80 / 135,923, `high` 179 /
+  529,298 (66 s); open world before the tuning `low` 209 / 3.17 M, `high` 663 / 14.2 M, TAE9733
+  (about 75 s); open world after the tuning `low` 105 / 253,364 (passes), `high` 282 /
+  2,171,912, **TAE9733 on triangles** (about 66 s). The `template` CI job's open-world run
+  therefore still fails until the `high` triangle floor is decided.
+
+### Mobile proxy
+
+`probe:fps --mobile` (390 × 844, touch, 4× CPU throttle, `low`, 60 s window after warm-up,
+WebGPU), development machine (Edge 158, real GPU), 2026-12-11:
+
+| Game, Level                            | Mean fps | p95 ms | Draws | Triangles | Long Frames after warm-up (ms, attribution) |
+| -------------------------------------- | -------: | -----: | ----: | --------: | ------------------------------------------- |
+| `toyart-openworld` `level.meadow`      |     30.0 |   33.5 |    82 |   248,689 | **2**: 52.4, 64.7, both `gc-or-browser`     |
+| `toyart-sidescroller` `level.meadow-1` |     30.0 |   33.5 |    57 |    59,503 | **1**: 55.4, `gc-or-browser`                |
+| `toyart-topdown` `level.garden`        |     30.0 |   33.4 |    66 |   124,415 | **1**: 56.4, `gc-or-browser`                |
+| demo (start route, `--pop-screens`)    |     29.9 |   33.5 |    42 |    19,085 | **1**: 51.2, `gc-or-browser`                |
+
+- Every case holds 30 fps (mean ≥ 29, p95 ≤ 36 ms) but has one or two Long Frames per minute.
+  None is attributed to a System, render, a Work Queue (`work:*` is empty, so no bake or
+  Generation Pool result) or a script outside the Frame: the engine measured 1–2.7 ms of
+  simulation and 5–13 ms of render CPU in each, and where the browser listed a script it was only
+  the engine's Frame callback (17–22 ms under the 4× throttle). The Frames are 51–65 ms against the
+  30 fps cap's 33 ms, one or two display intervals late; the light demo shows the same. Open: a
+  browser performance trace is needed to tell a garbage collection from a compositor or GPU
+  process stall; no fix landed (contract §7.5).
+- The real-phone pass (contract §7.6) is not done yet.
+
+### Load
+
+`probe:load` (headed, real GPU, WebGPU, `high`, 20 Mbit/s throttle, cold `?nocache=1`, then a
+filling and a warm open), development machine (Edge 158), 2026-12-11. Generation is the report's
+total without the warm-up plus the deferred bakes (contract §8.1).
+
+| Level                     | Build              | Cold first playable | Warm first playable | Generation cold / warm (ratio) | Cold warm-up (compile / hidden Frames / present) | Cold meshes / bakes / figures |
+| ------------------------- | ------------------ | ------------------: | ------------------: | -----------------------------: | ------------------------------------------------ | ----------------------------- |
+| `lookMeadow`              | sandbox automation |        **6,400 ms** |            5,871 ms |               895 / 277 (0.31) | 3,564 (1,622 / 263 / 1,675)                      | 429 / 456 / 235               |
+| `lookGlade`               | sandbox automation |        **6,723 ms** |            6,205 ms |             1,053 / 269 (0.26) | 3,862 (1,735 / 284 / 1,836)                      | 441 / 465 / 233               |
+| `lookVillage`             | sandbox automation |        **6,099 ms** |            5,887 ms |               523 / 256 (0.49) | 3,238 (1,203 / 209 / 1,820)                      | 451 / 479 / 239               |
+| `lookDesert`              | sandbox automation |        **6,040 ms** |            5,670 ms |             1,000 / 278 (0.28) | 3,196 (1,178 / 245 / 1,768)                      | 395 / 479 / 221               |
+| demo `tabletop`           | demo automation    |        **6,649 ms** |            6,889 ms |           432 / 291 (**0.68**) | 3,852 (1,584 / 231 / 2,031)                      | 376 / 0 / 149                 |
+| demo `shelfOne`           | demo automation    |        **6,940 ms** |            6,521 ms |               688 / 264 (0.38) | 4,098 (1,461 / 328 / 2,303)                      | 394 / 443 / 164               |
+| demo `windowsill`         | demo automation    |        **6,474 ms** |            6,703 ms |               638 / 290 (0.45) | 3,619 (1,332 / 248 / 2,033)                      | 356 / 442 / 120               |
+| `toyart-openworld` meadow | Development (Vite) |       **33,119 ms** |           22,468 ms |             9,067 / 325 (0.04) | 3,595 (1,449 / 226 / 1,913)                      | 8,776 / 5 / 6,638             |
+| `toyart-sidescroller`     | Development (Vite) |       **33,636 ms** |           23,062 ms |             9,448 / 396 (0.04) | 4,105 (1,529 / 304 / 2,268)                      | 8,712 / 3 / 6,956             |
+| `toyart-topdown`          | Development (Vite) |       **33,519 ms** |           24,236 ms |             9,387 / 401 (0.04) | 3,813 (1,208 / 372 / 2,229)                      | 8,744 / 13 / 7,035            |
+
+- No cold load meets the 5 s limit on this machine. The warm-up is 3.2–4.1 s of the 6.0–6.9 s
+  production loads, and within it the present and GPU idle wait (1.7–2.3 s) is the largest
+  part, then the scene pass compile (1.2–1.7 s); the hidden Frames take 0.2–0.4 s and
+  generation (meshes, bakes, figures) 0.5–1.2 s. The present's share is the GPU process
+  finishing the pipelines the hidden Frames created; no clear, safe fix was found in this pass
+  (contract §8.3): the open candidates are compiling more pipelines through `compileAsync`
+  before the hidden Frames and starting the compile while bakes and figures run.
+- The starters through their Development server load every module unbundled over the throttled
+  link: meshes and figures wait for the Generation Pool workers' modules (8.7 s and 6.6–7 s), so
+  these rows are not PERF-03 numbers; a starter's production build needs its own probe.
+- The warm ratio holds everywhere except demo `tabletop`, whose generation is only 432 ms cold
+  (no bakes), so the fixed costs dominate the ratio.
+- WebGL2 note: on WebGL2 the hidden Frames take 13–17 s at `high` on the glade, the Look Target
+  meadow and the open world (1.3–2.4 s on the village and desert), measured in the frame budget
+  runs above; WebGPU takes 0.2–0.4 s.
+
+### Mesh Detail
+
+`deno task bench:check --filter mesh_detail` passed (calibration 6.55 ms against the reference
+6.7 ms); `deno bench` measured `computeMeshDetail` at 3.4 ms for 6,000 vertices (3.45 ms in
+reference ms, limit 4 ms).
+
 ## Exit criteria
 
 The workload is every Look Target Level, the three Starter Templates and the demo Levels of M22.
