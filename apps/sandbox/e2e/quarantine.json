@@ -1,4 +1,11 @@
 {
   "version": 1,
-  "tests": []
+  "tests": [
+    {
+      "file": "apps/sandbox/e2e/rooms.e2e.ts",
+      "test": "Rooms: two tabs share a Room and see each other move; reconnect, versions, headless",
+      "reason": "Depends on runner speed: in a dispatched full run (48759633680) the Owner's page stalled for 298 ms and the Remote Copy, extrapolated past it, stepped back 0.62 m against the 0.5 m the jitter rule allows (five Ticks at the Owner's largest step), on both attempts; the PR run of the same commit passed. Fix: scale the allowance by the measured stall length instead of the 250 ms extrapolation limit, or judge only Frames outside stalls.",
+      "since": "2026-12-11"
+    }
+  ]
 }
