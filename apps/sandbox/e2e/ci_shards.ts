@@ -53,8 +53,8 @@ export interface CiShard {
 
 /**
  * The number of QA-04 visual shards (M21 §20.2; 12 since M24 §7.2): the cases balanced by their
- * measured seconds (`shard_weights.json`) so every shard's `deno task e2e` stays under 6.5 minutes
- * (TUNED) and its job under `SHARD_LIMIT_MINUTES` (`tools/ci/shard_durations.ts`).
+ * measured seconds (`shard_weights.json`) so every shard's cases stay under 8.5 minutes (M22 §19.1,
+ * Implementation note (CI)) and its job under `SHARD_LIMIT_MINUTES` (`tools/ci/shard_durations.ts`).
  */
 export const VISUAL_SHARD_COUNT = 12;
 

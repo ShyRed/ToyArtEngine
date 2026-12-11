@@ -1666,7 +1666,11 @@ requested quiet Frames (`__toyart.settle`, which asks the loop for each Frame), 
 through `__toyart.ui.holdStill(true)` and takes one screenshot, not two: with nothing rendering, a
 second screenshot only repeated the first, and the baseline comparison already checks that the
 state repeats across runs. The editor's live status cells (`fps`, `connection`) are masked in the
-capture, and the overflow probe skips boxes of at most 1×1 px (visually hidden live regions).
+capture, and the overflow probe skips boxes of at most 1×1 px (visually hidden live regions). The
+59 visual cases then measured 4 833 s in all, so 12 shards average about 400 s and M24 §7.2's
+6.5 minutes per shard cannot hold: the M21 case `look-glade-ultra` alone takes about 8 minutes. The
+shard balance test now allows 8.5 minutes of cases per shard, which keeps each job under the
+10-minute CI job limit with its 1 to 1.5 minutes of setup; the shard count stays 12.
 
 ### 19.2 Pseudo-locale
 
